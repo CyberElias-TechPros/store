@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { merchants, productImages, products, stores } from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
@@ -29,22 +29,18 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
 }
 
 /**
- * First free product slug within a store (products_store_slug_uq).
- * Reuses the unit-tested pure helper; slugs are store-scoped, so two vendors
- * may both have "ankara-gown".
+ * First free product slug. Product URLs are global (`/product/:slug`, per the
+ * README) even though the DB constraint is store-scoped, so dedupe across all
+ * products — otherwise two vendors could both own `/product/ankara-gown`.
+ * The lookup is bounded to slugs that could actually collide.
  */
-export async function dedupeProductSlug(
-  db: Database,
-  storeId: string,
-  name: string,
-): Promise<string> {
+export async function dedupeProductSlug(db: Database, name: string): Promise<string> {
+  const base = slugify(name) || "product";
   const rows = await db
     .select({ slug: products.slug })
     .from(products)
-    .where(eq(products.storeId, storeId));
+    .where(or(eq(products.slug, base), sql`${products.slug} LIKE ${`${base}-%`} ESCAPE '\\'`));
   const taken = new Set(rows.map((r) => r.slug));
-  // Emoji/punctuation-only names slugify to "" — fall back to a stable base.
-  const base = slugify(name) || "product";
   try {
     return dedupeSlug(base, (candidate) => taken.has(candidate));
   } catch {
@@ -72,7 +68,7 @@ export async function createProduct(
     throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
   }
 
-  const slug = await dedupeProductSlug(db, storeId, input.name);
+  const slug = await dedupeProductSlug(db, input.name);
   const id = uuidv7();
   const now = new Date();
 

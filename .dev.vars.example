@@ -9,3 +9,7 @@
 # Cloudflare Turnstile (optional locally; required in production)
 # TURNSTILE_SITE_KEY=0x4AAAAAAA...
 # TURNSTILE_SECRET_KEY=0x4AAAAAAA...
+
+# Signs tracked WhatsApp deep links (/go/whatsapp/:token). Min 16 chars.
+# Dev falls back to a fixed key; production refuses to run without it.
+# TOKEN_SIGNING_KEY=change-me-to-a-long-random-string

@@ -1,0 +1,309 @@
+import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import type { Database } from "~/lib/db";
+import { categories, enquiries, merchants, productImages, products, stores } from "~/lib/db/schema";
+import { buildSearchPattern, normalizeCityFilter } from "./search";
+
+/** Public storefront queries. Everything here filters to published rows only. */
+
+const PUBLISHED = and(eq(products.status, "published"), eq(stores.status, "published"));
+
+export type PublicStore = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  city: string | null;
+  country: string;
+  currency: string;
+  whatsappE164: string;
+  logoKey: string | null;
+  viewCount: number;
+  createdAt: Date;
+};
+
+export type PublicProductSummary = {
+  id: string;
+  slug: string;
+  name: string;
+  priceMinor: number;
+  currency: string;
+  stockStatus: "in_stock" | "out_of_stock";
+  storeSlug: string;
+  storeTitle: string;
+  storeCity: string | null;
+  image: string | null; // first image base key
+};
+
+export type PublicProduct = PublicProductSummary & {
+  description: string | null;
+  categoryName: string | null;
+  categorySlug: string | null;
+  storeId: string;
+  storeLogoKey: string | null;
+  storeWhatsappE164: string;
+  images: string[];
+  viewCount: number;
+  waClicks: number;
+  publishedAt: Date | null;
+};
+
+const SUMMARY_COLUMNS = {
+  id: products.id,
+  slug: products.slug,
+  name: products.name,
+  priceMinor: products.priceMinor,
+  currency: products.currency,
+  stockStatus: products.stockStatus,
+  storeSlug: stores.slug,
+  storeTitle: stores.title,
+  storeCity: stores.city,
+};
+
+export async function getPublishedStoreBySlug(
+  db: Database,
+  slug: string,
+): Promise<PublicStore | null> {
+  const rows = await db
+    .select()
+    .from(stores)
+    .where(and(eq(stores.slug, slug), eq(stores.status, "published")))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    city: row.city,
+    country: row.country,
+    currency: row.currency,
+    whatsappE164: row.whatsappE164,
+    logoKey: row.logoKey,
+    viewCount: row.viewCount,
+    createdAt: row.createdAt,
+  };
+}
+
+/** Resolve the internal store id a product belongs to (for click attribution). */
+export async function getPublishedProductById(db: Database, productId: string) {
+  const rows = await db
+    .select({
+      productId: products.id,
+      productSlug: products.slug,
+      productName: products.name,
+      priceMinor: products.priceMinor,
+      currency: products.currency,
+      storeId: stores.id,
+      storeSlug: stores.slug,
+      storeTitle: stores.title,
+      whatsappE164: stores.whatsappE164,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .where(and(eq(products.id, productId), PUBLISHED))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getPublishedProductBySlug(
+  db: Database,
+  slug: string,
+): Promise<PublicProduct | null> {
+  const rows = await db
+    .select({
+      ...SUMMARY_COLUMNS,
+      description: products.description,
+      viewCount: products.viewCount,
+      waClicks: products.waClicks,
+      publishedAt: products.publishedAt,
+      storeId: stores.id,
+      storeLogoKey: stores.logoKey,
+      storeWhatsappE164: stores.whatsappE164,
+      categoryName: categories.name,
+      categorySlug: categories.slug,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .leftJoin(categories, eq(products.categoryId, categories.id))
+    .where(and(eq(products.slug, slug), PUBLISHED))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+
+  const imageRows = await db
+    .select({ r2Key: productImages.r2Key })
+    .from(productImages)
+    .where(eq(productImages.productId, row.id))
+    .orderBy(asc(productImages.sortOrder));
+  const images = imageRows.map((i) => i.r2Key);
+
+  return { ...row, image: images[0] ?? null, images };
+}
+
+export async function listPublishedProducts(
+  db: Database,
+  opts: {
+    storeId?: string;
+    categorySlug?: string;
+    q?: string | null;
+    city?: string | null;
+    limit?: number;
+    excludeProductId?: string;
+  } = {},
+): Promise<PublicProductSummary[]> {
+  const conditions = [PUBLISHED];
+  if (opts.storeId) conditions.push(eq(products.storeId, opts.storeId));
+  if (opts.categorySlug) conditions.push(eq(categories.slug, opts.categorySlug));
+  if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
+
+  const city = normalizeCityFilter(opts.city);
+  if (city) conditions.push(eq(stores.city, city));
+
+  const pattern = opts.q ? buildSearchPattern(opts.q) : null;
+  if (pattern) {
+    // ESCAPE is required so buildSearchPattern's backslashes are honoured.
+    conditions.push(
+      or(
+        sql`${products.name} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${products.description} LIKE ${pattern} ESCAPE '\\'`,
+      ),
+    );
+  }
+
+  const rows = await db
+    .select({
+      ...SUMMARY_COLUMNS,
+      firstImage: productImages.r2Key,
+      firstImageOrder: productImages.sortOrder,
+      publishedAt: products.publishedAt,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .leftJoin(categories, eq(products.categoryId, categories.id))
+    .leftJoin(
+      productImages,
+      and(eq(productImages.productId, products.id), eq(productImages.sortOrder, 0)),
+    )
+    .where(and(...conditions))
+    .orderBy(desc(products.publishedAt), desc(products.createdAt))
+    .limit(opts.limit ?? 24);
+
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    priceMinor: r.priceMinor,
+    currency: r.currency,
+    stockStatus: r.stockStatus,
+    storeSlug: r.storeSlug,
+    storeTitle: r.storeTitle,
+    storeCity: r.storeCity,
+    image: r.firstImage ?? null,
+  }));
+}
+
+export async function listCategoriesWithCounts(
+  db: Database,
+): Promise<Array<{ id: string; slug: string; name: string; productCount: number }>> {
+  const rows = await db
+    .select({
+      id: categories.id,
+      slug: categories.slug,
+      name: categories.name,
+      sortOrder: categories.sortOrder,
+      productCount: count(products.id),
+    })
+    .from(categories)
+    .leftJoin(products, eq(products.categoryId, categories.id))
+    .leftJoin(stores, eq(products.storeId, stores.id))
+    .groupBy(categories.id)
+    .orderBy(asc(categories.sortOrder), asc(categories.name));
+
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    productCount: r.productCount,
+  }));
+}
+
+/** Cities that have at least one published store (homepage filter). */
+export async function listCities(db: Database): Promise<Array<{ city: string; count: number }>> {
+  const rows = await db
+    .select({ city: stores.city, count: count(stores.id) })
+    .from(stores)
+    .where(and(eq(stores.status, "published"), isNotNull(stores.city)))
+    .groupBy(stores.city)
+    .orderBy(desc(count(stores.id)), asc(stores.city))
+    .limit(40);
+
+  return rows.flatMap((r) => (r.city ? [{ city: r.city, count: r.count }] : []));
+}
+
+export async function bumpProductView(db: Database, productId: string): Promise<void> {
+  await db
+    .update(products)
+    .set({ viewCount: sql`${products.viewCount} + 1` })
+    .where(eq(products.id, productId));
+}
+
+export async function bumpStoreView(db: Database, storeId: string): Promise<void> {
+  await db
+    .update(stores)
+    .set({ viewCount: sql`${stores.viewCount} + 1` })
+    .where(eq(stores.id, storeId));
+}
+
+export type VendorTotals = {
+  productCount: number;
+  publishedCount: number;
+  viewCount: number;
+  waClicks: number;
+  recentEnquiries: Array<{
+    id: string;
+    productName: string | null;
+    productSlug: string | null;
+    referrerHost: string | null;
+    createdAt: Date;
+  }>;
+};
+
+/** Merchant dashboard overview: real counters + the latest WhatsApp clicks. */
+export async function getVendorTotals(db: Database, userId: string): Promise<VendorTotals> {
+  const productRows = await db
+    .select({
+      id: products.id,
+      status: products.status,
+      viewCount: products.viewCount,
+      waClicks: products.waClicks,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .innerJoin(merchants, eq(stores.merchantId, merchants.id))
+    .where(eq(merchants.ownerUserId, userId));
+
+  const enquiryRows = await db
+    .select({
+      id: enquiries.id,
+      productName: products.name,
+      productSlug: products.slug,
+      referrerHost: enquiries.referrerHost,
+      createdAt: enquiries.createdAt,
+    })
+    .from(enquiries)
+    .innerJoin(stores, eq(enquiries.storeId, stores.id))
+    .innerJoin(merchants, eq(stores.merchantId, merchants.id))
+    .leftJoin(products, eq(enquiries.productId, products.id))
+    .where(eq(merchants.ownerUserId, userId))
+    .orderBy(desc(enquiries.createdAt))
+    .limit(8);
+
+  return {
+    productCount: productRows.length,
+    publishedCount: productRows.filter((p) => p.status === "published").length,
+    viewCount: productRows.reduce((sum, p) => sum + p.viewCount, 0),
+    waClicks: productRows.reduce((sum, p) => sum + p.waClicks, 0),
+    recentEnquiries: enquiryRows,
+  };
+}

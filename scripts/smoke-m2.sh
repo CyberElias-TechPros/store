@@ -6,6 +6,10 @@ BASE="${BASE:-http://127.0.0.1:5173}"
 JAR_A="$(mktemp)"; JAR_B="$(mktemp)"
 EMAIL_A="smoke-m2-a+$(date +%s)@example.com"
 EMAIL_B="smoke-m2-b+$(date +%s)@example.com"
+# Product slugs are globally unique (/product/:slug), so name products per run.
+RUN=$(date +%s%N)
+PNAME="Smoke Leather Tote $RUN"
+PSLUG_EXPECTED="smoke-leather-tote-$RUN"
 pass=0; fail=0
 check() { # check <label> <expected> <actual>
   if [[ "$2" == "$3" ]]; then echo "PASS  $1"; pass=$((pass+1));
@@ -83,17 +87,17 @@ check "missing variant rejected" "400" "$(curl -s -o /dev/null -w '%{http_code}'
 
 echo "== create product =="
 CREATE=$(curl -s -X POST "$BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' \
-  -d "{\"name\":\"Smoke Leather Tote\",\"priceMinor\":3500000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\",\"images\":[\"$BASE_KEY\"]}")
+  -d "{\"name\":\"$PNAME\",\"priceMinor\":3500000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\",\"images\":[\"$BASE_KEY\"]}")
 PID=$(printf '%s' "$CREATE" | jqv "['data']['product']['id']")
 PSLUG=$(printf '%s' "$CREATE" | jqv "['data']['product']['slug']")
-check "product slug derived" "smoke-leather-tote" "$PSLUG"
+check "product slug derived" "$PSLUG_EXPECTED" "$PSLUG"
 [[ -n "$PID" && "$PID" != "None" ]] && check "product id returned" "ok" "ok" || check "product id returned" "ok" "missing"
 
 echo "== duplicate product (slug dedupe + draft status) =="
 DUP=$(curl -s -X POST "$BASE/api/v1/products/$PID/duplicate" -b "$JAR_A")
 DID=$(printf '%s' "$DUP" | jqv "['data']['product']['id']")
 DSLUG=$(printf '%s' "$DUP" | jqv "['data']['product']['slug']")
-check "duplicate slug deduped" "smoke-leather-tote-2" "$DSLUG"
+check "duplicate slug deduped" "$PSLUG_EXPECTED-2" "$DSLUG"
 DUPROW=$(curl -s -b "$JAR_A" "$BASE/api/v1/products/$DID")
 check "duplicate starts as draft" "draft" "$(printf '%s' "$DUPROW" | jqv "['data']['product']['status']")"
 check "duplicate copies price" "3500000" "$(printf '%s' "$DUPROW" | jqv "['data']['product']['priceMinor']")"
@@ -102,8 +106,8 @@ check "duplicate copies image" "$BASE_KEY" "$(printf '%s' "$DUPROW" | jqv "['dat
 
 echo "== list / get =="
 MINE=$(curl -s -b "$JAR_A" "$BASE/api/v1/products/mine")
-contains "mine lists the product" "$MINE" "Smoke Leather Tote"
-check "GET product" "smoke-leather-tote" "$(curl -s -b "$JAR_A" "$BASE/api/v1/products/$PID" | jqv "['data']['product']['slug']")"
+contains "mine lists the product" "$MINE" "$PNAME"
+check "GET product" "$PSLUG_EXPECTED" "$(curl -s -b "$JAR_A" "$BASE/api/v1/products/$PID" | jqv "['data']['product']['slug']")"
 
 echo "== patch: stock toggle + unpublish/republish =="
 check "toggle stock out" "true" "$(curl -s -X PATCH "$BASE/api/v1/products/$PID" -b "$JAR_A" -H 'Content-Type: application/json' -d '{"stockStatus":"out_of_stock"}' | jqv "['data']['updated']")"
@@ -124,10 +128,12 @@ contains "image re-added" "$(curl -s -b "$JAR_A" "$BASE/api/v1/products/$PID" | 
 echo "== slug edge cases =="
 EMOJI=$(curl -s -X POST "$BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' \
   -d '{"name":"🔥🔥","priceMinor":1000,"stockStatus":"in_stock","status":"published"}')
-check "emoji-only name still gets a slug" "product" "$(printf '%s' "$EMOJI" | jqv "['data']['product']['slug']")"
+ESLUG=$(printf '%s' "$EMOJI" | jqv "['data']['product']['slug']")
+[[ "$ESLUG" == product* ]] && check "emoji-only name falls back to 'product'" "ok" "ok" || check "emoji-only name falls back to 'product'" "product*" "$ESLUG"
 EMOJI2=$(curl -s -X POST "$BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' \
   -d '{"name":"🔥🔥","priceMinor":1000,"stockStatus":"in_stock","status":"published"}')
-check "second emoji-only name dedupes" "product-2" "$(printf '%s' "$EMOJI2" | jqv "['data']['product']['slug']")"
+ESLUG2=$(printf '%s' "$EMOJI2" | jqv "['data']['product']['slug']")
+[[ "$ESLUG2" == product-* && "$ESLUG2" != "$ESLUG" ]] && check "second emoji-only name dedupes" "ok" "ok" || check "second emoji-only name dedupes" "product-N != $ESLUG" "$ESLUG2"
 check "short name rejected" "400" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d '{"name":"x","priceMinor":1000}')"
 
 echo "== tenant isolation (B must not see A's product) =="
@@ -150,13 +156,13 @@ check "B cannot patch A store" "404" "$(curl -s -o /dev/null -w '%{http_code}' -
 echo "== dashboard SSR =="
 PROD_PAGE=$(curl -s -b "$JAR_A" "$BASE/dashboard/products")
 contains "products page SSR 200" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_A" "$BASE/dashboard/products")" "200"
-contains "products page shows product name" "$PROD_PAGE" "Smoke Leather Tote"
+contains "products page shows product name" "$PROD_PAGE" "$PNAME"
 contains "products page shows price" "$PROD_PAGE" "42,000"
 NEW_PAGE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_A" "$BASE/dashboard/products/new")
 check "new product page SSR 200" "200" "$NEW_PAGE"
 EDIT_PAGE=$(curl -s -b "$JAR_A" "$BASE/dashboard/products/$PID")
 check "edit page SSR 200" "200" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_A" "$BASE/dashboard/products/$PID")"
-contains "edit page prefilled" "$EDIT_PAGE" "Smoke Leather Tote"
+contains "edit page prefilled" "$EDIT_PAGE" "$PNAME"
 SETTINGS_PAGE=$(curl -s -b "$JAR_A" "$BASE/dashboard/settings")
 check "settings page SSR 200" "200" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_A" "$BASE/dashboard/settings")"
 contains "settings shows share link" "$SETTINGS_PAGE" "/store/"

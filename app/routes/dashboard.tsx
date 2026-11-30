@@ -1,18 +1,18 @@
 import { AppBar, Box, Button, Chip, Container, Toolbar, Typography } from "@mui/material";
-import { count, eq } from "drizzle-orm";
 import { NavLink, Outlet, redirect, useLoaderData, useNavigate } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { merchants, products, stores } from "~/lib/db/schema";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
+import { getVendorTotals } from "~/modules/storefront/service";
+import type { VendorTotals } from "~/modules/storefront/service";
 
 export const meta: MetaFunction = () => [{ title: "Dashboard — Store" }];
 
 export type DashboardLoaderData = {
   user: { id: string; email: string; role: string };
   origin: string;
-  productCount: number;
+  totals: VendorTotals;
   stores: Array<{
     id: string;
     slug: string;
@@ -33,18 +33,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const token = parseSessionCookie(request.headers.get("Cookie"));
   const user = await getUserForSession(db, token);
   if (!user) return redirect("/login");
-  const storeRows = await listStoresForUser(db, user.id);
 
-  const countRows = await db
-    .select({ value: count() })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .innerJoin(merchants, eq(stores.merchantId, merchants.id))
-    .where(eq(merchants.ownerUserId, user.id));
-  const productCount = countRows[0]?.value ?? 0;
+  const [storeRows, totals] = await Promise.all([
+    listStoresForUser(db, user.id),
+    getVendorTotals(db, user.id),
+  ]);
 
   const origin = new URL(request.url).origin;
-  return { user, origin, productCount, stores: storeRows } satisfies DashboardLoaderData;
+  return { user, origin, totals, stores: storeRows } satisfies DashboardLoaderData;
 }
 
 const NAV = [

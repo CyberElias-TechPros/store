@@ -13,6 +13,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:perf": "E2E_PERF=1 playwright test --grep \"slow 3G\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply store-dev --local",
     "db:seed:local": "wrangler d1 execute store-dev --local --file=./database/seed/001-categories.sql",
@@ -35,6 +37,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "@react-router/dev": "^8.5.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

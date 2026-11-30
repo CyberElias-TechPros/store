@@ -9,3 +9,7 @@ worker-configuration.d.ts
 !.env.example
 *.log
 .DS_Store
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

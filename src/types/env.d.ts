@@ -3,6 +3,8 @@
  * Set via `wrangler secret put NAME` (production) or `.dev.vars` (local).
  */
 interface Env {
+  /** Signs tracked WhatsApp deep links. Required in production. */
+  TOKEN_SIGNING_KEY?: string;
   GMAIL_SMTP_USER?: string;
   GMAIL_SMTP_PASS?: string;
   GMAIL_SMTP_FROM?: string;

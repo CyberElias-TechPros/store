@@ -30,6 +30,7 @@
     "vite.config.ts",
     "react-router.config.ts",
     "drizzle.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "playwright.config.ts"
   ]
 }
