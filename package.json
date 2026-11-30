@@ -18,7 +18,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply store-dev --local",
     "db:seed:local": "wrangler d1 execute store-dev --local --file=./database/seed/001-categories.sql",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "prepare": "husky"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -48,6 +49,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
     "happy-dom": "^21.0.4",
+    "husky": "^9.1.7",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",

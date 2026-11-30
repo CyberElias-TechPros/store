@@ -297,45 +297,45 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 ### Milestone 0 — Bootstrap (Days 1–2)
 
 **Tasks**
-- [ ] Scaffold RR7 + Vite + TS app; MUI theme; Prettier/ESLint(strict)/Husky
-- [ ] Wrangler project, staging + production environments; secrets layout
-- [ ] Drizzle + first migration (all §6 tables); seed script (categories)
-- [ ] CI: typecheck → lint → unit tests → build on every PR
-- [ ] Deploy empty app to `*.workers.dev` (staging) — pipeline proven end-to-end
-- [ ] Create GitHub branch protection on `main`
+- [x] Scaffold RR7 + Vite + TS app; MUI theme; Prettier/ESLint(strict)/Husky
+- [ ] Wrangler project, staging + production environments; secrets layout — **partial**: dev bindings only; the `[env.staging]` / `[env.production]` sections need real D1/R2 ids from a Cloudflare account
+- [x] Drizzle + first migration (all §6 tables); seed script (categories)
+- [x] CI: typecheck → lint → unit tests → build on every PR
+- [ ] Deploy empty app to `*.workers.dev` (staging) — pipeline proven end-to-end — **blocked**: no Cloudflare auth in this environment, so nothing has ever deployed
+- [ ] Create GitHub branch protection on `main` — **blocked**: the GitHub integration gets `403 Resource not accessible by integration`
 
 **AC:** PR → CI green → auto-deploy → staging URL loads a themed page.
 
 ### Milestone 1 — Foundation: auth, tenancy, design system (Week 1)
 
 **Tasks**
-- [ ] Magic-link auth (Resend free tier) + session cookies + logout; Turnstile on the form
-- [ ] Role middleware (`vendor`/`admin`); tenant-guard helper + unit tests
-- [ ] Onboarding wizard: business name → category → city → WhatsApp (E.164) → slug check → store created
-- [ ] Design system package-in-place: theme tokens, `ProductCard`, `PriceTag`, `WhatsAppButton`, `EmptyState`, toasts
-- [ ] R2 bucket + presign endpoint + upload confirm flow (even if used only in tests so far)
+- [x] Magic-link auth (Resend free tier) + session cookies + logout; Turnstile on the form — shipped over Gmail SMTP via `cloudflare:sockets` instead of Resend; Turnstile is wired but passes open while the keys are unset
+- [x] Role middleware (`vendor`/`admin`); tenant-guard helper + unit tests
+- [x] Onboarding wizard: business name → category → city → WhatsApp (E.164) → slug check → store created
+- [x] Design system package-in-place: theme tokens, `ProductCard`, `PriceTag`, `WhatsAppButton`, `EmptyState`, toasts
+- [x] R2 bucket + presign endpoint + upload confirm flow (even if used only in tests so far) — Workers cannot presign R2, so uploads POST through the worker (`/api/v1/media/*`) with a 2 MB cap and server-side variant generation
 
 **AC:** New vendor can register via email link, land in an empty dashboard, and has a store row with a unique `/store/:slug`. Guard tests prove cross-store access returns 404.
 
 ### Milestone 2 — Merchant core: products + media (Week 2)
 
 **Tasks**
-- [ ] 30-second product form (§8) with draft autosave
-- [ ] Client-side WebP pipeline: original → thumb(320) / medium(800) / large(1400) → 3 R2 keys
-- [ ] Product list: edit, publish/unpublish, quick stock toggle, duplicate-product
-- [ ] Store settings: logo, bio, city, WhatsApp number, share-link copy + QR code (client-generated)
-- [ ] Unit tests: pricing minor-units, slug generation/uniqueness, stock toggle
+- [x] 30-second product form (§8) with draft autosave
+- [x] Client-side WebP pipeline: original → thumb(320) / medium(800) / large(1400) → 3 R2 keys
+- [x] Product list: edit, publish/unpublish, quick stock toggle, duplicate-product
+- [x] Store settings: logo, bio, city, WhatsApp number, share-link copy + QR code (client-generated)
+- [x] Unit tests: pricing minor-units, slug generation/uniqueness, stock toggle
 
 **AC:** On a mid-range Android phone, vendor goes from login → published product with photo in **< 30 seconds** (measure it — this is the one metric). Image payload for medium variant < 80 KB.
 
 ### Milestone 3 — Public storefront + WhatsApp engine (Week 3)
 
 **Tasks**
-- [ ] SSR product page + storefront page (RR loaders → D1), SEO meta, canonical tags, Open Graph
-- [ ] `wa.me` message builder + `/go/whatsapp/:token` redirect + `enquiries` insert + `wa_clicks` bump
-- [ ] Homepage SSR: search form, category chips, city select, recent products
-- [ ] Category SSR grid; store "share sheet" (copy link, copy prefilled Status text, QR)
-- [ ] Playwright journey: visitor lands on product → clicks WhatsApp → reaches `wa.me` with correct text; vendor sees click counted
+- [x] SSR product page + storefront page (RR loaders → D1), SEO meta, canonical tags, Open Graph
+- [x] `wa.me` message builder + `/go/whatsapp/:token` redirect + `enquiries` insert + `wa_clicks` bump
+- [x] Homepage SSR: search form, category chips, city select, recent products
+- [x] Category SSR grid; store "share sheet" (copy link, copy prefilled Status text, QR)
+- [x] Playwright journey: visitor lands on product → clicks WhatsApp → reaches `wa.me` with correct text; vendor sees click counted — passes in the CI `e2e` job on real Chromium (Pixel 7 + desktop); `wa.me` is intercepted so the suite stays hermetic
 
 **AC:** A stranger can find a product via direct link on a slow 3G throttle (LCP < 2.5s), tap WhatsApp, and the vendor's chat opens with product name + price + URL prefilled. Click appears in vendor dashboard.
 
