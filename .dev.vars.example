@@ -1,0 +1,11 @@
+# Copy to .dev.vars for local overrides (never commit .dev.vars).
+# All optional in development — magic links fall back to the console sender.
+
+# Gmail SMTP (Google Account → 2FA → App Password, 16 chars)
+# GMAIL_SMTP_USER=you@gmail.com
+# GMAIL_SMTP_PASS=xxxxxxxxxxxxxxxx
+# GMAIL_SMTP_FROM=you@gmail.com
+
+# Cloudflare Turnstile (optional locally; required in production)
+# TURNSTILE_SITE_KEY=0x4AAAAAAA...
+# TURNSTILE_SECRET_KEY=0x4AAAAAAA...

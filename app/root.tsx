@@ -2,6 +2,7 @@ import type { MetaFunction } from "react-router";
 import { withEmotionCache } from "@emotion/react";
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { ToastProvider } from "~/ui/components/Toast";
 import { theme } from "~/ui/theme";
 
 export const meta: MetaFunction = () => [
@@ -32,7 +33,9 @@ export const App = withEmotionCache(() => {
       <body>
         <ThemeProvider theme={theme}>
           <CssBaseline />
-          <Outlet />
+          <ToastProvider>
+            <Outlet />
+          </ToastProvider>
         </ThemeProvider>
         <ScrollRestoration />
         <Scripts />
