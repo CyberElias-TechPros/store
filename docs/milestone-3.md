@@ -55,6 +55,7 @@ dashboard".
 | `vite build` | ✓ |
 | `scripts/smoke-m3.sh` (end-to-end) | **88/88 passed** |
 | `scripts/smoke-m2.sh` (regression) | **57/57 passed** |
+| `e2e` CI job (real Chromium, Pixel 7 + desktop) | **6 passed, 2 skipped** in 16.5s |
 
 The M3 smoke suite walks the AC literally: render the product page as a mobile browser → extract
 the token from the HTML → hit `/go/whatsapp/:token` → assert `302` to
@@ -64,8 +65,20 @@ fresh render mints a new token that does count, forged tokens 404, bots are redi
 counted, prefetches do not inflate views, and the vendor dashboard shows the click with its
 referrer host.
 
-`tests/e2e/whatsapp-journey.spec.ts` runs the same journey in Chromium (Pixel 7 emulation) via a
-CI `e2e` job, intercepting `wa.me` so it stays hermetic.
+`tests/e2e/whatsapp-journey.spec.ts` runs the same journey in real Chromium via the CI `e2e` job
+(Pixel 7 emulation plus desktop), intercepting `wa.me` so it stays hermetic and offline-safe. The
+two skips are the guarded slow-3G LCP tests.
+
+The first CI run failed: the `wa.me` interception never fired even though the page rendered and the
+CTA was clicked. Two changes fixed it, and the test now names which half broke instead of timing out
+opaquely:
+
+- the route pattern is a **regex**, not the glob `**://wa.me/**`, and it *fulfils* with a stub
+  instead of aborting;
+- a context-wide `request` listener backs it up, because the CTA opens in a new tab
+  (`target="_blank"`);
+- the server half is asserted separately — `GET` the CTA's href with `maxRedirects: 0` and check the
+  `302` + prefilled text — so a server-side regression can't masquerade as a click problem.
 
 ## Design decisions worth knowing
 
