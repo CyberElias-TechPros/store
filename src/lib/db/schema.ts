@@ -1,0 +1,214 @@
+import { integer, sqliteTable, text, uniqueIndex, index } from "drizzle-orm/sqlite-core";
+
+/**
+ * v1 MVP schema (docs/implementation-plan.md §6).
+ * All ids are UUIDv7 text; timestamps are UTC epoch milliseconds.
+ */
+
+const createdAt = () =>
+  integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date());
+
+const updatedAt = () =>
+  integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date());
+
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    role: text("role", { enum: ["vendor", "admin"] })
+      .notNull()
+      .default("vendor"),
+    status: text("status", { enum: ["active", "suspended"] })
+      .notNull()
+      .default("active"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("users_email_idx").on(t.email)],
+);
+
+export const userSessions = sqliteTable(
+  "user_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    userAgentHash: text("user_agent_hash"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("user_sessions_user_idx").on(t.userId)],
+);
+
+export const magicLinks = sqliteTable("magic_links", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});
+
+export const merchants = sqliteTable(
+  "merchants",
+  {
+    id: text("id").primaryKey(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => users.id),
+    businessName: text("business_name").notNull(),
+    country: text("country").notNull().default("NG"),
+    status: text("status", { enum: ["pending", "active", "suspended"] })
+      .notNull()
+      .default("pending"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("merchants_owner_idx").on(t.ownerUserId)],
+);
+
+export const stores = sqliteTable(
+  "stores",
+  {
+    id: text("id").primaryKey(),
+    merchantId: text("merchant_id")
+      .notNull()
+      .references(() => merchants.id),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    description: text("description"),
+    city: text("city"),
+    country: text("country").notNull().default("NG"),
+    whatsappE164: text("whatsapp_e164").notNull(),
+    logoKey: text("logo_key"),
+    currency: text("currency").notNull().default("NGN"),
+    status: text("status", { enum: ["draft", "published", "suspended"] })
+      .notNull()
+      .default("draft"),
+    waClicks: integer("wa_clicks").notNull().default(0),
+    viewCount: integer("view_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("stores_merchant_idx").on(t.merchantId)],
+);
+
+export const categories = sqliteTable(
+  "categories",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("categories_slug_idx").on(t.slug)],
+);
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    priceMinor: integer("price_minor").notNull(),
+    currency: text("currency").notNull().default("NGN"),
+    categoryId: text("category_id").references(() => categories.id),
+    stockStatus: text("stock_status", { enum: ["in_stock", "out_of_stock"] })
+      .notNull()
+      .default("in_stock"),
+    status: text("status", { enum: ["draft", "published", "hidden"] })
+      .notNull()
+      .default("draft"),
+    viewCount: integer("view_count").notNull().default(0),
+    waClicks: integer("wa_clicks").notNull().default(0),
+    publishedAt: integer("published_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("products_store_slug_uq").on(t.storeId, t.slug),
+    index("products_status_published_idx").on(t.status, t.publishedAt),
+    index("products_store_idx").on(t.storeId),
+    index("products_category_idx").on(t.categoryId),
+  ],
+);
+
+export const productImages = sqliteTable(
+  "product_images",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    r2Key: text("r2_key").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    width: integer("width"),
+    height: integer("height"),
+    bytes: integer("bytes"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("product_images_product_idx").on(t.productId)],
+);
+
+export const enquiries = sqliteTable(
+  "enquiries",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
+    storeId: text("store_id").references(() => stores.id, { onDelete: "set null" }),
+    referrerHost: text("referrer_host"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("enquiries_product_idx").on(t.productId),
+    index("enquiries_store_idx").on(t.storeId),
+  ],
+);
+
+export const reports = sqliteTable(
+  "reports",
+  {
+    id: text("id").primaryKey(),
+    targetType: text("target_type", { enum: ["product", "store"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: ["open", "resolved"] })
+      .notNull()
+      .default("open"),
+    createdAt: createdAt(),
+    resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("reports_status_idx").on(t.status)],
+);
+
+export const auditLogs = sqliteTable(
+  "audit_logs",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    action: text("action").notNull(),
+    target: text("target"),
+    metaJson: text("meta_json"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_logs_actor_idx").on(t.actorUserId)],
+);
+
+export type User = typeof users.$inferSelect;
+export type Merchant = typeof merchants.$inferSelect;
+export type Store = typeof stores.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type Category = typeof categories.$inferSelect;

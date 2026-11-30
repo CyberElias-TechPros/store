@@ -1,0 +1,100 @@
+import { eq } from "drizzle-orm";
+import type { Database } from "~/lib/db";
+import { magicLinks, users } from "~/lib/db/schema";
+import { randomToken, sha256Hex } from "~/lib/crypto";
+import { uuidv7 } from "~/lib/domain/ids";
+import type { EmailSender } from "./mailer";
+
+const MAGIC_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+export type MagicLinkResult = { ok: true; devLink?: string } | { ok: false; reason: "SEND_FAILED" };
+
+/** Create a single-use magic link and email it. */
+export async function requestMagicLink(
+  db: Database,
+  email: string,
+  origin: string,
+  mailer: EmailSender,
+  opts: { exposeDevLink?: boolean } = {},
+): Promise<MagicLinkResult> {
+  const normalized = email.trim().toLowerCase();
+  const token = randomToken();
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = new Date(Date.now() + MAGIC_LINK_TTL_MS);
+
+  await db.insert(magicLinks).values({
+    id: uuidv7(),
+    email: normalized,
+    tokenHash,
+    expiresAt,
+  });
+
+  const link = `${origin}/auth/verify?token=${token}`;
+  const sent = await mailer.send({
+    to: normalized,
+    subject: "Your sign-in link",
+    text: [
+      "Sign in to your store:",
+      "",
+      link,
+      "",
+      "This link expires in 30 minutes and can only be used once.",
+      "If you didn't request it, you can ignore this email.",
+    ].join("\n"),
+  });
+
+  if (!sent) return { ok: false, reason: "SEND_FAILED" };
+  return { ok: true, ...(opts.exposeDevLink ? { devLink: link } : {}) };
+}
+
+export type ConsumeResult =
+  { ok: true; email: string } | { ok: false; reason: "INVALID" | "EXPIRED" | "USED" };
+
+/** Validate and consume a magic link token (single use). */
+export async function consumeMagicLink(db: Database, token: string): Promise<ConsumeResult> {
+  const tokenHash = await sha256Hex(token);
+  const rows = await db
+    .select()
+    .from(magicLinks)
+    .where(eq(magicLinks.tokenHash, tokenHash))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return { ok: false, reason: "INVALID" };
+
+  const verdict = evaluateMagicLink({
+    expiresAt: row.expiresAt,
+    consumedAt: row.consumedAt,
+    now: new Date(),
+  });
+  if (!verdict.ok) return verdict;
+
+  await db.update(magicLinks).set({ consumedAt: new Date() }).where(eq(magicLinks.id, row.id));
+  return { ok: true, email: row.email };
+}
+
+/** Pure state machine for magic link validity (unit-tested). */
+export function evaluateMagicLink(row: {
+  expiresAt: Date;
+  consumedAt: Date | null;
+  now: Date;
+}): { ok: true } | { ok: false; reason: "EXPIRED" | "USED" } {
+  if (row.consumedAt !== null) return { ok: false, reason: "USED" };
+  if (row.expiresAt.getTime() <= row.now.getTime()) return { ok: false, reason: "EXPIRED" };
+  return { ok: true };
+}
+
+/** Find or create a user by email. Returns null if the account is suspended. */
+export async function upsertUserByEmail(
+  db: Database,
+  email: string,
+): Promise<{ id: string; email: string; role: "vendor" | "admin" } | null> {
+  const normalized = email.trim().toLowerCase();
+  const existing = await db.select().from(users).where(eq(users.email, normalized)).limit(1);
+  if (existing[0]) {
+    if (existing[0].status !== "active") return null;
+    return { id: existing[0].id, email: existing[0].email, role: existing[0].role };
+  }
+  const id = uuidv7();
+  await db.insert(users).values({ id, email: normalized });
+  return { id, email: normalized, role: "vendor" };
+}

@@ -1,0 +1,15 @@
+node_modules/
+build/
+.react-router/
+.wrangler/
+coverage/
+worker-configuration.d.ts
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

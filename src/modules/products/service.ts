@@ -1,0 +1,296 @@
+import { asc, eq, inArray, or, sql } from "drizzle-orm";
+import type { Database } from "~/lib/db";
+import { merchants, productImages, products, stores } from "~/lib/db/schema";
+import { ApiError, notFound } from "~/lib/http";
+import { dedupeSlug, slugify } from "~/lib/domain/slug";
+import { uuidv7 } from "~/lib/domain/ids";
+import { canAccessStore } from "~/modules/auth/guards";
+import type { CreateProductInput, PatchProductInput } from "./schema";
+
+export type ProductRow = typeof products.$inferSelect;
+
+/** Resolve a product for a user or throw 404 (tenant isolation, plan §6.4). */
+export async function requireOwnedProduct(db: Database, userId: string, productId: string) {
+  const rows = await db
+    .select({
+      id: products.id,
+      storeId: products.storeId,
+      ownerUserId: merchants.ownerUserId,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .innerJoin(merchants, eq(stores.merchantId, merchants.id))
+    .where(eq(products.id, productId))
+    .limit(1);
+  if (!canAccessStore(rows[0], userId)) {
+    throw notFound("Product not found.");
+  }
+  return rows[0];
+}
+
+/**
+ * First free product slug. Product URLs are global (`/product/:slug`, per the
+ * README) even though the DB constraint is store-scoped, so dedupe across all
+ * products — otherwise two vendors could both own `/product/ankara-gown`.
+ * The lookup is bounded to slugs that could actually collide.
+ */
+export async function dedupeProductSlug(db: Database, name: string): Promise<string> {
+  const base = slugify(name) || "product";
+  const rows = await db
+    .select({ slug: products.slug })
+    .from(products)
+    .where(or(eq(products.slug, base), sql`${products.slug} LIKE ${`${base}-%`} ESCAPE '\\'`));
+  const taken = new Set(rows.map((r) => r.slug));
+  try {
+    return dedupeSlug(base, (candidate) => taken.has(candidate));
+  } catch {
+    throw new ApiError(409, "SLUG_EXHAUSTED", "Could not derive a unique product slug.");
+  }
+}
+
+export async function getOwnedStoreIdForUser(db: Database, userId: string): Promise<string | null> {
+  const rows = await db
+    .select({ storeId: stores.id })
+    .from(stores)
+    .innerJoin(merchants, eq(stores.merchantId, merchants.id))
+    .where(eq(merchants.ownerUserId, userId))
+    .limit(1);
+  return rows[0]?.storeId ?? null;
+}
+
+export async function createProduct(
+  db: Database,
+  userId: string,
+  input: CreateProductInput,
+): Promise<{ id: string; slug: string }> {
+  const storeId = await getOwnedStoreIdForUser(db, userId);
+  if (!storeId) {
+    throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
+  }
+
+  const slug = await dedupeProductSlug(db, input.name);
+  const id = uuidv7();
+  const now = new Date();
+
+  await db.insert(products).values({
+    id,
+    storeId,
+    name: input.name,
+    slug,
+    description: input.description ?? null,
+    priceMinor: input.priceMinor,
+    currency: input.currency,
+    categoryId: input.categoryId ?? null,
+    stockStatus: input.stockStatus,
+    status: input.status,
+    publishedAt: input.status === "published" ? now : null,
+  });
+
+  if (input.images.length > 0) {
+    await db.insert(productImages).values(
+      input.images.map((baseKey, index) => ({
+        id: uuidv7(),
+        productId: id,
+        r2Key: baseKey,
+        sortOrder: index,
+      })),
+    );
+  }
+
+  return { id, slug };
+}
+
+export type ProductListItem = {
+  id: string;
+  name: string;
+  slug: string;
+  priceMinor: number;
+  currency: string;
+  /** Needed by the edit form — omitting it would clear the category on save. */
+  categoryId: string | null;
+  description: string | null;
+  stockStatus: "in_stock" | "out_of_stock";
+  status: "draft" | "published" | "hidden";
+  viewCount: number;
+  waClicks: number;
+  createdAt: Date;
+  images: string[]; // base keys
+};
+
+function toListItem(row: ProductRow, images: string[]): ProductListItem {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    priceMinor: row.priceMinor,
+    currency: row.currency,
+    categoryId: row.categoryId,
+    description: row.description,
+    stockStatus: row.stockStatus,
+    status: row.status,
+    viewCount: row.viewCount,
+    waClicks: row.waClicks,
+    createdAt: row.createdAt,
+    images,
+  };
+}
+
+export async function listProductsForUser(
+  db: Database,
+  userId: string,
+): Promise<ProductListItem[]> {
+  const storeId = await getOwnedStoreIdForUser(db, userId);
+  if (!storeId) return [];
+
+  const rows = await db
+    .select()
+    .from(products)
+    .where(eq(products.storeId, storeId))
+    .orderBy(asc(products.createdAt));
+
+  const ids = rows.map((r) => r.id);
+  const imageRows =
+    ids.length > 0
+      ? await db
+          .select({
+            productId: productImages.productId,
+            r2Key: productImages.r2Key,
+            sortOrder: productImages.sortOrder,
+          })
+          .from(productImages)
+          .where(inArray(productImages.productId, ids))
+          .orderBy(asc(productImages.sortOrder))
+      : [];
+
+  const imagesByProduct = new Map<string, string[]>();
+  for (const img of imageRows) {
+    const list = imagesByProduct.get(img.productId) ?? [];
+    list.push(img.r2Key);
+    imagesByProduct.set(img.productId, list);
+  }
+
+  return rows.map((r) => toListItem(r, imagesByProduct.get(r.id) ?? []));
+}
+
+export async function getProductForUser(
+  db: Database,
+  userId: string,
+  productId: string,
+): Promise<ProductListItem> {
+  const owned = await requireOwnedProduct(db, userId, productId);
+  const rows = await db.select().from(products).where(eq(products.id, owned.id)).limit(1);
+  const row = rows[0];
+  if (!row) throw notFound("Product not found.");
+  const images = (
+    await db
+      .select({ r2Key: productImages.r2Key })
+      .from(productImages)
+      .where(eq(productImages.productId, row.id))
+      .orderBy(asc(productImages.sortOrder))
+  ).map((i) => i.r2Key);
+
+  return toListItem(row, images);
+}
+
+export async function patchProduct(
+  db: Database,
+  userId: string,
+  productId: string,
+  patch: PatchProductInput,
+): Promise<void> {
+  await requireOwnedProduct(db, userId, productId);
+
+  const updates: Partial<ProductRow> = { updatedAt: new Date() };
+  if (patch.name !== undefined) updates.name = patch.name;
+  if (patch.priceMinor !== undefined) updates.priceMinor = patch.priceMinor;
+  if (patch.categoryId !== undefined) updates.categoryId = patch.categoryId;
+  if (patch.stockStatus !== undefined) updates.stockStatus = patch.stockStatus;
+  if (patch.description !== undefined) updates.description = patch.description;
+  if (patch.status !== undefined) {
+    updates.status = patch.status;
+    if (patch.status === "published") {
+      const current = await db
+        .select({ publishedAt: products.publishedAt })
+        .from(products)
+        .where(eq(products.id, productId))
+        .limit(1);
+      if (!current[0]?.publishedAt) updates.publishedAt = new Date();
+    }
+  }
+
+  if (Object.keys(updates).length > 1) {
+    await db.update(products).set(updates).where(eq(products.id, productId));
+  }
+
+  // Replace image set (diff by base key; R2 objects for removed keys linger — M5 cleanup).
+  if (patch.images !== undefined) {
+    const existing = await db
+      .select({ id: productImages.id, r2Key: productImages.r2Key })
+      .from(productImages)
+      .where(eq(productImages.productId, productId));
+    const next = patch.images;
+    const nextSet = new Set(next);
+
+    const toDelete = existing.filter((e) => !nextSet.has(e.r2Key)).map((e) => e.id);
+    if (toDelete.length > 0) {
+      await db.delete(productImages).where(inArray(productImages.id, toDelete));
+    }
+
+    const existingKeys = new Set(existing.map((e) => e.r2Key));
+    const toInsert = next
+      .map((baseKey, index) => ({ baseKey, index }))
+      .filter((e) => !existingKeys.has(e.baseKey))
+      .map((e) => ({
+        id: uuidv7(),
+        productId,
+        r2Key: e.baseKey,
+        sortOrder: e.index,
+      }));
+    if (toInsert.length > 0) {
+      await db.insert(productImages).values(toInsert);
+    }
+
+    // Normalize sort order for kept rows.
+    const kept = existing.filter((e) => nextSet.has(e.r2Key));
+    for (const row of kept) {
+      const target = next.indexOf(row.r2Key);
+      if (target >= 0) {
+        await db
+          .update(productImages)
+          .set({ sortOrder: target })
+          .where(eq(productImages.id, row.id));
+      }
+    }
+  }
+}
+
+export async function duplicateProduct(
+  db: Database,
+  userId: string,
+  productId: string,
+): Promise<{ id: string; slug: string }> {
+  await requireOwnedProduct(db, userId, productId);
+  const full = await db.select().from(products).where(eq(products.id, productId)).limit(1);
+  const source = full[0];
+  if (!source) throw notFound("Product not found.");
+
+  const images = (
+    await db
+      .select({ r2Key: productImages.r2Key })
+      .from(productImages)
+      .where(eq(productImages.productId, productId))
+      .orderBy(asc(productImages.sortOrder))
+  ).map((i) => i.r2Key);
+
+  // Duplicates start as draft — the vendor reviews before publishing.
+  return createProduct(db, userId, {
+    name: source.name,
+    priceMinor: source.priceMinor,
+    currency: source.currency,
+    categoryId: source.categoryId ?? undefined,
+    stockStatus: source.stockStatus,
+    status: "draft",
+    description: source.description ?? undefined,
+    images,
+  });
+}
