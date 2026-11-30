@@ -8,7 +8,9 @@ import type { DashboardLoaderData } from "./dashboard";
 export const meta: MetaFunction = () => [{ title: "Dashboard — Store" }];
 
 export default function DashboardHome() {
-  const { stores, origin } = useRouteLoaderData("routes/dashboard") as DashboardLoaderData;
+  const { stores, origin, productCount } = useRouteLoaderData(
+    "routes/dashboard",
+  ) as DashboardLoaderData;
   const store = stores[0];
 
   if (!store) {
@@ -84,7 +86,7 @@ export default function DashboardHome() {
         {[
           { label: "Product views", value: 0 },
           { label: "WhatsApp clicks", value: 0 },
-          { label: "Products", value: 0 },
+          { label: "Products", value: productCount },
         ].map((stat) => (
           <Grid key={stat.label} size={{ xs: 12, sm: 4 }}>
             <Card variant="outlined" sx={{ textAlign: "center" }}>
@@ -102,11 +104,16 @@ export default function DashboardHome() {
       </Grid>
 
       <EmptyState
-        title="Add your first product"
-        description="Photo, name, price, category — under 30 seconds. Product posting arrives in the next milestone."
+        title={productCount === 0 ? "Add your first product" : "Keep your catalogue fresh"}
+        description="Photo, name, price, category — publishing takes under 30 seconds."
         action={
-          <Button variant="contained" size="large" disabled>
-            Add product (coming next)
+          <Button
+            component={RouterLink}
+            to="/dashboard/products/new"
+            variant="contained"
+            size="large"
+          >
+            {productCount === 0 ? "Add your first product" : "Add another product"}
           </Button>
         }
         icon={<span aria-hidden>📦</span>}

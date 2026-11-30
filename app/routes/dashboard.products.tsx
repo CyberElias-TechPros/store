@@ -1,0 +1,41 @@
+import { Box, Button, Stack, Typography } from "@mui/material";
+import { Outlet, useLocation, useRouteLoaderData } from "react-router";
+import { Link as RouterLink } from "react-router";
+import type { MetaFunction } from "react-router";
+import type { DashboardLoaderData } from "./dashboard";
+
+export const meta: MetaFunction = () => [{ title: "Products — Store" }];
+
+/** Products section layout: heading + new-product action + child outlet. */
+export default function ProductsLayout() {
+  const { stores } = useRouteLoaderData("routes/dashboard") as DashboardLoaderData;
+  const hasStore = stores.length > 0;
+  const { pathname } = useLocation();
+  const onNew = pathname.endsWith("/products/new");
+
+  return (
+    <Stack spacing={3}>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+      >
+        <Box>
+          <Typography variant="h5" sx={{ fontWeight: 800 }}>
+            Products
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {hasStore
+              ? "Everything in your catalogue — edit, duplicate, toggle stock."
+              : "Create your store first, then add products."}
+          </Typography>
+        </Box>
+        {hasStore && !onNew ? (
+          <Button component={RouterLink} to="/dashboard/products/new" variant="contained">
+            New product
+          </Button>
+        ) : null}
+      </Stack>
+      <Outlet />
+    </Stack>
+  );
+}

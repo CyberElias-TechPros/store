@@ -50,6 +50,45 @@ export const mediaRoutes = new Hono<{ Bindings: CloudflareEnvironment }>().post(
   },
 );
 
+/**
+ * Upload the three WebP size variants for one logical product image.
+ * Client (src/ui/image-pipeline.ts) does the resizing/compression.
+ * Returns the base key used in product_images.r2_key.
+ */
+mediaRoutes.post("/product-images", async (c) => {
+  const db = getDb(c.env);
+  await requireUserFromRequest(db, c.req.raw);
+
+  const form = await c.req.formData().catch(() => null);
+  if (!form) throw new ApiError(400, "INVALID_FORM", "Expected multipart form data.");
+
+  const files: Record<string, File> = {};
+  for (const variant of ["thumb", "medium", "large"]) {
+    const file = form.get(variant);
+    if (!(file instanceof File)) {
+      throw new ApiError(400, "FILE_REQUIRED", `Missing ${variant} variant.`);
+    }
+    if (file.type !== "image/webp") {
+      throw new ApiError(415, "UNSUPPORTED_TYPE", `${variant} must be WebP.`);
+    }
+    if (file.size > 1_500_000) {
+      throw new ApiError(413, "FILE_TOO_LARGE", `${variant} variant is too large.`);
+    }
+    files[variant] = file;
+  }
+
+  const baseKey = `products/${uuidv7()}`;
+  await Promise.all(
+    (["thumb", "medium", "large"] as const).map((variant) =>
+      c.env.MEDIA.put(`${baseKey}-${variant}.webp`, files[variant], {
+        httpMetadata: { contentType: "image/webp" },
+      }),
+    ),
+  );
+
+  return c.json(ok({ baseKey }), 201);
+});
+
 mediaRoutes.onError((err, c) => {
   if (err instanceof ApiError) return c.json(fail(err.code, err.message), err.status as 400);
   console.error("Media API error:", err);
