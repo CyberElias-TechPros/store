@@ -4,6 +4,8 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
+import { getVendorRange } from "~/modules/analytics/series";
+import type { VendorRange } from "~/modules/analytics/series";
 import { getVendorTotals } from "~/modules/storefront/service";
 import type { VendorTotals } from "~/modules/storefront/service";
 
@@ -13,6 +15,7 @@ export type DashboardLoaderData = {
   user: { id: string; email: string; role: string };
   origin: string;
   totals: VendorTotals;
+  range: VendorRange;
   stores: Array<{
     id: string;
     slug: string;
@@ -34,13 +37,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const user = await getUserForSession(db, token);
   if (!user) return redirect("/login");
 
-  const [storeRows, totals] = await Promise.all([
+  const [storeRows, totals, range] = await Promise.all([
     listStoresForUser(db, user.id),
     getVendorTotals(db, user.id),
+    getVendorRange(db, user.id),
   ]);
 
   const origin = new URL(request.url).origin;
-  return { user, origin, totals, stores: storeRows } satisfies DashboardLoaderData;
+  return { user, origin, totals, range, stores: storeRows } satisfies DashboardLoaderData;
 }
 
 const NAV = [

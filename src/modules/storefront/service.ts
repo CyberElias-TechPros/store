@@ -158,7 +158,9 @@ export async function listPublishedProducts(
   if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
 
   const city = normalizeCityFilter(opts.city);
-  if (city) conditions.push(eq(stores.city, city));
+  // Case/space insensitive: vendors type their own city name, and city pages
+  // merge "Lagos" with "lagos " onto one slug.
+  if (city) conditions.push(sql`lower(trim(${stores.city})) = lower(trim(${city}))`);
 
   const pattern = opts.q ? buildSearchPattern(opts.q) : null;
   if (pattern) {

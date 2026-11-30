@@ -293,6 +293,8 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 ## 9. Milestones (6 weeks + parallel validation track)
 
 > Each milestone has **acceptance criteria (AC)**. AC = demoable, tested, merged to `main`, deployed to staging. Scope that doesn't fit gets cut per §3.3 — dates never move.
+>
+> **Progress: M0–M4 implemented and verified locally; M5–M6 not started.** Evidence per milestone in `docs/milestone-2.md`, `docs/milestone-3.md`, `docs/milestone-4.md`. > Nothing is deployed yet — staging is blocked on Cloudflare auth — so "deployed to staging" is unmet for every milestone, and Track V has not started.
 
 ### Milestone 0 — Bootstrap (Days 1–2)
 
@@ -342,13 +344,15 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 ### Milestone 4 — Discovery: search, cities, SEO basics (Week 4)
 
 **Tasks**
-- [ ] FTS5 index + `/search` with filters (category, city, in-stock, price range); pagination
-- [ ] City pages `/city/:slug` (only cities that contain products — no thin pages)
-- [ ] Sitemap.xml + sitemap index regenerated on publish; robots.txt; JSON-LD `Product` + `Offer` on product pages
-- [ ] Google Search Console verification + sitemap submission; GA4 (optional, public pages only)
-- [ ] First-party analytics: daily rollups job (Cron) into store/product counters; dashboard "last 7 days" cards
+- [x] FTS5 index + `/search` with filters (category, city, in-stock, price range); pagination
+- [x] City pages `/city/:slug` (only cities that contain products — no thin pages)
+- [x] Sitemap.xml + sitemap index regenerated on publish; robots.txt; JSON-LD `Product` + `Offer` on product pages — sitemaps are generated per request rather than on publish (a generated file goes stale the moment a vendor unpublishes); the Product/Offer JSON-LD shipped in M3
+- [ ] Google Search Console verification + sitemap submission — **blocked** on a deployed domain. GA4 skipped deliberately: first-party counters already answer the vendor's question
+- [x] First-party analytics: daily rollups job (Cron) into store/product counters; dashboard "last 7 days" cards — Cron at 17:00 UTC, plus an admin endpoint for catch-up after an outage
 
 **AC:** Search returns correct results for a 500-product seed set in < 150ms p95. Sitemap lists all published products. Product page passes Rich Results test.
+
+> **Measured:** `scripts/measure-search.sh` seeds 500 products (572 total) and reports **24ms p95** against the production build under local workerd, with 6/6 correctness checks passing — see `docs/milestone-4.md` for the join-direction finding behind that number and for why the dev server would have reported a false FAIL. Sitemap coverage is asserted by `scripts/smoke-m4.sh` (83 checks). The Rich Results test still needs a Google account.
 
 ### Milestone 5 — Admin, trust, hardening (Week 5)
 

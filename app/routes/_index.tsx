@@ -14,6 +14,9 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { parseSearchFilters } from "~/modules/search/query";
+import { searchProducts } from "~/modules/search/service";
+import { listCitiesWithProducts } from "~/modules/storefront/cities";
 import {
   listCategoriesWithCounts,
   listCities,
@@ -30,16 +33,30 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const q = url.searchParams.get("q") ?? "";
   const city = url.searchParams.get("city") ?? "";
 
-  const [categoryRows, cityRows, productRows] = await Promise.all([
+  // A query on the homepage runs through the same FTS5 engine as /search. Two
+  // search boxes that rank differently is one search box too many: /?q= stays a
+  // supported URL, it just no longer means something else.
+  const filters = parseSearchFilters(url.searchParams);
+
+  const [categoryRows, cityRows, cityPages, browseRows, searchPage] = await Promise.all([
     listCategoriesWithCounts(db),
     listCities(db),
-    listPublishedProducts(db, { q: q || null, city: city || null, limit: 24 }),
+    listCitiesWithProducts(db),
+    filters.fts
+      ? Promise.resolve(null)
+      : listPublishedProducts(db, { city: filters.city, limit: 24 }),
+    filters.fts ? searchProducts(db, filters) : Promise.resolve(null),
   ]);
+
+  const products = searchPage ? searchPage.items : (browseRows ?? []);
 
   return {
     categories: categoryRows,
     cities: cityRows,
-    products: productRows,
+    cityPages,
+    products,
+    // What the grid shows is capped at 24; what actually matched can be more.
+    resultTotal: searchPage ? searchPage.total : products.length,
     q,
     city,
     origin: url.origin,
@@ -49,7 +66,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
 type LoaderData = Awaited<ReturnType<typeof loader>>;
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
-  const count = loaderData?.products.length ?? 0;
+  const count = loaderData?.resultTotal ?? 0;
   const q = loaderData?.q ?? "";
   const city = loaderData?.city ?? "";
   const filtered = Boolean(q || city);
@@ -76,7 +93,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 };
 
 export default function Home() {
-  const { categories, cities, products, q, city } = useLoaderData<LoaderData>();
+  const { categories, cities, cityPages, products, resultTotal, q, city } =
+    useLoaderData<LoaderData>();
   const filtered = Boolean(q || city);
 
   return (
@@ -147,10 +165,39 @@ export default function Home() {
           </Stack>
         ) : null}
 
+        {cityPages.length > 0 ? (
+          <Stack spacing={1} sx={{ pb: 4, alignItems: "center" }}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Browse by city
+            </Typography>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{ justifyContent: "center", flexWrap: "wrap", rowGap: 1 }}
+            >
+              {cityPages.slice(0, 12).map((place) => (
+                <Chip
+                  key={place.slug}
+                  component={RouterLink}
+                  to={`/city/${place.slug}`}
+                  clickable
+                  size="small"
+                  variant="outlined"
+                  label={`${place.city} · ${place.productCount}`}
+                />
+              ))}
+            </Stack>
+            <Button component={RouterLink} to="/search" size="small" color="inherit">
+              Search with filters
+            </Button>
+          </Stack>
+        ) : null}
+
         <Stack spacing={2} sx={{ pb: 4 }}>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>
             {filtered
-              ? `${products.length} ${products.length === 1 ? "result" : "results"}`
+              ? `${resultTotal} ${resultTotal === 1 ? "result" : "results"}`
               : "Fresh finds"}
             {city ? ` in ${city}` : ""}
             {q ? ` for “${q}”` : ""}

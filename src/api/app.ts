@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { fail } from "~/lib/http";
+import { analyticsRoutes } from "~/modules/analytics/routes";
 import { authRoutes } from "~/modules/auth/routes";
 import { storeRoutes } from "~/modules/stores/routes";
 import { categoryRoutes } from "~/modules/categories/routes";
@@ -12,7 +13,8 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   .route("/api/v1/stores", storeRoutes)
   .route("/api/v1/categories", categoryRoutes)
   .route("/api/v1/media", mediaRoutes)
-  .route("/api/v1/products", productRoutes);
+  .route("/api/v1/products", productRoutes)
+  .route("/api/v1/admin/analytics", analyticsRoutes);
 
 api.notFound((c) => c.json(fail("NOT_FOUND", "Endpoint not found."), 404));
 api.onError((err, c) => {

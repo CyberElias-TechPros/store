@@ -1,4 +1,11 @@
-import { integer, sqliteTable, text, uniqueIndex, index } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+  index,
+  primaryKey,
+} from "drizzle-orm/sqlite-core";
 
 /**
  * v1 MVP schema (docs/implementation-plan.md §6).
@@ -207,8 +214,47 @@ export const auditLogs = sqliteTable(
   (t) => [index("audit_logs_actor_idx").on(t.actorUserId)],
 );
 
+/**
+ * First-party analytics (M4).
+ *
+ * The counters on products/stores are cumulative, so they can answer "how
+ * popular is this?" but never "how did this week go?". A daily Cron snapshots
+ * the movement into per-day rows; `statsCursors` records what has already been
+ * attributed, which is what makes the job safe to re-run.
+ */
+export const dailyStats = sqliteTable(
+  "daily_stats",
+  {
+    /** UTC calendar day, `YYYY-MM-DD`. */
+    day: text("day").notNull(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    views: integer("views").notNull().default(0),
+    waClicks: integer("wa_clicks").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.day, t.productId] }),
+    index("daily_stats_store_day_idx").on(t.storeId, t.day),
+  ],
+);
+
+export const statsCursors = sqliteTable("stats_cursors", {
+  productId: text("product_id")
+    .primaryKey()
+    .references(() => products.id, { onDelete: "cascade" }),
+  viewsSeen: integer("views_seen").notNull().default(0),
+  waClicksSeen: integer("wa_clicks_seen").notNull().default(0),
+  updatedAt: updatedAt(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Merchant = typeof merchants.$inferSelect;
 export type Store = typeof stores.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Category = typeof categories.$inferSelect;
+export type DailyStat = typeof dailyStats.$inferSelect;
+export type StatsCursor = typeof statsCursors.$inferSelect;

@@ -1,0 +1,148 @@
+import { sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import type { Database } from "~/lib/db";
+import type { PublicProductSummary } from "~/modules/storefront/service";
+import { SEARCH_PAGE_SIZE, type SearchFilters, type SortKey } from "./query";
+
+/**
+ * Full-text product search over the FTS5 index (migrations/0002_products_fts.sql).
+ *
+ * The join direction is the whole performance story here. Writing this as
+ * `FROM products LEFT JOIN (…MATCH…) f` — the obvious shape, and the one that
+ * keeps a single code path — makes SQLite drive from `products` and probe the
+ * FTS virtual table once per published row. Measured on a 572-product catalogue:
+ *
+ *   products-first :  14ms (ankara)   33ms (no match)   69ms (perf500)
+ *   fts-first      :   0ms (ankara)    1ms (no match)    1ms (perf500)
+ *
+ * Note the no-match case was the *slowest* of all: every row still paid for a
+ * probe that found nothing. So the two access paths are written separately,
+ * because they genuinely are different — with a query the index must drive, and
+ * without one there is nothing to drive from but `products`.
+ */
+
+export type SearchPage = {
+  items: PublicProductSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+  hasQuery: boolean;
+};
+
+type SearchRow = {
+  id: string;
+  slug: string;
+  name: string;
+  price_minor: number;
+  currency: string;
+  stock_status: "in_stock" | "out_of_stock";
+  store_slug: string;
+  store_title: string;
+  store_city: string | null;
+  image: string | null;
+};
+
+/** Sort orders are a closed whitelist mapped to literal SQL — nothing a visitor
+ * types is ever concatenated into ORDER BY. */
+const SORT_SQL: Record<Exclude<SortKey, "relevance">, SQL> = {
+  newest: sql`p.published_at DESC, p.created_at DESC`,
+  price_asc: sql`p.price_minor ASC, p.published_at DESC`,
+  price_desc: sql`p.price_minor DESC, p.published_at DESC`,
+};
+
+/** Relevance, with genuine interest as the tiebreak so two equal matches are
+ * not ordered arbitrarily between requests. */
+const RELEVANCE_SQL = sql`bm25(products_fts) ASC, p.wa_clicks DESC, p.published_at DESC`;
+
+/** Relevance needs a MATCH to rank against; fall back when there is none. */
+export function effectiveSort(filters: SearchFilters): SortKey {
+  if (filters.fts) return filters.sort;
+  return filters.sort === "relevance" ? "newest" : filters.sort;
+}
+
+function orderClause(filters: SearchFilters): SQL {
+  const sort = effectiveSort(filters);
+  return sort === "relevance" ? RELEVANCE_SQL : SORT_SQL[sort];
+}
+
+/** Structured filters — identical on both paths, applied to the real columns. */
+function buildConditions(filters: SearchFilters): SQL {
+  const conditions: SQL[] = [sql`p.status = 'published'`, sql`s.status = 'published'`];
+
+  if (filters.category) conditions.push(sql`c.slug = ${filters.category}`);
+  if (filters.city) conditions.push(sql`s.city = ${filters.city}`);
+  if (filters.inStockOnly) conditions.push(sql`p.stock_status = 'in_stock'`);
+  if (filters.minPriceMinor != null)
+    conditions.push(sql`p.price_minor >= ${filters.minPriceMinor}`);
+  if (filters.maxPriceMinor != null)
+    conditions.push(sql`p.price_minor <= ${filters.maxPriceMinor}`);
+
+  return sql.join(conditions, sql` AND `);
+}
+
+function buildFromWhere(filters: SearchFilters): SQL {
+  if (filters.fts) {
+    return sql`
+      FROM products_fts
+      INNER JOIN products AS p ON p.rowid = products_fts.rowid
+      INNER JOIN stores AS s ON s.id = p.store_id
+      LEFT JOIN categories AS c ON c.id = p.category_id
+      WHERE products_fts MATCH ${filters.fts} AND ${buildConditions(filters)}
+    `;
+  }
+  return sql`
+    FROM products AS p
+    INNER JOIN stores AS s ON s.id = p.store_id
+    LEFT JOIN categories AS c ON c.id = p.category_id
+    WHERE ${buildConditions(filters)}
+  `;
+}
+
+const SELECT_COLUMNS = sql`
+  p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status,
+  s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
+  (
+    SELECT pi.r2_key FROM product_images AS pi
+    WHERE pi.product_id = p.id
+    ORDER BY pi.sort_order ASC LIMIT 1
+  ) AS image
+`;
+
+export async function searchProducts(db: Database, filters: SearchFilters): Promise<SearchPage> {
+  const pageSize = SEARCH_PAGE_SIZE;
+  const offset = (filters.page - 1) * pageSize;
+  const fromWhere = buildFromWhere(filters);
+
+  const [rows, countRows] = await Promise.all([
+    db.all<SearchRow>(sql`
+      SELECT ${SELECT_COLUMNS}
+      ${fromWhere}
+      ORDER BY ${orderClause(filters)}
+      LIMIT ${pageSize} OFFSET ${offset}
+    `),
+    db.all<{ total: number }>(sql`SELECT count(*) AS total ${fromWhere}`),
+  ]);
+
+  const total = countRows[0]?.total ?? 0;
+
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      priceMinor: row.price_minor,
+      currency: row.currency,
+      stockStatus: row.stock_status,
+      storeSlug: row.store_slug,
+      storeTitle: row.store_title,
+      storeCity: row.store_city,
+      image: row.image,
+    })),
+    total,
+    page: filters.page,
+    pageSize,
+    pageCount: Math.max(1, Math.ceil(total / pageSize)),
+    hasQuery: filters.fts != null,
+  };
+}

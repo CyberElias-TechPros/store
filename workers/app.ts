@@ -1,5 +1,7 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { api } from "~/api/app";
+import { getDb } from "~/lib/db";
+import { runDailyRollup } from "~/modules/analytics/rollup";
 import { cloudflareContext } from "../app/cloudflare";
 
 const requestHandler = createRequestHandler(
@@ -16,5 +18,21 @@ export default {
     const routerContext = new RouterContextProvider();
     routerContext.set(cloudflareContext, { env, ctx });
     return requestHandler(request, routerContext);
+  },
+
+  /**
+   * Daily analytics rollup (plan M4), scheduled by `[triggers]` in
+   * wrangler.toml. Attributes the movement in the cumulative counters to a UTC
+   * day, so the dashboard can answer "how did this week go?".
+   *
+   * Safe to re-run: the cursor only advances by what it attributed, so a retry
+   * after a partial failure cannot double count a view.
+   */
+  async scheduled(_event, env, _ctx) {
+    const summary = await runDailyRollup(getDb(env));
+    console.log(
+      `[rollup] ${summary.day}: ${summary.products} products moved, ` +
+        `${summary.views} views, ${summary.waClicks} WhatsApp clicks`,
+    );
   },
 } satisfies ExportedHandler<CloudflareEnvironment>;
