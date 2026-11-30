@@ -164,7 +164,7 @@ Unit-tested: quote breakouts, `NEAR()`, column probes, `^`/`-` operators, diacri
 | `scripts/smoke-m2.sh` (regression) | **57/57 passed** |
 | `scripts/measure-search.sh` | 6/6 correctness, **24 ms p95** |
 
-Three bugs were found only by running the code, not by types or tests:
+Four bugs were found only by running the code, not by types or tests:
 
 - The category sitemap join compiled cleanly and `toSQL()` printed it happily, but generated
   `inner join "products" ON <cond> on 1 = 1` — **two `ON` clauses**, which SQLite rejects.
@@ -175,6 +175,13 @@ Three bugs were found only by running the code, not by types or tests:
   and search box, so grepping for a product name matched with zero results; and React SSR
   separates adjacent text nodes with `<!-- -->`, so `"0 products"` is really
   `0<!-- --> <!-- -->products`.
+
+- `/search?q=!!!` rendered the heading **"Results for “!!!”" while listing the entire
+  catalogue** — a query with nothing tokenisable runs no text match at all, so the list was
+  unfiltered. The curl suite could not see it because it asserted on counts, not on whether
+  the heading described them; the Playwright spec asserted the heading and caught it. The
+  heading and `<title>` are now driven by `results.hasQuery` (did a text match actually run)
+  rather than by the raw query string.
 
 The rollup was verified behaviourally, not just by unit test: a baseline run attributed 50
 views and 16 clicks across 16 products, an immediate re-run attributed **nothing**, then one

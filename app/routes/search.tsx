@@ -87,7 +87,10 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData) return [{ title: `Search — ${BRAND_NAME}` }, robots];
 
   const { filters, results } = loaderData;
-  const title = filters.q
+  // `hasQuery`, not `filters.q`: a query with nothing tokenisable ("!!!") runs
+  // no text match at all and lists the catalogue, so calling it results for
+  // that string would describe a page the shopper is not looking at.
+  const title = results.hasQuery
     ? `${filters.q} — ${results.total} ${results.total === 1 ? "result" : "results"} | ${BRAND_NAME}`
     : `Browse products | ${BRAND_NAME}`;
 
@@ -95,7 +98,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { title },
     {
       name: "description",
-      content: filters.q
+      content: results.hasQuery
         ? `${results.total} ${results.total === 1 ? "product" : "products"} matching “${filters.q}” from WhatsApp sellers across Nigeria.`
         : `Search products from verified WhatsApp sellers across Nigeria by category, city, price and availability.`,
     },
@@ -165,7 +168,7 @@ export default function SearchPage() {
         <Stack spacing={3}>
           <Box>
             <Typography component="h1" variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.75 }}>
-              {filters.q ? `Results for “${filters.q}”` : "Browse products"}
+              {results.hasQuery ? `Results for “${filters.q}”` : "Browse products"}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {results.total} {results.total === 1 ? "product" : "products"}
