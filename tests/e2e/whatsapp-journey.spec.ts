@@ -7,12 +7,13 @@ import type { APIRequestContext, BrowserContext } from "@playwright/test";
  * opens with product name + price + URL prefilled; the vendor sees the click.
  *
  * `wa.me` is intercepted rather than visited: what matters is the URL we hand
- * the browser, and intercepting keeps the suite runnable offline.
+ * the browser, and intercepting keeps the suite hermetic and offline-safe.
  */
 
 const BASE_URL = process.env.BASE_URL ?? "http://127.0.0.1:5173";
 const PHONE = "2348012345678";
 const PRICE_LABEL = "₦18,500";
+const WA_ME = /^https?:\/\/wa\.me\//;
 
 type Envelope<T> = { success: boolean; data: T; error?: { code: string; message: string } };
 
@@ -76,14 +77,57 @@ async function seedPublishedProduct(): Promise<Seed> {
   return { vendor, storeSlug, productSlug: productBody.data.product.slug, productName };
 }
 
-/** Capture the wa.me URL handed to the browser, and never actually leave. */
-async function interceptWhatsApp(context: BrowserContext): Promise<() => string | null> {
+type WhatsAppCapture = {
+  /** The wa.me URL handed to the browser, or null while we wait. */
+  url: () => string | null;
+  /** Every URL seen, for diagnostics when nothing is captured. */
+  seen: () => string[];
+};
+
+/**
+ * Capture the wa.me URL the browser is sent to.
+ *
+ * Two mechanisms, because the CTA opens in a new tab (`target="_blank"`): a
+ * context-wide `request` listener sees every request including popups, and the
+ * route fulfils with a stub so nothing reaches the real network.
+ */
+async function interceptWhatsApp(context: BrowserContext): Promise<WhatsAppCapture> {
   let captured: string | null = null;
-  await context.route("**://wa.me/**", async (route) => {
-    captured = route.request().url();
-    await route.abort();
+  const requests: string[] = [];
+
+  const observe = (url: string) => {
+    requests.push(url);
+    if (!captured && WA_ME.test(url)) captured = url;
+  };
+
+  context.on("request", (request) => observe(request.url()));
+  await context.route(WA_ME, async (route) => {
+    observe(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><title>wa.me intercepted by test</title>",
+    });
   });
-  return () => captured;
+
+  return {
+    url: () => captured,
+    seen: () => requests.filter((url) => !url.includes("/assets/")),
+  };
+}
+
+/** Assert the prefilled message carries the three things the AC names. */
+function expectPrefilledMessage(location: string, seed: Seed) {
+  const url = new URL(location);
+  expect(url.host, "hands off to wa.me").toBe("wa.me");
+  expect(url.pathname, "opens the vendor's number").toBe(`/${PHONE}`);
+
+  const text = url.searchParams.get("text") ?? "";
+  expect(text, "prefilled with the product name").toContain(seed.productName);
+  expect(text, "prefilled with the price").toContain(PRICE_LABEL);
+  expect(text, "prefilled with the product URL").toContain(
+    `${BASE_URL}/product/${seed.productSlug}`,
+  );
 }
 
 test.describe("WhatsApp enquiry journey", () => {
@@ -91,7 +135,7 @@ test.describe("WhatsApp enquiry journey", () => {
     page,
   }) => {
     const seed = await seedPublishedProduct();
-    const capturedUrl = await interceptWhatsApp(page.context());
+    const capture = await interceptWhatsApp(page.context());
 
     await page.goto(`/product/${seed.productSlug}`);
 
@@ -100,17 +144,25 @@ test.describe("WhatsApp enquiry journey", () => {
     await expect(page.getByText(PRICE_LABEL).first()).toBeVisible();
     await expect(page.getByText("In stock").first()).toBeVisible();
 
-    await page.getByRole("link", { name: /order on whatsapp/i }).click();
+    const cta = page.getByRole("link", { name: /order on whatsapp/i });
+    await expect(cta, "CTA is a tracked deep link").toHaveAttribute("href", /^\/go\/whatsapp\/.+/);
+    const href = (await cta.getAttribute("href")) as string;
 
-    await expect.poll(capturedUrl, { timeout: 15_000 }).not.toBeNull();
-    const url = new URL(capturedUrl() as string);
-    expect(url.host).toBe("wa.me");
-    expect(url.pathname).toBe(`/${PHONE}`);
+    // Server half, isolated: the tracked link 302s to wa.me with the product
+    // prefilled. If this fails the problem is server-side, not the click.
+    const probe = await seed.vendor.get(href, { maxRedirects: 0 });
+    expect(probe.status(), "tracked link redirects").toBe(302);
+    expectPrefilledMessage(probe.headers()["location"] ?? "", seed);
 
-    const text = url.searchParams.get("text") ?? "";
-    expect(text, "prefilled message").toContain(seed.productName);
-    expect(text).toContain(PRICE_LABEL);
-    expect(text).toContain(`${BASE_URL}/product/${seed.productSlug}`);
+    // Browser half: tapping the CTA hands that same URL to the browser.
+    await cta.click();
+    try {
+      await expect.poll(capture.url, { timeout: 15_000 }).not.toBeNull();
+    } catch (error) {
+      console.log("[diagnostics] requests seen after the click:\n" + capture.seen().join("\n"));
+      throw error;
+    }
+    expectPrefilledMessage(capture.url() as string, seed);
   });
 
   test("the click is counted once and appears in the vendor dashboard", async ({ browser }) => {
@@ -118,11 +170,16 @@ test.describe("WhatsApp enquiry journey", () => {
 
     // A stranger clicks through.
     const strangerContext = await browser.newContext();
-    const capturedUrl = await interceptWhatsApp(strangerContext);
+    const capture = await interceptWhatsApp(strangerContext);
     const stranger = await strangerContext.newPage();
     await stranger.goto(`/product/${seed.productSlug}`);
     await stranger.getByRole("link", { name: /order on whatsapp/i }).click();
-    await expect.poll(capturedUrl, { timeout: 15_000 }).not.toBeNull();
+    try {
+      await expect.poll(capture.url, { timeout: 15_000 }).not.toBeNull();
+    } catch (error) {
+      console.log("[diagnostics] requests seen after the click:\n" + capture.seen().join("\n"));
+      throw error;
+    }
     await strangerContext.close();
 
     // The vendor's counters moved by exactly one.
