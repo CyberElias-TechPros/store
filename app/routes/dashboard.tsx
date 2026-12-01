@@ -68,6 +68,7 @@ const NAV = [
 /** Admin-only section. Vendors never see these links and get a 404 if they guess the URL. */
 const ADMIN_NAV = [
   { to: "/dashboard/reports", label: "Reports", end: false },
+  { to: "/dashboard/appeals", label: "Appeals", end: false },
   { to: "/dashboard/audit", label: "Audit log", end: false },
 ];
 

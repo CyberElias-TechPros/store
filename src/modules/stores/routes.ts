@@ -17,6 +17,8 @@ export const patchStoreSchema = z
     city: z.string().trim().min(2).max(80).nullable(),
     whatsappE164: e164Schema,
     logoKey: z.string().min(1).max(300).nullable(),
+    deliveryTerms: z.string().trim().max(400).nullable(),
+    paymentTerms: z.string().trim().max(400).nullable(),
   })
   .partial();
 

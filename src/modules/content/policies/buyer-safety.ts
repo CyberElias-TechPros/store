@@ -102,6 +102,10 @@ export const BUYER_SAFETY: Policy = {
           kind: "note",
           text: ADVANCE_PAYMENT_WARNING,
         },
+        {
+          kind: "paragraph",
+          text: "A store may publish its own delivery and payment terms; where it has, they appear on the store page above the chat button. Read them before you agree anything in the chat — and treat a chat that contradicts them as a warning, not a negotiation.",
+        },
       ],
     },
     {

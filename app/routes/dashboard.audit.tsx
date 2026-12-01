@@ -9,9 +9,12 @@ import {
   Stack,
   TextField,
   Typography,
+  Alert,
 } from "@mui/material";
 import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { eq } from "drizzle-orm";
+import { dailyStats } from "~/lib/db/schema";
 import { guardLoader, requireAdminConsole } from "../guards";
 import { timeAgo } from "~/lib/domain/time";
 import {
@@ -65,8 +68,25 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       db,
       entries.map((e) => e.target ?? ""),
     );
+    // A dead-man's switch for the nightly rollup. Once the cron has run at
+    // least once, a missing yesterday means it died — and the console that
+    // reads these numbers should say so out loud instead of quietly ageing.
+    // A brand-new database has no rows at all, which is "not started", not
+    // "broken", so it stays silent.
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const anyRow = await db.select({ day: dailyStats.day }).from(dailyStats).limit(1);
+    const yesterdayRow = anyRow.length
+      ? await db
+          .select({ day: dailyStats.day })
+          .from(dailyStats)
+          .where(eq(dailyStats.day, yesterday))
+          .limit(1)
+      : [];
+    const cronStale = anyRow.length > 0 && yesterdayRow.length === 0;
+
     return {
       days,
+      cronStale,
       action: action ?? null,
       actor: actor ?? null,
       entries: entries.map((e) => ({
@@ -96,7 +116,7 @@ type Row = Awaited<ReturnType<typeof loader>>["entries"][number];
  * scope, because somebody will rely on it.
  */
 export default function AuditPage() {
-  const { entries, days, action, actor } = useLoaderData<typeof loader>();
+  const { entries, days, action, actor, cronStale } = useLoaderData<typeof loader>();
   const [searchParams, setSearchParams] = useSearchParams();
 
   function withParams(next: Record<string, string | null>) {
@@ -137,6 +157,13 @@ export default function AuditPage() {
 
   return (
     <Stack spacing={2}>
+      {cronStale ? (
+        <Alert severity="warning">
+          The nightly analytics rollup has not written yesterday&apos;s row — the cron may be dead.
+          Counts below are cumulative and still correct, but anything phrased as
+          &ldquo;yesterday&rdquo; or &ldquo;last week&rdquo; is stale until it runs again.
+        </Alert>
+      ) : null}
       <MuiLink component={Link} to="/dashboard/reports" variant="body2">
         ← Back to queue
       </MuiLink>

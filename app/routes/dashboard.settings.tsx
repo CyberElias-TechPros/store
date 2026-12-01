@@ -105,6 +105,9 @@ export default function Settings() {
       city: string | null;
       whatsappE164: string;
       logoKey: string | null;
+      deliveryTerms: string | null;
+      paymentTerms: string | null;
+      rulesAcceptedAt: Date;
     };
     origin: string;
     error: string | null;
@@ -115,6 +118,8 @@ export default function Settings() {
   const [title, setTitle] = useState(store.title);
   const [description, setDescription] = useState(store.description ?? "");
   const [city, setCity] = useState(store.city ?? "");
+  const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
+  const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164.replace(/^\+/, ""));
   /** Valid international digits for the "test my chat" link, or null while the
    *  field holds something WhatsApp could not route. Local-format numbers
@@ -148,6 +153,8 @@ export default function Settings() {
           title: title.trim(),
           description: description.trim() || null,
           city: city.trim() || null,
+          deliveryTerms: deliveryTerms.trim() || null,
+          paymentTerms: paymentTerms.trim() || null,
           whatsappE164: e164,
         }),
       });
@@ -203,6 +210,18 @@ export default function Settings() {
         <Typography variant="body2" color="text.secondary">
           What buyers see on your storefront and WhatsApp enquiries.
         </Typography>
+        {/* Clickwrap has a receipt: the date the rules were accepted at store
+            creation, so "I never agreed to that" is a question with an
+            answer. */}
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+          Merchant rules accepted{" "}
+          {store.rulesAcceptedAt.toLocaleDateString("en-NG", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
+          , at store creation.
+        </Typography>
       </Box>
 
       <Card variant="outlined">
@@ -229,6 +248,29 @@ export default function Settings() {
               fullWidth
               value={city}
               onChange={(e) => setCity(e.target.value)}
+            />
+            {/* The trade terms, editable where everything else about the store
+                is editable. They render above the chat button on the store
+                page — the place a buyer decides whether a chat is safe. */}
+            <TextField
+              label="How you deliver"
+              fullWidth
+              multiline
+              minRows={2}
+              value={deliveryTerms}
+              onChange={(e) => setDeliveryTerms(e.target.value)}
+              helperText="Shown on your store page above the chat button."
+              slotProps={{ htmlInput: { maxLength: 400 } }}
+            />
+            <TextField
+              label="How you accept payment"
+              fullWidth
+              multiline
+              minRows={2}
+              value={paymentTerms}
+              onChange={(e) => setPaymentTerms(e.target.value)}
+              helperText="Buyers are warned never to pay in advance for goods they have not seen. Your terms are what they compare a chat against."
+              slotProps={{ htmlInput: { maxLength: 400 } }}
             />
             {/* The single highest-consequence field in the product. Every
                 "Chat to buy" bubble on the storefront opens a conversation with

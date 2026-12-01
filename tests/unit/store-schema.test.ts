@@ -24,9 +24,37 @@ describe("store schemas", () => {
       slug: "mary-fashion",
       city: "Port Harcourt",
       whatsappE164: "+2348012345678",
+      rulesAccepted: true,
     });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.country).toBe("NG");
+  });
+
+  it("refuses to create a store without clickwrap assent", () => {
+    // The rules are a contract, not a notice: absent, false and the string
+    // "true" all fail, and the failure names the missing assent.
+    const base = {
+      businessName: "Mary Fashion Store",
+      slug: "mary-fashion",
+      whatsappE164: "+2348012345678",
+    };
+    const missing = createStoreSchema.safeParse(base);
+    expect(missing.success).toBe(false);
+    const declined = createStoreSchema.safeParse({ ...base, rulesAccepted: false });
+    expect(declined.success).toBe(false);
+    const stringly = createStoreSchema.safeParse({ ...base, rulesAccepted: "true" });
+    expect(stringly.success).toBe(false);
+  });
+
+  it("caps the trade terms at 400 characters", () => {
+    const result = createStoreSchema.safeParse({
+      businessName: "Mary Fashion Store",
+      slug: "mary-fashion",
+      whatsappE164: "+2348012345678",
+      rulesAccepted: true,
+      deliveryTerms: "x".repeat(401),
+    });
+    expect(result.success).toBe(false);
   });
 
   it("rejects a payload without a valid phone", () => {

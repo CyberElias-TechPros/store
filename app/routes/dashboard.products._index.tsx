@@ -1,12 +1,18 @@
 import {
+  Alert,
   Box,
   Button,
   Card,
   CardContent,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Stack,
   Switch,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useState } from "react";
@@ -16,10 +22,17 @@ import {
   useRevalidator,
   useRouteLoaderData,
 } from "react-router";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { requireDashboardUser } from "../guards";
+import { listStoresForUser } from "~/modules/auth/session";
+import { createAppeal } from "~/modules/moderation/appeals";
+import { ApiError } from "~/lib/http";
 import { listProductsForUser } from "~/modules/products/service";
+import { listAppealStatusForStore } from "~/modules/moderation/appeals";
+import { redirect } from "react-router";
+import { and, gte, inArray } from "drizzle-orm";
+import { dailyStats } from "~/lib/db/schema";
 import { toggleStock } from "~/modules/products/schema";
 import { variantUrl } from "~/modules/products/images";
 import { EmptyState } from "~/ui/components/EmptyState";
@@ -36,7 +49,64 @@ export const meta: MetaFunction = () => [
 export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);
   const products = await listProductsForUser(db, user.id);
-  return { products };
+  const url = new URL(args.request.url);
+  const mine = await listStoresForUser(db, user.id);
+  // The latest word on each enforced listing, so the row can say "appeal
+  // open" instead of offering a button that would 409.
+  const appealStatus = mine[0] ? await listAppealStatusForStore(db, mine[0].id) : {};
+  // Fourteen days of enquiry movement per listing, from the nightly rollup —
+  // the shape of a fortnight, not a click log: shoppers stay untracked, and a
+  // merchant still sees "Tuesday doubled" without us storing a single visit.
+  const since = new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10);
+  const ids = products.map((p) => p.id);
+  const stats = ids.length
+    ? await db
+        .select({
+          productId: dailyStats.productId,
+          day: dailyStats.day,
+          waClicks: dailyStats.waClicks,
+        })
+        .from(dailyStats)
+        .where(and(gte(dailyStats.day, since), inArray(dailyStats.productId, ids)))
+    : [];
+  const trend: Record<string, Record<string, number>> = {};
+  for (const row of stats) {
+    (trend[row.productId] ??= {})[row.day] = row.waClicks;
+  }
+  return {
+    products,
+    appealStatus,
+    trend,
+    notice: url.searchParams.get("error") ?? url.searchParams.get("appealed"),
+  };
+}
+
+/**
+ * The catalogue's one document action: opening an appeal against a hiding.
+ * Everything else on this screen is a JSON patch, but an appeal is a statement
+ * a merchant makes on the record — it gets a form, a redirect, and a row in the
+ * admin queue, not a fetch() whose failure nobody sees.
+ */
+export async function action(args: ActionFunctionArgs) {
+  const { db, user } = await requireDashboardUser(args);
+  const form = await args.request.formData();
+  if (form.get("intent") !== "appeal") throw new Response("Not found", { status: 404 });
+  const mine = await listStoresForUser(db, user.id);
+  if (!mine[0]) throw redirect("/dashboard/onboarding");
+  try {
+    await createAppeal(db, {
+      storeId: mine[0].id,
+      targetType: "product",
+      targetId: String(form.get("productId") ?? ""),
+      message: String(form.get("message") ?? ""),
+    });
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw redirect(`/dashboard/products?error=${encodeURIComponent(err.message)}`);
+    }
+    throw err;
+  }
+  throw redirect("/dashboard/products?appealed=1");
 }
 
 type ApiBody = { success: boolean; error?: { message: string } };
@@ -53,13 +123,56 @@ type ApiBody = { success: boolean; error?: { message: string } };
  */
 type FilterKey = "all" | "live" | "sold_out" | "draft" | "hidden";
 
+/**
+ * A fortnight of enquiry clicks as twelve millimetres of polyline.
+ *
+ * Deliberately crude: no axes, no tooltip, no chart library — the question it
+ * answers is "is this line flat, rising or falling?", and a merchant answers
+ * it glancingly. The data is the nightly rollup, so it costs one indexed read
+ * and stores nothing about any shopper.
+ */
+function Sparkline({ days }: { days: number[] }) {
+  const max = Math.max(...days, 1);
+  const w = 84;
+  const h = 22;
+  const pts = days
+    .map(
+      (v, i) =>
+        `${((i / (days.length - 1)) * w).toFixed(1)},${(h - 2 - (v / max) * (h - 4)).toFixed(1)}`,
+    )
+    .join(" ");
+  const total = days.reduce((a, b) => a + b, 0);
+  return (
+    <Box
+      component="svg"
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      role="img"
+      aria-label={`${total} enquiries in the last 14 days`}
+      sx={{ color: "text.secondary", display: { xs: "none", sm: "block" } }}
+    >
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </Box>
+  );
+}
+
+function trendDays(trend: Record<string, number> | undefined): number[] {
+  const out: number[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const day = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10);
+    out.push(trend?.[day] ?? 0);
+  }
+  return out;
+}
+
 function nextMove(product: ProductListItem): string | null {
   // "Hidden" is not "draft": one is the vendor's own choice, the other is a
   // moderation decision, and the merchant rules promise the vendor can see which
   // is which ("your dashboard still shows the listing, marked as hidden") plus
   // the two ways out — correct it and republish, or appeal to support.
   if (product.status === "hidden")
-    return "Hidden by moderation — off every public page and the sitemaps. Correct it and republish it yourself, or write to support to appeal.";
+    return "Hidden by moderation — off every public page and the sitemaps. Correct it and republish it yourself, or appeal here: a person on the moderation team reads every appeal and the decision lands on this row.";
   if (product.status === "draft")
     return "Draft — nobody can see this. Publish it when the price and photo are right.";
   if (product.stockStatus === "out_of_stock")
@@ -70,12 +183,14 @@ function nextMove(product: ProductListItem): string | null {
 }
 
 export default function ProductList() {
-  const { products } = useLoaderData() as { products: ProductListItem[] };
+  const { products, appealStatus, trend, notice } = useLoaderData<typeof loader>();
   const { stores } = useRouteLoaderData("routes/dashboard") as DashboardLoaderData;
   const revalidator = useRevalidator();
   const { show } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [appealFor, setAppealFor] = useState<string | null>(null);
+  const [appealMsg, setAppealMsg] = useState("");
 
   const counts = {
     all: products.length,
@@ -216,6 +331,14 @@ export default function ProductList() {
         </Card>
       ) : null}
 
+      {notice ? (
+        <Alert severity={notice === "1" ? "success" : "error"}>
+          {notice === "1"
+            ? "Appeal sent — the moderation queue has it, and the decision will show on this row."
+            : notice}
+        </Alert>
+      ) : null}
+
       {visible.map((product) => {
         const thumb = product.images[0];
         const busy = busyId === product.id;
@@ -287,12 +410,40 @@ export default function ProductList() {
                       }
                       variant="outlined"
                     />
+                    {/* The appeal state, on the row it concerns: an open
+                        appeal replaces the button (a second one would 409),
+                        and a decided one says which way it went. */}
+                    {product.status === "hidden" ? (
+                      appealStatus[`product:${product.id}`] ? (
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          color={
+                            appealStatus[`product:${product.id}`] === "open" ? "warning" : "default"
+                          }
+                          label={`appeal ${appealStatus[`product:${product.id}`]}`}
+                        />
+                      ) : (
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            setAppealFor(product.id);
+                            setAppealMsg("");
+                          }}
+                        >
+                          Appeal
+                        </Button>
+                      )
+                    ) : null}
                   </Stack>
-                  <PriceTag
-                    amountMinor={product.priceMinor}
-                    currency={product.currency}
-                    size="sm"
-                  />
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                    <PriceTag
+                      amountMinor={product.priceMinor}
+                      currency={product.currency}
+                      size="sm"
+                    />
+                    <Sparkline days={trendDays(trend[product.id])} />
+                  </Stack>
                   {move ? (
                     <Typography
                       variant="caption"
@@ -365,6 +516,44 @@ export default function ProductList() {
           </Card>
         );
       })}
+      {/* A document form, not a fetch(): an appeal is a statement on the
+          record, and it must survive a flaky connection the same way the
+          report form does. */}
+      <Dialog open={appealFor !== null} onClose={() => setAppealFor(null)} fullWidth maxWidth="sm">
+        {/* action="?index": this module is the index route under
+            /dashboard/products, and a document POST without ?index lands on
+            the parent layout — which has no action and answers 405. */}
+        <form method="post" action="?index">
+          <input type="hidden" name="intent" value="appeal" />
+          <input type="hidden" name="productId" value={appealFor ?? ""} />
+          <DialogTitle>Appeal this hiding</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              A person on the moderation team reads every appeal. Say what we got wrong — the
+              listing, the rule you believe it meets, and anything we should look at. Overturning
+              republishes the listing; upholding leaves the hiding in place with your note on the
+              trail.
+            </Typography>
+            <TextField
+              label="Your appeal"
+              name="message"
+              fullWidth
+              multiline
+              minRows={4}
+              value={appealMsg}
+              onChange={(e) => setAppealMsg(e.target.value)}
+              helperText="At least a sentence — 20 characters."
+              slotProps={{ htmlInput: { maxLength: 2000 } }}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setAppealFor(null)}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={appealMsg.trim().length < 20}>
+              Send appeal
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
     </Stack>
   );
 }

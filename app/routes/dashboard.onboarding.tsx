@@ -3,9 +3,11 @@ import {
   Box,
   Button,
   Card,
+  Checkbox,
   CardContent,
   Chip,
   CircularProgress,
+  FormControlLabel,
   Grid,
   MenuItem,
   Stack,
@@ -13,7 +15,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
-import { redirect, useLoaderData, useNavigate } from "react-router";
+import { Link as RouterLink, redirect, useLoaderData, useNavigate } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -106,6 +108,11 @@ export default function Onboarding() {
   const [logoKey, setLogoKey] = useState<string | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deliveryTerms, setDeliveryTerms] = useState("");
+  const [paymentTerms, setPaymentTerms] = useState("");
+  // Clickwrap: the store cannot be created until this is ticked, and the API
+  // refuses too — a client-side gate alone is a suggestion.
+  const [rulesAccepted, setRulesAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Slug derives from the business name until the vendor edits it (render-time
@@ -210,6 +217,9 @@ export default function Onboarding() {
         whatsappE164,
         categoryId,
         ...(logoKey ? { logoKey } : {}),
+        rulesAccepted,
+        ...(deliveryTerms.trim() ? { deliveryTerms: deliveryTerms.trim() } : {}),
+        ...(paymentTerms.trim() ? { paymentTerms: paymentTerms.trim() } : {}),
       });
       if (!body.success) {
         setError(body.error.message ?? "Could not create your store.");
@@ -395,6 +405,52 @@ export default function Onboarding() {
                     }}
                   />
 
+                  {/* The store's own trade terms, offered at the moment the
+                      merchant is thinking about how they sell. Optional: an
+                      empty field renders nothing on the store page. */}
+                  <TextField
+                    label="How you deliver (optional)"
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    value={deliveryTerms}
+                    onChange={(e) => setDeliveryTerms(e.target.value)}
+                    placeholder="e.g. Same-day within Lagos by bike, ₦2,000; nationwide in 2–4 days."
+                    helperText="Shown on your store page above the chat button, where a buyer reads it before agreeing to anything."
+                    slotProps={{ htmlInput: { maxLength: 400 } }}
+                  />
+                  <TextField
+                    label="How you accept payment (optional)"
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    value={paymentTerms}
+                    onChange={(e) => setPaymentTerms(e.target.value)}
+                    placeholder="e.g. Cash on delivery inside Lagos; transfer only for out-of-state orders, posted the same day."
+                    helperText="Buyers are warned never to pay in advance for goods they have not seen. Your terms are what they compare a chat against."
+                    slotProps={{ htmlInput: { maxLength: 400 } }}
+                  />
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={rulesAccepted}
+                        onChange={(e) => setRulesAccepted(e.target.checked)}
+                        required
+                      />
+                    }
+                    label={
+                      <Typography component="span" variant="body2">
+                        I have read and agree to the{" "}
+                        <RouterLink to="/merchant-rules" style={{ fontWeight: 700 }}>
+                          merchant rules
+                        </RouterLink>
+                        , including that {BRAND_NAME} never handles payments, and that listings or
+                        stores which break the rules are hidden or suspended with the reason on
+                        record.
+                      </Typography>
+                    }
+                  />
+
                   <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
                     {logoPreview ? (
                       <Box
@@ -425,7 +481,7 @@ export default function Onboarding() {
                     <Button
                       variant="contained"
                       size="large"
-                      disabled={!step1Valid || submitting}
+                      disabled={!step1Valid || !rulesAccepted || submitting}
                       onClick={submit}
                       startIcon={
                         submitting ? <CircularProgress size={16} color="inherit" /> : undefined

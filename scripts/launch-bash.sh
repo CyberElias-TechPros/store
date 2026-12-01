@@ -108,19 +108,19 @@ check "the tampered token signed nobody in" "None" "$(curl -s -b "$JAR_SHOPPER" 
 echo
 echo "== 3. Store creation =="
 CAT_ID=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]['id']")
-SID_A=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Store $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_A=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Store $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 [[ -n "$SID_A" && "$SID_A" != "None" ]] && check "a vendor can create a store" ok ok || { check "a vendor can create a store" ok "no id returned"; echo "cannot continue"; exit 1; }
 check "a new store is published, not stuck in draft" "published" "$(d1v "SELECT status AS v FROM stores WHERE id='$SID_A'" "v")"
 check "a vendor who already has a store is sent to the dashboard" "302" "$(status_b "$BASE/dashboard/onboarding" "$JAR_A")"
 check "the storefront is publicly reachable" "200" "$(status "$BASE/store/$SLUG_A")"
-DUP=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Dupe $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}")
+DUP=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Dupe $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}")
 check "a taken slug is refused, not silently suffixed" "false" "$(printf '%s' "$DUP" | jqv "['success']")"
 check "the refusal says the store already exists" "STORE_EXISTS" "$(printf '%s' "$DUP" | jqv "['error']['code']")"
 note "one store per merchant in v1, and stores carry no category_id column at all —"
 note "the API accepts categoryId on store creation and ignores it. Asserting a"
 note "category error here would be asserting a column that does not exist."
 login "$EMAIL_B" "$JAR_B" >/dev/null || exit 1
-SID_B=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"M6 Rival $TS\",\"slug\":\"$SLUG_B\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_B=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"M6 Rival $TS\",\"slug\":\"$SLUG_B\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 [[ -n "$SID_B" && "$SID_B" != "None" ]] && check "a second vendor can create their own store" ok ok || check "a second vendor can create their own store" ok "no id returned"
 
 echo
@@ -356,7 +356,7 @@ echo "== 14. Account deletion =="
 login "$EMAIL_C" "$JAR_C" >/dev/null || exit 1
 UID_C=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_C'" "v")
 [[ -n "$UID_C" && "$UID_C" != "None" ]] && check "vendor C has an account to delete" ok ok || check "vendor C has an account to delete" ok "no id returned"
-SID_C=$(api "$JAR_C" "/api/v1/stores" POST "{\"businessName\":\"M6 Deleting $TS\",\"slug\":\"$SLUG_C\",\"whatsappE164\":\"+2348055551234\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_C=$(api "$JAR_C" "/api/v1/stores" POST "{\"businessName\":\"M6 Deleting $TS\",\"slug\":\"$SLUG_C\",\"whatsappE164\":\"+2348055551234\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 PID_C=$(api "$JAR_C" "/api/v1/products" POST "{\"name\":\"M6 Doomed Product $TS\",\"priceMinor\":250000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 PSLUG_C=$(d1v "SELECT slug AS v FROM products WHERE id='$PID_C'" "v")
 check "the account to be deleted has a live storefront" "200" "$(status "$BASE/store/$SLUG_C")"
@@ -909,6 +909,68 @@ else
 fi
 contains "the pages sitemap lists /buyer-safety" "$(page "$BASE/sitemap-pages.xml")" "/buyer-safety"
 contains "and the footer offers it from every page" "$HOME_CLEAN" 'href="/buyer-safety"'
+
+echo
+echo "== 23. Assent before existence, terms before chat, appeals before email =="
+# The merchant rules are a contract, not a notice: the onboarding checkbox is a
+# courtesy, the schema is the law. Absent, false and stringly-true all fail.
+NOASSENT=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"No Assent $TS\",\"slug\":\"no-assent-$TS\",\"whatsappE164\":\"+2348012340000\"}")
+check "a store cannot be created without clicking the rules" "VALIDATION_ERROR" \
+  "$(printf '%s' "$NOASSENT" | jqv "['error']['code']")"
+contains "and the refusal names the missing assent" "$NOASSENT" "accept the merchant rules"
+check "the assent landed on the store row" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM stores WHERE id='$SID_A' AND rules_accepted_at IS NOT NULL" "n")"
+
+# The store's own trade terms, patched through the tenant-guarded API and read
+# back on the public page — above the chat button, where they change decisions.
+api "$JAR_A" "/api/v1/stores/$SID_A" PATCH "{\"deliveryTerms\":\"Same-day within Lagos by bike. $TS\",\"paymentTerms\":\"Cash on delivery inside Lagos.\"}" >/dev/null
+STORE_TERMS=$(page "$BASE/store/$SLUG_A")
+contains "the store page shows the merchant's delivery terms" "$STORE_TERMS" "Same-day within Lagos by bike."
+contains "and the payment terms" "$STORE_TERMS" "Cash on delivery inside Lagos."
+contains "under a heading a buyer can scan" "$STORE_TERMS" "How this store trades"
+
+# The appeal loop: report, hide, appeal from the catalogue, decide in the queue.
+curl -s -o /dev/null -A "$UA" -X POST "$BASE/report/$PSLUG2" \
+  --data-urlencode "reason=scam-or-fraud" --data-urlencode "note=Appeal loop probe. $TS"
+RID2=$(d1v "SELECT id AS v FROM reports WHERE target_id='$PID2' AND status='open' ORDER BY created_at DESC LIMIT 1" "v")
+check "a fresh report opens the loop" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM reports WHERE id='$RID2'" "n")"
+check "hiding for the appeal loop redirects" "302" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
+     --data-urlencode "reportId=$RID2" --data-urlencode "targetId=$PID2" \
+     --data-urlencode "targetType=product" --data-urlencode "intent=hide" \
+     --data-urlencode "reasonText=Appeal-loop hiding. $TS")"
+APPEAL=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/products?index" \
+  --data-urlencode "intent=appeal" --data-urlencode "productId=$PID2" \
+  --data-urlencode "message=This listing is authentic stock with receipts; the report misread the brand label on the clasp. $TS")
+check "the merchant can appeal from the catalogue" "302" "$APPEAL"
+AID=$(d1v "SELECT id AS v FROM appeals WHERE target_id='$PID2' AND status='open' LIMIT 1" "v")
+check "the appeal lands open" "open" "$(d1v "SELECT status AS v FROM appeals WHERE id='$AID'" "v")"
+contains "the catalogue row says an appeal is open" "$(page_b "$BASE/dashboard/products" "$JAR_A")" "appeal open"
+contains "the admin queue carries the listing's name" "$(page_b "$BASE/dashboard/appeals" "$JAR_ADMIN")" "$P2_NAME"
+check "overturning redirects" "302" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/appeals" \
+     --data-urlencode "intent=overturn" --data-urlencode "appealId=$AID")"
+check "and republishes in the same transaction" "published" \
+  "$(d1v "SELECT status AS v FROM products WHERE id='$PID2'" "v")"
+check "the appeal closes as overturned" "overturned" "$(d1v "SELECT status AS v FROM appeals WHERE id='$AID'" "v")"
+check "the decision wrote the audit trail" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM audit_logs WHERE action='appeal.overturned' AND target='$PID2'" "n")"
+LOC2=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/products?index" \
+  --data-urlencode "intent=appeal" --data-urlencode "productId=$PID2" \
+  --data-urlencode "message=Nothing is enforced any more, so this appeal has nothing at all to stand on. $TS")
+contains "a live listing cannot be appealed, and the refusal travels" "$LOC2" "nothing%20to%20appeal"
+
+# The nightly dead-man: once the rollup has ever run, a missing yesterday is a
+# dead cron, and the audit page says so instead of quietly ageing.
+OLD_DAY=$(date -u -d '2 days ago' +%F)
+# Reset first: §6 runs the rollup, so yesterday's row exists by now — and a
+# present yesterday is exactly what would hide the dead-man banner.
+d1 "DELETE FROM daily_stats" >/dev/null
+d1 "INSERT INTO daily_stats (day, product_id, store_id, views, wa_clicks) VALUES ('$OLD_DAY','$PID2','$SID_A',1,1)" >/dev/null
+contains "the audit page warns when the nightly row is missing" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
+d1 "DELETE FROM daily_stats WHERE day='$OLD_DAY'" >/dev/null
+absent "and goes quiet on a database the rollup never ran on" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
 
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:

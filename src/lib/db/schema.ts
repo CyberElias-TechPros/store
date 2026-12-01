@@ -101,10 +101,55 @@ export const stores = sqliteTable(
       .default("draft"),
     waClicks: integer("wa_clicks").notNull().default(0),
     viewCount: integer("view_count").notNull().default(0),
+    /**
+     * When the merchant ticked the merchant-rules checkbox at store creation.
+     * Clickwrap: without a recorded assent the rules are a notice, not an
+     * agreement. Stores created before the field existed were backfilled by
+     * migration 0004 with their creation time (pre-launch: no store had seen
+     * rules it never assented to).
+     */
+    rulesAcceptedAt: integer("rules_accepted_at", { mode: "timestamp_ms" }).notNull(),
+    /** How this store delivers, in the merchant's own words. Shown above the
+     *  chat CTA so a buyer learns the terms before the conversation, not
+     *  inside it. Optional: an empty field simply renders nothing. */
+    deliveryTerms: text("delivery_terms"),
+    /** How this store expects to be paid — the sentence the advance-payment
+     *  warning tells buyers to compare the chat against. */
+    paymentTerms: text("payment_terms"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index("stores_merchant_idx").on(t.merchantId)],
+);
+
+/**
+ * Merchant appeals against enforcement (hide / suspend).
+ *
+ * Enforcement already wrote the audit log and named the support email as the
+ * appeal path; this is that path given a shape inside the product, so an appeal
+ * is a row a human can queue, decide and leave a trail on — instead of an
+ * email thread nobody can count. An appeal only exists against something that
+ * was actually enforced, and overturning it republishes the target through the
+ * same statement batch that writes the audit row.
+ */
+export const appeals = sqliteTable(
+  "appeals",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    targetType: text("target_type", { enum: ["product", "store"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    message: text("message").notNull(),
+    status: text("status", { enum: ["open", "upheld", "overturned"] })
+      .notNull()
+      .default("open"),
+    decidedByUserId: text("decided_by_user_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("appeals_store_idx").on(t.storeId), index("appeals_status_idx").on(t.status)],
 );
 
 export const categories = sqliteTable(
@@ -262,6 +307,7 @@ export type User = typeof users.$inferSelect;
 export type Merchant = typeof merchants.$inferSelect;
 export type Store = typeof stores.$inferSelect;
 export type Product = typeof products.$inferSelect;
+export type Appeal = typeof appeals.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type DailyStat = typeof dailyStats.$inferSelect;
 export type StatsCursor = typeof statsCursors.$inferSelect;

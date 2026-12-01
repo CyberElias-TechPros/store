@@ -28,6 +28,8 @@ export type PublicStore = {
   logoKey: string | null;
   viewCount: number;
   createdAt: Date;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
 };
 
 export type PublicProductSummary = {
@@ -91,6 +93,8 @@ export async function getPublishedStoreBySlug(
     logoKey: row.logoKey,
     viewCount: row.viewCount,
     createdAt: row.createdAt,
+    deliveryTerms: row.deliveryTerms,
+    paymentTerms: row.paymentTerms,
   };
 }
 

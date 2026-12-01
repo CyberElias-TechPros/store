@@ -81,27 +81,40 @@ the copy is the contract.
   That is lawful and slow; a self-serve export for merchants exists only as
   account deletion (`/dashboard/settings`, §14).
 
-## 6. Product gaps I would queue next, in order
+## 6. Product gaps — queued, then closed
 
-1. **Merchant terms acceptance at store creation** — a required checkbox on
-   `/dashboard/onboarding` storing `rules_accepted_at` on the store row
-   (schema migration + API field + a gate assertion). Clickwrap is cheap;
-   arguing about it later is not.
-2. **Per-store delivery and payment terms** (free-text fields on the store,
-   shown on the store page above the chat CTA). Buyers currently learn delivery
-   terms only inside the chat — the exact moment the advance-payment warning is
-   trying to protect.
-3. **Seller-side enquiry view** — enquiries are counted and attributed to days,
-   but a vendor cannot read the list of "who clicked what when" beyond totals.
-4. **Search relevance tuning** — the measure-search gate proves recall and
+Closed since this document was first written (migration `0004`, gate §23):
+
+1. **Merchant terms clickwrap at store creation.** `stores.rules_accepted_at`
+   records the assent; `createStoreSchema` takes `rulesAccepted: z.literal(true)`
+   so absent, false and stringly-true all fail; onboarding carries the checkbox
+   and settings shows the receipt date.
+2. **Per-store delivery and payment terms.** Two optional 400-character fields,
+   editable in onboarding and settings, rendered on the store page above the
+   chat CTA under "How this store trades", and referenced by `/buyer-safety`.
+3. **Enquiry movement per listing.** A 14-day sparkline on
+   `/dashboard/products`, read from the nightly rollup — the shape of a
+   fortnight without storing a single shopper visit, which is the whole point
+   of counting events instead of people.
+4. **An in-product appeal path.** `appeals` table, an Appeal dialog on the
+   catalogue row, an admin queue at `/dashboard/appeals` whose overturn button
+   republishes in the same transaction that writes the audit row. The support
+   email remains for people who prefer it; the queue is for everyone else.
+5. **A dead-man's switch for the nightly rollup.** Once the cron has run at
+   least once, a missing yesterday raises a warning on `/dashboard/audit`
+   instead of ageing silently. An email alert still needs SMTP (§4).
+
+Still queued, deliberately:
+
+1. **Search relevance tuning** — the measure-search gate proves recall and
    empty-state behaviour; ranking is naive `LIKE`. Fine at launch corpus size,
-   wrong at ten thousand listings.
-5. **Structured data for offers** — Product/Offer JSON-LD exists on product
-   pages; store pages carry Organization-level markup only.
+   wrong at ten thousand listings. Tuning it before there is traffic to tune
+   against would be tuning blind.
+2. **Offer-level structured data on store pages** — product pages carry
+   Product/Offer JSON-LD; store pages carry Organization-level markup only.
 
-Each of these is deliberately *not* half-built here: they touch schema, copy
-sign-off or ranking behaviour, and shipping a stub would put an untrue sentence
-on a page the gates are designed to protect.
+The browser-level journey tests run in CI (`.github/workflows/ci.yml`, job
+`e2e`), alongside a `gates` job that runs both shell suites on every push.
 
 ## 7. What "done" means for the code today
 

@@ -220,6 +220,30 @@ export default function StorePage() {
                   </WhatsAppButton>
                 ) : null}
                 <ShareSheet url={canonical} statusText={statusText} title={store.title} />
+                {/* The store's own trade terms, in the merchant's words, at
+                    the one place they change a decision: above the button
+                    that starts the conversation where money gets discussed.
+                    Empty fields render nothing — the warning below covers
+                    every store, terms or no terms. */}
+                {store.deliveryTerms || store.paymentTerms ? (
+                  <dl className="mt-1 w-full max-w-xs space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed sm:max-w-sm">
+                    <dt className="font-semibold tracking-[0.08em] text-ink-muted uppercase">
+                      How this store trades
+                    </dt>
+                    {store.deliveryTerms ? (
+                      <dd className="text-ink-2">
+                        <span className="font-semibold text-ink">Delivery:</span>{" "}
+                        {store.deliveryTerms}
+                      </dd>
+                    ) : null}
+                    {store.paymentTerms ? (
+                      <dd className="text-ink-2">
+                        <span className="font-semibold text-ink">Payment:</span>{" "}
+                        {store.paymentTerms}
+                      </dd>
+                    ) : null}
+                  </dl>
+                ) : null}
                 {/* The hero line this replaces said "we never see the money" in
                     one clause; the notice says what a buyer should DO about it,
                     which is the sentence that prevents the loss. */}

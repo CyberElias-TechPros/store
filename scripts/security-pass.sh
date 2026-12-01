@@ -53,8 +53,13 @@ echo "== setup: two vendors, one store each =="
 login "$EMAIL_A" "$JAR_A" || { echo "login A failed"; exit 1; }
 login "$EMAIL_B" "$JAR_B" || { echo "login B failed"; exit 1; }
 CAT_ID=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]['id']")
-SID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec A Store\",\"slug\":\"sec-a-$TS\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
-SID_B=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec B Store\",\"slug\":\"sec-b-$TS\",\"whatsappE164\":\"+2348099999999\",\"city\":\"Kano\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec A Store\",\"slug\":\"sec-a-$TS\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
+SID_B=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec B Store\",\"slug\":\"sec-b-$TS\",\"whatsappE164\":\"+2348099999999\",\"city\":\"Kano\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
+# Clickwrap is an authorisation boundary, not a form nicety: an unauthenticated
+# JSON client must not be able to mint a store without the assent field.
+NOASSENT=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"No Assent\",\"slug\":\"no-assent-$TS\",\"whatsappE164\":\"+234801234000\"}")
+check "store creation without clickwrap assent is refused" "VALIDATION_ERROR" "$(printf '%s' "$NOASSENT" | jqv "['error']['code']")"
+
 PID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"name\":\"Sec A Widget $TS\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 SLUG_A=$(curl -s -b "$JAR_A" "$AUTH_BASE/api/v1/products/$PID_A" | jqv "['data']['product']['slug']")
 [[ "$SID_A" != "None" && "$SID_B" != "None" && "$PID_A" != "None" ]] && check "fixtures created" ok ok || check "fixtures created" ok "A=$SID_A B=$SID_B P=$PID_A"
