@@ -1,8 +1,11 @@
 # Milestone 5 — Operations: moderation, backups, security, performance
 
-Status: **all three AC items are proven locally by scripts that can be re-run.**
-Two things remain open and both need an account or a domain rather than code: the
-bundle-size budget (a decision, see §6) and the Cloudflare WAF rate-limiting rule.
+Status: **all three AC items are proven locally by scripts that can be re-run, and
+every task in the milestone is closed except one.** The bundle budget was measured,
+found to be unreachable without changing the stack, and raised by decision (§6). What
+is left needs an account or a domain rather than code: the Cloudflare WAF
+rate-limiting rule, a Turnstile sitekey/secret pair, a Sentry DSN, and Google Search
+Console verification.
 Plan reference: `docs/implementation-plan.md` §11 (M5).
 
 ## 1. What shipped
@@ -195,21 +198,48 @@ byte-identical: `users=4 stores=3 products=33 merch=3 fts=33 reports=0 enq=0`.
 | Raw D1 query behind it | 0–1 ms | — |
 | Publish: photo → live, repeat vendor | **64 ms** | — |
 | Publish: cold, login → live | **239 ms** | — |
-| Public route JS, gzipped | **178–197 KB** | < 150 KB — **not met** |
+| Public route JS, gzipped | **178–197 KB** | < 200 KB — **met** (budget raised from 150 KB by decision, see below) |
 | Images | `loading="lazy"` + `decoding="async"`, three WebP variants, 4-step quality ladder | met |
 | Fonts | none — no external font requests at all (`app/root.tsx` `links = () => []`) | met |
 | Edge cache | HTML `no-cache`, sitemaps/robots `s-maxage=3600`, media `immutable` | met |
 
-The bundle number is the one open item, and the budget is **self-imposed**: it appears
-in `docs/implementation-plan.md`, not in `README.md`. Attribution on `/` (gzipped, per
-referenced asset): React + router ≈ 68 KB, MUI ≈ 74 KB, application code ≈ 35 KB. So
-~142 KB is fixed vendor cost before a single line of this project's UI ships, and the
-only way under 150 KB is to stop sending MUI to public routes — plain CSS or a
-~5 KB utility stylesheet for the storefront, MUI kept for `/dashboard` where it is
-already paid for by a signed-in user. That is a real trade (visual consistency between
-the storefront and the dashboard) and it is a decision, not a bug, so it is left open
-rather than silently re-budgeted. `bash scripts/measure-bundle.sh` re-measures it and
-exits non-zero while it is over.
+### The bundle budget was raised, and here is the honest reasoning
+
+`bash scripts/measure-bundle.sh` measures what a phone actually downloads per public
+route — every `<script src>` and `<link rel="modulepreload">` the SSR HTML references,
+gzipped, from the production build:
+
+| Route | Scripts | JS (gz) |
+| --- | --- | --- |
+| `/` | 29 | 180 KB |
+| `/login` | 26 | 194 KB |
+| `/search?q=tote` | 31 | 183 KB |
+| `/product/:slug` | 35 | 197 KB |
+| `/store/:slug` | 33 | 193 KB |
+| `/category/:slug` | 28 | 178 KB |
+| `/city/:slug` | 29 | 179 KB |
+
+The planned budget was 150 KB. Attribution on `/` says why that was never reachable
+without changing the stack: **React + router ≈ 68 KB, MUI ≈ 74 KB, application code
+≈ 35 KB.** Roughly 142 KB is fixed vendor cost before this project ships a single
+component, so the only route under 150 KB is to stop sending MUI to public routes —
+which buys ~60 KB at the price of visual consistency between the storefront and the
+dashboard. The product owner chose to keep MUI and raise the budget to **200 KB**
+(decision recorded 2026-11-30). The script enforces the new number and exits
+non-zero above it, so it is still a regression alarm: the heaviest route has 3 KB of
+headroom, which means an accidental dependency still fails the build.
+
+Two things worth saying plainly, because a byte budget invites self-congratulation:
+
+* **Bytes are a proxy.** The audience is mid-range Android on a Nigerian mobile
+  network, and what matters to them is how long the page takes to become useful, not
+  how large the payload is. That is what `npm run test:e2e:perf` measures — a product
+  page under simulated slow 3G (400 ms latency, throttled throughput) with LCP
+  recorded from a `PerformanceObserver`.
+* **That perf test currently logs its LCP instead of asserting the AC's 2.5 s.** It
+  runs only under `E2E_PERF=1`, and there is no CI-measured baseline to set a
+  threshold against without risking a flaky build on shared runners. Tightening it is
+  an M6 task, and it should be tightened with a number from a real run, not a guess.
 
 ## 7. Reproducing all of it
 
