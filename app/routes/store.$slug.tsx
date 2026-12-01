@@ -24,8 +24,8 @@ import {
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
-import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
 import { ChatIcon, GridIcon, MapPinIcon, PackageIcon } from "~/ui/components/icons";
 
@@ -224,6 +224,15 @@ export default function StorePage() {
                     one clause; the notice says what a buyer should DO about it,
                     which is the sentence that prevents the loss. */}
                 <PaymentNotice className="mt-1 w-full max-w-xs sm:max-w-sm" />
+                {/* A buyer scammed by a shop needs a door into moderation that
+                    is not a single listing. Small and quiet on purpose — it is
+                    an exit, not a feature. */}
+                <RouterLink
+                  to={`/report/store/${store.slug}`}
+                  className="text-xs font-semibold text-ink-muted underline-offset-4 transition-colors hover:text-clay-deep hover:underline"
+                >
+                  Report this store
+                </RouterLink>
               </div>
             </div>
           </div>

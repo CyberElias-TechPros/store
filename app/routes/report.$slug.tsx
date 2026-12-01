@@ -6,6 +6,7 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { products, stores } from "~/lib/db/schema";
 import { guardLoader } from "../guards";
+import { ReportForm } from "~/ui/components/ReportForm";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, FlagIcon, ShieldIcon } from "~/ui/components/icons";
 import {
@@ -160,72 +161,13 @@ export default function ReportPage() {
             </p>
           </div>
         ) : (
-          <div className="mt-6 rounded-card border border-line bg-card p-6 shadow-card">
-            <p className="rounded-2xl bg-paper px-4 py-3 text-sm">
-              <strong className="font-semibold text-ink">{data.target.name}</strong>
-              <span className="text-ink-muted"> · {data.store.title}</span>
-            </p>
-
-            {/* A plain document POST: reporting a dangerous listing has to work
-                with JavaScript off and for somebody in a hurry. */}
-            <form method="post" className="mt-5">
-              <fieldset>
-                <legend className="text-xs font-semibold tracking-[0.08em] text-ink-muted uppercase">
-                  What is wrong with it?
-                </legend>
-                <div className="mt-3 space-y-2">
-                  {data.reasons.map((r) => (
-                    <label
-                      key={r.value}
-                      className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3 text-sm transition-colors has-checked:border-green has-checked:bg-green-soft"
-                    >
-                      <input
-                        type="radio"
-                        name="reason"
-                        value={r.value}
-                        required
-                        className="size-4 accent-green-deep"
-                      />
-                      {r.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className="mt-5">
-                <label
-                  htmlFor="note"
-                  className="mb-1.5 block text-xs font-semibold tracking-[0.08em] text-ink-muted uppercase"
-                >
-                  Anything we should know? (optional)
-                </label>
-                <textarea
-                  id="note"
-                  name="note"
-                  rows={3}
-                  maxLength={1000}
-                  placeholder="What did you notice, and where in the listing?"
-                  className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-green"
-                />
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <button
-                  type="submit"
-                  className="press inline-flex items-center gap-2 rounded-full bg-clay-deep px-5 py-3 text-sm font-bold text-paper transition-colors hover:bg-clay-ink"
-                >
-                  <FlagIcon className="size-4" />
-                  Send report
-                </button>
-                <a
-                  href={`/product/${data.target.slug}`}
-                  className="press rounded-full px-4 py-3 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
-                >
-                  Cancel
-                </a>
-              </div>
-            </form>
-          </div>
+          <ReportForm
+            reasons={data.reasons}
+            targetName={data.target.name}
+            targetLine={data.store.title}
+            cancelHref={`/product/${data.target.slug}`}
+            notePlaceholder="What did you notice, and where in the listing?"
+          />
         )}
 
         <p className="mt-6 flex gap-2.5 text-xs leading-relaxed text-ink-muted">

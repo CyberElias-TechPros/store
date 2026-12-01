@@ -294,6 +294,18 @@ curl -s -o /dev/null -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?i
   --data-urlencode "targetType=product" --data-urlencode "intent=publish" --data-urlencode "reasonText=Appeal upheld. $TS"
 check "a hide is reversible" "200" "$(status "$BASE/product/$PSLUG2")"
 
+# A store-level report: the scam that hurts worst is rarely one listing but a
+# shop whose whole catalogue is bait, and the moderation backend has always
+# accepted store targets. The door into it is public, unauthenticated, and shares
+# the listing form's rate-limit bucket.
+check "a shopper can report a whole store without signing in" "200" "$(status "$BASE/report/store/$SLUG_A")"
+check "the store report is accepted" "302" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -X POST "$BASE/report/store/$SLUG_A" --data-urlencode "reason=scam-or-fraud" --data-urlencode "note=Whole catalogue is bait. $TS")"
+check "and lands as a store-targeted row" "store" \
+  "$(d1v "SELECT target_type AS v FROM reports WHERE target_id='$SID_A' AND status='open' ORDER BY created_at DESC LIMIT 1" "v")"
+d1 "DELETE FROM reports WHERE target_id='$SID_A' AND status='open'" >/dev/null
+check "an unknown store cannot be reported" "404" "$(status "$BASE/report/store/no-such-shop-$TS")"
+contains "the store page offers the door into moderation" "$(page "$BASE/store/$SLUG_A")" "Report this store"
 
 echo
 echo "== 12. Merchant suspension =="
