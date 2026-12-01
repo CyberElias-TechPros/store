@@ -153,6 +153,14 @@ export default function CategoryPage() {
                   : `No ${category.name.toLowerCase()} products have been published yet.`
               }
               icon={<SearchIcon className="size-7" />}
+              action={
+                <RouterLink
+                  to="/"
+                  className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
+                >
+                  Browse everything on {BRAND_NAME}
+                </RouterLink>
+              }
             />
           </div>
         ) : (

@@ -363,7 +363,14 @@ export default function SearchPage() {
                       >
                         Clear all filters
                       </RouterLink>
-                    ) : undefined
+                    ) : (
+                      <RouterLink
+                        to="/"
+                        className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
+                      >
+                        Browse the marketplace
+                      </RouterLink>
+                    )
                   }
                 />
               </div>

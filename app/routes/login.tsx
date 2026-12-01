@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLoaderData } from "react-router";
+import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { cx } from "~/ui/cx";
@@ -82,7 +82,7 @@ export default function Login() {
         {/* The left column is the argument, not decoration: a vendor deciding
             whether to hand over an email address should see what they get. */}
         <div className="hidden lg:block">
-          <p className="flex items-center gap-2.5">
+          <RouterLink to="/" className="flex items-center gap-2.5">
             <span className="grid size-9 place-items-center rounded-xl bg-wa text-ink">
               <WhatsAppIcon className="size-4.5" />
             </span>
@@ -90,7 +90,7 @@ export default function Login() {
               {BRAND_NAME}
               <span className="text-wa">.</span>
             </span>
-          </p>
+          </RouterLink>
           <h2 className="mt-8 font-display text-4xl leading-tight font-extrabold tracking-tight">
             Your catalogue,
             <span className="block text-wa">live in a minute.</span>
@@ -117,7 +117,15 @@ export default function Login() {
 
         <div className="mx-auto w-full max-w-md">
           <div className="rounded-3xl border border-line bg-paper p-6 text-ink shadow-lift sm:p-8">
-            <span className="grid size-11 place-items-center rounded-2xl bg-ink text-wa lg:hidden">
+            {/* This screen has no site chrome, so it carries its own way out:
+                nobody should ever be isolated on a sign-in form. */}
+            <RouterLink
+              to="/"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
+            >
+              ← Back to {BRAND_NAME}
+            </RouterLink>
+            <span className="mt-3 grid size-11 place-items-center rounded-2xl bg-ink text-wa lg:hidden">
               <StoreIcon className="size-5" />
             </span>
             <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight lg:mt-0">

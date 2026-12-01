@@ -514,6 +514,24 @@ contains "the dashboard redirect lands on a noindex page" "$(curl -sL -A "$UA" "
 contains "the signed-in dashboard is noindex,nofollow" "$(page_b "$BASE/dashboard" "$JAR_A")" 'content="noindex,nofollow"'
 contains "search stays noindex,follow"    "$(page "$BASE/search?q=tote")" 'content="noindex,follow"'
 
+echo "== 19. No isolated screens =="
+# Every screen a person can land on must offer at least one way onward: a
+# link home, a browse row, a back/cancel, or an empty-state action. These
+# assertions pin the screens that once had none (sign-in had zero links; the
+# dashboard brand and store chip were plain text) plus the dead-end states
+# (404, zero-result search) and the authenticated wall.
+contains "the sign-in screen offers a way home" "$(page "$BASE/login")" 'href="/"'
+contains "the 404 screen offers a way home" "$(page "$BASE/no-such-page-$TS")" 'href="/"'
+# With a query the active-filter chip exists, so the onward action is "Clear
+# all filters"; the chip-less "Browse the marketplace" action only renders on
+# an empty marketplace, which seeded data cannot produce — and even then the
+# header brand link is a way home, so no state is isolated.
+contains "a zero-result search offers a way onward" "$(page "$BASE/search?q=zzz-no-such-item-$TS")" "Clear all filters"
+DASH_H=$(page_b "$BASE/dashboard" "$JAR_A")
+contains "the dashboard brand links out to the marketplace" "$DASH_H" 'href="/"'
+contains "the dashboard links to the merchant's public store" "$DASH_H" "View my store"
+contains "the dashboard nav reaches the product manager" "$DASH_H" 'href="/dashboard/products"'
+
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:
 # see scripts/lib/d1.sh for why a plain DELETE FROM users fails and why nothing

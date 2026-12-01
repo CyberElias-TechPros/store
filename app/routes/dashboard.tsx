@@ -1,5 +1,12 @@
 import { AppBar, Box, Button, Chip, Container, Toolbar, Typography } from "@mui/material";
-import { NavLink, Outlet, redirect, useLoaderData, useNavigate } from "react-router";
+import {
+  Link as RouterLink,
+  NavLink,
+  Outlet,
+  redirect,
+  useLoaderData,
+  useNavigate,
+} from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
@@ -84,8 +91,20 @@ export default function DashboardLayout() {
         sx={{ borderBottom: 1, borderColor: "divider" }}
       >
         <Toolbar sx={{ gap: 2, flexWrap: "wrap" }}>
-          <Typography variant="h6" sx={{ fontWeight: 800, letterSpacing: -0.5 }}>
-            Store
+          {/* The AppBar brand is the dashboard's way out to the public
+              marketplace — a merchant should never be walled in. */}
+          <Typography
+            component={RouterLink}
+            to="/"
+            variant="h6"
+            sx={{
+              fontWeight: 800,
+              letterSpacing: -0.5,
+              textDecoration: "none",
+              color: "text.primary",
+            }}
+          >
+            {BRAND_NAME}
             <Box component="span" sx={{ color: "primary.main" }}>
               .
             </Box>
@@ -115,7 +134,10 @@ export default function DashboardLayout() {
 
           {store ? (
             <Chip
-              label={`/store/${store.slug}`}
+              component={RouterLink}
+              to={`/store/${store.slug}`}
+              clickable
+              label={`View my store · /store/${store.slug}`}
               size="small"
               variant="outlined"
               sx={{ display: { xs: "none", sm: "flex" } }}
