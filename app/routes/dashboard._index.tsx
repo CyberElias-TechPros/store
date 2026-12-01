@@ -9,7 +9,9 @@ import type { DashboardLoaderData } from "./dashboard";
 export const meta: MetaFunction = () => [{ title: "Dashboard — Store" }];
 
 export default function DashboardHome() {
-  const { stores, origin, totals } = useRouteLoaderData("routes/dashboard") as DashboardLoaderData;
+  const { stores, origin, totals, range } = useRouteLoaderData(
+    "routes/dashboard",
+  ) as DashboardLoaderData;
   const store = stores[0];
   const productCount = totals.productCount;
 
@@ -102,6 +104,49 @@ export default function DashboardHome() {
           </Grid>
         ))}
       </Grid>
+
+      <Card variant="outlined">
+        <CardContent>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: "baseline", justifyContent: "space-between" }}
+          >
+            <Typography variant="subtitle2" color="text.secondary">
+              {range.rangeLabel}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {range.totals.views} views · {range.totals.waClicks} clicks
+            </Typography>
+          </Stack>
+
+          {/* Bars are plain divs: no chart library on a page vendors open on
+              mobile data, and it renders identically with JS disabled. */}
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: "flex-end", mt: 1.5 }}>
+            {range.days.map((day) => {
+              const peak = Math.max(...range.days.map((d) => d.views), 1);
+              return (
+                <Box key={day.day} sx={{ flexGrow: 1, textAlign: "center" }}>
+                  <Box
+                    title={`${day.day}: ${day.views} views, ${day.waClicks} WhatsApp clicks`}
+                    sx={{
+                      height: `${Math.max(3, Math.round((day.views / peak) * 48))}px`,
+                      borderRadius: 1,
+                      bgcolor: day.views > 0 ? "primary.main" : "action.hover",
+                    }}
+                  />
+                  <Typography variant="caption" sx={{ fontSize: 10, color: "text.secondary" }}>
+                    {day.day.slice(5)}
+                  </Typography>
+                </Box>
+              );
+            })}
+          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            Today updates live; earlier days come from the nightly rollup.
+          </Typography>
+        </CardContent>
+      </Card>
 
       {totals.recentEnquiries.length > 0 ? (
         <Card variant="outlined">

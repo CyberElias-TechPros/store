@@ -1,5 +1,7 @@
-import { expect, test, request as playwrightRequest } from "@playwright/test";
-import type { APIRequestContext, BrowserContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { BrowserContext } from "@playwright/test";
+import { BASE_URL, seedStorefront } from "./helpers";
+import type { Envelope } from "./helpers";
 
 /**
  * The M3 acceptance journey (docs/implementation-plan.md §9):
@@ -10,72 +12,9 @@ import type { APIRequestContext, BrowserContext } from "@playwright/test";
  * the browser, and intercepting keeps the suite hermetic and offline-safe.
  */
 
-const BASE_URL = process.env.BASE_URL ?? "http://127.0.0.1:5173";
 const PHONE = "2348012345678";
 const PRICE_LABEL = "₦18,500";
 const WA_ME = /^https?:\/\/wa\.me\//;
-
-type Envelope<T> = { success: boolean; data: T; error?: { code: string; message: string } };
-
-type Seed = {
-  vendor: APIRequestContext;
-  storeSlug: string;
-  productSlug: string;
-  productName: string;
-};
-
-/** Create a signed-in vendor with one published product, via the dev API. */
-async function seedPublishedProduct(): Promise<Seed> {
-  const vendor = await playwrightRequest.newContext({ baseURL: BASE_URL });
-  const run = Date.now();
-
-  const linkBody = await vendor
-    .post("/api/v1/auth/magic-link", { data: { email: `e2e-${run}@example.com` } })
-    .then((r) => r.json() as Promise<Envelope<{ devLink?: string }>>);
-  const devLink = linkBody.data.devLink;
-  if (!devLink) {
-    throw new Error(
-      "No devLink returned — magic links only expose it outside production. Run these tests against a dev server.",
-    );
-  }
-  await vendor.get(devLink); // session cookie is stored on this context
-
-  const categories = await vendor
-    .get("/api/v1/categories")
-    .then(
-      (r) => r.json() as Promise<Envelope<{ categories: Array<{ id: string; slug: string }> }>>,
-    );
-  const categoryId = categories.data.categories[0]?.id;
-  if (!categoryId) throw new Error("No categories seeded — run npm run db:seed:local");
-
-  const storeSlug = `e2e-store-${run}`;
-  const storeResponse = await vendor.post("/api/v1/stores", {
-    data: {
-      businessName: "E2E Store",
-      slug: storeSlug,
-      whatsappE164: `+${PHONE}`,
-      city: "Lagos",
-      categoryId,
-    },
-  });
-  expect(storeResponse.ok(), await storeResponse.text()).toBeTruthy();
-
-  const productName = `E2E Ankara Tote ${run}`;
-  const productBody = await vendor
-    .post("/api/v1/products", {
-      data: {
-        name: productName,
-        priceMinor: 1850000,
-        categoryId,
-        stockStatus: "in_stock",
-        status: "published",
-      },
-    })
-    .then((r) => r.json() as Promise<Envelope<{ product: { id: string; slug: string } }>>);
-  expect(productBody.success, JSON.stringify(productBody.error)).toBeTruthy();
-
-  return { vendor, storeSlug, productSlug: productBody.data.product.slug, productName };
-}
 
 type WhatsAppCapture = {
   /** The wa.me URL handed to the browser, or null while we wait. */
@@ -117,30 +56,43 @@ async function interceptWhatsApp(context: BrowserContext): Promise<WhatsAppCaptu
 }
 
 /** Assert the prefilled message carries the three things the AC names. */
-function expectPrefilledMessage(location: string, seed: Seed) {
+function expectPrefilledMessage(location: string, productName: string, productUrl: string) {
   const url = new URL(location);
   expect(url.host, "hands off to wa.me").toBe("wa.me");
   expect(url.pathname, "opens the vendor's number").toBe(`/${PHONE}`);
 
   const text = url.searchParams.get("text") ?? "";
-  expect(text, "prefilled with the product name").toContain(seed.productName);
+  expect(text, "prefilled with the product name").toContain(productName);
   expect(text, "prefilled with the price").toContain(PRICE_LABEL);
-  expect(text, "prefilled with the product URL").toContain(
-    `${BASE_URL}/product/${seed.productSlug}`,
-  );
+  expect(text, "prefilled with the product URL").toContain(productUrl);
+}
+
+/** Fail with the request log instead of an opaque poll timeout. */
+async function expectWhatsAppClick(capture: WhatsAppCapture) {
+  try {
+    await expect.poll(capture.url, { timeout: 15_000 }).not.toBeNull();
+  } catch (error) {
+    console.log("[diagnostics] requests seen after the click:\n" + capture.seen().join("\n"));
+    throw error;
+  }
+  return capture.url() as string;
 }
 
 test.describe("WhatsApp enquiry journey", () => {
   test("a stranger taps WhatsApp and lands in the vendor chat with the product prefilled", async ({
     page,
   }) => {
-    const seed = await seedPublishedProduct();
+    const seed = await seedStorefront({
+      whatsappE164: `+${PHONE}`,
+      products: [{ name: "E2E Ankara Tote", priceMinor: 1850000 }],
+    });
+    const product = seed.products[0];
     const capture = await interceptWhatsApp(page.context());
 
-    await page.goto(`/product/${seed.productSlug}`);
+    await page.goto(`/product/${product.slug}`);
 
     // What a stranger sees before tapping.
-    await expect(page.getByRole("heading", { level: 1, name: seed.productName })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: product.name })).toBeVisible();
     await expect(page.getByText(PRICE_LABEL).first()).toBeVisible();
     await expect(page.getByText("In stock").first()).toBeVisible();
 
@@ -152,34 +104,35 @@ test.describe("WhatsApp enquiry journey", () => {
     // prefilled. If this fails the problem is server-side, not the click.
     const probe = await seed.vendor.get(href, { maxRedirects: 0 });
     expect(probe.status(), "tracked link redirects").toBe(302);
-    expectPrefilledMessage(probe.headers()["location"] ?? "", seed);
+    expectPrefilledMessage(
+      probe.headers()["location"] ?? "",
+      product.name,
+      `${BASE_URL}/product/${product.slug}`,
+    );
 
     // Browser half: tapping the CTA hands that same URL to the browser.
     await cta.click();
-    try {
-      await expect.poll(capture.url, { timeout: 15_000 }).not.toBeNull();
-    } catch (error) {
-      console.log("[diagnostics] requests seen after the click:\n" + capture.seen().join("\n"));
-      throw error;
-    }
-    expectPrefilledMessage(capture.url() as string, seed);
+    expectPrefilledMessage(
+      await expectWhatsAppClick(capture),
+      product.name,
+      `${BASE_URL}/product/${product.slug}`,
+    );
   });
 
   test("the click is counted once and appears in the vendor dashboard", async ({ browser }) => {
-    const seed = await seedPublishedProduct();
+    const seed = await seedStorefront({
+      whatsappE164: `+${PHONE}`,
+      products: [{ name: "E2E Counted Tote", priceMinor: 1850000 }],
+    });
+    const product = seed.products[0];
 
     // A stranger clicks through.
     const strangerContext = await browser.newContext();
     const capture = await interceptWhatsApp(strangerContext);
     const stranger = await strangerContext.newPage();
-    await stranger.goto(`/product/${seed.productSlug}`);
+    await stranger.goto(`/product/${product.slug}`);
     await stranger.getByRole("link", { name: /order on whatsapp/i }).click();
-    try {
-      await expect.poll(capture.url, { timeout: 15_000 }).not.toBeNull();
-    } catch (error) {
-      console.log("[diagnostics] requests seen after the click:\n" + capture.seen().join("\n"));
-      throw error;
-    }
+    await expectWhatsAppClick(capture);
     await strangerContext.close();
 
     // The vendor's counters moved by exactly one.
@@ -191,7 +144,7 @@ test.describe("WhatsApp enquiry journey", () => {
           }>
         >,
     );
-    const row = mine.data.products.find((p) => p.slug === seed.productSlug);
+    const row = mine.data.products.find((p) => p.slug === product.slug);
     expect(row, "vendor can see the product").toBeDefined();
     expect(row?.waClicks, "one genuine tap = one counted click").toBe(1);
     expect(row?.viewCount, "the visit was counted as a view").toBeGreaterThan(0);
@@ -202,18 +155,24 @@ test.describe("WhatsApp enquiry journey", () => {
     });
     await vendorPage.goto("/dashboard");
     await expect(vendorPage.getByText("Latest WhatsApp clicks")).toBeVisible();
-    await expect(vendorPage.getByText(seed.productName).first()).toBeVisible();
+    await expect(vendorPage.getByText(product.name).first()).toBeVisible();
+    // The M4 rollup card shares this page.
+    await expect(vendorPage.getByText("Last 7 days")).toBeVisible();
     await vendorPage.close();
   });
 
   test("the storefront is reachable by its permanent link", async ({ page }) => {
-    const seed = await seedPublishedProduct();
+    const seed = await seedStorefront({
+      whatsappE164: `+${PHONE}`,
+      products: [{ name: "E2E Storefront Tote", priceMinor: 1850000 }],
+    });
+    const product = seed.products[0];
     await page.goto(`/store/${seed.storeSlug}`);
 
-    await expect(page.getByRole("heading", { level: 1, name: "E2E Store" })).toBeVisible();
-    const card = page.locator(`a[href="/product/${seed.productSlug}"]`).first();
+    await expect(page.getByRole("heading", { level: 1, name: seed.storeName })).toBeVisible();
+    const card = page.locator(`a[href="/product/${product.slug}"]`).first();
     await expect(card).toBeVisible();
-    await expect(card).toContainText(seed.productName);
+    await expect(card).toContainText(product.name);
   });
 });
 
@@ -230,7 +189,10 @@ test("product page LCP under simulated slow 3G", async ({ page }) => {
     "Set E2E_PERF=1 to measure; thresholds need calibration on real hardware.",
   );
 
-  const seed = await seedPublishedProduct();
+  const seed = await seedStorefront({
+    whatsappE164: `+${PHONE}`,
+    products: [{ name: "E2E Perf Tote", priceMinor: 1850000 }],
+  });
   const client = await page.context().newCDPSession(page);
   await client.send("Network.enable");
   // Slow 3G: 400ms RTT, ~1.6 Mbps down / 750 Kbps up, plus 4x CPU throttle.
@@ -252,7 +214,7 @@ test("product page LCP under simulated slow 3G", async ({ page }) => {
     }).observe({ type: "largest-contentful-paint", buffered: true });
   });
 
-  await page.goto(`/product/${seed.productSlug}`, { waitUntil: "load" });
+  await page.goto(`/product/${seed.products[0].slug}`, { waitUntil: "load" });
   await page.waitForTimeout(3_000);
 
   const lcp = await page.evaluate(() => (window as unknown as { __lcp: number }).__lcp);

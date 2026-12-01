@@ -15,3 +15,8 @@ migrations_dir = "migrations"
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "store-media-dev"
+
+# Daily analytics rollup (plan M4). Off-peak UTC so the day boundary lands
+# after Nigerian evening traffic; the job is idempotent if it ever runs twice.
+[triggers]
+crons = ["17 0 * * *"]

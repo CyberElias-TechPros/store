@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildRobotsTxt,
+  buildSitemapIndex,
+  buildUrlSet,
+  escapeXml,
+  sitemapDay,
+} from "~/modules/seo/sitemap";
+
+const ORIGIN = "https://store.example";
+
+describe("escapeXml", () => {
+  it("escapes every character that would break the document", () => {
+    // One raw ampersand makes the whole sitemap a parse error, and Google then
+    // drops every URL in it — not just the offending one.
+    expect(escapeXml("Bags & More")).toBe("Bags &amp; More");
+    expect(escapeXml('<script>"x"</script>')).toBe("&lt;script&gt;&quot;x&quot;&lt;/script&gt;");
+    expect(escapeXml("Ada's tote")).toBe("Ada&apos;s tote");
+  });
+
+  it("escapes exactly once, whatever the input already contains", () => {
+    // Input that looks pre-escaped is still just text: the & must be escaped,
+    // or a crawler sees an undeclared entity.
+    expect(escapeXml("&amp;")).toBe("&amp;amp;");
+    expect(escapeXml("plain")).toBe("plain");
+  });
+});
+
+describe("sitemapDay", () => {
+  it("reduces a timestamp to a UTC date", () => {
+    expect(sitemapDay(new Date("2026-03-04T23:30:00Z"))).toBe("2026-03-04");
+  });
+
+  it("accepts epoch millis, which is what a raw SQL projection returns", () => {
+    // A sql<> projection bypasses drizzle's timestamp mapping, so the sitemap
+    // services hand over numbers. Silently rendering "Invalid Date" would drop
+    // the lastmod from every product URL.
+    expect(sitemapDay(Date.parse("2026-03-04T10:00:00Z"))).toBe("2026-03-04");
+    expect(sitemapDay(0)).toBe("1970-01-01");
+  });
+
+  it("accepts date strings and rejects junk", () => {
+    expect(sitemapDay("2026-03-04T01:00:00Z")).toBe("2026-03-04");
+    expect(sitemapDay("not a date")).toBeUndefined();
+    expect(sitemapDay(null)).toBeUndefined();
+    expect(sitemapDay(undefined)).toBeUndefined();
+  });
+});
+
+describe("buildUrlSet", () => {
+  it("emits a valid urlset with absolute URLs", () => {
+    const xml = buildUrlSet(ORIGIN, [
+      {
+        loc: "/product/leather-tote",
+        lastmod: new Date("2026-03-04T10:00:00Z"),
+        priority: 0.9,
+        changefreq: "weekly",
+      },
+    ]);
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
+    expect(xml).toContain("<loc>https://store.example/product/leather-tote</loc>");
+    expect(xml).toContain("<lastmod>2026-03-04</lastmod>");
+    expect(xml).toContain("<priority>0.9</priority>");
+    expect(xml).toContain("<changefreq>weekly</changefreq>");
+  });
+
+  it("escapes vendor-supplied names that appear in URLs", () => {
+    const xml = buildUrlSet(ORIGIN, [{ loc: "/product/bags-&-more" }]);
+    expect(xml).toContain("/product/bags-&amp;-more");
+    expect(xml).not.toContain("bags-&-more");
+  });
+
+  it("omits optional elements rather than emitting empty tags", () => {
+    const xml = buildUrlSet(ORIGIN, [{ loc: "/" }]);
+    expect(xml).not.toContain("<lastmod>");
+    expect(xml).not.toContain("<priority>");
+  });
+
+  it("normalises a trailing slash on the origin", () => {
+    expect(buildUrlSet(`${ORIGIN}/`, [{ loc: "/" }])).toContain(
+      "<loc>https://store.example/</loc>",
+    );
+  });
+
+  it("handles an empty catalogue without producing a malformed document", () => {
+    const xml = buildUrlSet(ORIGIN, []);
+    expect(xml).toContain("<urlset");
+    expect(xml).toContain("</urlset>");
+  });
+});
+
+describe("buildSitemapIndex", () => {
+  it("lists child sitemaps, not URLs", () => {
+    const xml = buildSitemapIndex(ORIGIN, [
+      { loc: "/sitemap-products.xml", lastmod: new Date("2026-03-04T10:00:00Z") },
+      { loc: "/sitemap-stores.xml" },
+    ]);
+    expect(xml).toContain("<sitemapindex");
+    expect(xml).toContain("<sitemap>");
+    expect(xml).toContain("<loc>https://store.example/sitemap-products.xml</loc>");
+    expect(xml).toContain("<lastmod>2026-03-04</lastmod>");
+    expect(xml).not.toContain("<url>");
+  });
+});
+
+describe("buildRobotsTxt", () => {
+  it("allows crawling and points at every sitemap", () => {
+    const txt = buildRobotsTxt(ORIGIN, ["/sitemap.xml", "/sitemap-products.xml"]);
+    expect(txt).toContain("User-agent: *");
+    expect(txt).toContain("Allow: /");
+    expect(txt).toContain("Sitemap: https://store.example/sitemap.xml");
+    expect(txt).toContain("Sitemap: https://store.example/sitemap-products.xml");
+  });
+
+  it("blocks the spaces that would waste crawl budget or leak auth", () => {
+    const txt = buildRobotsTxt(ORIGIN, []);
+    expect(txt).toContain("Disallow: /dashboard");
+    expect(txt).toContain("Disallow: /login");
+    expect(txt).toContain("Disallow: /api/");
+    // /go/ mints a fresh token per render: an unbounded URL space that also
+    // looks like engagement to a crawler.
+    expect(txt).toContain("Disallow: /go/");
+  });
+});
