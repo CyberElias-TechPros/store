@@ -3,6 +3,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
+import { BUYER_STEPS, STATUS_VS_STORE, VENDOR_STEPS } from "~/modules/content/platform";
 import { siteMeta } from "~/modules/seo/meta";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
@@ -13,11 +14,9 @@ import {
   listCities,
   listPublishedProducts,
 } from "~/modules/storefront/service";
-import { variantUrl } from "~/modules/products/images";
-import { formatMoney } from "~/lib/domain/money";
 import { cx } from "~/ui/cx";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ProductCard } from "~/ui/components/ProductCard";
+import { ChatCard } from "~/ui/components/ChatCard";
 import { SearchForm, SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import {
   ArrowRightIcon,
@@ -26,7 +25,6 @@ import {
   MapPinIcon,
   SearchIcon,
   StoreIcon,
-  WhatsAppIcon,
 } from "~/ui/components/icons";
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
@@ -67,7 +65,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     navigation: {
       categories: categoryRows
         .filter((c) => c.productCount > 0)
-        .map(({ slug, name }) => ({ slug, name })),
+        .map(({ slug, name, productCount }) => ({ slug, name, productCount })),
       cities: cityPages,
     },
     stats,
@@ -144,50 +142,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 };
 
 /** The comparison every vendor has to be shown once, in numbers they recognise. */
-const STATUS_VS_STORE = [
-  ["Lifespan of a post", "24 hours", "Permanent"],
-  ["Who can see it", "Saved contacts only", "Anyone on the internet"],
-  ["Daily effort", "Repost everything", "Nothing, or one new item"],
-  ["Found on Google", "No", "Yes"],
-  ["Searchable by buyers", "No", "Yes"],
-  ["One link for your bio", "No", "Yes"],
-] as const;
-
-const VENDOR_STEPS = [
-  {
-    title: "Open your store with your WhatsApp number",
-    body: "No app to install, no card details, no developer. Business name, number, city — done in under a minute.",
-  },
-  {
-    title: "List each item once",
-    body: "Photo, name, price. It stays live until you change it, and it gets a web address that Google can find.",
-  },
-  {
-    title: "Share one link, answer on WhatsApp",
-    body: "One link in your bio or Status replaces twenty images. Buyers tap and land in your chat with the item and price already typed.",
-  },
-];
-
-const BUYER_STEPS = [
-  {
-    title: "Search or browse the market",
-    body: "Filter by category, city or price. Everything listed is published by a real vendor with a real WhatsApp number.",
-  },
-  {
-    title: "Tap Order on WhatsApp",
-    body: "The message is already written with the item and the price, so you skip the awkward “is this still available?”.",
-  },
-  {
-    title: "Agree payment and delivery in chat",
-    body: "Transfer, cash on delivery, pickup — however you and the vendor already do it. We never hold your money.",
-  },
-];
-
 export default function Home() {
   const { categories, cities, cityPages, products, resultTotal, stats, q, city, navigation } =
     useLoaderData<LoaderData>();
+  const shoppableCategories = categories.filter((c) => c.productCount > 0);
   const filtered = Boolean(q || city);
-  const hero = products[0];
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -202,23 +161,64 @@ export default function Home() {
             aria-hidden="true"
           />
 
-          <div className="relative mx-auto grid max-w-7xl gap-12 px-4 py-14 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
+          {/* One column on purpose. The hero has one job — say what this is and
+              put a search box under it — and the phone demo that used to sit
+              beside it needed a page of context to mean anything, so it moved
+              to /how-it-works (page-cro: one job per screen). */}
+          <div className="relative mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:py-20">
             <div className="fade-up">
-              <p className="inline-flex items-center gap-2 rounded-full border border-wa/30 bg-wa/10 px-3 py-1.5 text-xs font-semibold tracking-[0.14em] text-wa uppercase">
-                <WhatsAppIcon className="size-3.5" />
-                Built for WhatsApp vendors
+              <p className="tabular inline-flex items-center gap-2 rounded-full border border-wa/40 bg-wa/12 px-3.5 py-1.5 text-xs font-bold text-wa">
+                <span
+                  className="ring-presence size-1.5 shrink-0 rounded-full bg-wa"
+                  aria-hidden="true"
+                />
+                {stats.publishedProducts.toLocaleString("en-NG")} items live right now
               </p>
 
+              {/* The headline is the pitch in the vendor's own words, not ours:
+                  everyone who sells on WhatsApp already knows the 24-hour
+                  problem. Five seconds to understand what this is (page-cro). */}
               <h1 className="mt-6 font-display text-5xl leading-[0.95] font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
-                Post once.
-                <span className="block text-wa">Sell on WhatsApp forever.</span>
+                Your Status disappears
+                <span className="block">in 24 hours.</span>
+                <span className="block text-wa">Your shop shouldn&apos;t.</span>
               </h1>
 
               <p className="mt-6 max-w-xl text-lg leading-relaxed text-paper/75">
-                Status disappears in 24 hours and only your saved contacts ever see it. {BRAND_NAME}{" "}
-                gives every vendor a permanent, searchable catalogue that strangers can find — and
-                checkout is still the WhatsApp chat you already know.
+                {BRAND_NAME} gives every WhatsApp vendor a permanent, searchable store. Checkout is
+                still the chat you already have.
               </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {/* Amber, not wa-green: this scrolls to the shelves. The
+                    reserved green is kept for the one thing it means — the
+                    bubble that opens a chat. */}
+                <a
+                  href="#marketplace"
+                  className="press inline-flex items-center gap-2 rounded-full bg-amber px-6 py-3.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
+                >
+                  Browse the market
+                  <ArrowRightIcon className="size-4" aria-hidden="true" />
+                </a>
+                {/* Amber-bordered, never wa-green: this navigates to a sign-in
+                    form, and the reserved green may only mean "opens a chat". */}
+                <RouterLink
+                  to="/login"
+                  className="press inline-flex items-center gap-2 rounded-full border border-paper/25 px-6 py-3.5 text-sm font-bold text-paper transition-colors hover:border-amber hover:text-amber"
+                >
+                  <StoreIcon className="size-4" aria-hidden="true" />
+                  Open your store — free
+                </RouterLink>
+                {/* The third exit is for the person who is not sold yet: the
+                    explainer, with the example sale and the boundaries. */}
+                <RouterLink
+                  to="/how-it-works"
+                  className="press inline-flex items-center gap-2 rounded-full px-3 py-3.5 text-sm font-semibold text-paper/75 underline-offset-4 transition-colors hover:text-wa hover:underline"
+                >
+                  How it works
+                  <ArrowRightIcon className="size-4" aria-hidden="true" />
+                </RouterLink>
+              </div>
 
               <div className="mt-8 max-w-2xl">
                 <SearchForm
@@ -230,99 +230,25 @@ export default function Home() {
                 />
               </div>
 
-              <dl className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-paper/10 pt-6">
+              {/* Real counters, never marketing numbers: a shopper who catches
+                  one invented figure stops believing all of them. */}
+              <dl className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-paper/15 pt-6">
                 {[
-                  { label: "Items listed", value: stats.publishedProducts },
-                  { label: "Stores open", value: stats.publishedStores },
-                  { label: "WhatsApp orders started", value: stats.waClicks },
+                  { label: "Items listed", value: stats.publishedProducts.toLocaleString("en-NG") },
+                  { label: "Stores open", value: stats.publishedStores.toLocaleString("en-NG") },
+                  { label: "Chats started", value: stats.waClicks.toLocaleString("en-NG") },
                 ].map((entry) => (
                   <div key={entry.label}>
-                    <dt className="text-xs tracking-[0.1em] text-paper/55 uppercase">
+                    <dt className="text-xs font-semibold tracking-[0.1em] text-paper/60 uppercase">
                       {entry.label}
                     </dt>
                     <dd className="tabular mt-1 font-display text-3xl font-extrabold text-wa">
-                      {entry.value.toLocaleString("en-NG")}
+                      {entry.value}
                     </dd>
                   </div>
                 ))}
               </dl>
             </div>
-
-            {/* Phone mockup: the real first listing, so the picture is never a
-                promise the marketplace cannot keep. */}
-            {hero ? (
-              <div className="relative mx-auto w-full max-w-sm lg:max-w-none">
-                <div
-                  className="absolute -inset-6 rounded-[3rem] bg-linear-to-br from-wa/20 via-transparent to-clay/20 blur-2xl"
-                  aria-hidden="true"
-                />
-                <div className="relative rounded-[2.4rem] border border-paper/15 bg-ink-soft p-3 shadow-lift">
-                  <div className="rounded-[1.9rem] bg-paper p-3 text-ink">
-                    <div className="flex items-center justify-between px-2 pt-1 pb-3">
-                      <span className="text-[11px] font-semibold text-ink-muted">9:41</span>
-                      <span className="size-1.5 rounded-full bg-ink/20" />
-                      <span className="text-[11px] font-semibold text-ink-muted">4G</span>
-                    </div>
-
-                    <div className="overflow-hidden rounded-2xl bg-white shadow-card">
-                      <div className="relative aspect-4/3 bg-paper-dim">
-                        {hero.image ? (
-                          <img
-                            src={variantUrl(hero.image, "thumb")}
-                            alt={hero.name}
-                            width={320}
-                            height={240}
-                            fetchPriority="high"
-                            className="size-full object-cover"
-                          />
-                        ) : null}
-                        <span className="absolute top-3 left-3 rounded-full bg-ink px-2 py-1 text-[10px] font-bold text-wa">
-                          {BRAND_NAME.toLowerCase()}/store/{hero.storeSlug}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2.5 p-3.5">
-                        <div>
-                          <p className="flex items-center gap-1 text-[10px] font-semibold tracking-[0.12em] text-ink-muted uppercase">
-                            <MapPinIcon className="size-3" />
-                            {hero.storeTitle}
-                            {hero.storeCity ? ` · ${hero.storeCity}` : ""}
-                          </p>
-                          <p className="mt-1 line-clamp-2 font-display text-base leading-snug font-bold">
-                            {hero.name}
-                          </p>
-                        </div>
-                        <p className="tabular font-display text-xl font-extrabold text-wa-dark">
-                          {formatMoney(hero.priceMinor, hero.currency)}
-                        </p>
-                        <span className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-wa px-4 py-2.5 text-sm font-bold text-ink">
-                          <WhatsAppIcon className="size-4" />
-                          Order on WhatsApp
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-3 gap-2">
-                      {categories.slice(0, 3).map((category) => (
-                        <span
-                          key={category.id}
-                          className="truncate rounded-xl bg-paper-dim px-2 py-2 text-center text-[11px] font-semibold text-ink-muted"
-                        >
-                          {category.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <span className="absolute -left-4 top-16 hidden rotate-[-6deg] rounded-xl bg-paper px-3 py-2 text-xs font-bold text-ink shadow-lift sm:block">
-                  Found on Google
-                </span>
-                <span className="absolute -right-3 bottom-24 hidden rotate-[5deg] rounded-xl bg-wa px-3 py-2 text-xs font-bold text-ink shadow-lift sm:block">
-                  1 tap to order
-                </span>
-              </div>
-            ) : null}
           </div>
         </section>
 
@@ -348,20 +274,25 @@ export default function Home() {
             </div>
             <RouterLink
               to="/search"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-wa-dark underline-offset-4 hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-green underline-offset-4 hover:underline"
             >
               <SearchIcon className="size-4" />
               Search with filters
             </RouterLink>
           </div>
 
-          {categories.length > 0 ? (
+          {/* Only categories a shopper can actually open. `productCount` is the
+              reachable count (published product in a published store), so a
+              category whose stock is all draft or archived is not offered here —
+              the same rule the header rail follows. An empty shelf is a dead end
+              dressed up as a choice. */}
+          {shoppableCategories.length > 0 ? (
             <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto pb-1">
-              {categories.map((category) => (
+              {shoppableCategories.map((category) => (
                 <RouterLink
                   key={category.id}
                   to={`/category/${category.slug}`}
-                  className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-ink/25 hover:text-ink"
+                  className="shrink-0 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink-2 transition-colors hover:border-ink/25 hover:text-ink"
                 >
                   {category.name}
                   {category.productCount > 0 ? (
@@ -384,7 +315,7 @@ export default function Home() {
                 <RouterLink
                   key={place.slug}
                   to={`/city/${place.slug}`}
-                  className="rounded-full bg-paper-dim px-3 py-1.5 text-xs font-semibold text-ink-soft transition-colors hover:bg-line"
+                  className="rounded-full bg-paper-dim px-3 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-line"
                 >
                   {place.city}
                   <span className="tabular ml-1 text-ink-muted">{place.productCount}</span>
@@ -414,7 +345,7 @@ export default function Home() {
                   ) : (
                     <RouterLink
                       to="/login"
-                      className="press inline-flex items-center gap-2 rounded-full bg-wa px-5 py-2.5 text-sm font-bold text-ink"
+                      className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
                     >
                       <StoreIcon className="size-4" />
                       Open your store
@@ -426,7 +357,7 @@ export default function Home() {
           ) : (
             <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ChatCard key={product.id} product={product} />
               ))}
             </div>
           )}
@@ -436,7 +367,7 @@ export default function Home() {
         <section className="border-y border-line bg-paper-dim/50">
           <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
             <div>
-              <p className="text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
+              <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
                 Why a catalogue beats a Status
               </p>
               <h2 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
@@ -447,16 +378,19 @@ export default function Home() {
                 still only reach people who already saved their number. One permanent page inverts
                 that: an hour of work once, indexed by Google, visible to anyone searching.
               </p>
+              {/* Amber, the same hue as the header's "Open your store": the
+                  vendor CTA has one colour across the page, and it is not the
+                  chat green. */}
               <RouterLink
                 to="/login"
-                className="press mt-6 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-paper"
+                className="press mt-6 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
               >
-                <StoreIcon className="size-4 text-wa" />
+                <StoreIcon className="size-4" aria-hidden="true" />
                 Open your store — free
               </RouterLink>
             </div>
 
-            <div className="overflow-x-auto rounded-3xl border border-line bg-white shadow-card">
+            <div className="overflow-x-auto rounded-card border border-line bg-card shadow-card">
               <table className="w-full min-w-[34rem] text-left text-sm">
                 <caption className="sr-only">
                   WhatsApp Status compared with a {BRAND_NAME} catalogue
@@ -469,7 +403,7 @@ export default function Home() {
                     <th scope="col" className="px-5 py-3 font-semibold">
                       WhatsApp Status
                     </th>
-                    <th scope="col" className="bg-wa/10 px-5 py-3 font-semibold text-wa-dark">
+                    <th scope="col" className="bg-green-soft px-5 py-3 font-extrabold text-green">
                       {BRAND_NAME}
                     </th>
                   </tr>
@@ -481,9 +415,9 @@ export default function Home() {
                         {label}
                       </th>
                       <td className="px-5 py-3.5 text-ink-muted">{status}</td>
-                      <td className="bg-wa/5 px-5 py-3.5 font-medium">
+                      <td className="bg-green-soft/50 px-5 py-3.5 font-medium">
                         <span className="inline-flex items-center gap-1.5">
-                          <CheckIcon className="size-4 shrink-0 text-wa-dark" />
+                          <CheckIcon className="size-4 shrink-0 text-green" />
                           {store}
                         </span>
                       </td>
@@ -496,10 +430,10 @@ export default function Home() {
         </section>
 
         {/* ── How it works ─────────────────────────────────────── */}
-        <section className="border-b border-line bg-white">
+        <section className="border-b border-line bg-card">
           <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
             <div>
-              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
                 <StoreIcon className="size-4" />
                 For vendors
               </p>
@@ -522,7 +456,7 @@ export default function Home() {
             </div>
 
             <div>
-              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
                 <GridIcon className="size-4" />
                 For buyers
               </p>
@@ -532,7 +466,7 @@ export default function Home() {
               <ol className="mt-6 space-y-5">
                 {BUYER_STEPS.map((step, index) => (
                   <li key={step.title} className="flex gap-4">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full border border-wa-deep/30 bg-wa/10 font-display text-sm font-bold text-wa-dark">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full border border-green/30 bg-green-soft font-display text-sm font-bold text-green">
                       {index + 1}
                     </span>
                     <div>
@@ -544,11 +478,29 @@ export default function Home() {
               </ol>
             </div>
           </div>
+
+          {/* Three steps each is a summary; the mechanism, the boundaries and
+              the example sale live on their own page. */}
+          <div className="border-t border-line">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
+              <p className="text-sm text-ink-muted">
+                What happens when a buyer taps the button, what {BRAND_NAME} never touches, and the
+                questions sellers ask first.
+              </p>
+              <RouterLink
+                to="/how-it-works"
+                className="press inline-flex items-center gap-2 rounded-full border border-line bg-paper px-5 py-2.5 text-sm font-semibold text-ink-2 transition-colors hover:border-green/45 hover:text-green"
+              >
+                Read how it works
+                <ArrowRightIcon className="size-4" aria-hidden="true" />
+              </RouterLink>
+            </div>
+          </div>
         </section>
 
         {/* ── Vendor call to action ────────────────────────────── */}
         <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-          <div className="relative overflow-hidden rounded-3xl bg-ink px-6 py-10 text-paper sm:px-10 sm:py-12">
+          <div className="relative overflow-hidden rounded-sheet bg-ink px-6 py-10 text-paper sm:px-10 sm:py-12">
             <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
             <div
               className="glow-wa absolute -right-24 -bottom-24 size-72 rounded-full opacity-20 blur-3xl"
@@ -567,8 +519,8 @@ export default function Home() {
               <RouterLink
                 to="/login"
                 className={cx(
-                  "press inline-flex shrink-0 items-center gap-2 rounded-full bg-wa px-6 py-3.5",
-                  "text-sm font-bold text-ink shadow-card transition-colors hover:bg-wa/85",
+                  "press inline-flex shrink-0 items-center gap-2 rounded-full bg-amber px-6 py-3.5",
+                  "text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85",
                 )}
               >
                 Create your store

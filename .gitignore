@@ -25,3 +25,6 @@ backups/
 
 # UI/UX proposal gallery — static mockups for review, not part of the app build.
 mockups/
+
+# Python bytecode from the gate helpers (scripts/design-tokens.py)
+__pycache__/

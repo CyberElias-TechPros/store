@@ -19,7 +19,7 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-line bg-white/60 px-6 py-14 text-center">
+    <div className="rounded-card border border-dashed border-line bg-card/70 px-6 py-14 text-center">
       {icon ? (
         <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-paper text-ink-muted">
           {icon}

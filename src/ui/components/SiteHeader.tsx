@@ -1,17 +1,25 @@
-import { Form, Link as RouterLink } from "react-router";
+import { Form, Link as RouterLink, useLocation } from "react-router";
 import type { Navigation } from "~/modules/storefront/navigation";
-import { BRAND_NAME } from "~/lib/brand";
+import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import { POLICY_INDEX } from "~/modules/content/policy-index";
 import { cx } from "~/ui/cx";
 import { SearchIcon, StoreIcon, WhatsAppIcon } from "./icons";
 
 /**
- * Shared chrome for every public page.
+ * Shared chrome for every public page — Market OS.
+ *
+ * The bar is ink, the rails are paper. That inversion is the whole storefront
+ * hierarchy in two colours: the dark strip is the shop's own furniture (brand,
+ * search, "open your store"), and everything light below it is the market —
+ * shelves, sellers, stickers. A shopper learns it on the first page and never
+ * has to relearn it.
  *
  * The field names and accessible labels here are a contract, not styling:
  * `name="q"`, `aria-label="Search products"` and a submit button whose text is
- * "Search" are what the Playwright specs and the smoke scripts look for. Restyle
- * freely, rename never.
+ * "Search" are what the Playwright specs and the smoke scripts look for. The
+ * browse row must keep `aria-label="Browse categories"` and the footer
+ * `aria-label="Browse"`, because `scripts/launch-bash.sh` §18 pins them as the
+ * proof that no deep page is a dead end. Restyle freely, rename never.
  */
 export function SearchForm({
   initialQuery,
@@ -20,6 +28,7 @@ export function SearchForm({
   autoFocus,
   size = "small",
   action = "/",
+  tone = "light",
 }: {
   initialQuery?: string;
   initialCity?: string;
@@ -28,8 +37,14 @@ export function SearchForm({
   size?: "small" | "large";
   /** Where the query submits — category pages keep their own scope. */
   action?: string;
+  /** `dark` renders the submit button in wa-green on an ink bar (the header);
+   *  `light` keeps the ink button for paper sections. The input is white in
+   *  both, because a search field that blends into its background is a field
+   *  nobody finds. */
+  tone?: "light" | "dark";
 }) {
   const large = size === "large";
+  const dark = tone === "dark";
 
   return (
     <Form method="get" action={action} className="w-full">
@@ -44,8 +59,9 @@ export function SearchForm({
             aria-label="Search products"
             autoFocus={autoFocus}
             className={cx(
-              "w-full rounded-full border border-line bg-white pr-4 text-ink outline-none",
-              "transition-colors placeholder:text-ink-muted/70 focus:border-wa-deep",
+              "w-full rounded-full border border-line bg-card pr-4 text-ink outline-none",
+              "transition-colors placeholder:text-ink-muted focus:border-green",
+              dark && "focus:border-wa",
               large ? "py-3.5 pl-11 text-base" : "py-2.5 pl-10 text-sm",
             )}
           />
@@ -57,8 +73,8 @@ export function SearchForm({
             defaultValue={initialCity ?? ""}
             aria-label="Filter by city"
             className={cx(
-              "shrink-0 rounded-full border border-line bg-white px-4 text-ink outline-none",
-              "transition-colors focus:border-wa-deep",
+              "shrink-0 rounded-full border border-line bg-card px-4 text-ink outline-none",
+              "transition-colors focus:border-green",
               large ? "py-3.5 text-base" : "py-2.5 text-sm",
             )}
           >
@@ -74,16 +90,48 @@ export function SearchForm({
         <button
           type="submit"
           className={cx(
-            "press inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-ink font-semibold text-paper",
-            "transition-colors hover:bg-ink-soft",
+            "press inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-bold",
+            "transition-colors",
+            /* A control, not a chat: on ink the button is paper, on paper it
+               is ink. The reserved green only ever means "opens a chat". */
+            dark ? "bg-paper text-ink hover:bg-paper/85" : "bg-ink text-paper hover:bg-ink-2",
             large ? "px-6 py-3.5 text-base" : "px-5 py-2.5 text-sm",
           )}
         >
-          <SearchIcon className="size-4" />
+          <SearchIcon className="size-4" aria-hidden="true" />
           Search
         </button>
       </div>
     </Form>
+  );
+}
+
+/** The wordmark: the brand name with a wa-green full stop, on an ink chip that
+ *  carries the one glyph the product is actually about. */
+function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
+  return (
+    <span className="flex shrink-0 items-center gap-2.5">
+      <span
+        className={cx(
+          /* `brandmark` is the single sanctioned exception to "wa-green only
+             opens a chat": this tile *is* the WhatsApp glyph the product is
+             built on. launch-bash §20 fails if the class appears anywhere else. */
+          "brandmark grid size-9 place-items-center rounded-xl",
+          tone === "dark" ? "bg-wa text-wa-ink" : "bg-ink text-wa",
+        )}
+      >
+        <WhatsAppIcon className="size-4.5" aria-hidden="true" />
+      </span>
+      <span
+        className={cx(
+          "font-display text-xl font-extrabold tracking-tight",
+          tone === "dark" ? "text-paper" : "text-ink",
+        )}
+      >
+        {BRAND_NAME}
+        <span className={tone === "dark" ? "text-wa" : "text-green"}>.</span>
+      </span>
+    </span>
   );
 }
 
@@ -100,32 +148,55 @@ export function SiteHeader({
    *  code; pages whose loaders must not touch the db simply omit it. */
   browse?: Navigation | null;
 }) {
+  // The rail marks where the shopper already is. Derived from the URL rather
+  // than passed down: a route that forgets the prop would otherwise render a
+  // rail that silently disagrees with the page underneath it.
+  const { pathname } = useLocation();
+  const activeCategory = pathname.startsWith("/category/")
+    ? decodeURIComponent(pathname.slice("/category/".length).split("/")[0] ?? "")
+    : null;
+  const activeCity = pathname.startsWith("/city/")
+    ? decodeURIComponent(pathname.slice("/city/".length).split("/")[0] ?? "")
+    : null;
+  const cities = browse?.cities.slice(0, 4) ?? [];
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper">
+    <header className="sticky top-0 z-40 border-b border-ink/25 bg-ink text-paper shadow-card">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6">
-        <RouterLink to="/" className="flex shrink-0 items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-xl bg-ink text-wa">
-            <WhatsAppIcon className="size-4.5" />
-          </span>
-          <span className="font-display text-xl font-extrabold tracking-tight text-ink">
-            {BRAND_NAME}
-            <span className="text-wa-dark">.</span>
-          </span>
+        <RouterLink
+          to="/"
+          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
+        >
+          <Wordmark tone="dark" />
         </RouterLink>
 
         {hideSearch ? (
           <span className="flex-1" />
         ) : (
           <div className="order-3 w-full min-w-0 sm:order-none sm:flex-1">
-            <SearchForm initialQuery={initialQuery} />
+            <SearchForm initialQuery={initialQuery} tone="dark" />
           </div>
         )}
 
+        {/* The explainer sits next to the sign-up CTA because the person who
+            needs it is the person hesitating in front of that CTA. Hidden below
+            `sm` so a phone keeps one action in the bar — the footer and the
+            homepage both carry it there. */}
+        <RouterLink
+          to="/how-it-works"
+          className="ml-auto hidden shrink-0 items-center rounded-lg px-2 py-2.5 text-sm font-semibold text-paper/75 underline-offset-4 transition-colors hover:text-wa hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa sm:inline-flex"
+        >
+          How it works
+        </RouterLink>
+
+        {/* Amber, not wa-green: this button navigates to a sign-in form, and the
+            reserved green may only ever mean "this opens a chat". The label is
+            the promise the product actually keeps — free, and no commission. */}
         <RouterLink
           to="/login"
-          className="press ml-auto inline-flex shrink-0 items-center gap-2 rounded-full bg-wa px-4 py-2.5 text-sm font-bold text-ink shadow-card transition-colors hover:bg-wa/85"
+          className="press inline-flex shrink-0 items-center gap-2 rounded-full bg-amber px-4 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
         >
-          <StoreIcon className="size-4" />
+          <StoreIcon className="size-4" aria-hidden="true" />
           Open your store
         </RouterLink>
       </div>
@@ -133,20 +204,77 @@ export function SiteHeader({
       {/* Site-wide browse row: before this, categories and cities were only
           reachable from homepage sections, so a shopper on any deep page had
           no way sideways except the back button. Horizontally scrollable on
-          narrow screens instead of a hamburger: ten links fit in a swipe. */}
+          narrow screens instead of a hamburger: ten links fit in a swipe.
+
+          Counts are shown because a rail that cannot say how much is behind a
+          link is a rail that hides the thin shelves — and `listNavigation`
+          already computed the number, so this costs no query. */}
       {browse && browse.categories.length > 0 ? (
-        <nav aria-label="Browse categories" className="border-t border-line/70">
-          <ul className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 py-2 sm:px-6 [scrollbar-width:none]">
-            {browse.categories.map((c) => (
-              <li key={c.slug} className="shrink-0">
-                <RouterLink
-                  to={`/category/${c.slug}`}
-                  className="inline-flex rounded-full border border-line bg-white px-3 py-1 text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:border-wa-dark/40 hover:text-wa-dark"
-                >
-                  {c.name}
-                </RouterLink>
-              </li>
-            ))}
+        <nav aria-label="Browse categories" className="border-t border-paper/12 bg-paper">
+          <ul className="no-scrollbar mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
+            {browse.categories.map((c) => {
+              const on = c.slug === activeCategory;
+              return (
+                <li key={c.slug} className="shrink-0">
+                  <RouterLink
+                    to={`/category/${c.slug}`}
+                    aria-current={on ? "page" : undefined}
+                    className={cx(
+                      "inline-flex items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
+                      on
+                        ? "border-green bg-green-soft text-green"
+                        : "border-line bg-card text-ink-2 hover:border-green/45 hover:text-green",
+                    )}
+                  >
+                    {c.name}
+                    <span
+                      className={cx(
+                        "tabular text-[11px] font-bold",
+                        on ? "text-green" : "text-ink-muted",
+                      )}
+                    >
+                      {c.productCount}
+                    </span>
+                  </RouterLink>
+                </li>
+              );
+            })}
+
+            {/* Cities ride the same rail: "near me" is the other way a shopper
+                narrows a market, and giving it a second row would push the
+                shelves below the fold on a phone. */}
+            {cities.length > 0 ? (
+              <>
+                <li aria-hidden="true" className="shrink-0 self-stretch border-l border-line" />
+                {cities.map((c) => {
+                  const on = c.slug === activeCity;
+                  return (
+                    <li key={c.slug} className="shrink-0">
+                      <RouterLink
+                        to={`/city/${c.slug}`}
+                        aria-current={on ? "page" : undefined}
+                        className={cx(
+                          "inline-flex items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
+                          on
+                            ? "border-green bg-green-soft text-green"
+                            : "border-line bg-paper-dim/70 text-ink-2 hover:border-green/45 hover:text-green",
+                        )}
+                      >
+                        {c.city}
+                        <span
+                          className={cx(
+                            "tabular text-[11px] font-bold",
+                            on ? "text-green" : "text-ink-muted",
+                          )}
+                        >
+                          {c.storeCount}
+                        </span>
+                      </RouterLink>
+                    </li>
+                  );
+                })}
+              </>
+            ) : null}
           </ul>
         </nav>
       ) : null}
@@ -156,30 +284,27 @@ export function SiteHeader({
 
 export function SiteFooter({ browse }: { browse?: Navigation | null }) {
   return (
-    <footer className="mt-16 border-t border-line bg-paper-dim/60">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
+    <footer className="mt-16 bg-ink text-paper">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        <div className="flex flex-col gap-10 sm:flex-row sm:items-start sm:justify-between">
           <div className="max-w-sm">
-            <p className="flex items-center gap-2.5">
-              <span className="grid size-8 place-items-center rounded-lg bg-ink text-wa">
-                <WhatsAppIcon className="size-4" />
-              </span>
-              <span className="font-display text-lg font-extrabold tracking-tight">
-                {BRAND_NAME}
-                <span className="text-wa-dark">.</span>
-              </span>
-            </p>
-            <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+            <Wordmark tone="dark" />
+            <p className="mt-4 text-sm leading-relaxed text-paper/70">
               A permanent, searchable home for what you sell. Post it once, share one link, and
               close the sale in the WhatsApp chat you already have.
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-paper/70">
+              <span className="font-display text-base font-extrabold text-wa">0%</span> commission
+              during launch — we never touch the money. You agree payment and delivery in your own
+              chat.
             </p>
           </div>
 
           {browse && (browse.categories.length > 0 || browse.cities.length > 0) ? (
-            <nav aria-label="Browse" className="grid grid-cols-2 gap-8">
+            <nav aria-label="Browse" className="grid grid-cols-2 gap-10">
               {browse.categories.length > 0 ? (
                 <div>
-                  <p className="text-xs font-semibold tracking-[0.14em] text-ink-muted uppercase">
+                  <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
                     Categories
                   </p>
                   <ul className="mt-3 space-y-1.5">
@@ -187,7 +312,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
                       <li key={c.slug}>
                         <RouterLink
                           to={`/category/${c.slug}`}
-                          className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
+                          className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
                         >
                           {c.name}
                         </RouterLink>
@@ -198,7 +323,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
               ) : null}
               {browse.cities.length > 0 ? (
                 <div>
-                  <p className="text-xs font-semibold tracking-[0.14em] text-ink-muted uppercase">
+                  <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
                     Cities
                   </p>
                   <ul className="mt-3 space-y-1.5">
@@ -206,7 +331,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
                       <li key={c.slug}>
                         <RouterLink
                           to={`/city/${c.slug}`}
-                          className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
+                          className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
                         >
                           {c.city}
                         </RouterLink>
@@ -218,15 +343,52 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
             </nav>
           ) : null}
 
+          {/* What the product is, and who to write to. A footer that only lists
+              legal documents tells a visitor the site is a contract, not a
+              shop; and a support address that exists only inside a policy PDF
+              is an address nobody will find when they need it. */}
+          <nav aria-label="About" className="flex flex-col gap-2">
+            <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
+              About
+            </p>
+            <RouterLink
+              to="/how-it-works"
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              How it works
+            </RouterLink>
+            <RouterLink
+              to="/search"
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              Browse the market
+            </RouterLink>
+            <RouterLink
+              to="/login"
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              Open your store
+            </RouterLink>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              {SUPPORT_EMAIL}
+            </a>
+          </nav>
+
           {/* A marketplace asking strangers to message each other has to be able
               to point at its rules from every page, so these live in the footer
               rather than on a page nobody navigates to. */}
-          <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
+          <nav aria-label="Policies" className="flex flex-col gap-2">
+            <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
+              Policies
+            </p>
             {POLICY_INDEX.map((policy) => (
               <RouterLink
                 key={policy.slug}
                 to={policy.path}
-                className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
+                className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
               >
                 {policy.shortTitle}
               </RouterLink>
@@ -234,7 +396,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
           </nav>
         </div>
 
-        <p className="mt-8 border-t border-line pt-6 text-center text-xs text-ink-muted">
+        <p className="mt-10 border-t border-paper/15 pt-6 text-center text-xs text-paper/60">
           {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
         </p>
       </div>

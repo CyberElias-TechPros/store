@@ -131,7 +131,7 @@ export default function ReportPage() {
         tabIndex={-1}
         className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6"
       >
-        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
+        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
           <FlagIcon className="size-4" />
           Moderation
         </p>
@@ -140,9 +140,9 @@ export default function ReportPage() {
         </h1>
 
         {throttled ? (
-          <div className="mt-6 flex gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-4">
-            <AlertIcon className="mt-0.5 size-4 shrink-0 text-[#8a5b12]" />
-            <p className="text-sm leading-relaxed text-ink-soft">
+          <div className="mt-6 flex gap-3 rounded-2xl border border-amber-note/30 bg-amber-soft p-4">
+            <AlertIcon className="mt-0.5 size-4 shrink-0 text-amber-note" />
+            <p className="text-sm leading-relaxed text-ink-2">
               That is enough reports for now — please wait an hour. If this listing is genuinely
               dangerous, email us and we will act on it immediately.
             </p>
@@ -150,16 +150,17 @@ export default function ReportPage() {
         ) : null}
 
         {sent ? (
-          <div className="mt-6 flex gap-3 rounded-2xl border border-wa-deep/25 bg-wa/10 p-5">
-            <CheckIcon className="mt-0.5 size-5 shrink-0 text-wa-dark" />
-            <p className="text-sm leading-relaxed text-ink-soft">
-              Thanks — our team has the report on{" "}
-              <strong className="font-semibold text-ink">{data.target.name}</strong> and will review
-              it. If it breaks our rules we hide it, usually within a day.
+          <div className="mt-6 flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-5">
+            <CheckIcon className="mt-0.5 size-5 shrink-0 text-green" aria-hidden="true" />
+            <p className="text-sm leading-relaxed text-ink-2">
+              Thanks — a person on our team has the report on{" "}
+              <strong className="font-bold text-ink">{data.target.name}</strong>. The merchant rules
+              commit us to a first human look within 24 hours; if it breaks those rules we hide the
+              listing and tell the seller why.
             </p>
           </div>
         ) : (
-          <div className="mt-6 rounded-3xl border border-line bg-white p-6 shadow-card">
+          <div className="mt-6 rounded-card border border-line bg-card p-6 shadow-card">
             <p className="rounded-2xl bg-paper px-4 py-3 text-sm">
               <strong className="font-semibold text-ink">{data.target.name}</strong>
               <span className="text-ink-muted"> · {data.store.title}</span>
@@ -176,14 +177,14 @@ export default function ReportPage() {
                   {data.reasons.map((r) => (
                     <label
                       key={r.value}
-                      className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3 text-sm transition-colors has-checked:border-wa-deep has-checked:bg-wa/10"
+                      className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3 text-sm transition-colors has-checked:border-green has-checked:bg-green-soft"
                     >
                       <input
                         type="radio"
                         name="reason"
                         value={r.value}
                         required
-                        className="size-4 accent-[#128c7e]"
+                        className="size-4 accent-green-deep"
                       />
                       {r.label}
                     </label>
@@ -204,14 +205,14 @@ export default function ReportPage() {
                   rows={3}
                   maxLength={1000}
                   placeholder="What did you notice, and where in the listing?"
-                  className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted/70 focus:border-wa-deep"
+                  className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-green"
                 />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="press inline-flex items-center gap-2 rounded-full bg-clay px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-clay/85"
+                  className="press inline-flex items-center gap-2 rounded-full bg-clay-deep px-5 py-3 text-sm font-bold text-paper transition-colors hover:bg-clay-ink"
                 >
                   <FlagIcon className="size-4" />
                   Send report
@@ -228,7 +229,7 @@ export default function ReportPage() {
         )}
 
         <p className="mt-6 flex gap-2.5 text-xs leading-relaxed text-ink-muted">
-          <ShieldIcon className="mt-0.5 size-4 shrink-0 text-wa-dark" />
+          <ShieldIcon className="mt-0.5 size-4 shrink-0 text-green" />
           Reports are reviewed by a person, not automatically. Filing a false report against a
           seller can get your own listings removed.
         </p>

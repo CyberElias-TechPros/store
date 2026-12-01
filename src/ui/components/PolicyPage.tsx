@@ -40,7 +40,7 @@ function RichText({ text }: { text: string }) {
           <RouterLink
             key={`${part.href}-${index}`}
             to={part.href}
-            className="font-medium text-wa-dark underline decoration-wa-dark/40 underline-offset-2 hover:decoration-wa-deep"
+            className="font-medium text-green underline decoration-green/40 underline-offset-2 hover:decoration-green-deep"
           >
             {part.label}
           </RouterLink>
@@ -55,7 +55,7 @@ function RichText({ text }: { text: string }) {
 function Block({ block }: { block: PolicyBlock }) {
   if (block.kind === "paragraph") {
     return (
-      <p className="mb-4 leading-relaxed text-ink-soft">
+      <p className="mb-4 leading-relaxed text-ink-2">
         <RichText text={block.text} />
       </p>
     );
@@ -63,9 +63,9 @@ function Block({ block }: { block: PolicyBlock }) {
 
   if (block.kind === "note") {
     return (
-      <div className="mb-5 flex gap-3 rounded-2xl border border-wa-deep/25 bg-wa/10 p-4">
-        <InfoIcon className="mt-0.5 size-4 shrink-0 text-wa-dark" />
-        <p className="text-sm leading-relaxed text-ink-soft">
+      <div className="mb-5 flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
+        <InfoIcon className="mt-0.5 size-4 shrink-0 text-green" />
+        <p className="text-sm leading-relaxed text-ink-2">
           <RichText text={block.text} />
         </p>
       </div>
@@ -76,8 +76,11 @@ function Block({ block }: { block: PolicyBlock }) {
     return (
       <ul className="mb-5 space-y-2">
         {block.items.map((item) => (
-          <li key={item.slice(0, 48)} className="flex gap-3 leading-relaxed text-ink-soft">
-            <span className="mt-2 size-1.5 shrink-0 rounded-full bg-wa-deep" aria-hidden="true" />
+          <li key={item.slice(0, 48)} className="flex gap-3 leading-relaxed text-ink-2">
+            <span
+              className="mt-2 size-1.5 shrink-0 rounded-full bg-green-deep"
+              aria-hidden="true"
+            />
             <span>
               <RichText text={item} />
             </span>
@@ -90,7 +93,7 @@ function Block({ block }: { block: PolicyBlock }) {
   // A policy table is prose in a grid: it has to stay readable, so it scrolls
   // rather than crushing its columns.
   return (
-    <div className="mb-6 overflow-x-auto rounded-2xl border border-line bg-white shadow-card">
+    <div className="mb-6 overflow-x-auto rounded-2xl border border-line bg-card shadow-card">
       <table className="w-full min-w-[34rem] text-left text-sm">
         <thead className="bg-paper text-xs tracking-[0.08em] text-ink-muted uppercase">
           <tr>
@@ -108,7 +111,7 @@ function Block({ block }: { block: PolicyBlock }) {
                 <td
                   key={`${index}-${cell.slice(0, 32)}`}
                   className={cx(
-                    "px-4 py-3 leading-relaxed text-ink-soft",
+                    "px-4 py-3 leading-relaxed text-ink-2",
                     index === 0 && "font-semibold text-ink",
                   )}
                 >
@@ -144,7 +147,7 @@ export function PolicyPage({ policy }: { policy: Policy }) {
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6"
       >
         <header className="max-w-3xl">
-          <p className="text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">Policies</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">Policies</p>
           {/* Exactly one h1 — the gate counts them, and a page needs one anyway. */}
           <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
             {policy.title}
@@ -161,8 +164,8 @@ export function PolicyPage({ policy }: { policy: Policy }) {
             className="mt-6 flex max-w-3xl gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-4"
             role="note"
           >
-            <AlertIcon className="mt-0.5 size-4 shrink-0 text-[#8a5b12]" />
-            <p className="text-sm leading-relaxed text-ink-soft">{REVIEW_BANNER}</p>
+            <AlertIcon className="mt-0.5 size-4 shrink-0 text-amber-note" />
+            <p className="text-sm leading-relaxed text-ink-2">{REVIEW_BANNER}</p>
           </div>
         ) : null}
 
@@ -175,9 +178,9 @@ export function PolicyPage({ policy }: { policy: Policy }) {
                 <li key={section.heading} className="shrink-0">
                   <a
                     href={`#${sectionId(section.heading)}`}
-                    className="flex items-center gap-2.5 rounded-full px-3.5 py-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-white hover:text-ink lg:rounded-xl"
+                    className="flex items-center gap-2.5 rounded-full px-3.5 py-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-card hover:text-ink lg:rounded-xl"
                   >
-                    <span className="tabular font-display text-xs font-bold text-wa-dark">
+                    <span className="tabular font-display text-xs font-bold text-green">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     {section.heading}

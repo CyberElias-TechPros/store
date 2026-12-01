@@ -20,6 +20,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   return xmlResponse(
     buildUrlSet(new URL(request.url).origin, [
       { loc: "/", changefreq: "daily", priority: 1.0 },
+      // The explanation page is what a doubtful buyer searches for, so it is
+      // submitted alongside the shelves rather than left to be crawled to.
+      { loc: "/how-it-works", changefreq: "monthly", priority: 0.6 },
       ...categories.map((entry) => ({
         loc: entry.loc,
         changefreq: "daily" as const,

@@ -5,7 +5,16 @@ import { normalizeCityFilter } from "./search";
 
 /** Public storefront queries. Everything here filters to published rows only. */
 
-const PUBLISHED = and(eq(products.status, "published"), eq(stores.status, "published"));
+/**
+ * "A shopper can reach this row": the product is published and its store is
+ * published. Every public count in the storefront derives from this one
+ * condition, because two definitions of *live* is how a homepage ends up
+ * advertising 17 items in a category whose shelf holds 16.
+ *
+ * Exported for `navigation.ts` and `cities.ts`, which add their own extra
+ * conditions on top of it rather than restating it.
+ */
+export const PUBLISHED = and(eq(products.status, "published"), eq(stores.status, "published"));
 
 export type PublicStore = {
   id: string;
@@ -211,6 +220,23 @@ export async function listPublishedProducts(
   }));
 }
 
+/**
+ * Live item count for one store.
+ *
+ * The seller card shows it because "how much is behind this link?" is the first
+ * question a shopper asks of an unfamiliar shop, and a number is a better answer
+ * than an adjective. Same published-rows rule as every other query here, so the
+ * count can never exceed what the store page actually lists.
+ */
+export async function countStoreProducts(db: Database, storeId: string): Promise<number> {
+  const rows = await db
+    .select({ total: count(products.id) })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .where(and(PUBLISHED, eq(products.storeId, storeId)));
+  return rows[0]?.total ?? 0;
+}
+
 export async function listCategoriesWithCounts(
   db: Database,
 ): Promise<Array<{ id: string; slug: string; name: string; productCount: number }>> {
@@ -220,7 +246,11 @@ export async function listCategoriesWithCounts(
       slug: categories.slug,
       name: categories.name,
       sortOrder: categories.sortOrder,
-      productCount: count(products.id),
+      /** Reachable products only — the same predicate the shelf itself uses, so
+       *  a chip that says 16 opens a shelf holding 16. A plain `count()` here
+       *  used to include drafts, archived items and suspended stores, which is
+       *  a number no shopper could ever verify. */
+      productCount: sql<number>`coalesce(sum(case when ${PUBLISHED} then 1 else 0 end), 0)`,
     })
     .from(categories)
     .leftJoin(products, eq(products.categoryId, categories.id))
@@ -297,11 +327,31 @@ export async function getMarketplaceStats(db: Database): Promise<MarketplaceStat
   };
 }
 
+/**
+ * One thing the merchant should do next, derived from rows already fetched.
+ *
+ * The overview's job is not to display numbers, it is to end with the merchant
+ * knowing their next move (onboarding-cro: one goal per session). Each item
+ * carries the label of the action it leads to, so the UI never has to invent a
+ * verb for a state the database did not report.
+ */
+export type VendorNextMove = {
+  id: string;
+  slug: string;
+  name: string;
+  /** sold_out → restock or hide · draft → finish and publish ·
+   *  unseen → the listing has traffic and no chats yet */
+  kind: "sold_out" | "draft" | "unseen";
+  detail: string;
+  action: string;
+};
+
 export type VendorTotals = {
   productCount: number;
   publishedCount: number;
   viewCount: number;
   waClicks: number;
+  nextMoves: VendorNextMove[];
   recentEnquiries: Array<{
     id: string;
     productName: string | null;
@@ -316,7 +366,10 @@ export async function getVendorTotals(db: Database, userId: string): Promise<Ven
   const productRows = await db
     .select({
       id: products.id,
+      slug: products.slug,
+      name: products.name,
       status: products.status,
+      stockStatus: products.stockStatus,
       viewCount: products.viewCount,
       waClicks: products.waClicks,
     })
@@ -341,11 +394,51 @@ export async function getVendorTotals(db: Database, userId: string): Promise<Ven
     .orderBy(desc(enquiries.createdAt))
     .limit(8);
 
+  // The queue, most consequential first: a sold-out published item is losing
+  // chats right now, a draft is invisible, and a listing with views but no
+  // clicks has a price or a photo worth a second look. Capped at three —
+  // a to-do list longer than that is a backlog, and backlogs get closed.
+  const soldOut = productRows.filter(
+    (p) => p.status === "published" && p.stockStatus === "out_of_stock",
+  );
+  const drafts = productRows.filter((p) => p.status === "draft");
+  const unseen = productRows
+    .filter((p) => p.status === "published" && p.viewCount >= 20 && p.waClicks === 0)
+    .sort((a, b) => b.viewCount - a.viewCount);
+
+  const nextMoves: VendorNextMove[] = [
+    ...soldOut.map<VendorNextMove>((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      kind: "sold_out",
+      detail: "Marked sold out — buyers can still ask about a restock.",
+      action: "Restock or hide",
+    })),
+    ...drafts.map<VendorNextMove>((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      kind: "draft",
+      detail: "Draft — nobody can see this yet.",
+      action: "Finish & publish",
+    })),
+    ...unseen.map<VendorNextMove>((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      kind: "unseen",
+      detail: `${p.viewCount} views and no chats started yet.`,
+      action: "Improve the listing",
+    })),
+  ].slice(0, 3);
+
   return {
     productCount: productRows.length,
     publishedCount: productRows.filter((p) => p.status === "published").length,
     viewCount: productRows.reduce((sum, p) => sum + p.viewCount, 0),
     waClicks: productRows.reduce((sum, p) => sum + p.waClicks, 0),
+    nextMoves,
     recentEnquiries: enquiryRows,
   };
 }

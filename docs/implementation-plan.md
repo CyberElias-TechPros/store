@@ -142,7 +142,7 @@ store/
 │   │   └── admin/              # admin screens wiring
 │   ├── ui/                     # theme, design tokens, shared components
 │   │   ├── theme.ts            # MUI theme (light default)
-│   │   └── components/         # ProductCard, PriceTag, WhatsAppButton…
+│   │   └── components/         # ChatCard, PriceTag, WhatsAppButton…
 │   ├── lib/                    # db (drizzle), r2, validation (zod), errors
 │   └── i18n/                   # string table (en only, but wired)
 ├── migrations/                 # versioned SQL (drizzle-kit)
@@ -314,7 +314,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 - [x] Magic-link auth (Resend free tier) + session cookies + logout; Turnstile on the form — shipped over Gmail SMTP via `cloudflare:sockets` instead of Resend; Turnstile is wired but passes open while the keys are unset
 - [x] Role middleware (`vendor`/`admin`); tenant-guard helper + unit tests
 - [x] Onboarding wizard: business name → category → city → WhatsApp (E.164) → slug check → store created
-- [x] Design system package-in-place: theme tokens, `ProductCard`, `PriceTag`, `WhatsAppButton`, `EmptyState`, toasts
+- [x] Design system package-in-place: theme tokens, `ChatCard` (was `ProductCard` — the Market OS port made the listing a chat card ending in a bubble CTA), `PriceTag`, `WhatsAppButton`, `EmptyState`, toasts
 - [x] R2 bucket + presign endpoint + upload confirm flow (even if used only in tests so far) — Workers cannot presign R2, so uploads POST through the worker (`/api/v1/media/*`) with a 2 MB cap and server-side variant generation
 
 **AC:** New vendor can register via email link, land in an empty dashboard, and has a store row with a unique `/store/:slug`. Guard tests prove cross-store access returns 404.

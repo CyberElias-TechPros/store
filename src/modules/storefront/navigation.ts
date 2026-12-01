@@ -1,9 +1,17 @@
-import { and, count, eq, isNotNull } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, products, stores } from "~/lib/db/schema";
 import { listCitiesWithProducts, type CitySummary } from "./cities";
+import { PUBLISHED } from "./service";
 
-export type NavCategory = { slug: string; name: string };
+export type NavCategory = {
+  slug: string;
+  name: string;
+  /** Published products in this category. The rail shows it so a shopper can
+   *  tell a busy shelf from a thin one before tapping — and so an empty
+   *  category can never be offered (the inner join already forbids it). */
+  productCount: number;
+};
 
 export type Navigation = {
   /** Categories with at least one published product — the same inner-join
@@ -27,11 +35,12 @@ export type Navigation = {
  * chrome without the browse row.
  */
 export async function listNavigation(db: Database): Promise<Navigation> {
-  const publishedWithProducts = and(
-    eq(products.status, "published"),
-    eq(stores.status, "published"),
-    isNotNull(stores.city),
-  );
+  // Deliberately *not* `and(PUBLISHED, isNotNull(stores.city))`: the city
+  // condition belongs to the cities rail (a city page needs a city). Adding it
+  // here made the category rail count fewer products than the category shelf
+  // renders, so the same number disagreed between the rail and the page it
+  // opens. The count must mean exactly "what you will find".
+  const publishedWithProducts = PUBLISHED;
 
   const rows = await db
     .select({
@@ -47,7 +56,7 @@ export async function listNavigation(db: Database): Promise<Navigation> {
     .orderBy(categories.name);
 
   return {
-    categories: rows.map((r) => ({ slug: r.slug, name: r.name })),
+    categories: rows.map((r) => ({ slug: r.slug, name: r.name, productCount: r.productCount })),
     cities: await listCitiesWithProducts(db),
   };
 }

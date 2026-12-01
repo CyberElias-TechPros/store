@@ -11,9 +11,14 @@ const SIZES = {
 /**
  * Price display in integer minor units (plan D10).
  *
- * Prices are the number a shopper is actually reading, so they get the display
- * face, the WhatsApp-dark green, and tabular figures — a price that changes width
- * when a total goes from ₦9,000 to ₦10,000 makes a grid jitter.
+ * Prices are the number a person is actually reading, so they get the display
+ * face, the brand green and tabular figures — a price that changes width when a
+ * total goes from ₦9,000 to ₦10,000 makes a grid jitter.
+ *
+ * This is the *management* price: a row in a dashboard, where the number is data.
+ * On a photograph the price is the amber `sticker` utility instead, because there
+ * it is the thing being sold and has to survive a busy background. Two treatments,
+ * one rule: money is never the chat green.
  */
 export function PriceTag({
   amountMinor,
@@ -29,7 +34,7 @@ export function PriceTag({
   return (
     <span
       className={cx(
-        "tabular font-display font-extrabold tracking-tight text-wa-dark",
+        "tabular font-display font-extrabold tracking-tight text-green",
         SIZES[size],
         className,
       )}

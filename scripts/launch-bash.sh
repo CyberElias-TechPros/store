@@ -532,6 +532,262 @@ contains "the dashboard brand links out to the marketplace" "$DASH_H" 'href="/"'
 contains "the dashboard links to the merchant's public store" "$DASH_H" "View my store"
 contains "the dashboard nav reaches the product manager" "$DASH_H" 'href="/dashboard/products"'
 
+echo "== 20. Market OS design system =="
+# The palette is written exactly twice on purpose: Tailwind's `@theme` block in
+# app/app.css and the MUI constants in src/ui/theme.ts. A runtime bridge would
+# cost more bundle than it saves, but duplication nobody checks is duplication
+# that drifts — and a drifted token ships silently, because the storefront and
+# the dashboard just stop being the same product.
+#
+# scripts/design-tokens.py reads the values out of those files and compares
+# them. Nothing below hardcodes a hex value: the pairs are names, so repainting
+# the whole brand is a two-file change and this section still tells the truth.
+# The contrast assertions measure the pairs the system actually puts text on
+# (WCAG 2.2 AA, 4.5:1) from the tokens themselves, never from typed numbers.
+TOKENS="python3 $(dirname "$0")/design-tokens.py"
+for pair in "--color-ink INK" "--color-ink-2 INK_2" "--color-ink-muted INK_MUTED" \
+            "--color-paper PAPER" "--color-line LINE" "--color-green GREEN" \
+            "--color-green-deep GREEN_DEEP" "--color-green-soft GREEN_SOFT" \
+            "--color-clay-deep CLAY_DEEP" "--color-clay-soft CLAY_SOFT" \
+            "--color-amber-note AMBER_NOTE" "--color-amber-soft AMBER_SOFT"; do
+  $TOKENS pair $pair
+done
+# The dashboard's inverse rail has its own block, and its soft text colours are
+# alpha values — composited over ink before they are measured, because the ratio
+# of the painted colour is the only one a person can see.
+$TOKENS pair --color-ink inkPanel.bg
+$TOKENS pair --color-paper inkPanel.text
+$TOKENS pair --color-wa inkPanel.chat
+$TOKENS panel
+$TOKENS theme-color
+# Nobody pastes a hex into the MUI theme, and the two sticker colours stay out
+# of it: MUI paints white on a palette `main`, and white on raw amber is 1.9:1.
+$TOKENS stray
+$TOKENS forbid --color-amber
+$TOKENS forbid --color-clay
+# …which is why the dashboard's saturated surfaces use the readable variants.
+$TOKENS contrast --color-card --color-green      "white text on the primary button"
+$TOKENS contrast --color-card --color-green-deep "white text on the primary hover"
+$TOKENS contrast --color-card --color-clay-deep  "white text on an error surface"
+$TOKENS contrast --color-card --color-amber-note "white text on a warning surface"
+$TOKENS contrast --color-card --color-ink-2      "white text on an info surface"
+
+# Text-on-surface pairs the design system promises. Each is a pair of token
+# names, so this reads as the rule ("muted text on paper is AA") rather than as
+# two numbers somebody typed in 2026.
+$TOKENS contrast --color-ink           --color-paper      "ink on paper"
+$TOKENS contrast --color-ink-2         --color-paper      "secondary text on paper"
+$TOKENS contrast --color-ink-muted     --color-paper      "muted text on paper"
+$TOKENS contrast --color-ink-muted     --color-card       "muted text on a card"
+$TOKENS contrast --color-green         --color-paper      "brand green on paper"
+$TOKENS contrast --color-green         --color-card       "brand green on a card"
+$TOKENS contrast --color-wa-ink        --color-wa         "bubble label on chat green"
+$TOKENS contrast --color-wa            --color-ink        "chat green on an ink panel"
+$TOKENS contrast --color-amber-ink     --color-amber      "price sticker"
+$TOKENS contrast --color-green         --color-green-soft "live pill"
+$TOKENS contrast --color-amber-note    --color-amber-soft "warning pill"
+$TOKENS contrast --color-clay-ink      --color-clay-soft  "report pill"
+$TOKENS contrast --color-clay-deep     --color-paper      "clay text on paper"
+
+# The build has to actually carry the tokens, or the source agreement above is
+# about two files nobody serves.
+BUILT_CSS=$(ls -1 build/client/assets/*.css 2>/dev/null | head -1)
+if [[ -n "$BUILT_CSS" ]]; then
+  $TOKENS css "$BUILT_CSS" --color-ink --color-ink-muted --color-paper --color-green \
+    --color-green-soft --color-wa --color-wa-ink --color-amber --color-amber-ink \
+    --color-clay-deep --color-clay-soft
+else
+  skipped "the built stylesheet carries the tokens (no build/client — run npm run build)"
+fi
+
+# The sweep reads every class string in the source, resolves both halves of a
+# surface/text pair through `@theme` and measures it — including hover and focus
+# states, which is where a 3.66:1 button hides behind a clean resting state.
+# Disabled controls are exempt (WCAG 2.2 1.4.3) and alpha surfaces are measured
+# separately below, so neither is quietly passed here.
+$TOKENS sweep app src
+
+# Alpha surfaces: the blend is the colour a person sees, so composite it over
+# the surface it actually sits on and measure that.
+$TOKENS over --color-wa 12 --color-wa --color-ink "the live-count badge on the ink hero"
+$TOKENS over --color-amber 85 --color-amber-ink --color-paper "an amber CTA on hover"
+$TOKENS over --color-green-soft 50 --color-ink-muted --color-paper "the comparison table's winning column"
+$TOKENS over --color-green-soft 50 --color-green --color-paper "the tick in that column"
+
+# The installed app's chrome is a static file no repaint ever opens by itself.
+$TOKENS manifest public/site.webmanifest
+
+# ── Rendered discipline ────────────────────────────────────────────────────
+# `page` strips React's `<!-- -->` separators, which otherwise land *inside*
+# class attributes and split every pattern below.
+HOME_CLEAN=$(page "$BASE/")
+
+# The reserved hue means one thing: this opens a chat. So every solid wa
+# surface on the storefront is a bubble (rounded-br-sm is the tail), a pill, or
+# the brand tile — and none of them carries ink text, because ink-on-wa is
+# 14.23:1 of the wrong relationship (wa-ink is the pair, 6.34:1).
+WA_CLASSES=$(printf '%s' "$HOME_CLEAN" | grep -oE 'class="[^"]*(^|[[:space:]"])bg-wa([[:space:]"])[^"]*"' || true)
+if [[ -n "$WA_CLASSES" ]]; then
+  check "no solid chat-green surface carries ink text" "0" \
+    "$(printf '%s\n' "$WA_CLASSES" | grep -c 'text-ink"' || true)"
+  check "every solid chat-green surface is a bubble, a pill or the brand tile" "0" \
+    "$(printf '%s\n' "$WA_CLASSES" | grep -vc 'rounded-br-sm\|rounded-full\|brandmark' || true)"
+else
+  skipped "chat-green surfaces are bubbles (no solid bg-wa rendered on /)"
+fi
+
+# The brand tile is the sanctioned exception, so it has to stay an exception:
+# the marker class may only exist in the wordmark component. Read the file list
+# rather than naming it, so moving the component does not silently widen it.
+BRANDMARK_FILES=$(grep -rl 'brandmark' app src --include='*.tsx' --include='*.ts' | sort | paste -sd, -)
+check "the brand-tile exception lives in exactly one component" "src/ui/components/SiteHeader.tsx" "$BRANDMARK_FILES"
+
+# "You are here" is never "opens a chat": a current-page marker painted with the
+# reserved hue would teach shoppers that the green means navigation.
+CURRENT_WA=$(printf '%s' "$HOME_CLEAN" "$(page "$BASE/category/$CAT_SLUG")" \
+  | grep -oE '<a[^>]*aria-current="page"[^>]*>' | grep -c 'bg-wa' || true)
+check "no current-page marker is painted with the chat hue" "0" "$CURRENT_WA"
+
+# Which product and which store? Not the sitemaps' first rows: this gate
+# creates its own merchants and archives their products as it runs, so a slug
+# picked early can point at an empty shelf by the time §20 asks. Everything here
+# is derived from the seeded corpus by excluding this run's own timestamp.
+SEEDED=$(page "$BASE/sitemap-products.xml" | grep -oE '/product/[a-z0-9-]+' | sed 's|/product/||' | grep -v -- "$TS" || true)
+# `set -u` is on, so every name the tail of this section reads has to exist even
+# when the branch that sets it did not run.
+DESIGN_STORE=""; STORE_RENDER=""
+DESIGN_SLUG=$(printf '%s\n' "$SEEDED" | head -1)
+if [[ -n "$DESIGN_SLUG" ]]; then
+  DESIGN_RENDER=$(page "$BASE/product/$DESIGN_SLUG")
+  contains "a listing renders the price as a sticker" "$DESIGN_RENDER" "sticker tabular"
+  contains "a listing keeps the tracked chat hand-off" "$DESIGN_RENDER" 'href="/go/whatsapp/'
+  contains "a listing states the prefilled message" "$DESIGN_RENDER" "The chat opens with"
+
+  DESIGN_STORE=$(printf '%s' "$DESIGN_RENDER" | grep -oE 'href="/store/[a-z0-9-]+"' | head -1 | sed 's|.*/store/||; s|"||')
+  STORE_RENDER=$(page "$BASE/store/$DESIGN_STORE")
+  contains "a seller's shelf ends in a chat bubble" "$STORE_RENDER" "Chat to buy"
+  contains "a seller's shelf carries the WhatsApp hand-off" "$STORE_RENDER" 'href="/go/whatsapp/'
+  contains "a seller's shelf shows the live inventory count" "$STORE_RENDER" "live items"
+
+  # Sold-out stock is not removed from the shelf, it is re-pointed at a restock
+  # question. Find a listing that is actually out of stock rather than naming
+  # one: if the corpus has none, this is a SKIP — never a PASS.
+  SOLD_OUT=""
+  for slug in $SEEDED; do
+    BODY=$(page "$BASE/product/$slug")
+    if [[ "$BODY" == *"Out of stock"* ]]; then SOLD_OUT=$slug; break; fi
+  done
+  if [[ -n "$SOLD_OUT" ]]; then
+    SOLD_STORE=$(page "$BASE/product/$SOLD_OUT" | grep -oE 'href="/store/[a-z0-9-]+"' | head -1 | sed 's|.*/store/||; s|"||')
+    contains "sold-out stock stays on the shelf with a restock bubble" "$(page "$BASE/store/$SOLD_STORE")" "Ask about restock"
+  else
+    skipped "the restock bubble (no seeded listing is out of stock right now)"
+  fi
+else
+  skipped "the listing and shelf language (the product sitemap is empty — is the corpus seeded?)"
+fi
+
+# The rail's count must equal the shelf it opens. Both sides come from ONE
+# response, and the shelf's cap is read from the route source rather than typed
+# here, so raising the cap is a change in one place.
+SHELF_CAP=$(grep -oE 'limit: [0-9]+' "app/routes/category.\$slug.tsx" | head -1 | grep -oE '[0-9]+')
+if [[ -n "$CAT_SLUG" && -n "$SHELF_CAP" ]]; then
+  CAT_RENDER_FILE=$(mktemp)
+  page "$BASE/category/$CAT_SLUG" > "$CAT_RENDER_FILE"
+  $TOKENS rail "$CAT_RENDER_FILE" "$CAT_SLUG" "$SHELF_CAP"
+  rm -f "$CAT_RENDER_FILE"
+else
+  skipped "the browse rail's counts match the shelves (no category slug or no shelf cap found)"
+fi
+
+# The rail's counts have to add up to the inventory the homepage advertises,
+# and a seller's shelf has to hold what it says it holds. Both are read out of
+# one response each, because this gate mutates the database as it runs and two
+# fetches are two different databases. The shelf's cap comes from the route
+# source, so raising it is a change in one place.
+HOME_FILE=$(mktemp); printf '%s' "$HOME_CLEAN" > "$HOME_FILE"
+$TOKENS rail-total "$HOME_FILE"
+rm -f "$HOME_FILE"
+
+STORE_CAP=$(grep -oE 'limit: [0-9]+' "app/routes/store.\$slug.tsx" | head -1 | grep -oE '[0-9]+')
+if [[ -n "$DESIGN_STORE" && -n "$STORE_CAP" ]]; then
+  STORE_FILE=$(mktemp); printf '%s' "$STORE_RENDER" > "$STORE_FILE"
+  $TOKENS shelf "$STORE_FILE" "$STORE_CAP"
+  rm -f "$STORE_FILE"
+else
+  skipped "the shelf's claimed count against the listings it renders"
+fi
+
+echo "== 21. The explanation page =="
+# /how-it-works carries the platform's promises, so it is checked the way a
+# policy page is: the claims come out of the source module and have to appear in
+# the rendered HTML, one by one. Copy that drifts off the page is a promise the
+# site stopped making, and nobody notices until a buyer quotes it back.
+HIW_STATUS=$(status "$BASE/how-it-works")
+check "the explanation page is reachable" "200" "$HIW_STATUS"
+if [[ "$HIW_STATUS" == "200" ]]; then
+  HIW_H=$(page "$BASE/how-it-works")
+  check "the explanation page has exactly one h1" "1" "$(printf '%s' "$HIW_H" | grep -o '<h1' | wc -l | tr -d ' ')"
+  contains "the explanation page shows a breadcrumb trail" "$HIW_H" 'aria-label="Breadcrumb"'
+  contains "the explanation page carries BreadcrumbList markup" "$HIW_H" "BreadcrumbList"
+  contains "the explanation page is indexable" "$HIW_H" 'content="index,follow"'
+  absent "the explanation page is not hidden from crawlers" "$HIW_H" "noindex"
+  contains "the explanation page is submitted in the pages sitemap" "$(page "$BASE/sitemap-pages.xml")" "/how-it-works"
+
+  # The example sale is drawn from a real listing, so it names a real store
+  # address. The domain is read from the brand module, not typed here.
+  DOMAIN=$(grep -oE 'export const BRAND_DOMAIN = "[^"]+"' src/lib/brand.ts | sed 's/.*= "//; s/"$//')
+  contains "the example sale names a real store address" "$HIW_H" "$DOMAIN/store/"
+  contains "the example sale ends in a chat bubble" "$HIW_H" "Chat to buy"
+
+  # The phone left the hero: one job per screen. Pin both halves, or it drifts
+  # back in the next redesign and the hero competes with itself again.
+  absent "the homepage hero no longer carries the phone demo" "$HOME_CLEAN" "The whole sale, in three bubbles"
+  contains "the phone demo lives on the explanation page" "$HIW_H" "The whole sale, in three bubbles"
+  contains "the homepage links the explanation page" "$HOME_CLEAN" 'href="/how-it-works"'
+
+  # Every promise in the content module has to survive the render.
+  PROMISES=$(sed -n '/WHAT_BIZZ_NEVER_DOES/,/^];/p' src/modules/content/platform.ts \
+    | grep -oE 'title: "[^"]+"' | sed 's/title: "//; s/"$//')
+  if [[ -n "$PROMISES" ]]; then
+    while IFS= read -r claim; do
+      [[ -n "$claim" ]] && contains "the explainer states its boundary: $claim" "$HIW_H" "$claim"
+    done <<< "$PROMISES"
+  else
+    skipped "the explainer states its boundaries (no WHAT_BIZZ_NEVER_DOES copy found in the source)"
+  fi
+
+  QUESTIONS=$(sed -n '/PLATFORM_FAQ/,/^];/p' src/modules/content/platform.ts \
+    | grep -oE 'question: "[^"]+"' | sed 's/question: "//; s/"$//')
+  if [[ -n "$QUESTIONS" ]]; then
+    FAQ_RENDERED=0
+    while IFS= read -r question; do
+      [[ -z "$question" ]] && continue
+      if [[ "$HIW_H" == *"$question"* ]]; then FAQ_RENDERED=$((FAQ_RENDERED+1)); fi
+    done <<< "$QUESTIONS"
+    FAQ_TOTAL=$(printf '%s\n' "$QUESTIONS" | grep -c . || true)
+    check "every FAQ question in the source module renders on the page" "$FAQ_TOTAL" "$FAQ_RENDERED"
+  else
+    skipped "the FAQ renders (no PLATFORM_FAQ copy found in the source)"
+  fi
+
+  # The reserved hue is policed on this page too: a navigating CTA painted chat
+  # green here would undo the rule everywhere else.
+  HIW_WA=$(printf '%s' "$HIW_H" | grep -oE 'class="[^"]*(^|[[:space:]"])bg-wa([[:space:]"])[^"]*"' || true)
+  check "no solid chat-green surface on the explainer carries ink text" "0" \
+    "$(printf '%s\n' "$HIW_WA" | grep -c 'text-ink"' || true)"
+  check "every solid chat-green surface on the explainer is a bubble, a pill or the brand tile" "0" \
+    "$(printf '%s\n' "$HIW_WA" | grep -vc 'rounded-br-sm\|rounded-full\|brandmark' || true)"
+
+  # And it is not a dead end: the whole point is to send somebody onward.
+  contains "the explanation page offers the sign-up" "$HIW_H" 'href="/login"'
+  contains "the explanation page offers the market" "$HIW_H" 'href="/"'
+  contains "the explanation page offers the privacy policy" "$HIW_H" 'href="/privacy"'
+  contains "the explanation page names a human to write to" "$HIW_H" "mailto:"
+else
+  skipped "the explanation page's content (it returned $HIW_STATUS)"
+fi
+
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:
 # see scripts/lib/d1.sh for why a plain DELETE FROM users fails and why nothing

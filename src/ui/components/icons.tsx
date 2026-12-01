@@ -6,7 +6,7 @@ import type { SVGProps } from "react";
  * No icon library: the reference design ships its own, and a dependency for
  * twenty paths is 30 KB of gzipped JS on a budget that is already tight. Every
  * icon is `currentColor` with no fixed size, so a caller sets colour and size
- * with the same utilities it uses for text (`text-wa-deep`, `size-4`).
+ * with the same utilities it uses for text (`text-green-deep`, `size-4`).
  *
  * All decorative — `aria-hidden` by default. An icon that carries meaning needs
  * a text label next to it, not an `aria-label` on the svg.
@@ -356,6 +356,35 @@ export function PackageIcon(props: IconProps) {
     <Stroke {...props}>
       <path d="m12 3.2 8 4.3v9L12 20.8 4 16.5v-9l8-4.3Z" />
       <path d="m4 7.5 8 4.3 8-4.3M12 11.8v9" />
+    </Stroke>
+  );
+}
+
+export function TruckIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M2.8 6.6h10.4v9.2H2.8z" />
+      <path d="M13.2 9.6h3.6l3.4 3.1v3.1h-7z" />
+      <circle cx="7" cy="17.6" r="1.7" />
+      <circle cx="16.6" cy="17.6" r="1.7" />
+    </Stroke>
+  );
+}
+
+export function ChatIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M20.2 12.2c0 3.9-3.7 7-8.2 7-1 0-2-.15-2.9-.42L4.3 20.4l1.3-3.5A6.6 6.6 0 0 1 3.8 12.2c0-3.9 3.7-7 8.2-7s8.2 3.1 8.2 7Z" />
+    </Stroke>
+  );
+}
+
+export function WalletIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M3.6 7.8h13.2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2z" />
+      <path d="M3.6 7.8 5.4 4.6h9.6" />
+      <path d="M15.4 13.4h1.8" />
     </Stroke>
   );
 }

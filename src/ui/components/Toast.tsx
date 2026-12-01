@@ -15,8 +15,11 @@ export function useToast() {
 
 const TONES: Record<Severity, { className: string; icon: typeof CheckIcon }> = {
   success: { className: "bg-ink text-paper", icon: CheckIcon },
-  error: { className: "bg-clay text-white", icon: AlertIcon },
-  info: { className: "bg-ink-soft text-paper", icon: InfoIcon },
+  // `clay-deep`, not `clay`: raw clay is a graphics colour (white on it is
+  // 4.21:1) and a toast is nothing but text. launch-bash §20 sweeps every
+  // solid surface/text pair in the source for exactly this.
+  error: { className: "bg-clay-deep text-paper", icon: AlertIcon },
+  info: { className: "bg-ink-2 text-paper", icon: InfoIcon },
 };
 
 /**
@@ -65,7 +68,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               type="button"
               aria-label="Dismiss"
               onClick={() => setToast(null)}
-              className="press grid size-7 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+              className="press grid size-7 shrink-0 place-items-center rounded-full bg-card/10 hover:bg-card/20"
             >
               <CloseIcon className="size-3.5" />
             </button>

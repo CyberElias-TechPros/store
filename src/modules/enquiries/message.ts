@@ -31,6 +31,34 @@ export function buildWhatsAppMessage({
   ].join("\n");
 }
 
+/**
+ * Restock enquiry for a sold-out listing.
+ *
+ * A sold-out shelf is still a lead: the item is visible, the buyer wants it, and
+ * the only honest action left is a question. The message names the product and
+ * the listing URL exactly like the in-stock template, so it is the same tracked
+ * link and the vendor's click counter treats "how many more do you have?" as
+ * what it is — an enquiry about that product.
+ */
+export function buildRestockMessage({
+  productName,
+  productUrl,
+  brand = BRAND_NAME,
+}: {
+  productName: string;
+  productUrl: string;
+  brand?: string;
+}): string {
+  return [
+    `Hello! I found this on ${brand}:`,
+    "",
+    productName,
+    productUrl,
+    "",
+    "It shows as sold out — when will you have more?",
+  ].join("\n");
+}
+
 export type StoreMessageInput = {
   storeTitle: string;
   storeUrl: string;

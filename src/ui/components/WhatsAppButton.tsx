@@ -38,7 +38,7 @@ export function WhatsAppButton({
       target="_blank"
       rel="noopener noreferrer"
       className={cx(
-        "press inline-flex items-center justify-center gap-2.5 rounded-full bg-wa font-bold text-ink",
+        "press inline-flex items-center justify-center gap-2.5 rounded-full bg-wa font-bold text-wa-ink",
         "shadow-card transition-colors hover:bg-wa/85",
         SIZES[size],
         fullWidth && "w-full",

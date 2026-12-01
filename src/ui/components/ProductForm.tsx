@@ -5,6 +5,7 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Grid,
   IconButton,
   MenuItem,
   Stack,
@@ -14,7 +15,7 @@ import {
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { slugify } from "~/lib/domain/slug";
-import { toMinorUnits } from "~/lib/domain/money";
+import { formatMoney, toMinorUnits } from "~/lib/domain/money";
 import { createProductImageVariants } from "~/ui/image-pipeline";
 import { variantUrl } from "~/modules/products/images";
 import { useToast } from "./Toast";
@@ -270,189 +271,303 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     }
   }
 
+  const categoryName = categories.find((c) => c.id === categoryId)?.name ?? null;
+
   return (
-    <Card variant="outlined">
-      <CardContent>
-        <Stack spacing={2.5}>
-          {showRestored ? (
-            <Alert
-              severity="info"
-              onClose={() => {
-                clearDraft();
-                setShowRestored(false);
-                setName("");
-                setPrice("");
-                setImages([]);
-                setDescription("");
-              }}
-            >
-              Draft restored — pick up where you left off.
-            </Alert>
-          ) : null}
-          {error ? <Alert severity="error">{error}</Alert> : null}
-
-          <TextField
-            label="Product name"
-            required
-            fullWidth
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Ladies Leather Handbag"
-            helperText={
-              name.length >= 2 && mode === "create" ? `store/product/${slugify(name)}` : " "
-            }
-          />
-
-          {/* Photos */}
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              Photos {uploading > 0 ? `— processing ${uploading}…` : ""}
-            </Typography>
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", rowGap: 1.5 }}>
-              {images.map((baseKey) => (
-                <Box key={baseKey} sx={{ position: "relative" }}>
-                  <Box
-                    component="img"
-                    src={variantUrl(baseKey, "thumb")}
-                    alt=""
-                    sx={{ width: 72, height: 72, borderRadius: 1.5, objectFit: "cover" }}
-                  />
-                  <IconButton
-                    size="small"
-                    aria-label="Remove photo"
-                    onClick={() => setImages((prev) => prev.filter((k) => k !== baseKey))}
-                    sx={{
-                      position: "absolute",
-                      top: -6,
-                      right: -6,
-                      bgcolor: "background.paper",
-                      border: 1,
-                      borderColor: "divider",
-                      "&:hover": { bgcolor: "grey.100" },
-                    }}
-                  >
-                    <Typography sx={{ fontSize: 12 }}>✕</Typography>
-                  </IconButton>
-                </Box>
-              ))}
-              {images.length < MAX_IMAGES ? (
-                <Button
-                  component="label"
-                  variant="outlined"
-                  sx={{
-                    width: 72,
-                    height: 72,
-                    minWidth: 0,
-                    fontSize: 24,
-                    lineHeight: 1,
+    <Grid container spacing={3} sx={{ alignItems: "flex-start" }}>
+      <Grid size={{ xs: 12, md: 7.5 }}>
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={2.5}>
+              {showRestored ? (
+                <Alert
+                  severity="info"
+                  onClose={() => {
+                    clearDraft();
+                    setShowRestored(false);
+                    setName("");
+                    setPrice("");
+                    setImages([]);
+                    setDescription("");
                   }}
-                  disabled={uploading > 0}
                 >
-                  +
-                  <input
-                    hidden
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => {
-                      void handleFiles(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                </Button>
+                  Draft restored — pick up where you left off.
+                </Alert>
               ) : null}
-              {uploading > 0 ? <CircularProgress size={24} /> : null}
+              {error ? <Alert severity="error">{error}</Alert> : null}
+
+              <TextField
+                label="Product name"
+                required
+                fullWidth
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ladies Leather Handbag"
+                helperText={
+                  name.length >= 2 && mode === "create" ? `store/product/${slugify(name)}` : " "
+                }
+              />
+
+              {/* Photos */}
+              <Box>
+                <Typography variant="subtitle2" gutterBottom>
+                  Photos {uploading > 0 ? `— processing ${uploading}…` : ""}
+                </Typography>
+                <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", rowGap: 1.5 }}>
+                  {images.map((baseKey) => (
+                    <Box key={baseKey} sx={{ position: "relative" }}>
+                      <Box
+                        component="img"
+                        src={variantUrl(baseKey, "thumb")}
+                        alt=""
+                        sx={{ width: 72, height: 72, borderRadius: 1.5, objectFit: "cover" }}
+                      />
+                      <IconButton
+                        size="small"
+                        aria-label="Remove photo"
+                        onClick={() => setImages((prev) => prev.filter((k) => k !== baseKey))}
+                        sx={{
+                          position: "absolute",
+                          top: -6,
+                          right: -6,
+                          bgcolor: "background.paper",
+                          border: 1,
+                          borderColor: "divider",
+                          "&:hover": { bgcolor: "grey.100" },
+                        }}
+                      >
+                        <Typography sx={{ fontSize: 12 }}>✕</Typography>
+                      </IconButton>
+                    </Box>
+                  ))}
+                  {images.length < MAX_IMAGES ? (
+                    <Button
+                      component="label"
+                      variant="outlined"
+                      sx={{
+                        width: 72,
+                        height: 72,
+                        minWidth: 0,
+                        fontSize: 24,
+                        lineHeight: 1,
+                      }}
+                      disabled={uploading > 0}
+                    >
+                      +
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={(e) => {
+                          void handleFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </Button>
+                  ) : null}
+                  {uploading > 0 ? <CircularProgress size={24} /> : null}
+                </Stack>
+                <Typography variant="caption" color="text.secondary">
+                  Camera or gallery · up to {MAX_IMAGES} · auto-compressed to WebP. The first photo
+                  is the cover, and the cover is what Google and WhatsApp previews show.
+                </Typography>
+              </Box>
+
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  label="Price"
+                  required
+                  fullWidth
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ""))}
+                  placeholder="35000"
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
+                          ₦
+                        </Typography>
+                      ),
+                    },
+                  }}
+                  helperText={
+                    priceMinor !== null && priceMinor > 0
+                      ? `Saves as ${priceMinor} minor units`
+                      : "Numbers only"
+                  }
+                />
+                <TextField
+                  label="Category"
+                  required
+                  fullWidth
+                  select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                >
+                  <MenuItem value="">
+                    <em>Select…</em>
+                  </MenuItem>
+                  {categories.map((c) => (
+                    <MenuItem key={c.id} value={c.id}>
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+
+              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Box>
+                  <Typography variant="subtitle2">In stock</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Customers see availability instantly
+                  </Typography>
+                </Box>
+                <Switch
+                  checked={stockStatus === "in_stock"}
+                  onChange={(e) => setStockStatus(e.target.checked ? "in_stock" : "out_of_stock")}
+                  slotProps={{ input: { "aria-label": "In stock" } }}
+                />
+              </Stack>
+
+              <TextField
+                label="Description (optional)"
+                fullWidth
+                multiline
+                minRows={2}
+                maxRows={6}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                helperText="Size, material, what is included — the questions your chat answers ten times a day."
+              />
+
+              {/* Three exits, each labelled with its consequence: a form whose
+              buttons all look alike is a form somebody will click twice. */}
+              <Stack
+                direction="row"
+                spacing={1.5}
+                sx={{ justifyContent: "flex-end", alignItems: "center" }}
+              >
+                <Typography variant="caption" color="text.secondary" sx={{ mr: "auto" }}>
+                  {mode === "create"
+                    ? "Publishing is instant and can be undone — you can hide it again any time."
+                    : "Changes go live on your public page immediately."}
+                </Typography>
+                {onCancel ? (
+                  <Button variant="text" onClick={onCancel} disabled={submitting}>
+                    Cancel
+                  </Button>
+                ) : null}
+                <Button
+                  variant="contained"
+                  size="large"
+                  disabled={!valid || submitting}
+                  onClick={submit}
+                  startIcon={
+                    submitting ? <CircularProgress size={16} color="inherit" /> : undefined
+                  }
+                >
+                  {submitting ? "Saving…" : mode === "create" ? "Publish now" : "Save changes"}
+                </Button>
+              </Stack>
             </Stack>
-            <Typography variant="caption" color="text.secondary">
-              Camera or gallery · up to {MAX_IMAGES} · auto-compressed to WebP
-            </Typography>
-          </Box>
+          </CardContent>
+        </Card>
+      </Grid>
 
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField
-              label="Price"
-              required
-              fullWidth
-              value={price}
-              onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ""))}
-              placeholder="35000"
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
-                      ₦
-                    </Typography>
-                  ),
-                },
+      {/* Buyer's-eye preview. The vendor's reward for filling a form is seeing
+          the thing a shopper will see, so it renders live and says which parts
+          are still missing. This is the same card the market renders — same
+          sticker, same bubble — because a preview that flatters is worse than
+          no preview at all. */}
+      <Grid size={{ xs: 12, md: 4.5 }}>
+        <Box sx={{ position: { md: "sticky" }, top: { md: 24 } }}>
+          <Typography
+            variant="caption"
+            sx={{ textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 800 }}
+            color="text.secondary"
+          >
+            Buyer&apos;s-eye preview
+          </Typography>
+          <Card variant="outlined" sx={{ mt: 1, overflow: "hidden" }}>
+            <Box
+              sx={{
+                aspectRatio: "4 / 3",
+                bgcolor: "background.default",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                position: "relative",
               }}
-              helperText={
-                priceMinor !== null && priceMinor > 0
-                  ? `Saves as ${priceMinor} minor units`
-                  : "Numbers only"
-              }
-            />
-            <TextField
-              label="Category"
-              required
-              fullWidth
-              select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
             >
-              <MenuItem value="">
-                <em>Select…</em>
-              </MenuItem>
-              {categories.map((c) => (
-                <MenuItem key={c.id} value={c.id}>
-                  {c.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-
-          <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-            <Box>
-              <Typography variant="subtitle2">In stock</Typography>
-              <Typography variant="caption" color="text.secondary">
-                Customers see availability instantly
-              </Typography>
+              {images[0] ? (
+                <Box
+                  component="img"
+                  src={variantUrl(images[0], "thumb")}
+                  alt=""
+                  sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              ) : (
+                <Typography variant="caption" color="text.disabled">
+                  your first photo goes here
+                </Typography>
+              )}
+              <Box
+                sx={{
+                  position: "absolute",
+                  right: 10,
+                  bottom: 10,
+                  bgcolor: "#f5b13d",
+                  color: "#4a2f05",
+                  borderRadius: "10px 14px 12px 16px",
+                  transform: "rotate(-1.6deg)",
+                  px: 1.25,
+                  py: 0.5,
+                  fontWeight: 800,
+                  fontFamily: (t) => t.typography.h1.fontFamily,
+                  boxShadow: "0 2px 10px rgb(11 36 28 / 0.28)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {priceMinor != null ? formatMoney(priceMinor, "NGN") : "₦—"}
+              </Box>
             </Box>
-            <Switch
-              checked={stockStatus === "in_stock"}
-              onChange={(e) => setStockStatus(e.target.checked ? "in_stock" : "out_of_stock")}
-              slotProps={{ input: { "aria-label": "In stock" } }}
-            />
-          </Stack>
-
-          <TextField
-            label="Description (optional)"
-            fullWidth
-            multiline
-            minRows={2}
-            maxRows={6}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-
-          <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end" }}>
-            {onCancel ? (
-              <Button variant="text" onClick={onCancel} disabled={submitting}>
-                Cancel
-              </Button>
-            ) : null}
-            <Button
-              variant="contained"
-              size="large"
-              disabled={!valid || submitting}
-              onClick={submit}
-              startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
+            <CardContent sx={{ pb: 1.5 }}>
+              <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+                {name.trim() || "Your product name"}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {categoryName ? `${categoryName} · ` : ""}
+                {stockStatus === "in_stock" ? "in stock" : "sold out"}
+              </Typography>
+            </CardContent>
+            <Box
+              sx={{
+                mx: 1.75,
+                mb: 1.75,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 1,
+                borderRadius: "999px 999px 999px 6px",
+                bgcolor: "#25d366",
+                color: "#073b2c",
+                py: 1,
+                fontSize: 13,
+                fontWeight: 700,
+              }}
             >
-              {submitting ? "Saving…" : mode === "create" ? "Publish" : "Save changes"}
-            </Button>
-          </Stack>
-        </Stack>
-      </CardContent>
-    </Card>
+              <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "#073b2cb3" }} />
+              Chat to buy
+            </Box>
+          </Card>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            This is the card shoppers see on your store, the category shelf and in search — it
+            updates as you type.
+          </Typography>
+        </Box>
+      </Grid>
+    </Grid>
   );
 }

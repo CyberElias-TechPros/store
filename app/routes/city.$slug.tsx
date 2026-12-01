@@ -15,7 +15,7 @@ import {
 import { listPublishedProducts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
-import { ProductCard, StoreCard } from "~/ui/components/ProductCard";
+import { ChatCard, StoreCard } from "~/ui/components/ChatCard";
 import { SlidersIcon, StoreIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
@@ -95,6 +95,16 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 export default function CityPage() {
   const data = useLoaderData<LoaderData>();
   const { city, stores, products, searchHref } = data;
+  /** Other cities with live stock, from the same navigation rows the header
+   *  rail renders — no extra query, and the two can never disagree. */
+  const otherCities = (data.navigation?.cities ?? [])
+    .filter((place) => place.slug !== city.slug)
+    .slice(0, 6);
+  /** How many of each shop's items are actually in this city. */
+  const countInCity = new Map<string, number>();
+  for (const product of products) {
+    countInCity.set(product.storeSlug, (countInCity.get(product.storeSlug) ?? 0) + 1);
+  }
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -106,18 +116,40 @@ export default function CityPage() {
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
       >
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: data.city.city }]} />
-        <div className="rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
-          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
-            <StoreIcon className="size-4" />
+        <div className="rounded-sheet border border-line bg-card p-6 shadow-card sm:p-8">
+          <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
+            <StoreIcon className="size-4" aria-hidden="true" />
             City
           </p>
           <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
             {city.city}
           </h1>
           <p className="tabular mt-2 text-sm text-ink-muted">
-            {city.productCount} {city.productCount === 1 ? "product" : "products"} from{" "}
-            {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"}
+            {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"} · {city.productCount}{" "}
+            live {city.productCount === 1 ? "item" : "items"}
           </p>
+
+          {/* Sibling markets. A city page is a landing page in its own right
+              (local-seo), and landing pages must not be islands: the next
+              nearest market is one tap away, and the counts come from the same
+              rows the header rail uses. */}
+          {otherCities.length > 0 ? (
+            <p className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
+              <span className="text-xs font-extrabold tracking-[0.12em] text-ink-muted uppercase">
+                Other markets
+              </span>
+              {otherCities.map((place) => (
+                <RouterLink
+                  key={place.slug}
+                  to={`/city/${place.slug}`}
+                  className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-paper px-3 py-1 font-semibold text-ink-2 underline-offset-4 transition-colors hover:border-green/45 hover:text-green"
+                >
+                  {place.city}
+                  <span className="tabular text-xs text-ink-muted">{place.storeCount}</span>
+                </RouterLink>
+              ))}
+            </p>
+          ) : null}
         </div>
 
         {stores.length > 0 ? (
@@ -127,7 +159,14 @@ export default function CityPage() {
             </h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {stores.map((store) => (
-                <StoreCard key={store.slug} store={{ ...store, city: city.city }} />
+                <StoreCard
+                  key={store.slug}
+                  store={{
+                    ...store,
+                    city: city.city,
+                    productCount: countInCity.get(store.slug) ?? 0,
+                  }}
+                />
               ))}
             </div>
           </section>
@@ -142,9 +181,9 @@ export default function CityPage() {
                 the city preselected — it is the whole point of the link. */}
             <RouterLink
               to={searchHref}
-              className="press inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
+              className="press inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-2"
             >
-              <SlidersIcon className="size-4 text-wa" />
+              <SlidersIcon className="size-4 text-amber" aria-hidden="true" />
               Filter &amp; search
             </RouterLink>
           </div>
@@ -155,12 +194,32 @@ export default function CityPage() {
                 title="Nothing listed here yet"
                 description={`Sellers in ${city.city} have not published any products yet.`}
                 icon={<StoreIcon className="size-7" />}
+                action={
+                  /* No dead ends: a shopper who travelled to a city page with
+                     nothing on it still gets the whole market and, if they are
+                     the vendor this page was waiting for, the way to fill it. */
+                  <>
+                    <RouterLink
+                      to="/"
+                      className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2"
+                    >
+                      Browse the whole market
+                    </RouterLink>
+                    <RouterLink
+                      to="/login"
+                      className="press inline-flex items-center gap-2 rounded-full border border-green px-5 py-2.5 text-sm font-bold text-green transition-colors hover:bg-green-soft"
+                    >
+                      <StoreIcon className="size-4" aria-hidden="true" />
+                      Open your store in {city.city}
+                    </RouterLink>
+                  </>
+                }
               />
             </div>
           ) : (
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ChatCard key={product.id} product={product} />
               ))}
             </div>
           )}

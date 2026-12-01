@@ -9,25 +9,27 @@ import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatMoney } from "~/lib/domain/money";
 import { variantUrl } from "~/modules/products/images";
-import {
-  buildStatusText,
-  buildStoreWhatsAppMessage,
-  buildWaMeUrl,
-  buildWhatsAppMessage,
-} from "~/modules/enquiries/message";
+import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
 import { shouldCountView } from "~/modules/storefront/analytics";
 import {
   bumpProductView,
+  countStoreProducts,
   getPublishedProductBySlug,
   listPublishedProducts,
 } from "~/modules/storefront/service";
 import { cx } from "~/ui/cx";
-import { ProductCard } from "~/ui/components/ProductCard";
+import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
-import { ArrowRightIcon, FlagIcon, ImageIcon, MapPinIcon } from "~/ui/components/icons";
+import {
+  ArrowRightIcon,
+  ImageIcon,
+  MapPinIcon,
+  ShieldIcon,
+  TruckIcon,
+} from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -67,15 +69,30 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const ogImage = product.image ? `${origin}${variantUrl(product.image, "medium")}` : null;
   const storeUrl = `${origin}/store/${product.storeSlug}`;
 
-  const related = await listPublishedProducts(db, {
-    storeId: product.storeId,
-    excludeProductId: product.id,
-    limit: 4,
-  });
+  const [related, storeItemCount] = await Promise.all([
+    listPublishedProducts(db, {
+      storeId: product.storeId,
+      excludeProductId: product.id,
+      limit: 4,
+    }),
+    countStoreProducts(db, product.storeId),
+  ]);
+
+  // The buyer is told exactly what the chat will open with, because "the message
+  // is already written" is the claim that removes the last doubt before the tap.
+  // Derived from the template, never typed twice: if the wording changes, this
+  // line changes with it.
+  const messagePreview =
+    buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl })
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)[0] ?? "";
 
   return {
     product,
     related,
+    storeItemCount,
+    messagePreview,
     priceLabel,
     canonical,
     ogImage,
@@ -85,10 +102,6 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     storeUrl,
     /** False only when TOKEN_SIGNING_KEY is missing in production. */
     clickTracking: link.tracked,
-    storeWaUrl: buildWaMeUrl(
-      product.storeWhatsappE164,
-      buildStoreWhatsAppMessage({ storeTitle: product.storeTitle, storeUrl }),
-    ),
     statusText: buildStatusText({ storeTitle: product.name, storeUrl: canonical }),
   };
 }
@@ -163,7 +176,16 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 export default function ProductPage() {
   const data = useLoaderData<LoaderData>();
-  const { product, related, priceLabel, waHref, storeWaUrl, statusText, canonical } = data;
+  const {
+    product,
+    related,
+    priceLabel,
+    waHref,
+    statusText,
+    canonical,
+    messagePreview,
+    storeItemCount,
+  } = data;
   const [activeIndex, setActiveIndex] = useState(0);
   const images = product.images;
   const activeKey = images[activeIndex] ?? null;
@@ -201,7 +223,7 @@ export default function ProductPage() {
         <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
           {/* ── Gallery ──────────────────────────────────────── */}
           <div>
-            <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-3xl border border-line bg-white shadow-card">
+            <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-card shadow-card">
               {activeKey ? (
                 <img
                   // The first image is the LCP element: eager + high priority.
@@ -232,7 +254,9 @@ export default function ProductPage() {
                     aria-current={index === activeIndex}
                     className={cx(
                       "size-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors",
-                      index === activeIndex ? "border-wa-deep" : "border-line hover:border-ink/25",
+                      index === activeIndex
+                        ? "border-green-deep"
+                        : "border-line hover:border-ink/25",
                     )}
                   >
                     <img
@@ -255,54 +279,50 @@ export default function ProductPage() {
             </h1>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <p className="tabular font-display text-3xl font-extrabold text-wa-dark sm:text-4xl">
+              {/* The price is a sticker, not a row: amber means money and
+                  nothing else in this system, so the shopper learns it once. */}
+              <span className="sticker tabular px-3.5 py-1.5 font-display text-2xl font-extrabold sm:text-3xl">
                 {priceLabel}
-              </p>
+              </span>
               <span
                 className={cx(
                   "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
-                  inStock ? "bg-wa/15 text-wa-dark" : "border border-line bg-white text-ink-muted",
+                  inStock
+                    ? "bg-green-soft text-green"
+                    : "border border-line bg-card text-ink-muted",
                 )}
               >
                 <span
-                  className={cx(
-                    "size-1.5 rounded-full",
-                    inStock ? "bg-wa-deep" : "bg-ink-muted/50",
-                  )}
+                  className={cx("size-1.5 rounded-full", inStock ? "bg-green" : "bg-ink-muted/60")}
                   aria-hidden="true"
                 />
                 {inStock ? "In stock" : "Out of stock"}
               </span>
+              {product.categoryName && product.categorySlug ? (
+                <RouterLink
+                  to={`/category/${product.categorySlug}`}
+                  className="inline-flex items-center rounded-full border border-line bg-card px-3 py-1 text-xs font-bold text-ink-2 underline-offset-4 transition-colors hover:border-green/45 hover:text-green"
+                >
+                  {product.categoryName}
+                </RouterLink>
+              ) : null}
             </div>
 
-            <div className="mt-6">
-              <WhatsAppButton href={waHref} fullWidth>
-                Order on WhatsApp
-              </WhatsAppButton>
-            </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-              Opens a chat with {product.storeTitle}, prefilled with this product. You agree payment
-              and delivery there — {BRAND_NAME} never handles the money.
-            </p>
-
-            <div className="mt-4">
-              <ShareSheet url={canonical} statusText={statusText} title={product.name} />
-            </div>
-
-            {/* The seller card is the trust element on this page: a named shop in
-                a named city, not an anonymous listing. */}
-            <div className="mt-7 rounded-2xl border border-line bg-white p-5 shadow-card">
-              <div className="flex items-center gap-3">
+            {/* Who is selling, before the button: a buyer messages a person, not
+                a product. The live item count answers the first question an
+                unfamiliar shop gets asked — how much is behind this link? */}
+            <div className="mt-6 rounded-card border border-line bg-card p-4 shadow-card">
+              <div className="flex flex-wrap items-center gap-3">
                 {product.storeLogoKey ? (
                   <img
                     src={`/media/${product.storeLogoKey}`}
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    className="size-12 shrink-0 rounded-xl object-cover"
+                    className="size-12 shrink-0 rounded-2xl object-cover"
                   />
                 ) : (
-                  <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-ink font-display text-base font-extrabold text-wa">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink font-display text-base font-extrabold text-wa">
                     {product.storeTitle.slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -310,40 +330,87 @@ export default function ProductPage() {
                   <p className="truncate font-display text-base font-bold text-ink">
                     {product.storeTitle}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-muted">
-                    <MapPinIcon className="size-3.5" />
+                  <p className="tabular mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
+                    <MapPinIcon className="size-3.5" aria-hidden="true" />
                     {product.storeCity ?? "Nigeria"}
+                    <span aria-hidden="true">·</span>
+                    {storeItemCount} live {storeItemCount === 1 ? "item" : "items"}
                   </p>
                 </div>
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-2">
                 <RouterLink
                   to={`/store/${product.storeSlug}`}
-                  className="press inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink/25"
+                  className="press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-[13px] font-bold text-ink transition-colors hover:border-green/45 hover:text-green"
                 >
                   Visit store
-                  <ArrowRightIcon className="size-3.5" />
+                  <ArrowRightIcon className="size-3.5" aria-hidden="true" />
                 </RouterLink>
-                {storeWaUrl ? (
-                  <a
-                    href={storeWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
-                  >
-                    Message store
-                  </a>
-                ) : null}
               </div>
             </div>
+
+            {/* One primary action. The e2e contract is the accessible name
+                /order on whatsapp/i and a tracked `/go/whatsapp/` href; the
+                bubble shape and the reserved wa hue are the styling half of the
+                same promise. */}
+            <div className="mt-4">
+              <WhatsAppButton href={waHref} fullWidth>
+                Order on WhatsApp — message pre-written
+              </WhatsAppButton>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
+              {messagePreview ? (
+                <>
+                  The chat opens with{" "}
+                  <span className="font-semibold text-ink-2">“{messagePreview}”</span> plus this
+                  item, its price and its link — you just press send.
+                </>
+              ) : (
+                <>Opens a chat with {product.storeTitle}, prefilled with this product.</>
+              )}{" "}
+              {BRAND_NAME} never handles the money.
+            </p>
+
+            <div className="mt-4">
+              <ShareSheet url={canonical} statusText={statusText} title={product.name} />
+            </div>
+
+            {/* The truth rows. Payment and buyer-safety facts belong on the page,
+                not behind a policy link: this is the moment a stranger decides
+                whether to message a stranger. */}
+            <dl className="mt-6 space-y-3.5 rounded-card border border-line bg-card p-4">
+              <div className="flex gap-3">
+                <TruckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                <div>
+                  <dt className="text-[13px] font-bold text-ink">Delivery &amp; payment</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                    Agreed in the chat: transfer, cash on delivery, or pickup — however the two of
+                    you already do it.
+                  </dd>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <ShieldIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                <div>
+                  <dt className="text-[13px] font-bold text-ink">Buyer safety</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                    {BRAND_NAME} never holds your money and takes no commission.{" "}
+                    <RouterLink
+                      to={`/report/${product.slug}`}
+                      className="font-bold text-clay-deep-deep underline-offset-4 hover:underline"
+                    >
+                      Report this listing
+                    </RouterLink>{" "}
+                    if something is off — a person reviews it.
+                  </dd>
+                </div>
+              </div>
+            </dl>
           </div>
         </div>
 
         {product.description ? (
           <section className="mt-12 border-t border-line pt-8">
             <h2 className="font-display text-xl font-extrabold">Details</h2>
-            <p className="mt-3 max-w-3xl leading-relaxed whitespace-pre-line text-ink-soft">
+            <p className="mt-3 max-w-3xl leading-relaxed whitespace-pre-line text-ink-2">
               {product.description}
             </p>
           </section>
@@ -357,30 +424,18 @@ export default function ProductPage() {
               </h2>
               <RouterLink
                 to={`/store/${product.storeSlug}`}
-                className="shrink-0 text-sm font-semibold text-wa-dark underline-offset-4 hover:underline"
+                className="shrink-0 text-sm font-semibold text-green underline-offset-4 hover:underline"
               >
                 See all
               </RouterLink>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {related.map((item) => (
-                <ProductCard key={item.id} product={item} />
+                <ChatCard key={item.id} product={item} />
               ))}
             </div>
           </section>
         ) : null}
-
-        <p className="mt-10 flex items-center gap-1.5 border-t border-line pt-5 text-xs text-ink-muted">
-          <FlagIcon className="size-3.5 shrink-0" />
-          Something wrong with this listing?{" "}
-          <RouterLink
-            to={`/report/${product.slug}`}
-            className="font-semibold underline-offset-4 hover:text-clay-deep hover:underline"
-          >
-            Report it
-          </RouterLink>{" "}
-          and a person will review it.
-        </p>
       </main>
 
       <SiteFooter browse={data.navigation} />

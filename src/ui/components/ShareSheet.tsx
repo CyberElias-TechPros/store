@@ -54,7 +54,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
       <button
         type="button"
         onClick={() => void nativeShare()}
-        className="press inline-flex items-center justify-center gap-2 rounded-full border border-line bg-white px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-ink/30"
+        className="press inline-flex items-center justify-center gap-2 rounded-full border border-line bg-card px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-ink/30"
       >
         <ShareIcon className="size-4" />
         Share
@@ -74,14 +74,14 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
             role="dialog"
             aria-modal="true"
             aria-label={`Share ${title}`}
-            className="fade-up relative w-full max-w-sm rounded-3xl border border-line bg-paper p-6 shadow-lift"
+            className="fade-up relative w-full max-w-sm rounded-sheet border border-line bg-paper p-6 shadow-lift"
           >
             <button
               ref={closeRef}
               type="button"
               aria-label="Close"
               onClick={() => setOpen(false)}
-              className="press absolute top-4 right-4 grid size-8 place-items-center rounded-full border border-line bg-white text-ink-muted hover:text-ink"
+              className="press absolute top-4 right-4 grid size-8 place-items-center rounded-full border border-line bg-card text-ink-muted hover:text-ink"
             >
               <CloseIcon className="size-4" />
             </button>
@@ -89,7 +89,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
             <h2 className="pr-10 font-display text-xl font-extrabold">Share {title}</h2>
 
             <div className="mt-5 flex items-center gap-4">
-              <span className="grid shrink-0 place-items-center rounded-2xl bg-white p-2.5 shadow-card">
+              <span className="grid shrink-0 place-items-center rounded-2xl bg-card p-2.5 shadow-card">
                 <QRCodeSVG value={url} size={112} marginSize={1} />
               </span>
               <p className="text-sm leading-relaxed text-ink-muted">
@@ -98,7 +98,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
               </p>
             </div>
 
-            <p className="mt-4 rounded-xl bg-paper-dim px-3 py-2 font-mono text-xs break-all text-ink-soft">
+            <p className="mt-4 rounded-xl bg-paper-dim px-3 py-2 font-mono text-xs break-all text-ink-2">
               {url}
             </p>
 

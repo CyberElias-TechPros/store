@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "~/lib/brand";
 import {
   Alert,
   Box,
@@ -23,7 +24,7 @@ import {
 } from "~/modules/moderation/service";
 
 export const meta: MetaFunction = () => [
-  { title: "Report — Store admin" },
+  { title: `Report — ${BRAND_NAME} admin` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

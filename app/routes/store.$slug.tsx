@@ -6,11 +6,15 @@ import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
+import { formatMoney } from "~/lib/domain/money";
 import {
+  buildRestockMessage,
   buildStatusText,
   buildStoreWhatsAppMessage,
   buildWaMeUrl,
+  buildWhatsAppMessage,
 } from "~/modules/enquiries/message";
+import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
 import { shouldCountView } from "~/modules/storefront/analytics";
 import {
   bumpStoreView,
@@ -18,11 +22,11 @@ import {
   listPublishedProducts,
 } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ProductCard } from "~/ui/components/ProductCard";
+import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
-import { GridIcon, MapPinIcon, PackageIcon } from "~/ui/components/icons";
+import { ChatIcon, GridIcon, MapPinIcon, PackageIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -44,9 +48,39 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const canonical = `${origin}/store/${store.slug}`;
   const products = await listPublishedProducts(db, { storeId: store.id, limit: 48 });
 
+  // Every card on this page ends in a chat bubble, so every card gets its own
+  // tracked link. That is not decoration: a buyer who taps "Chat to buy" on a
+  // shelf is enquiring about *that* item, and counting it against the store
+  // instead would leave the vendor's per-product numbers blind to the tap that
+  // matters most. Minting is an HMAC and a string — no writes until the click.
+  // A missing signing key degrades to the card's own link, never to a 500.
+  const chatLinks = await Promise.all(
+    products.map(async (product) => {
+      const productUrl = `${origin}/product/${product.slug}`;
+      const priceLabel = formatMoney(product.priceMinor, product.currency);
+      const message =
+        product.stockStatus === "in_stock"
+          ? buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl })
+          : buildRestockMessage({ productName: product.name, productUrl });
+      const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
+      return {
+        id: product.id,
+        href: link.tracked ? link.href : (buildWaMeUrl(store.whatsappE164, message) ?? null),
+      };
+    }),
+  );
+
   return {
     store,
     products,
+    chatLinks,
+    /** Month the shop joined, from its own row — the profile grammar a WhatsApp
+     *  buyer already recognises ("on Bizz since November 2026"). */
+    joinedLabel: store.createdAt.toLocaleDateString("en-NG", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
     navigation: await listNavigation(db),
     canonical,
     ogImage: store.logoKey ? `${origin}/media/${store.logoKey}` : null,
@@ -108,7 +142,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 export default function StorePage() {
   const data = useLoaderData<LoaderData>();
-  const { store, products, canonical, statusText, storeWaUrl } = data;
+  const { store, products, canonical, statusText, storeWaUrl, chatLinks, joinedLabel } = data;
+  const chatHref = new Map(chatLinks.map((link) => [link.id, link.href]));
   const initials = store.title
     .split(/\s+/)
     .slice(0, 2)
@@ -119,59 +154,77 @@ export default function StorePage() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader browse={data.navigation} />
 
-      {/* A shop front deserves more than a heading on a white page: this is the
-          page a vendor puts in their WhatsApp bio, so it has to look like a shop. */}
-      <section className="relative overflow-hidden border-b border-line bg-ink text-paper">
-        <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
-        <div
-          className="glow-wa absolute -top-32 -left-24 size-96 rounded-full opacity-20 blur-3xl"
-          aria-hidden="true"
-        />
-        <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-            {store.logoKey ? (
-              <img
-                src={`/media/${store.logoKey}`}
-                alt=""
-                width={72}
-                height={72}
-                className="size-20 shrink-0 rounded-2xl border border-paper/15 object-cover shadow-lift"
-              />
-            ) : (
-              <span className="grid size-20 shrink-0 place-items-center rounded-2xl border border-paper/15 bg-ink-soft font-display text-2xl font-extrabold text-wa">
-                {initials}
-              </span>
-            )}
-
-            <div className="min-w-0 flex-1">
-              <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
-                {store.title}
-              </h1>
-              <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-paper/70">
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPinIcon className="size-3.5 text-wa" />
-                  {store.city ?? "Nigeria"}
+      {/* A shop front, in the grammar a WhatsApp buyer already knows: avatar,
+          name, where they are, how much is live, and one button that opens the
+          chat. The banner is paper rather than ink on purpose — the storefront's
+          dark furniture is the site's own (header, footer), and a shop page that
+          opens with a black slab reads as the platform shouting over the vendor.
+          Nothing here claims a reply time: the database does not record one, and
+          "replies in minutes" that is not measured is a promise the marketplace
+          cannot keep. */}
+      <section className="border-b border-line bg-paper-dim/45">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
+          <div className="rounded-sheet border border-line bg-card p-5 shadow-card sm:p-7">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+              {store.logoKey ? (
+                <img
+                  src={`/media/${store.logoKey}`}
+                  alt=""
+                  width={80}
+                  height={80}
+                  className="size-20 shrink-0 rounded-3xl border border-line object-cover"
+                />
+              ) : (
+                <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-ink font-display text-2xl font-extrabold text-wa">
+                  {initials}
                 </span>
-                <span className="tabular inline-flex items-center gap-1.5">
-                  <PackageIcon className="size-3.5 text-wa" />
-                  {products.length} {products.length === 1 ? "product" : "products"}
-                </span>
-              </p>
-            </div>
+              )}
 
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <ShareSheet url={canonical} statusText={statusText} title={store.title} />
-              {storeWaUrl ? (
-                <WhatsAppButton href={storeWaUrl}>Chat with {store.title}</WhatsAppButton>
-              ) : null}
+              <div className="min-w-0 flex-1">
+                <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
+                  {store.title}
+                </h1>
+                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-ink-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPinIcon className="size-3.5 text-green" aria-hidden="true" />
+                    {store.city ?? "Nigeria"}
+                  </span>
+                  <span aria-hidden="true" className="text-line">
+                    ·
+                  </span>
+                  <span>
+                    on {BRAND_NAME} since {joinedLabel}
+                  </span>
+                  <span aria-hidden="true" className="text-line">
+                    ·
+                  </span>
+                  <span className="tabular inline-flex items-center gap-1.5">
+                    <PackageIcon className="size-3.5 text-green" aria-hidden="true" />
+                    {products.length} live {products.length === 1 ? "item" : "items"}
+                  </span>
+                </p>
+
+                {store.description ? (
+                  <p className="mt-4 max-w-2xl text-sm leading-relaxed whitespace-pre-line text-ink-2">
+                    {store.description}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+                {storeWaUrl ? (
+                  <WhatsAppButton href={storeWaUrl}>
+                    <ChatIcon className="size-4" aria-hidden="true" />
+                    Message the store
+                  </WhatsAppButton>
+                ) : null}
+                <ShareSheet url={canonical} statusText={statusText} title={store.title} />
+                <p className="max-w-[15rem] text-xs leading-relaxed text-ink-muted sm:text-right">
+                  Chats open in WhatsApp with this shop. {BRAND_NAME} never sees the money.
+                </p>
+              </div>
             </div>
           </div>
-
-          {store.description ? (
-            <p className="mt-6 max-w-2xl leading-relaxed whitespace-pre-line text-paper/75">
-              {store.description}
-            </p>
-          ) : null}
         </div>
       </section>
 
@@ -182,7 +235,7 @@ export default function StorePage() {
       >
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: store.title }]} />
         <h2 className="flex items-center gap-2 font-display text-xl font-extrabold sm:text-2xl">
-          <GridIcon className="size-5 text-wa-dark" />
+          <GridIcon className="size-5 text-green" />
           {store.title}&apos;s catalogue
         </h2>
 
@@ -195,7 +248,7 @@ export default function StorePage() {
               action={
                 <RouterLink
                   to="/"
-                  className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
+                  className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-2"
                 >
                   Browse everything on {BRAND_NAME}
                 </RouterLink>
@@ -205,7 +258,12 @@ export default function StorePage() {
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ChatCard
+                key={product.id}
+                product={product}
+                waHref={chatHref.get(product.id)}
+                restockLabel="Ask about restock"
+              />
             ))}
           </div>
         )}
@@ -214,7 +272,7 @@ export default function StorePage() {
           Shopping around?{" "}
           <RouterLink
             to="/"
-            className="font-semibold text-wa-dark underline-offset-4 hover:underline"
+            className="font-semibold text-green underline-offset-4 hover:underline"
           >
             Browse all products
           </RouterLink>

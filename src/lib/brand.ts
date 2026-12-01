@@ -11,6 +11,15 @@
 export const BRAND_NAME = "Bizz";
 
 /**
+ * The launch domain, for the one place copy needs to show a link the way a
+ * shopper will see it inside a WhatsApp chat (`bizz.name.ng/store/mary-fashion`)
+ * rather than as an href. Kept separate from `BRAND_NAME` because the display
+ * name and the registered domain can legitimately diverge — see the caveats
+ * recorded in docs/launch-checklist.md.
+ */
+export const BRAND_DOMAIN = "bizz.name.ng";
+
+/**
  * Public contact address, printed on the policy pages and in moderation replies.
  *
  * A privacy policy that names an address nobody reads is worse than no policy,

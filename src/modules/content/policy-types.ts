@@ -58,6 +58,7 @@ export const REVIEW_BANNER =
  */
 export const LINKABLE_PATHS: readonly string[] = [
   "/",
+  "/how-it-works",
   "/login",
   "/search",
   "/dashboard",

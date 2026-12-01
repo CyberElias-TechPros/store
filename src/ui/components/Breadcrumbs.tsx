@@ -28,12 +28,12 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
             {item.to ? (
               <RouterLink
                 to={item.to}
-                className="underline-offset-4 hover:text-wa-dark hover:underline"
+                className="underline-offset-4 hover:text-green hover:underline"
               >
                 {item.label}
               </RouterLink>
             ) : (
-              <span aria-current="page" className="truncate font-medium text-ink-soft">
+              <span aria-current="page" className="truncate font-medium text-ink-2">
                 {item.label}
               </span>
             )}

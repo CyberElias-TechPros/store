@@ -13,7 +13,7 @@ import { effectiveSort, searchProducts } from "~/modules/search/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
 import { listCategoriesWithCounts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ProductCard } from "~/ui/components/ProductCard";
+import { ChatCard } from "~/ui/components/ChatCard";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { cx } from "~/ui/cx";
 import {
@@ -41,8 +41,8 @@ const SORT_LABELS: Record<SortKey, string> = {
  * would punch a rectangular arrow through the rounded corner.
  */
 const field =
-  "min-w-0 rounded-full border border-line bg-white px-4 py-2.5 text-sm text-ink outline-none " +
-  "transition-colors focus:border-wa-deep";
+  "min-w-0 rounded-full border border-line bg-card px-4 py-2.5 text-sm text-ink outline-none " +
+  "transition-colors focus:border-green-deep";
 
 const selectField = `${field} appearance-none pr-9`;
 
@@ -172,7 +172,7 @@ export default function SearchPage() {
   }
 
   const pagerLink =
-    "press grid size-9 place-items-center rounded-full border border-line bg-white text-sm font-semibold text-ink transition-colors hover:border-ink/30";
+    "press grid size-9 place-items-center rounded-full border border-line bg-card text-sm font-semibold text-ink transition-colors hover:border-ink/30";
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -192,10 +192,10 @@ export default function SearchPage() {
             <Form
               method="get"
               action="/search"
-              className="space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card"
+              className="space-y-4 rounded-card border border-line bg-card p-5 shadow-card"
             >
               <h2 className="flex items-center gap-2 font-display text-base font-extrabold">
-                <SlidersIcon className="size-4 text-wa-dark" />
+                <SlidersIcon className="size-4 text-green" />
                 Filters
               </h2>
 
@@ -261,13 +261,13 @@ export default function SearchPage() {
                 <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-soft">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
                 <input
                   type="checkbox"
                   name="in_stock"
                   value="1"
                   defaultChecked={filters.inStockOnly}
-                  className="size-4 accent-[#128c7e]"
+                  className="size-4 accent-green-deep"
                 />
                 In stock only
               </label>
@@ -301,7 +301,7 @@ export default function SearchPage() {
 
               <button
                 type="submit"
-                className="press w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-soft"
+                className="press w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2"
               >
                 Search
               </button>
@@ -309,7 +309,7 @@ export default function SearchPage() {
               {activeChips.length > 0 ? (
                 <RouterLink
                   to="/search"
-                  className="block text-center text-xs font-semibold text-wa-dark underline-offset-4 hover:underline"
+                  className="block text-center text-xs font-semibold text-green underline-offset-4 hover:underline"
                 >
                   Clear all filters
                 </RouterLink>
@@ -331,17 +331,35 @@ export default function SearchPage() {
             </p>
 
             {activeChips.length > 0 ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {activeChips.map((chip) => (
+              <div className="mt-4">
+                {/* Filter state is shown three ways at once — the sidebar
+                    controls, these chips, and the result count — because a short
+                    shelf with no visible reason reads as a broken page. Each chip
+                    is its own removal link, so undoing one filter never costs a
+                    trip back to the form. */}
+                <div className="flex flex-wrap gap-2">
+                  {activeChips.map((chip) => (
+                    <RouterLink
+                      key={chip.key}
+                      to={chip.href}
+                      className="press inline-flex items-center gap-1.5 rounded-full bg-green-soft px-3 py-1.5 text-xs font-bold text-green underline-offset-2 transition-colors hover:bg-green hover:text-paper"
+                    >
+                      {chip.label.replace(" ✕", "")}
+                      <CloseIcon className="size-3" aria-hidden="true" />
+                      <span className="sr-only">— remove this filter</span>
+                    </RouterLink>
+                  ))}
                   <RouterLink
-                    key={chip.key}
-                    to={chip.href}
-                    className="press inline-flex items-center gap-1.5 rounded-full border border-wa-deep/30 bg-wa/10 px-3 py-1.5 text-xs font-semibold text-wa-dark hover:bg-wa/20"
+                    to="/search"
+                    className="press inline-flex items-center rounded-full border border-line px-3 py-1.5 text-xs font-bold text-ink-2 transition-colors hover:border-clay-deep hover:text-clay-deep-deep"
                   >
-                    {chip.label.replace(" ✕", "")}
-                    <CloseIcon className="size-3" />
+                    Clear all
                   </RouterLink>
-                ))}
+                </div>
+                <p className="mt-2 text-xs text-ink-muted">
+                  Active filters travel in the URL — copy the address bar to send this exact shelf
+                  to somebody on WhatsApp.
+                </p>
               </div>
             ) : null}
 
@@ -359,14 +377,14 @@ export default function SearchPage() {
                     activeChips.length > 0 ? (
                       <RouterLink
                         to="/search"
-                        className="press rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink hover:border-ink/30"
+                        className="press rounded-full border border-line bg-card px-5 py-2.5 text-sm font-bold text-ink hover:border-ink/30"
                       >
                         Clear all filters
                       </RouterLink>
                     ) : (
                       <RouterLink
                         to="/"
-                        className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
+                        className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-2"
                       >
                         Browse the marketplace
                       </RouterLink>
@@ -378,9 +396,36 @@ export default function SearchPage() {
               <>
                 <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
                   {results.items.map((product) => (
-                    <ProductCard key={product.id} product={product} />
+                    <ChatCard key={product.id} product={product} />
                   ))}
                 </div>
+
+                {/* Not quite it? A thin shelf is the classic silent dead end:
+                    three results, no explanation, no way onward. Offer the
+                    loosen-a-filter path inline instead of waiting for zero. */}
+                {results.items.length <= 4 && activeChips.length > 0 ? (
+                  <div className="mt-6 flex flex-wrap items-center gap-4 rounded-card border border-dashed border-line bg-paper/60 px-5 py-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-base font-extrabold">Not quite it?</p>
+                      <p className="mt-1 text-sm text-ink-2">
+                        Loosen a filter above, or walk the whole market — every listing links
+                        straight to a seller&apos;s WhatsApp.
+                      </p>
+                    </div>
+                    <RouterLink
+                      to="/search"
+                      className="press shrink-0 rounded-full border border-line bg-card px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-green/45 hover:text-green"
+                    >
+                      Clear all filters
+                    </RouterLink>
+                    <RouterLink
+                      to="/"
+                      className="press shrink-0 rounded-full bg-ink px-4 py-2 text-sm font-bold text-paper transition-colors hover:bg-ink-2"
+                    >
+                      Browse the marketplace
+                    </RouterLink>
+                  </div>
+                ) : null}
 
                 {results.pageCount > 1 ? (
                   <nav aria-label="Pagination" className="mt-10 flex flex-col items-center gap-3">

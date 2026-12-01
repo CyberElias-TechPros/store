@@ -26,11 +26,21 @@ passes.
    document: added to login and the dashboard layout (MUI `Container` as
    `component="main"`), id added to the seven public mains + `PolicyPage`.
 3. **WCAG 4.1.3** login error alert: explicit `aria-live="assertive"`.
-4. **WCAG 1.4.3** contrast: `wa-deep` on paper is 3.76:1 and `clay` 3.73:1 —
+4. **WCAG 1.4.3** contrast: `green-deep` on paper was 3.76:1 and `clay` 3.73:1 —
    passing for graphics (3:1) but failing AA text (4.5:1). Body text moved to
-   `wa-dark` (6.98:1) and new `clay-deep #a63a24` (5.88:1); MUI `primary.main`
-   moved `wa-deep → wa-dark` (white-on-wa-deep contained buttons were 3.9:1,
-   now 7.7:1). Amendment note in `docs/design-system.md`.
+   `green` and a new `clay-deep` was added; MUI `primary.main` moved off
+   `green-deep`, whose contained buttons painted white at 3.9:1.
+   **Superseded by the Market OS port**, which re-measured every pair against the
+   new palette (`green` 5.67:1 on paper, `clay-deep` 5.62:1, `primary.main` white
+   on `green` 6.52:1) and then stopped relying on a person remembering to: the
+   whole token table is now asserted by `scripts/design-tokens.py` in
+   `launch-bash.sh` §20, including a `sweep` mode that measures every
+   `bg-*`/`text-*` pair in the source, hover and focus states included. That
+   sweep immediately found three failures a human review of the same diff had
+   passed — `bg-clay text-white` in the toast (4.21:1), `hover:bg-clay` under
+   paper text on the report submit (3.66:1), and a sold-out caption at 4.32:1 —
+   now `bg-clay-deep text-paper` (5.62:1), `hover:bg-clay-ink` (5.77:1) and
+   `text-ink-2` (6.16:1). See `docs/design-system.md` §Gates.
 
 ## a11y findings — dismissed with reasons
 

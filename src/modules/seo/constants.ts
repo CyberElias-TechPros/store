@@ -23,4 +23,4 @@ export const OG_IMAGE_ALT =
 export const OG_LOCALE = "en_NG";
 
 /** Browser chrome / PWA theme colour, matching the ink token in the design system. */
-export const SITE_THEME_COLOR = "#0a1f1a";
+export const SITE_THEME_COLOR = "#0b241c";

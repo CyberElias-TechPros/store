@@ -41,12 +41,51 @@ export async function loader(args: LoaderFunctionArgs) {
 
 type ApiBody = { success: boolean; error?: { message: string } };
 
+/**
+ * The catalogue as a working queue.
+ *
+ * A list of products is not the same thing as a list of things to do, and a
+ * merchant opens this screen to answer "what needs me?". So the rows are
+ * filterable by the state that implies work (sold out, draft), and each row
+ * carries a `nextMove` line: what the state costs them and which button fixes
+ * it. Dashboard state always equals public state — nothing here can claim a
+ * listing is live that the storefront would not show.
+ */
+type FilterKey = "all" | "live" | "sold_out" | "draft";
+
+function nextMove(product: ProductListItem): string | null {
+  if (product.status === "draft")
+    return "Draft — nobody can see this. Publish it when the price and photo are right.";
+  if (product.stockStatus === "out_of_stock")
+    return "Sold out — buyers can still ask about a restock, or unpublish to clear the shelf.";
+  if (product.images.length === 0)
+    return "No photo yet — listings with a photo get the chats; add one in the editor.";
+  return null;
+}
+
 export default function ProductList() {
   const { products } = useLoaderData() as { products: ProductListItem[] };
   const { stores } = useRouteLoaderData("routes/dashboard") as DashboardLoaderData;
   const revalidator = useRevalidator();
   const { show } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FilterKey>("all");
+
+  const counts = {
+    all: products.length,
+    live: products.filter((p) => p.status === "published" && p.stockStatus === "in_stock").length,
+    sold_out: products.filter((p) => p.status === "published" && p.stockStatus === "out_of_stock")
+      .length,
+    draft: products.filter((p) => p.status === "draft").length,
+  } satisfies Record<FilterKey, number>;
+
+  const visible = products.filter((product) => {
+    if (filter === "all") return true;
+    if (filter === "draft") return product.status === "draft";
+    if (filter === "sold_out")
+      return product.status === "published" && product.stockStatus === "out_of_stock";
+    return product.status === "published" && product.stockStatus === "in_stock";
+  });
 
   async function patch(product: ProductListItem, payload: Record<string, unknown>) {
     setBusyId(product.id);
@@ -118,9 +157,58 @@ export default function ProductList() {
 
   return (
     <Stack spacing={2}>
-      {products.map((product) => {
+      {/* State filters. A count on every pill, because a filter that could be
+          empty must say so before it is tapped. */}
+      <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+        {(
+          [
+            ["all", "All"],
+            ["live", "Live"],
+            ["sold_out", "Sold out"],
+            ["draft", "Drafts"],
+          ] as Array<[FilterKey, string]>
+        ).map(([key, label]) => (
+          <Chip
+            key={key}
+            label={`${label} · ${counts[key]}`}
+            onClick={() => setFilter(key)}
+            color={filter === key ? "primary" : "default"}
+            variant={filter === key ? "filled" : "outlined"}
+            sx={{ fontWeight: 700 }}
+          />
+        ))}
+        <Typography variant="caption" sx={{ alignSelf: "center", ml: 0.5 }} color="text.secondary">
+          {visible.length} {visible.length === 1 ? "row" : "rows"}
+        </Typography>
+      </Stack>
+
+      {visible.length === 0 ? (
+        <Card variant="outlined">
+          <CardContent>
+            <Typography sx={{ fontWeight: 700 }}>Nothing in this state</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {filter === "sold_out"
+                ? "Every live product is in stock — that is the state you want."
+                : filter === "draft"
+                  ? "No drafts waiting. Everything you have written is published."
+                  : "Nothing is live in the market right now."}
+            </Typography>
+            <Button
+              sx={{ mt: 1.5 }}
+              size="small"
+              variant="outlined"
+              onClick={() => setFilter("all")}
+            >
+              Show all {counts.all}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {visible.map((product) => {
         const thumb = product.images[0];
         const busy = busyId === product.id;
+        const move = nextMove(product);
         return (
           <Card key={product.id} variant="outlined">
             <CardContent>
@@ -138,7 +226,7 @@ export default function ProductList() {
                     height: 72,
                     borderRadius: 1.5,
                     objectFit: "cover",
-                    bgcolor: "grey.100",
+                    bgcolor: "background.default",
                     display: thumb ? "block" : "none",
                   }}
                 />
@@ -148,7 +236,7 @@ export default function ProductList() {
                       width: 72,
                       height: 72,
                       borderRadius: 1.5,
-                      bgcolor: "grey.100",
+                      bgcolor: "background.default",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -170,8 +258,20 @@ export default function ProductList() {
                     </Typography>
                     <Chip
                       size="small"
-                      label={product.status}
-                      color={product.status === "published" ? "success" : "default"}
+                      label={
+                        product.status === "published"
+                          ? product.stockStatus === "in_stock"
+                            ? "live"
+                            : "sold out"
+                          : "draft"
+                      }
+                      color={
+                        product.status === "published"
+                          ? product.stockStatus === "in_stock"
+                            ? "success"
+                            : "warning"
+                          : "default"
+                      }
                       variant="outlined"
                     />
                   </Stack>
@@ -180,6 +280,14 @@ export default function ProductList() {
                     currency={product.currency}
                     size="sm"
                   />
+                  {move ? (
+                    <Typography
+                      variant="caption"
+                      sx={{ display: "block", mt: 0.5, color: "text.secondary" }}
+                    >
+                      {move}
+                    </Typography>
+                  ) : null}
                 </Box>
 
                 <Stack

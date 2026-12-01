@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "~/lib/brand";
 import { Box, Chip, Divider, Link as MuiLink, Paper, Stack, Typography } from "@mui/material";
 import { Link, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -7,7 +8,7 @@ import { listAuditLog, listTargets } from "~/modules/moderation/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 
 export const meta: MetaFunction = () => [
-  { title: "Audit trail — Store admin" },
+  { title: `Audit trail — ${BRAND_NAME} admin` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 
