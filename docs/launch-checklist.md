@@ -12,7 +12,7 @@ Legend: ✅ done and proven · ⬜ blocked on something this repository cannot p
 | | Item | Evidence |
 | --- | --- | --- |
 | ✅ | All §3.1 spine journeys work end to end | `scripts/launch-bash.sh` — **206 assertions, 0 failures**, walking all fifteen of README's critical scenarios against the production build |
-| ✅ | Security checklist: IDOR, rate limits, CSP, headers | `scripts/security-pass.sh` — **133 assertions**; six findings fixed in M5 (`docs/milestone-5.md` §4) |
+| ✅ | Security checklist: IDOR, rate limits, CSP, headers | `scripts/security-pass.sh` — **139 assertions**; six findings fixed in M5 (`docs/milestone-5.md` §4) |
 | ✅ | Search, publish and bundle budgets measured | `measure-search.sh` p95 **29 ms** (AC < 150) · `measure-publish.sh` **61 ms** repeat / 239 ms cold · `measure-bundle.sh` all routes ≤ **197 KB** (budget 200 KB) |
 | ✅ | Unit tests | `npx vitest run` — 22 files, 227 tests |
 | ⚠️ | Five E2E journeys green in CI | `tests/e2e/` runs in CI (no browser is reachable from this sandbox). **The LCP assertion is not tight**: the slow-3G spec *logs* product-page LCP and asserts only that a number was recorded, while the AC says < 2.5 s. Needs a real-run baseline before it can be asserted without producing a flaky build |
@@ -66,7 +66,7 @@ vendors. Everything the code can prove, proves itself on demand:
 
 ```bash
 bash scripts/launch-bash.sh          # 206 passed, 0 failed, 1 skipped (billing — no paid tier in v1)
-bash scripts/security-pass.sh        # 133 passed
+bash scripts/security-pass.sh        # 139 passed
 bash scripts/restore-rehearsal.sh    # 15 passed
 npx vitest run                       # 227 tests
 ```

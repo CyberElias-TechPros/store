@@ -1,6 +1,12 @@
-import { Box, Stack, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 
+/**
+ * Empty state.
+ *
+ * The dashed border is deliberate: a solid card reads as "content that failed to
+ * load", while a dashed one reads as "space waiting to be filled", which is the
+ * true state of a new vendor's catalogue or a search that matched nothing.
+ */
 export function EmptyState({
   title,
   description,
@@ -13,19 +19,19 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <Stack spacing={1.5} sx={{ py: 6, px: 2, alignItems: "center", textAlign: "center" }}>
+    <div className="rounded-3xl border border-dashed border-line bg-white/60 px-6 py-14 text-center">
       {icon ? (
-        <Box sx={{ color: "text.disabled", fontSize: 40, lineHeight: 1 }} aria-hidden>
+        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-paper text-ink-muted">
           {icon}
-        </Box>
+        </span>
       ) : null}
-      <Typography variant="h6">{title}</Typography>
+      <h3 className="mt-5 font-display text-2xl font-bold text-ink">{title}</h3>
       {description ? (
-        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420 }}>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
           {description}
-        </Typography>
+        </p>
       ) : null}
-      {action}
-    </Stack>
+      {action ? <div className="mt-6 flex flex-wrap justify-center gap-3">{action}</div> : null}
+    </div>
   );
 }

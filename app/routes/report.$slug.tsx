@@ -1,16 +1,3 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Container,
-  FormControlLabel,
-  Paper,
-  Radio,
-  RadioGroup,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
 import { eq } from "drizzle-orm";
 import { redirect, useLoaderData, useSearchParams } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -19,6 +6,7 @@ import { getDb } from "~/lib/db";
 import { products, stores } from "~/lib/db/schema";
 import { guardLoader } from "../guards";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { AlertIcon, CheckIcon, FlagIcon, ShieldIcon } from "~/ui/components/icons";
 import {
   createReport,
   isReportReason,
@@ -132,69 +120,114 @@ export default function ReportPage() {
   const throttled = searchParams.get("error") === "slow-down";
 
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
-      <Container maxWidth="sm" sx={{ py: 4 }}>
-        <Typography variant="h4" component="h1" sx={{ fontWeight: 800, mb: 1 }}>
+
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6">
+        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+          <FlagIcon className="size-4" />
+          Moderation
+        </p>
+        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
           Report this listing
-        </Typography>
+        </h1>
 
         {throttled ? (
-          <Alert severity="warning" sx={{ mb: 3 }}>
-            That is enough reports for now — please wait an hour. If this listing is genuinely
-            dangerous, email us and we will act on it immediately.
-          </Alert>
+          <div className="mt-6 flex gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-4">
+            <AlertIcon className="mt-0.5 size-4 shrink-0 text-[#8a5b12]" />
+            <p className="text-sm leading-relaxed text-ink-soft">
+              That is enough reports for now — please wait an hour. If this listing is genuinely
+              dangerous, email us and we will act on it immediately.
+            </p>
+          </div>
         ) : null}
 
         {sent ? (
-          <Alert severity="success" sx={{ mb: 3 }}>
-            Thanks — our team has the report on <strong>{data.target.name}</strong> and will review
-            it. If it breaks our rules we hide it, usually within a day.
-          </Alert>
+          <div className="mt-6 flex gap-3 rounded-2xl border border-wa-deep/25 bg-wa/10 p-5">
+            <CheckIcon className="mt-0.5 size-5 shrink-0 text-wa-dark" />
+            <p className="text-sm leading-relaxed text-ink-soft">
+              Thanks — our team has the report on{" "}
+              <strong className="font-semibold text-ink">{data.target.name}</strong> and will review
+              it. If it breaks our rules we hide it, usually within a day.
+            </p>
+          </div>
         ) : (
-          <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              <strong>{data.target.name}</strong>
-              {" · "}
-              {data.store.title}
-            </Typography>
-            <form method="post">
-              <RadioGroup name="reason" sx={{ gap: 0.5 }}>
-                {data.reasons.map((r) => (
-                  <FormControlLabel
-                    key={r.value}
-                    value={r.value}
-                    control={<Radio size="small" />}
-                    label={<Typography variant="body2">{r.label}</Typography>}
-                  />
-                ))}
-              </RadioGroup>
-              <TextField
-                name="note"
-                label="Anything we should know? (optional)"
-                multiline
-                minRows={3}
-                slotProps={{ htmlInput: { maxLength: 1000 } }}
-                sx={{ mt: 2, width: "100%" }}
-              />
-              <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
-                <Button type="submit" variant="contained">
+          <div className="mt-6 rounded-3xl border border-line bg-white p-6 shadow-card">
+            <p className="rounded-2xl bg-paper px-4 py-3 text-sm">
+              <strong className="font-semibold text-ink">{data.target.name}</strong>
+              <span className="text-ink-muted"> · {data.store.title}</span>
+            </p>
+
+            {/* A plain document POST: reporting a dangerous listing has to work
+                with JavaScript off and for somebody in a hurry. */}
+            <form method="post" className="mt-5">
+              <fieldset>
+                <legend className="text-xs font-semibold tracking-[0.08em] text-ink-muted uppercase">
+                  What is wrong with it?
+                </legend>
+                <div className="mt-3 space-y-2">
+                  {data.reasons.map((r) => (
+                    <label
+                      key={r.value}
+                      className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3 text-sm transition-colors has-checked:border-wa-deep has-checked:bg-wa/10"
+                    >
+                      <input
+                        type="radio"
+                        name="reason"
+                        value={r.value}
+                        required
+                        className="size-4 accent-[#128c7e]"
+                      />
+                      {r.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="mt-5">
+                <label
+                  htmlFor="note"
+                  className="mb-1.5 block text-xs font-semibold tracking-[0.08em] text-ink-muted uppercase"
+                >
+                  Anything we should know? (optional)
+                </label>
+                <textarea
+                  id="note"
+                  name="note"
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="What did you notice, and where in the listing?"
+                  className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted/70 focus:border-wa-deep"
+                />
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  className="press inline-flex items-center gap-2 rounded-full bg-clay px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-clay/85"
+                >
+                  <FlagIcon className="size-4" />
                   Send report
-                </Button>
-                <Button component="a" href={`/product/${data.target.slug}`} variant="text">
+                </button>
+                <a
+                  href={`/product/${data.target.slug}`}
+                  className="press rounded-full px-4 py-3 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
+                >
                   Cancel
-                </Button>
-              </Stack>
+                </a>
+              </div>
             </form>
-          </Paper>
+          </div>
         )}
 
-        <Typography variant="caption" color="text.secondary">
+        <p className="mt-6 flex gap-2.5 text-xs leading-relaxed text-ink-muted">
+          <ShieldIcon className="mt-0.5 size-4 shrink-0 text-wa-deep" />
           Reports are reviewed by a person, not automatically. Filing a false report against a
           seller can get your own listings removed.
-        </Typography>
-      </Container>
+        </p>
+      </main>
+
       <SiteFooter />
-    </Box>
+    </div>
   );
 }

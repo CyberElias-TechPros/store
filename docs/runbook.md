@@ -121,9 +121,20 @@ BACKUP_PASSPHRASE=… bash scripts/restore-rehearsal.sh    # 15 assertions, ~25 
 
 The rehearsal proves: the checksum matches, a flipped byte changes it, a truncated
 file and a wrong passphrase both fail, the plaintext size matches the manifest, all
-14 tables match row for row, the DDL hash of source equals restored, the newest
-product survived, the search index is consistent, all 20 indexes are present, and a
-duplicate-slug insert is still rejected (i.e. constraints survived).
+14 tables match row for row, the restored schema matches the `ddl_sha256` fingerprint
+the backup recorded, the newest product survived with its fields intact, the search
+index rebuilt itself consistently, all 20 indexes are present, and a duplicate-slug
+insert is still rejected (i.e. constraints survived).
+
+Every one of those compares the restored copy against **what the backup itself
+claims** — the manifest and the decrypted dump — never against the live database.
+That matters operationally: `launch-bash.sh` takes a backup mid-run, before its
+final fixture purge, so the newest backup and the live database routinely disagree
+about row counts. A rehearsal that compared the two reported a perfectly good
+backup as broken, and its verdict depended on which script had run before it.
+
+A backup written before `ddl_sha256` existed reports **SKIP** for the schema check
+rather than guessing. Take a fresh backup to get the full 15.
 
 To actually restore production:
 

@@ -67,9 +67,10 @@ Artifact: 14 tables, 123 rows, 44,841 bytes of SQL → **7,728 bytes** encrypted
 The rehearsal is the part that matters. It asserts, in order: the checksum matches;
 a flipped byte changes it; a truncated file fails to decrypt; the wrong passphrase
 fails; the plaintext size matches the manifest; the scratch import succeeds; **every
-table's row count matches**; **the DDL hash of the restored schema equals the live
-one**; a known row survived byte-for-byte; **the FTS index rebuilt itself and returns
-the same hit count**; the index count matches; no orphaned rows; no duplicate keys;
+table's row count matches**; **the restored schema matches the `ddl_sha256`
+fingerprint recorded in the manifest**; a known row survived byte-for-byte; **the FTS
+index rebuilt itself and returns the same hits a scan of the same columns would**;
+the index count matches the manifest; no orphaned rows; no duplicate keys;
 FTS5's own `integrity-check` passes; and the restored DB still *rejects* a duplicate
 store slug.
 
@@ -92,7 +93,7 @@ rehearsal that count differently prove nothing.
 
 ## 4. AC3 — no high or critical findings from the security checklist
 
-`bash scripts/security-pass.sh` → **133 passed, 0 failed** (needs the dev server on
+`bash scripts/security-pass.sh` → **139 passed, 0 failed** (needs the dev server on
 :5173 for magic-link auth and the production build on :5199 for rendering; both share
 the local D1). It covers headers on six kinds of response, edge-cache policy, secret
 and internal-file leakage, IDOR across two vendors, privilege escalation and
@@ -258,7 +259,7 @@ bash scripts/smoke-m2.sh            #  60 passed
 bash scripts/smoke-m3.sh            #  91 passed
 bash scripts/smoke-m4.sh            #  86 passed
 bash scripts/smoke-m5.sh            #  76 passed   ← AC1
-bash scripts/security-pass.sh       # 133 passed   ← AC3
+bash scripts/security-pass.sh       # 139 passed   ← AC3
 bash scripts/measure-search.sh      # p95 29 ms
 bash scripts/measure-publish.sh     # 64 ms / 239 ms
 bash scripts/measure-bundle.sh      # exits 1 — see §6

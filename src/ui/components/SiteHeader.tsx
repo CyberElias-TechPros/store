@@ -1,9 +1,17 @@
-import { Box, Button, Container, Stack, Typography } from "@mui/material";
 import { Form, Link as RouterLink } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { POLICY_INDEX } from "~/modules/content/policy-index";
+import { cx } from "~/ui/cx";
+import { SearchIcon, StoreIcon, WhatsAppIcon } from "./icons";
 
-/** Compact search box; shared by the header and the homepage hero. */
+/**
+ * Shared chrome for every public page.
+ *
+ * The field names and accessible labels here are a contract, not styling:
+ * `name="q"`, `aria-label="Search products"` and a submit button whose text is
+ * "Search" are what the Playwright specs and the smoke scripts look for. Restyle
+ * freely, rename never.
+ */
 export function SearchForm({
   initialQuery,
   initialCity,
@@ -20,52 +28,38 @@ export function SearchForm({
   /** Where the query submits — category pages keep their own scope. */
   action?: string;
 }) {
+  const large = size === "large";
+
   return (
-    <Form method="get" action={action} style={{ width: "100%" }}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-        <Box
-          component="input"
-          type="search"
-          name="q"
-          defaultValue={initialQuery ?? ""}
-          placeholder="Search handbags, phones, shoes…"
-          aria-label="Search products"
-          autoFocus={autoFocus}
-          sx={{
-            flexGrow: 1,
-            minWidth: 0,
-            px: 1.5,
-            py: size === "large" ? 1.5 : 1,
-            borderRadius: 2,
-            border: 1,
-            borderColor: "divider",
-            font: "inherit",
-            fontSize: size === "large" ? 16 : 14,
-            bgcolor: "background.paper",
-            "&:focus": {
-              outline: "2px solid",
-              outlineColor: "primary.main",
-              outlineOffset: -1,
-            },
-          }}
-        />
+    <Form method="get" action={action} className="w-full">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
+          <input
+            type="search"
+            name="q"
+            defaultValue={initialQuery ?? ""}
+            placeholder="Search handbags, phones, shoes…"
+            aria-label="Search products"
+            autoFocus={autoFocus}
+            className={cx(
+              "w-full rounded-full border border-line bg-white pr-4 text-ink outline-none",
+              "transition-colors placeholder:text-ink-muted/70 focus:border-wa-deep",
+              large ? "py-3.5 pl-11 text-base" : "py-2.5 pl-10 text-sm",
+            )}
+          />
+        </div>
+
         {cities && cities.length > 0 ? (
-          <Box
-            component="select"
+          <select
             name="city"
             defaultValue={initialCity ?? ""}
             aria-label="Filter by city"
-            sx={{
-              px: 1.5,
-              py: size === "large" ? 1.5 : 1,
-              borderRadius: 2,
-              border: 1,
-              borderColor: "divider",
-              font: "inherit",
-              fontSize: size === "large" ? 16 : 14,
-              bgcolor: "background.paper",
-              color: "text.primary",
-            }}
+            className={cx(
+              "shrink-0 rounded-full border border-line bg-white px-4 text-ink outline-none",
+              "transition-colors focus:border-wa-deep",
+              large ? "py-3.5 text-base" : "py-2.5 text-sm",
+            )}
           >
             <option value="">All cities</option>
             {cities.map((c) => (
@@ -73,25 +67,25 @@ export function SearchForm({
                 {c.city}
               </option>
             ))}
-          </Box>
+          </select>
         ) : null}
-        <Button
+
+        <button
           type="submit"
-          variant="contained"
-          size={size === "large" ? "large" : "medium"}
-          sx={{ flexShrink: 0 }}
+          className={cx(
+            "press inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-ink font-semibold text-paper",
+            "transition-colors hover:bg-ink-soft",
+            large ? "px-6 py-3.5 text-base" : "px-5 py-2.5 text-sm",
+          )}
         >
+          <SearchIcon className="size-4" />
           Search
-        </Button>
-      </Stack>
+        </button>
+      </div>
     </Form>
   );
 }
 
-/**
- * Shared chrome for every public page. Kept deliberately small: it sits above
- * the LCP element on product pages, so it must not compete for bandwidth.
- */
 export function SiteHeader({
   initialQuery,
   hideSearch,
@@ -101,77 +95,79 @@ export function SiteHeader({
   hideSearch?: boolean;
 }) {
   return (
-    <Box
-      component="header"
-      sx={{ borderBottom: 1, borderColor: "divider", bgcolor: "background.paper" }}
-    >
-      <Container maxWidth="lg">
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1.5}
-          sx={{ alignItems: { sm: "center" }, py: 1.25 }}
-        >
-          <Typography
-            component={RouterLink}
-            to="/"
-            variant="h6"
-            sx={{
-              fontWeight: 800,
-              letterSpacing: -0.5,
-              color: "text.primary",
-              textDecoration: "none",
-              flexShrink: 0,
-            }}
-          >
+    <header className="sticky top-0 z-40 border-b border-line bg-paper">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6">
+        <RouterLink to="/" className="flex shrink-0 items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-xl bg-ink text-wa">
+            <WhatsAppIcon className="size-4.5" />
+          </span>
+          <span className="font-display text-xl font-extrabold tracking-tight text-ink">
             {BRAND_NAME}
-            <Box component="span" sx={{ color: "primary.main" }}>
-              .
-            </Box>
-          </Typography>
+            <span className="text-wa-deep">.</span>
+          </span>
+        </RouterLink>
 
-          {hideSearch ? (
-            <Box sx={{ flexGrow: 1 }} />
-          ) : (
-            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-              <SearchForm initialQuery={initialQuery} />
-            </Box>
-          )}
+        {hideSearch ? (
+          <span className="flex-1" />
+        ) : (
+          <div className="order-3 w-full min-w-0 sm:order-none sm:flex-1">
+            <SearchForm initialQuery={initialQuery} />
+          </div>
+        )}
 
-          <Button
-            component={RouterLink}
-            to="/login"
-            variant="contained"
-            size="small"
-            sx={{ flexShrink: 0 }}
-          >
-            Open your store
-          </Button>
-        </Stack>
-      </Container>
-    </Box>
+        <RouterLink
+          to="/login"
+          className="press ml-auto inline-flex shrink-0 items-center gap-2 rounded-full bg-wa px-4 py-2.5 text-sm font-bold text-ink shadow-card transition-colors hover:bg-wa/85"
+        >
+          <StoreIcon className="size-4" />
+          Open your store
+        </RouterLink>
+      </div>
+    </header>
   );
 }
 
 export function SiteFooter() {
   return (
-    <Box component="footer" sx={{ borderTop: 1, borderColor: "divider", py: 3, mt: 6 }}>
-      <Container maxWidth="lg">
-        <Stack spacing={1.5} sx={{ alignItems: "center" }}>
+    <footer className="mt-16 border-t border-line bg-paper-dim/60">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-sm">
+            <p className="flex items-center gap-2.5">
+              <span className="grid size-8 place-items-center rounded-lg bg-ink text-wa">
+                <WhatsAppIcon className="size-4" />
+              </span>
+              <span className="font-display text-lg font-extrabold tracking-tight">
+                {BRAND_NAME}
+                <span className="text-wa-deep">.</span>
+              </span>
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+              A permanent, searchable home for what you sell. Post it once, share one link, and
+              close the sale in the WhatsApp chat you already have.
+            </p>
+          </div>
+
           {/* A marketplace asking strangers to message each other has to be able
-              to point at its rules from every page, so these are in the footer
+              to point at its rules from every page, so these live in the footer
               rather than on a page nobody navigates to. */}
-          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", justifyContent: "center" }}>
+          <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
             {POLICY_INDEX.map((policy) => (
-              <Typography key={policy.slug} variant="body2" component="span">
-                <RouterLink to={policy.path}>{policy.shortTitle}</RouterLink>
-              </Typography>
+              <RouterLink
+                key={policy.slug}
+                to={policy.path}
+                className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-deep hover:underline"
+              >
+                {policy.shortTitle}
+              </RouterLink>
             ))}
-          </Stack>
-          <Typography variant="body2" color="text.secondary" align="center">
-            {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
-          </Typography>
-        </Stack>
-      </Container>
-    </Box>
+          </nav>
+        </div>
+
+        <p className="mt-8 border-t border-line pt-6 text-center text-xs text-ink-muted">
+          {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
+        </p>
+      </div>
+    </footer>
   );
 }

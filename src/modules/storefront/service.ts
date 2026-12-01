@@ -263,6 +263,40 @@ export async function bumpStoreView(db: Database, storeId: string): Promise<void
     .where(eq(stores.id, storeId));
 }
 
+export type MarketplaceStats = {
+  publishedProducts: number;
+  publishedStores: number;
+  waClicks: number;
+};
+
+/**
+ * Public totals for the homepage hero.
+ *
+ * These are real counters, not marketing copy: a shopper reading "312 items" on a
+ * marketplace with nine items learns to distrust every other number on the page.
+ * One round trip with three scalar subselects, so the most-visited page does not
+ * pay for it three times.
+ */
+export async function getMarketplaceStats(db: Database): Promise<MarketplaceStats> {
+  const rows = await db.all<{
+    publishedProducts: number;
+    publishedStores: number;
+    waClicks: number;
+  }>(sql`SELECT
+      (SELECT COUNT(*) FROM products p
+         JOIN stores s ON s.id = p.store_id
+        WHERE p.status = 'published' AND s.status = 'published') AS publishedProducts,
+      (SELECT COUNT(*) FROM stores WHERE status = 'published') AS publishedStores,
+      (SELECT COUNT(*) FROM enquiries) AS waClicks`);
+  const row = rows[0];
+
+  return {
+    publishedProducts: row?.publishedProducts ?? 0,
+    publishedStores: row?.publishedStores ?? 0,
+    waClicks: row?.waClicks ?? 0,
+  };
+}
+
 export type VendorTotals = {
   productCount: number;
   publishedCount: number;

@@ -1,4 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { createServer } from "node:net";
 import { reactRouter } from "@react-router/dev/vite";
 import { defineConfig } from "vite";
@@ -37,6 +38,10 @@ export default defineConfig(async (): Promise<UserConfig> => ({
       viteEnvironment: { name: "ssr" },
     }),
     reactRouter(),
+    // Tailwind v4: the design system lives in app/app.css as `@theme` tokens, so
+    // a colour or a font is changed in one place and every route follows. It also
+    // replaces MUI on public routes, which is where most of the JS budget went.
+    tailwindcss(),
     tsconfigPaths(),
   ],
 }));

@@ -174,7 +174,7 @@ export default function ProductList() {
                   <PriceTag
                     amountMinor={product.priceMinor}
                     currency={product.currency}
-                    size="body1"
+                    size="sm"
                   />
                 </Box>
 

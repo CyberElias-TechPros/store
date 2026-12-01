@@ -1,4 +1,3 @@
-import { Box, Chip, Container, Grid, Stack, Typography } from "@mui/material";
 import { eq } from "drizzle-orm";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -10,6 +9,7 @@ import { listCities, listPublishedProducts } from "~/modules/storefront/service"
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ProductCard } from "~/ui/components/ProductCard";
 import { SearchForm, SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { CloseIcon, SearchIcon, TagIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -81,32 +81,54 @@ export default function CategoryPage() {
   const dropCityHref = q ? `${basePath}?q=${encodeURIComponent(q)}` : basePath;
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader initialQuery={q} />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack spacing={3}>
-          <Box>
-            <Typography component="h1" variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.75 }}>
-              {category.name}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {products.length} {products.length === 1 ? "product" : "products"} available
-              {city ? ` in ${city}` : ""}
-              {q ? ` matching “${q}”` : ""}
-            </Typography>
-          </Box>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        <div className="rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
+          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+            <TagIcon className="size-4" />
+            Category
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+            {category.name}
+          </h1>
+          <p className="tabular mt-2 text-sm text-ink-muted">
+            {products.length} {products.length === 1 ? "product" : "products"} available
+            {city ? ` in ${city}` : ""}
+            {q ? ` matching “${q}”` : ""}
+          </p>
 
-          <SearchForm action={basePath} initialQuery={q} initialCity={city} cities={cities} />
+          <div className="mt-6 max-w-3xl">
+            <SearchForm action={basePath} initialQuery={q} initialCity={city} cities={cities} />
+          </div>
+        </div>
 
-          {products.length === 0 ? (
+        {q || city ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {q ? (
+              <RouterLink
+                to={dropQueryHref}
+                className="press inline-flex items-center gap-1.5 rounded-full border border-line bg-paper-dim px-3 py-1.5 text-xs font-semibold text-ink-soft hover:border-ink/25"
+              >
+                Remove “{q}”
+                <CloseIcon className="size-3" />
+              </RouterLink>
+            ) : null}
+            {city ? (
+              <RouterLink
+                to={dropCityHref}
+                className="press inline-flex items-center gap-1.5 rounded-full border border-line bg-paper-dim px-3 py-1.5 text-xs font-semibold text-ink-soft hover:border-ink/25"
+              >
+                Remove {city}
+                <CloseIcon className="size-3" />
+              </RouterLink>
+            ) : null}
+          </div>
+        ) : null}
+
+        {products.length === 0 ? (
+          <div className="mt-8">
             <EmptyState
               title="Nothing here yet"
               description={
@@ -114,44 +136,19 @@ export default function CategoryPage() {
                   ? "Try removing the search or city filter."
                   : `No ${category.name.toLowerCase()} products have been published yet.`
               }
-              icon={<span aria-hidden>🔍</span>}
+              icon={<SearchIcon className="size-7" />}
             />
-          ) : (
-            <Grid container spacing={2}>
-              {products.map((product) => (
-                <Grid key={product.id} size={{ xs: 6, sm: 4 }}>
-                  <ProductCard product={product} />
-                </Grid>
-              ))}
-            </Grid>
-          )}
-
-          {q || city ? (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
-              {q ? (
-                <Chip
-                  component={RouterLink}
-                  to={dropQueryHref}
-                  clickable
-                  variant="outlined"
-                  label={`Remove “${q}” ✕`}
-                />
-              ) : null}
-              {city ? (
-                <Chip
-                  component={RouterLink}
-                  to={dropCityHref}
-                  clickable
-                  variant="outlined"
-                  label={`Remove ${city} ✕`}
-                />
-              ) : null}
-            </Stack>
-          ) : null}
-        </Stack>
-      </Container>
+          </div>
+        ) : (
+          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
+      </main>
 
       <SiteFooter />
-    </Box>
+    </div>
   );
 }

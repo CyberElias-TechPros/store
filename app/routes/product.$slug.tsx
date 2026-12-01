@@ -1,16 +1,3 @@
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  Container,
-  Divider,
-  Grid,
-  Link as MuiLink,
-  Stack,
-  Typography,
-} from "@mui/material";
 import { useState } from "react";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -32,10 +19,18 @@ import {
   getPublishedProductBySlug,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { cx } from "~/ui/cx";
 import { ProductCard } from "~/ui/components/ProductCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
+import {
+  ArrowRightIcon,
+  ChevronRightIcon,
+  FlagIcon,
+  ImageIcon,
+  MapPinIcon,
+} from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -156,64 +151,52 @@ export default function ProductPage() {
   const inStock = product.stockStatus === "in_stock";
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1, mb: 2 }}
-        >
-          <Typography
-            component={RouterLink}
-            to={`/store/${product.storeSlug}`}
-            variant="body2"
-            sx={{ color: "text.secondary" }}
-          >
-            {product.storeTitle}
-          </Typography>
-          {product.categorySlug ? (
-            <>
-              <Typography variant="body2" color="text.disabled">
-                ›
-              </Typography>
-              <Typography
-                component={RouterLink}
-                to={`/category/${product.categorySlug}`}
-                variant="body2"
-                sx={{ color: "text.secondary" }}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        {/* Breadcrumbs: a shopper who landed here from Google needs a way up to
+            the shop and the category without using the back button. */}
+        <nav aria-label="Breadcrumb" className="mb-5">
+          <ol className="flex flex-wrap items-center gap-1 text-sm text-ink-muted">
+            <li>
+              <RouterLink
+                to={`/store/${product.storeSlug}`}
+                className="underline-offset-4 hover:text-wa-deep hover:underline"
               >
-                {product.categoryName}
-              </Typography>
-            </>
-          ) : null}
-        </Stack>
+                {product.storeTitle}
+              </RouterLink>
+            </li>
+            {product.categorySlug ? (
+              <>
+                <li aria-hidden="true">
+                  <ChevronRightIcon className="size-3.5" />
+                </li>
+                <li>
+                  <RouterLink
+                    to={`/category/${product.categorySlug}`}
+                    className="underline-offset-4 hover:text-wa-deep hover:underline"
+                  >
+                    {product.categoryName}
+                  </RouterLink>
+                </li>
+              </>
+            ) : null}
+            <li aria-hidden="true">
+              <ChevronRightIcon className="size-3.5" />
+            </li>
+            <li aria-current="page" className="truncate font-medium text-ink">
+              {product.name}
+            </li>
+          </ol>
+        </nav>
 
-        <Grid container spacing={3}>
-          {/* Gallery */}
-          <Grid size={{ xs: 12, md: 7 }}>
-            <Box
-              sx={{
-                bgcolor: "grey.100",
-                borderRadius: 2,
-                overflow: "hidden",
-                aspectRatio: "4 / 3",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
+        <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+          {/* ── Gallery ──────────────────────────────────────── */}
+          <div>
+            <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-3xl border border-line bg-white shadow-card">
               {activeKey ? (
-                <Box
-                  component="img"
+                <img
                   // The first image is the LCP element: eager + high priority.
                   src={variantUrl(activeKey, "medium")}
                   alt={product.name}
@@ -222,178 +205,178 @@ export default function ProductPage() {
                   loading="eager"
                   fetchPriority={activeIndex === 0 ? "high" : "auto"}
                   decoding="async"
-                  sx={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+                  className="size-full object-contain"
                 />
               ) : (
-                <Typography variant="h2" sx={{ color: "text.disabled" }} aria-hidden>
-                  📷
-                </Typography>
+                <span className="grid place-items-center text-ink-muted/35" aria-hidden="true">
+                  <ImageIcon className="size-16" />
+                </span>
               )}
-            </Box>
+            </div>
 
             {images.length > 1 ? (
-              <Stack direction="row" spacing={1} sx={{ mt: 1.5, overflowX: "auto", pb: 0.5 }}>
+              <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
                 {images.map((key, index) => (
-                  <Button
+                  <button
                     key={key}
+                    type="button"
                     onClick={() => setActiveIndex(index)}
-                    sx={{
-                      p: 0,
-                      minWidth: 64,
-                      borderRadius: 1.5,
-                      overflow: "hidden",
-                      border: 2,
-                      borderColor: index === activeIndex ? "primary.main" : "divider",
-                    }}
                     aria-label={`View photo ${index + 1}`}
                     aria-current={index === activeIndex}
+                    className={cx(
+                      "size-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors",
+                      index === activeIndex ? "border-wa-deep" : "border-line hover:border-ink/25",
+                    )}
                   >
-                    <Box
-                      component="img"
+                    <img
                       src={variantUrl(key, "thumb")}
                       alt=""
                       loading="lazy"
                       decoding="async"
-                      sx={{ width: 64, height: 64, objectFit: "cover", display: "block" }}
+                      className="size-full object-cover"
                     />
-                  </Button>
+                  </button>
                 ))}
-              </Stack>
+              </div>
             ) : null}
-          </Grid>
+          </div>
 
-          {/* Buy box */}
-          <Grid size={{ xs: 12, md: 5 }}>
-            <Stack spacing={2}>
-              <Typography
-                component="h1"
-                variant="h4"
-                sx={{ fontWeight: 800, letterSpacing: -0.75 }}
-              >
-                {product.name}
-              </Typography>
+          {/* ── Buy box ──────────────────────────────────────── */}
+          <div>
+            <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight text-ink sm:text-4xl">
+              {product.name}
+            </h1>
 
-              <Stack
-                direction="row"
-                spacing={1.5}
-                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <p className="tabular font-display text-3xl font-extrabold text-wa-dark sm:text-4xl">
+                {priceLabel}
+              </p>
+              <span
+                className={cx(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
+                  inStock ? "bg-wa/15 text-wa-dark" : "border border-line bg-white text-ink-muted",
+                )}
               >
-                <Typography
-                  variant="h5"
-                  sx={{ fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
-                >
-                  {priceLabel}
-                </Typography>
-                <Chip
-                  size="small"
-                  label={inStock ? "In stock" : "Out of stock"}
-                  color={inStock ? "success" : "default"}
-                  variant={inStock ? "filled" : "outlined"}
+                <span
+                  className={cx(
+                    "size-1.5 rounded-full",
+                    inStock ? "bg-wa-deep" : "bg-ink-muted/50",
+                  )}
+                  aria-hidden="true"
                 />
-              </Stack>
+                {inStock ? "In stock" : "Out of stock"}
+              </span>
+            </div>
 
+            <div className="mt-6">
               <WhatsAppButton href={waHref} fullWidth>
                 Order on WhatsApp
               </WhatsAppButton>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ mt: -1, display: "block" }}
-              >
-                Opens a chat with {product.storeTitle}, prefilled with this product.
-              </Typography>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
+              Opens a chat with {product.storeTitle}, prefilled with this product. You agree payment
+              and delivery there — {BRAND_NAME} never handles the money.
+            </p>
 
+            <div className="mt-4">
               <ShareSheet url={canonical} statusText={statusText} title={product.name} />
+            </div>
 
-              <Divider />
+            {/* The seller card is the trust element on this page: a named shop in
+                a named city, not an anonymous listing. */}
+            <div className="mt-7 rounded-2xl border border-line bg-white p-5 shadow-card">
+              <div className="flex items-center gap-3">
+                {product.storeLogoKey ? (
+                  <img
+                    src={`/media/${product.storeLogoKey}`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="size-12 shrink-0 rounded-xl object-cover"
+                  />
+                ) : (
+                  <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-ink font-display text-base font-extrabold text-wa">
+                    {product.storeTitle.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-base font-bold text-ink">
+                    {product.storeTitle}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-muted">
+                    <MapPinIcon className="size-3.5" />
+                    {product.storeCity ?? "Nigeria"}
+                  </p>
+                </div>
+              </div>
 
-              <Card variant="outlined">
-                <CardContent>
-                  <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-                    {product.storeLogoKey ? (
-                      <Box
-                        component="img"
-                        src={`/media/${product.storeLogoKey}`}
-                        alt=""
-                        loading="lazy"
-                        sx={{ width: 48, height: 48, borderRadius: 2, objectFit: "cover" }}
-                      />
-                    ) : null}
-                    <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                      <Typography sx={{ fontWeight: 700 }} noWrap>
-                        {product.storeTitle}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {product.storeCity ?? "Nigeria"}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
-                    <Button
-                      component={RouterLink}
-                      to={`/store/${product.storeSlug}`}
-                      variant="outlined"
-                      size="small"
-                    >
-                      Visit store
-                    </Button>
-                    {storeWaUrl ? (
-                      <Button
-                        href={storeWaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        size="small"
-                      >
-                        Message store
-                      </Button>
-                    ) : null}
-                  </Stack>
-                </CardContent>
-              </Card>
-            </Stack>
-          </Grid>
-        </Grid>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <RouterLink
+                  to={`/store/${product.storeSlug}`}
+                  className="press inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink/25"
+                >
+                  Visit store
+                  <ArrowRightIcon className="size-3.5" />
+                </RouterLink>
+                {storeWaUrl ? (
+                  <a
+                    href={storeWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
+                  >
+                    Message store
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
 
         {product.description ? (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
-              Details
-            </Typography>
-            <Typography sx={{ whiteSpace: "pre-line", color: "text.secondary" }}>
+          <section className="mt-12 border-t border-line pt-8">
+            <h2 className="font-display text-xl font-extrabold">Details</h2>
+            <p className="mt-3 max-w-3xl leading-relaxed whitespace-pre-line text-ink-soft">
               {product.description}
-            </Typography>
-          </>
+            </p>
+          </section>
         ) : null}
 
         {related.length > 0 ? (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
-              More from {product.storeTitle}
-            </Typography>
-            <Grid container spacing={2}>
+          <section className="mt-12 border-t border-line pt-8">
+            <div className="flex items-end justify-between gap-4">
+              <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+                More from {product.storeTitle}
+              </h2>
+              <RouterLink
+                to={`/store/${product.storeSlug}`}
+                className="shrink-0 text-sm font-semibold text-wa-deep underline-offset-4 hover:underline"
+              >
+                See all
+              </RouterLink>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {related.map((item) => (
-                <Grid key={item.id} size={{ xs: 6, sm: 3 }}>
-                  <ProductCard product={item} />
-                </Grid>
+                <ProductCard key={item.id} product={item} />
               ))}
-            </Grid>
-          </>
+            </div>
+          </section>
         ) : null}
 
-        <Box sx={{ mt: 4, pt: 2, borderTop: 1, borderColor: "divider" }}>
-          <Typography variant="caption">
-            Something wrong with this listing?{" "}
-            <MuiLink href={`/report/${product.slug}`} variant="caption" color="text.secondary">
-              Report it
-            </MuiLink>{" "}
-            and a person will review it.
-          </Typography>
-        </Box>
-      </Container>
+        <p className="mt-10 flex items-center gap-1.5 border-t border-line pt-5 text-xs text-ink-muted">
+          <FlagIcon className="size-3.5 shrink-0" />
+          Something wrong with this listing?{" "}
+          <RouterLink
+            to={`/report/${product.slug}`}
+            className="font-semibold underline-offset-4 hover:text-clay hover:underline"
+          >
+            Report it
+          </RouterLink>{" "}
+          and a person will review it.
+        </p>
+      </main>
 
       <SiteFooter />
-    </Box>
+    </div>
   );
 }

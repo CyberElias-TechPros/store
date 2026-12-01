@@ -1,14 +1,3 @@
-import {
-  Box,
-  Button,
-  Chip,
-  Container,
-  Grid,
-  Pagination,
-  PaginationItem,
-  Stack,
-  Typography,
-} from "@mui/material";
 import { Form, Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
@@ -26,6 +15,15 @@ import { listCategoriesWithCounts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ProductCard } from "~/ui/components/ProductCard";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { cx } from "~/ui/cx";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  SearchIcon,
+  SlidersIcon,
+} from "~/ui/components/icons";
 
 const SORT_LABELS: Record<SortKey, string> = {
   relevance: "Best match",
@@ -34,18 +32,19 @@ const SORT_LABELS: Record<SortKey, string> = {
   price_desc: "Price: high to low",
 };
 
-const fieldSx = {
-  px: 1.5,
-  py: 1,
-  borderRadius: 2,
-  border: 1,
-  borderColor: "divider",
-  font: "inherit",
-  fontSize: 14,
-  bgcolor: "background.paper",
-  color: "text.primary",
-  minWidth: 0,
-} as const;
+/**
+ * Field classes for the filter form.
+ *
+ * One definition rather than six: these inputs sit next to each other, so a
+ * mismatch in height or radius is immediately visible. `appearance-none` on the
+ * selects plus a hand-drawn chevron keeps them pill-shaped — the native control
+ * would punch a rectangular arrow through the rounded corner.
+ */
+const field =
+  "min-w-0 rounded-full border border-line bg-white px-4 py-2.5 text-sm text-ink outline-none " +
+  "transition-colors focus:border-wa-deep";
+
+const selectField = `${field} appearance-none pr-9`;
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -153,61 +152,67 @@ export default function SearchPage() {
       : null,
   ].filter((chip): chip is { key: string; label: string; href: string } => chip !== null);
 
+  /**
+   * Page window: the first two, the last two, and the current page with its
+   * neighbours, with an ellipsis wherever the run breaks.
+   *
+   * A catalogue with 500 products is ~21 pages; rendering every page number
+   * would overflow the row on a phone, and a bare "next" gives nobody a sense of
+   * how much is left. Gaps are never adjacent, because a gap is only inserted
+   * when the previous entry is not the number before this one.
+   */
+  const pageNumbers: Array<number | "gap"> = [];
+  for (let page = 1; page <= results.pageCount; page += 1) {
+    const nearEdge = page <= 2 || page > results.pageCount - 2;
+    const nearCurrent = Math.abs(page - results.page) <= 1;
+    if (!nearEdge && !nearCurrent) continue;
+    const previous = pageNumbers[pageNumbers.length - 1];
+    if (previous !== undefined && previous !== page - 1) pageNumbers.push("gap");
+    pageNumbers.push(page);
+  }
+
+  const pagerLink =
+    "press grid size-9 place-items-center rounded-full border border-line bg-white text-sm font-semibold text-ink transition-colors hover:border-ink/30";
+
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader initialQuery={filters.q} hideSearch />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack spacing={3}>
-          <Box>
-            <Typography component="h1" variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.75 }}>
-              {results.hasQuery ? `Results for “${filters.q}”` : "Browse products"}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {results.total} {results.total === 1 ? "product" : "products"}
-              {filters.city ? ` in ${filters.city}` : ""}
-              {filters.inStockOnly ? " in stock" : ""}
-              {" · "}
-              {SORT_LABELS[filters.sort]}
-            </Typography>
-          </Box>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
+          {/* ── Filters ────────────────────────────────────────
+              A plain GET form: filtering works with JavaScript disabled, and the
+              URL stays shareable — which is the entire point of a marketplace
+              people discover through WhatsApp links. */}
+          <aside>
+            <Form
+              method="get"
+              action="/search"
+              className="space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card"
+            >
+              <h2 className="flex items-center gap-2 font-display text-base font-extrabold">
+                <SlidersIcon className="size-4 text-wa-deep" />
+                Filters
+              </h2>
 
-          {/* A plain GET form: filtering works with JavaScript disabled. */}
-          <Form method="get" action="/search">
-            <Stack spacing={1.5}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Box
-                  component="input"
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
+                <input
                   type="search"
                   name="q"
                   defaultValue={filters.q}
                   placeholder="Search handbags, phones, shoes…"
                   aria-label="Search products"
-                  sx={{ ...fieldSx, flexGrow: 1 }}
+                  className={cx(field, "w-full pl-10")}
                 />
-                <Button type="submit" variant="contained" sx={{ flexShrink: 0 }}>
-                  Search
-                </Button>
-              </Stack>
+              </div>
 
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1}
-                sx={{ flexWrap: "wrap", rowGap: 1 }}
-              >
-                <Box
-                  component="select"
+              <div className="relative">
+                <select
                   name="category"
                   defaultValue={filters.category ?? ""}
                   aria-label="Category"
-                  sx={fieldSx}
+                  className={cx(selectField, "w-full")}
                 >
                   <option value="">All categories</option>
                   {categories.map((category) => (
@@ -215,14 +220,16 @@ export default function SearchPage() {
                       {category.name} ({category.productCount})
                     </option>
                   ))}
-                </Box>
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+              </div>
 
-                <Box
-                  component="select"
+              <div className="relative">
+                <select
                   name="city"
                   defaultValue={filters.city ?? ""}
                   aria-label="City"
-                  sx={fieldSx}
+                  className={cx(selectField, "w-full")}
                 >
                   <option value="">All cities</option>
                   {cities.map((city) => (
@@ -230,150 +237,201 @@ export default function SearchPage() {
                       {city.city} ({city.productCount})
                     </option>
                   ))}
-                </Box>
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+              </div>
 
-                <Box
-                  component="select"
+              <div className="relative">
+                <select
                   name="sort"
                   defaultValue={filters.sort}
                   aria-label="Sort by"
-                  sx={fieldSx}
+                  className={cx(selectField, "w-full")}
                 >
                   {(Object.keys(SORT_LABELS) as SortKey[]).map((sort) => (
                     <option key={sort} value={sort}>
                       {SORT_LABELS[sort]}
                     </option>
                   ))}
-                </Box>
-              </Stack>
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+              </div>
 
-              <Stack
-                direction="row"
-                spacing={1.5}
-                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}
-              >
-                <Box
-                  component="label"
-                  sx={{ display: "flex", alignItems: "center", gap: 0.75, fontSize: 14 }}
-                >
-                  <Box
-                    component="input"
-                    type="checkbox"
-                    name="in_stock"
-                    value="1"
-                    defaultChecked={filters.inStockOnly}
-                  />
-                  In stock only
-                </Box>
-
-                <Box
-                  component="label"
-                  sx={{ display: "flex", alignItems: "center", gap: 0.75, fontSize: 14 }}
-                >
-                  ₦
-                  <Box
-                    component="input"
-                    type="number"
-                    name="min"
-                    min={0}
-                    step={100}
-                    inputMode="numeric"
-                    placeholder="Min"
-                    aria-label="Minimum price"
-                    defaultValue={filters.minPriceMinor != null ? filters.minPriceMinor / 100 : ""}
-                    sx={{ ...fieldSx, width: 96 }}
-                  />
-                  –
-                  <Box
-                    component="input"
-                    type="number"
-                    name="max"
-                    min={0}
-                    step={100}
-                    inputMode="numeric"
-                    placeholder="Max"
-                    aria-label="Maximum price"
-                    defaultValue={filters.maxPriceMinor != null ? filters.maxPriceMinor / 100 : ""}
-                    sx={{ ...fieldSx, width: 96 }}
-                  />
-                </Box>
-
-                {activeChips.length > 0 ? (
-                  <Button component={RouterLink} to="/search" size="small" color="inherit">
-                    Clear all
-                  </Button>
-                ) : null}
-              </Stack>
-            </Stack>
-          </Form>
-
-          {activeChips.length > 0 ? (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
-              {activeChips.map((chip) => (
-                <Chip
-                  key={chip.key}
-                  component={RouterLink}
-                  to={chip.href}
-                  clickable
-                  variant="outlined"
-                  label={chip.label}
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-soft">
+                <input
+                  type="checkbox"
+                  name="in_stock"
+                  value="1"
+                  defaultChecked={filters.inStockOnly}
+                  className="size-4 accent-[#128c7e]"
                 />
-              ))}
-            </Stack>
-          ) : null}
+                In stock only
+              </label>
 
-          {results.items.length === 0 ? (
-            <EmptyState
-              title="Nothing matched"
-              description={
-                activeChips.length > 0
-                  ? "Try removing a filter, or search for something broader."
-                  : "No products have been published yet. Check back soon."
-              }
-              icon={<span aria-hidden>🔍</span>}
-              action={
-                activeChips.length > 0 ? (
-                  <Button component={RouterLink} to="/search" variant="outlined">
-                    Clear all filters
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <>
-              <Grid container spacing={2}>
-                {results.items.map((product) => (
-                  <Grid key={product.id} size={{ xs: 6, sm: 4 }}>
-                    <ProductCard product={product} />
-                  </Grid>
-                ))}
-              </Grid>
+              <div className="flex items-center gap-2 text-sm text-ink-muted">
+                <span aria-hidden="true">₦</span>
+                <input
+                  type="number"
+                  name="min"
+                  min={0}
+                  step={100}
+                  inputMode="numeric"
+                  placeholder="Min"
+                  aria-label="Minimum price"
+                  defaultValue={filters.minPriceMinor != null ? filters.minPriceMinor / 100 : ""}
+                  className={cx(field, "w-full px-3")}
+                />
+                <span aria-hidden="true">–</span>
+                <input
+                  type="number"
+                  name="max"
+                  min={0}
+                  step={100}
+                  inputMode="numeric"
+                  placeholder="Max"
+                  aria-label="Maximum price"
+                  defaultValue={filters.maxPriceMinor != null ? filters.maxPriceMinor / 100 : ""}
+                  className={cx(field, "w-full px-3")}
+                />
+              </div>
 
-              {results.pageCount > 1 ? (
-                <Stack spacing={1} sx={{ alignItems: "center" }}>
-                  <Pagination
-                    count={results.pageCount}
-                    page={results.page}
-                    color="primary"
-                    renderItem={(item) => (
-                      <PaginationItem
-                        component={RouterLink}
-                        to={without({ page: item.page ?? 1 })}
-                        {...item}
-                      />
-                    )}
-                  />
-                  <Typography variant="caption" color="text.secondary">
-                    Page {results.page} of {results.pageCount}
-                  </Typography>
-                </Stack>
+              <button
+                type="submit"
+                className="press w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-soft"
+              >
+                Search
+              </button>
+
+              {activeChips.length > 0 ? (
+                <RouterLink
+                  to="/search"
+                  className="block text-center text-xs font-semibold text-wa-deep underline-offset-4 hover:underline"
+                >
+                  Clear all filters
+                </RouterLink>
               ) : null}
-            </>
-          )}
-        </Stack>
-      </Container>
+            </Form>
+          </aside>
+
+          {/* ── Results ──────────────────────────────────────── */}
+          <div>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {results.hasQuery ? `Results for “${filters.q}”` : "Browse products"}
+            </h1>
+            <p className="tabular mt-2 text-sm text-ink-muted">
+              {results.total} {results.total === 1 ? "product" : "products"}
+              {filters.city ? ` in ${filters.city}` : ""}
+              {filters.inStockOnly ? " in stock" : ""}
+              {" · "}
+              {SORT_LABELS[filters.sort]}
+            </p>
+
+            {activeChips.length > 0 ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {activeChips.map((chip) => (
+                  <RouterLink
+                    key={chip.key}
+                    to={chip.href}
+                    className="press inline-flex items-center gap-1.5 rounded-full border border-wa-deep/30 bg-wa/10 px-3 py-1.5 text-xs font-semibold text-wa-dark hover:bg-wa/20"
+                  >
+                    {chip.label.replace(" ✕", "")}
+                    <CloseIcon className="size-3" />
+                  </RouterLink>
+                ))}
+              </div>
+            ) : null}
+
+            {results.items.length === 0 ? (
+              <div className="mt-8">
+                <EmptyState
+                  title="Nothing matched"
+                  description={
+                    activeChips.length > 0
+                      ? "Try removing a filter, or search for something broader."
+                      : "No products have been published yet. Check back soon."
+                  }
+                  icon={<SearchIcon className="size-7" />}
+                  action={
+                    activeChips.length > 0 ? (
+                      <RouterLink
+                        to="/search"
+                        className="press rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink hover:border-ink/30"
+                      >
+                        Clear all filters
+                      </RouterLink>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+                  {results.items.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+
+                {results.pageCount > 1 ? (
+                  <nav aria-label="Pagination" className="mt-10 flex flex-col items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {results.page > 1 ? (
+                        <RouterLink
+                          to={without({ page: results.page - 1 })}
+                          aria-label="Previous page"
+                          className={pagerLink}
+                        >
+                          <ArrowLeftIcon className="size-4" />
+                        </RouterLink>
+                      ) : null}
+
+                      {pageNumbers.map((entry, index) =>
+                        entry === "gap" ? (
+                          <span
+                            key={`gap-${index}`}
+                            className="px-1 text-sm text-ink-muted"
+                            aria-hidden="true"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <RouterLink
+                            key={entry}
+                            to={without({ page: entry })}
+                            aria-current={entry === results.page ? "page" : undefined}
+                            className={cx(
+                              pagerLink,
+                              entry === results.page &&
+                                "border-ink bg-ink text-paper hover:border-ink",
+                            )}
+                          >
+                            <span className="tabular">{entry}</span>
+                          </RouterLink>
+                        ),
+                      )}
+
+                      {results.page < results.pageCount ? (
+                        <RouterLink
+                          to={without({ page: results.page + 1 })}
+                          aria-label="Next page"
+                          className={pagerLink}
+                        >
+                          <ArrowRightIcon className="size-4" />
+                        </RouterLink>
+                      ) : null}
+                    </div>
+
+                    <p className="tabular text-xs text-ink-muted">
+                      Page {results.page} of {results.pageCount}
+                    </p>
+                  </nav>
+                ) : null}
+              </>
+            )}
+          </div>
+        </div>
+      </main>
 
       <SiteFooter />
-    </Box>
+    </div>
   );
 }

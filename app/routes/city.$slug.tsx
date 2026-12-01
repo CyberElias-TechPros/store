@@ -1,4 +1,3 @@
-import { Box, Button, Card, CardContent, Container, Grid, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
@@ -12,8 +11,9 @@ import {
 } from "~/modules/storefront/cities";
 import { listPublishedProducts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ProductCard } from "~/ui/components/ProductCard";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { ProductCard, StoreCard } from "~/ui/components/ProductCard";
+import { SlidersIcon, StoreIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -81,100 +81,76 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 };
 
 export default function CityPage() {
-  const { city, products, stores, searchHref } = useLoaderData<LoaderData>();
+  const data = useLoaderData<LoaderData>();
+  const { city, stores, products, searchHref } = data;
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack spacing={3}>
-          <Box>
-            <Typography component="h1" variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.75 }}>
-              {city.city}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {city.productCount} {city.productCount === 1 ? "product" : "products"} from{" "}
-              {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"}
-            </Typography>
-          </Box>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        <div className="rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
+          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+            <StoreIcon className="size-4" />
+            City
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+            {city.city}
+          </h1>
+          <p className="tabular mt-2 text-sm text-ink-muted">
+            {city.productCount} {city.productCount === 1 ? "product" : "products"} from{" "}
+            {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"}
+          </p>
+        </div>
 
-          {stores.length > 0 ? (
-            <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
-                Sellers in {city.city}
-              </Typography>
-              <Grid container spacing={1.5}>
-                {stores.map((store) => (
-                  <Grid key={store.slug} size={{ xs: 12, sm: 6 }}>
-                    <Card
-                      component={RouterLink}
-                      to={`/store/${store.slug}`}
-                      variant="outlined"
-                      sx={{
-                        display: "block",
-                        textDecoration: "none",
-                        color: "inherit",
-                        transition: "border-color 120ms ease",
-                        "&:hover": { borderColor: "primary.main" },
-                      }}
-                    >
-                      <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                          {store.title}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {store.productCount} {store.productCount === 1 ? "product" : "products"}
-                        </Typography>
-                      </CardContent>
-                    </Card>
-                  </Grid>
-                ))}
-              </Grid>
-            </Box>
-          ) : null}
+        {stores.length > 0 ? (
+          <section className="mt-10">
+            <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+              Sellers in {city.city}
+            </h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {stores.map((store) => (
+                <StoreCard key={store.slug} store={{ ...store, city: city.city }} />
+              ))}
+            </div>
+          </section>
+        ) : null}
 
-          <Box>
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}
+        <section className="mt-10">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+              Products in {city.city}
+            </h2>
+            {/* The e2e spec finds this hand-off by name, and the href must keep
+                the city preselected — it is the whole point of the link. */}
+            <RouterLink
+              to={searchHref}
+              className="press inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-soft"
             >
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                Products in {city.city}
-              </Typography>
-              <Button component={RouterLink} to={searchHref} size="small">
-                Filter &amp; search
-              </Button>
-            </Stack>
+              <SlidersIcon className="size-4 text-wa" />
+              Filter &amp; search
+            </RouterLink>
+          </div>
 
-            {products.length === 0 ? (
+          {products.length === 0 ? (
+            <div className="mt-6">
               <EmptyState
                 title="Nothing listed here yet"
                 description={`Sellers in ${city.city} have not published any products yet.`}
-                icon={<span aria-hidden>📍</span>}
+                icon={<StoreIcon className="size-7" />}
               />
-            ) : (
-              <Grid container spacing={2}>
-                {products.map((product) => (
-                  <Grid key={product.id} size={{ xs: 6, sm: 4 }}>
-                    <ProductCard product={product} />
-                  </Grid>
-                ))}
-              </Grid>
-            )}
-          </Box>
-        </Stack>
-      </Container>
+            </div>
+          ) : (
+            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {products.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
 
       <SiteFooter />
-    </Box>
+    </div>
   );
 }

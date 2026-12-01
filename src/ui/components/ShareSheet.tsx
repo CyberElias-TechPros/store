@@ -1,16 +1,7 @@
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  Stack,
-  Typography,
-} from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "./CopyButton";
+import { CloseIcon, ShareIcon } from "./icons";
 
 type Props = {
   /** Absolute URL being shared. */
@@ -23,11 +14,27 @@ type Props = {
 };
 
 /**
- * Store/product share sheet (plan M3): native share where available,
- * copy link, copy a prefilled Status caption, and a printable QR code.
+ * Store/product share sheet (plan M3): native share where available, copy link,
+ * copy a prefilled Status caption, and a printable QR code.
+ *
+ * The QR is the part that matters offline: a vendor can print it on a shop card
+ * or a receipt, and a buyer who scans it lands on the store without typing a URL
+ * on a phone keyboard.
  */
 export function ShareSheet({ url, statusText, title, shareText }: Props) {
   const [open, setOpen] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // A modal that cannot be escaped with the keyboard is a trap, literally.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    closeRef.current?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   async function nativeShare() {
     const nav = typeof navigator !== "undefined" ? navigator : null;
@@ -44,60 +51,72 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
 
   return (
     <>
-      <Button variant="outlined" onClick={() => void nativeShare()}>
+      <button
+        type="button"
+        onClick={() => void nativeShare()}
+        className="press inline-flex items-center justify-center gap-2 rounded-full border border-line bg-white px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-ink/30"
+      >
+        <ShareIcon className="size-4" />
         Share
-      </Button>
+      </button>
 
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle sx={{ fontWeight: 700, pr: 6 }}>
-          Share {title}
-          <IconButton
-            aria-label="Close"
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+          <button
+            type="button"
+            aria-label="Close overlay"
+            tabIndex={-1}
             onClick={() => setOpen(false)}
-            sx={{ position: "absolute", right: 8, top: 8 }}
+            className="absolute inset-0 cursor-default bg-ink/55"
+          />
+
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Share ${title}`}
+            className="fade-up relative w-full max-w-sm rounded-3xl border border-line bg-paper p-6 shadow-lift"
           >
-            ✕
-          </IconButton>
-        </DialogTitle>
-        <DialogContent>
-          <Stack spacing={2.5}>
-            <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-              <Box sx={{ bgcolor: "grey.100", p: 1.25, borderRadius: 2, lineHeight: 0 }}>
+            <button
+              ref={closeRef}
+              type="button"
+              aria-label="Close"
+              onClick={() => setOpen(false)}
+              className="press absolute top-4 right-4 grid size-8 place-items-center rounded-full border border-line bg-white text-ink-muted hover:text-ink"
+            >
+              <CloseIcon className="size-4" />
+            </button>
+
+            <h2 className="pr-10 font-display text-xl font-extrabold">Share {title}</h2>
+
+            <div className="mt-5 flex items-center gap-4">
+              <span className="grid shrink-0 place-items-center rounded-2xl bg-white p-2.5 shadow-card">
                 <QRCodeSVG value={url} size={112} marginSize={1} />
-              </Box>
-              <Typography variant="body2" color="text.secondary">
+              </span>
+              <p className="text-sm leading-relaxed text-ink-muted">
                 Print this on packaging, receipts or a shop card — buyers land straight on your
                 store.
-              </Typography>
-            </Stack>
+              </p>
+            </div>
 
-            <Box
-              sx={{
-                fontFamily: "monospace",
-                fontSize: 13,
-                bgcolor: "grey.100",
-                px: 1.5,
-                py: 1,
-                borderRadius: 1,
-                wordBreak: "break-all",
-              }}
-            >
+            <p className="mt-4 rounded-xl bg-paper-dim px-3 py-2 font-mono text-xs break-all text-ink-soft">
               {url}
-            </Box>
+            </p>
 
-            <Stack spacing={1}>
-              <CopyButton value={url} variant="contained">
+            <div className="mt-4 grid gap-2">
+              <CopyButton value={url} variant="solid" className="w-full">
                 Copy link
               </CopyButton>
-              <CopyButton value={statusText}>Copy for WhatsApp Status</CopyButton>
-            </Stack>
+              <CopyButton value={statusText} className="w-full">
+                Copy for WhatsApp Status
+              </CopyButton>
+            </div>
 
-            <Typography variant="caption" color="text.secondary">
+            <p className="mt-3 text-xs text-ink-muted">
               The Status caption is ready to paste — link included.
-            </Typography>
-          </Stack>
-        </DialogContent>
-      </Dialog>
+            </p>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

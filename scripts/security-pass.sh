@@ -98,8 +98,19 @@ HEALTH=$(curl -s "$BASE/healthz")
 absent "healthz does not print secret values" "$HEALTH" "local-preview-signing-key"
 absent "healthz does not print the admin email" "$HEALTH" "admin@store.test"
 # A 404 must not carry a stack trace or the framework's error page internals.
+#
+# This used to grep for the bare string "at ", on the theory that every stack
+# frame starts with it. That is true, and useless: "at " is also inside ordinary
+# English prose ("find that page", "look at this"), so the check failed on a
+# designed 404 page that leaked nothing while still passing a page that leaked a
+# frame written as "at\tat Object.fetch". A probe has to match the thing it
+# claims to detect, so these are the shapes an actual leak takes: an indented
+# frame, the V8/async frame prefixes, a server-side absolute path, and the names
+# of the framework's own error plumbing.
 NOTFOUND=$(curl -s -A "$UA" "$BASE/product/definitely-not-here-$TS")
-absent "404 body has no stack trace"  "$NOTFOUND" "at "
+for signature in "    at " "at Object." "at async " "file:///" "node:internal" "ErrorResponse" "getInternalRouterError"; do
+  absent "404 body has no stack trace ('$signature')" "$NOTFOUND" "$signature"
+done
 absent "404 body names no file paths" "$NOTFOUND" "/home/user"
 
 echo

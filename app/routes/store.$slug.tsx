@@ -1,4 +1,3 @@
-import { Box, Container, Grid, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
@@ -20,6 +19,7 @@ import { ProductCard } from "~/ui/components/ProductCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
+import { GridIcon, MapPinIcon, PackageIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -98,108 +98,109 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 };
 
 export default function StorePage() {
-  const { store, products, canonical, storeWaUrl, statusText } = useLoaderData<LoaderData>();
+  const data = useLoaderData<LoaderData>();
+  const { store, products, canonical, statusText, storeWaUrl } = data;
+  const initials = store.title
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack spacing={2.5}>
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={2}
-            sx={{ alignItems: { sm: "center" } }}
-          >
+      {/* A shop front deserves more than a heading on a white page: this is the
+          page a vendor puts in their WhatsApp bio, so it has to look like a shop. */}
+      <section className="relative overflow-hidden border-b border-line bg-ink text-paper">
+        <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
+        <div
+          className="glow-wa absolute -top-32 -left-24 size-96 rounded-full opacity-20 blur-3xl"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             {store.logoKey ? (
-              <Box
-                component="img"
+              <img
                 src={`/media/${store.logoKey}`}
                 alt=""
                 width={72}
                 height={72}
-                sx={{
-                  width: 72,
-                  height: 72,
-                  borderRadius: 2.5,
-                  objectFit: "cover",
-                  bgcolor: "grey.100",
-                }}
+                className="size-20 shrink-0 rounded-2xl border border-paper/15 object-cover shadow-lift"
               />
-            ) : null}
+            ) : (
+              <span className="grid size-20 shrink-0 place-items-center rounded-2xl border border-paper/15 bg-ink-soft font-display text-2xl font-extrabold text-wa">
+                {initials}
+              </span>
+            )}
 
-            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-              <Typography
-                component="h1"
-                variant="h4"
-                sx={{ fontWeight: 800, letterSpacing: -0.75 }}
-              >
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
                 {store.title}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {store.city ?? "Nigeria"} · {products.length}{" "}
-                {products.length === 1 ? "product" : "products"}
-              </Typography>
-            </Box>
+              </h1>
+              <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-paper/70">
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPinIcon className="size-3.5 text-wa" />
+                  {store.city ?? "Nigeria"}
+                </span>
+                <span className="tabular inline-flex items-center gap-1.5">
+                  <PackageIcon className="size-3.5 text-wa" />
+                  {products.length} {products.length === 1 ? "product" : "products"}
+                </span>
+              </p>
+            </div>
 
-            <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            <div className="flex shrink-0 flex-wrap gap-2">
               <ShareSheet url={canonical} statusText={statusText} title={store.title} />
-            </Stack>
-          </Stack>
+              {storeWaUrl ? (
+                <WhatsAppButton href={storeWaUrl}>Chat with {store.title}</WhatsAppButton>
+              ) : null}
+            </div>
+          </div>
 
           {store.description ? (
-            <Typography sx={{ whiteSpace: "pre-line", color: "text.secondary" }}>
+            <p className="mt-6 max-w-2xl leading-relaxed whitespace-pre-line text-paper/75">
               {store.description}
-            </Typography>
+            </p>
           ) : null}
+        </div>
+      </section>
 
-          {storeWaUrl ? (
-            <Box sx={{ maxWidth: 420 }}>
-              <WhatsAppButton href={storeWaUrl} fullWidth>
-                Chat with {store.title}
-              </WhatsAppButton>
-            </Box>
-          ) : null}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
+        <h2 className="flex items-center gap-2 font-display text-xl font-extrabold sm:text-2xl">
+          <GridIcon className="size-5 text-wa-deep" />
+          {store.title}&apos;s catalogue
+        </h2>
 
-          {products.length === 0 ? (
+        {products.length === 0 ? (
+          <div className="mt-6">
             <EmptyState
               title="No products yet"
               description={`${store.title} hasn't published anything. Check back soon.`}
-              icon={<span aria-hidden>🛍️</span>}
+              icon={<PackageIcon className="size-7" />}
             />
-          ) : (
-            <Grid container spacing={2}>
-              {products.map((product) => (
-                <Grid key={product.id} size={{ xs: 6, sm: 4 }}>
-                  <ProductCard product={product} />
-                </Grid>
-              ))}
-            </Grid>
-          )}
+          </div>
+        ) : (
+          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
 
-          <Typography variant="body2" color="text.secondary" sx={{ pt: 2 }}>
-            Shopping around?{" "}
-            <Typography
-              component={RouterLink}
-              to="/"
-              variant="body2"
-              sx={{ color: "primary.main" }}
-            >
-              Browse all products
-            </Typography>
-            .
-          </Typography>
-        </Stack>
-      </Container>
+        <p className="mt-10 border-t border-line pt-5 text-sm text-ink-muted">
+          Shopping around?{" "}
+          <RouterLink
+            to="/"
+            className="font-semibold text-wa-deep underline-offset-4 hover:underline"
+          >
+            Browse all products
+          </RouterLink>
+          .
+        </p>
+      </main>
 
       <SiteFooter />
-    </Box>
+    </div>
   );
 }
