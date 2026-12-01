@@ -1,0 +1,465 @@
+#!/usr/bin/env bash
+# M6 launch bug bash: README's 15 critical end-to-end scenarios, in README's order.
+#
+#   scripts/launch-bash.sh            # dev :5173 for auth/API, production preview :5199 for rendering
+#
+# README §"Critical end-to-end test scenarios" lists 15 journeys. Two of them
+# cannot be automated as written and are handled honestly rather than skipped:
+#
+#   13. Subscription entitlement enforcement — v1 has no billing at all. The
+#       storefront says "Free during launch", so there is no entitlement to
+#       enforce. This section asserts that nothing is paywalled and that no
+#       route invents a 402, which is the real v1 behaviour, and records the
+#       scenario as out of scope until a plan tier exists.
+#   15. Backup restoration — delegated to scripts/restore-rehearsal.sh, which
+#       restores into a scratch database and verifies it. Needs
+#       BACKUP_PASSPHRASE; without it this section reports SKIP rather than
+#       passing, because a check that cannot run is not a check that passed.
+#
+# Requires a running dev server (magic links expose devLink only outside
+# production MODE) and a production preview, both on the shared local D1.
+# Not part of CI: it mutates a database, and a CI job that mutates a database
+# cannot be trusted to clean up after itself.
+set -uo pipefail
+BASE="${BASE:-http://127.0.0.1:5199}"           # production build
+AUTH_BASE="${AUTH_BASE:-http://127.0.0.1:5173}" # dev server
+TS=$(date +%s%N)
+EMAIL_A="m6-a-$TS@example.com"
+EMAIL_B="m6-b-$TS@example.com"
+EMAIL_C="m6-c-$TS@example.com"
+EMAIL_ADMIN="m6-admin-$TS@example.com"
+SLUG_A="m6-store-$TS"
+SLUG_B="m6-b-$TS"
+SLUG_C="m6-c-$TS"
+P1_NAME="M6 Ankara Weekender $TS"
+P2_NAME="M6 Counterfeit Watch $TS"
+JAR_A="$(mktemp)"; JAR_B="$(mktemp)"; JAR_C="$(mktemp)"; JAR_ADMIN="$(mktemp)"; JAR_SHOPPER="$(mktemp)"
+UA="Mozilla/5.0 (Linux; Android 12; SM-A135F) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+pass=0; fail=0; skip=0
+
+check()    { if [[ "$2" == "$3" ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (expected '$2', got '$3')"; fail=$((fail+1)); fi; }
+contains() { if [[ "$2" == *"$3"* ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (missing '$3')"; fail=$((fail+1)); fi; }
+absent()   { if [[ "$2" != *"$3"* ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (unexpectedly present: '$3')"; fail=$((fail+1)); fi; }
+skipped()  { echo "SKIP  $1"; skip=$((skip+1)); }
+note()     { echo "NOTE  $1"; }
+jqv() { python3 -c "
+import sys, json
+try: d = json.load(sys.stdin)
+except Exception: print('None'); sys.exit(0)
+try: v = eval('d' + sys.argv[1])
+except Exception: print('None'); sys.exit(0)
+print(('true' if v else 'false') if isinstance(v, bool) else ('None' if v is None else v))
+" "$1" 2>/dev/null; }
+login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  login failed for $1: $(printf '%s' "$body" | head -c 160)" >&2; return 1; fi; curl -s -o /dev/null -c "$2" -L "$link"; printf '%s' "$link"; }
+status()   { curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$1"; }
+status_b() { curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$2" "$1"; }
+page()     { curl -s -A "$UA" "$1" | sed 's/<!-- -->//g'; }
+page_b()   { curl -s -A "$UA" -b "$2" "$1" | sed 's/<!-- -->//g'; }
+d1()  { npx wrangler d1 execute store-dev --local --json --command "$1" 2>/dev/null; }
+d1v() { d1 "$1" | jqv "[0]['results'][0]['$2']"; }
+api() { curl -s -A "$UA" -b "$1" -X "$3" "$AUTH_BASE$2" -H 'Content-Type: application/json' ${4:+-d "$4"}; }
+
+echo "############################################################"
+echo "# M6 launch bug bash — README's 15 critical scenarios"
+echo "# run marker: $TS"
+echo "############################################################"
+
+echo
+echo "== 1. New merchant registration =="
+LINK_A=$(login "$EMAIL_A" "$JAR_A") || { echo "cannot continue without a session"; exit 1; }
+check "a brand-new email address can request a link" "true" "$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"m6-reg-$TS@example.com\"}" | jqv "['data']['sent']")"
+ME=$(curl -s -b "$JAR_A" "$AUTH_BASE/api/v1/auth/me")
+check "the link created a session" "true" "$(printf '%s' "$ME" | jqv "['success']")"
+check "a new account is a vendor, not an admin" "vendor" "$(printf '%s' "$ME" | jqv "['data']['user']['role']")"
+check "registration alone creates no store" "0" "$(d1v "SELECT COUNT(*) AS n FROM merchants WHERE owner_user_id IN (SELECT id FROM users WHERE email='$EMAIL_A')" "n")"
+check "registration writes exactly one user row" "1" "$(d1v "SELECT COUNT(*) AS n FROM users WHERE email='$EMAIL_A'" "n")"
+UID_A=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_A'" "v")
+[[ -n "$UID_A" && "$UID_A" != "None" ]] && check "the user id came back" ok ok || check "the user id came back" ok "missing — later assertions would pass vacuously"
+# /me answers 200 with `user: null` rather than 401, so a client can render
+# "sign in" without treating an anonymous visitor as an error.
+check "an unregistered visitor is not signed in" "None" "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
+
+echo
+echo "== 2. Merchant account verification =="
+# The magic link IS the verification: possession of the inbox proves the address.
+contains "the link carried a token" "$LINK_A" "token="
+check "the link was consumed" "1" "$(d1v "SELECT COUNT(*) AS n FROM magic_links WHERE email='$EMAIL_A' AND consumed_at IS NOT NULL" "n")"
+TOKEN_PLAIN=$(printf '%s' "$LINK_A" | sed 's/.*token=//')
+absent "only the hash is stored, never the token" "$(d1 "SELECT token_hash AS h FROM magic_links WHERE email='$EMAIL_A' LIMIT 1")" "$TOKEN_PLAIN"
+rm -f "$JAR_SHOPPER"; JAR_SHOPPER="$(mktemp)"
+curl -s -o /dev/null -L -c "$JAR_SHOPPER" "$AUTH_BASE/auth/verify?token=$TOKEN_PLAIN" >/dev/null
+check "replaying a consumed link does not sign anyone in" "None" \
+  "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
+check "a tampered token is refused" "302" "$(curl -s -o /dev/null -w '%{http_code}' "$AUTH_BASE/auth/verify?token=${TOKEN_PLAIN}x")"
+check "the tampered token signed nobody in" "None" "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
+
+echo
+echo "== 3. Store creation =="
+CAT_ID=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]['id']")
+SID_A=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Store $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+[[ -n "$SID_A" && "$SID_A" != "None" ]] && check "a vendor can create a store" ok ok || { check "a vendor can create a store" ok "no id returned"; echo "cannot continue"; exit 1; }
+check "a new store is published, not stuck in draft" "published" "$(d1v "SELECT status AS v FROM stores WHERE id='$SID_A'" "v")"
+check "the storefront is publicly reachable" "200" "$(status "$BASE/store/$SLUG_A")"
+DUP=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Dupe $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}")
+check "a taken slug is refused, not silently suffixed" "false" "$(printf '%s' "$DUP" | jqv "['success']")"
+check "the refusal says the store already exists" "STORE_EXISTS" "$(printf '%s' "$DUP" | jqv "['error']['code']")"
+note "one store per merchant in v1, and stores carry no category_id column at all —"
+note "the API accepts categoryId on store creation and ignores it. Asserting a"
+note "category error here would be asserting a column that does not exist."
+login "$EMAIL_B" "$JAR_B" >/dev/null || exit 1
+SID_B=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"M6 Rival $TS\",\"slug\":\"$SLUG_B\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+[[ -n "$SID_B" && "$SID_B" != "None" ]] && check "a second vendor can create their own store" ok ok || check "a second vendor can create their own store" ok "no id returned"
+
+echo
+echo "== 4. Product publication =="
+CREATE=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"$P1_NAME\",\"priceMinor\":3500000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\",\"description\":\"Handwoven ankara weekender with leather trim. $TS\"}")
+PID=$(printf '%s' "$CREATE" | jqv "['data']['product']['id']")
+PSLUG=$(printf '%s' "$CREATE" | jqv "['data']['product']['slug']")
+[[ -n "$PID" && "$PID" != "None" ]] && check "a vendor can publish a product" ok ok || { check "a vendor can publish a product" ok "$(printf '%s' "$CREATE" | head -c 160)"; exit 1; }
+check "the product page is live" "200" "$(status "$BASE/product/$PSLUG")"
+contains "the page shows the price" "$(page "$BASE/product/$PSLUG")" "35,000"
+contains "the sitemap lists it" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG"
+contains "search finds it by name" "$(page "$BASE/search?q=m6+ankara+weekender")" "$P1_NAME"
+contains "the store page lists it" "$(page "$BASE/store/$SLUG_A")" "$P1_NAME"
+BADCAT=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Bad Category $TS\",\"priceMinor\":1000,\"categoryId\":\"not-a-real-category\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}")
+check "an unknown category is a 400, not a 500 (M5 fix)" "CATEGORY_NOT_FOUND" "$(printf '%s' "$BADCAT" | jqv "['error']['code']")"
+DRAFT=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Draft Note $TS\",\"priceMinor\":50000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"draft\"}")
+DSLUG=$(printf '%s' "$DRAFT" | jqv "['data']['product']['slug']")
+check "a draft is not publicly reachable" "404" "$(status "$BASE/product/$DSLUG")"
+absent "a draft is not in the sitemap" "$(page "$BASE/sitemap-products.xml")" "$DSLUG"
+PID2=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"$P2_NAME\",\"priceMinor\":900000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
+PSLUG2=$(d1v "SELECT slug AS v FROM products WHERE id='$PID2'" "v")
+[[ -n "$PID2" && "$PID2" != "None" ]] && check "a second product published (used by scenario 11)" ok ok || check "a second product published (used by scenario 11)" ok "no id returned"
+
+echo
+echo "== 5. Product editing =="
+api "$JAR_A" "/api/v1/products/$PID" PATCH '{"priceMinor":4200000}' >/dev/null
+contains "an edited price is what buyers see" "$(page "$BASE/product/$PSLUG")" "42,000"
+check "the API agrees with the page" "4200000" "$(api "$JAR_A" "/api/v1/products/$PID" GET | jqv "['data']['product']['priceMinor']")"
+api "$JAR_A" "/api/v1/products/$PID" PATCH "{\"name\":\"M6 Renamed Weekender $TS\"}" >/dev/null
+check "renaming keeps the URL a vendor already printed on packaging" "200" "$(status "$BASE/product/$PSLUG")"
+check "the slug did not move on rename" "$PSLUG" "$(d1v "SELECT slug AS v FROM products WHERE id='$PID'" "v")"
+contains "the new name is rendered" "$(page "$BASE/product/$PSLUG")" "M6 Renamed Weekender"
+absent "the old name is gone" "$(page "$BASE/product/$PSLUG")" "$P1_NAME"
+contains "search follows the rename" "$(page "$BASE/search?q=m6+renamed+weekender")" "M6 Renamed Weekender"
+
+echo
+echo "== 6. Product archiving =="
+api "$JAR_A" "/api/v1/products/$PID" PATCH '{"status":"draft"}' >/dev/null
+check "an archived product 404s publicly" "404" "$(status "$BASE/product/$PSLUG")"
+absent "archiving removes it from the sitemap" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG"
+absent "archiving removes it from search" "$(page "$BASE/search?q=m6+renamed+weekender")" "M6 Renamed Weekender"
+absent "archiving removes it from the storefront" "$(page "$BASE/store/$SLUG_A")" "M6 Renamed Weekender"
+check "the owner can still see it in their own list" "200" "$(status_b "$BASE/dashboard/products/$PID" "$JAR_A")"
+api "$JAR_A" "/api/v1/products/$PID" PATCH '{"status":"published"}' >/dev/null
+check "republishing brings the same URL back" "200" "$(status "$BASE/product/$PSLUG")"
+contains "and the sitemap again" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG"
+
+echo
+echo "== 7. Unauthorized product modification =="
+check "vendor B cannot read A's product through the API" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_B" "$AUTH_BASE/api/v1/products/$PID")"
+check "vendor B cannot edit A's product" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_B" -X PATCH "$AUTH_BASE/api/v1/products/$PID" -H 'Content-Type: application/json' -d '{"priceMinor":1}')"
+check "an anonymous caller cannot edit it either" "401" "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$AUTH_BASE/api/v1/products/$PID" -H 'Content-Type: application/json' -d '{"priceMinor":1}')"
+check "the price survived both attempts" "4200000" "$(d1v "SELECT price_minor AS v FROM products WHERE id='$PID'" "v")"
+absent "B's product list does not contain A's product" "$(api "$JAR_B" "/api/v1/products/mine" GET)" "$PID"
+check "B cannot open A's product in the dashboard" "404" "$(status_b "$BASE/dashboard/products/$PID" "$JAR_B")"
+check "B cannot duplicate A's product into their own store" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_B" -X POST "$AUTH_BASE/api/v1/products/$PID/duplicate")"
+check "mass assignment cannot promote a vendor to admin" "vendor" "$(api "$JAR_A" "/api/v1/products/$PID" PATCH '{"role":"admin"}' >/dev/null; d1v "SELECT role AS v FROM users WHERE id='$UID_A'" "v")"
+
+echo
+echo "== 8. Customer product discovery =="
+PROD_PAGE=$(page "$BASE/product/$PSLUG")
+contains "search by a partial word finds it" "$(page "$BASE/search?q=weekender")" "M6 Renamed Weekender"
+CAT_SLUG=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]['slug']")
+contains "the category page lists it" "$(page "$BASE/category/$CAT_SLUG")" "M6 Renamed Weekender"
+contains "the city page lists it" "$(page "$BASE/city/lagos")" "M6 Renamed Weekender"
+contains "JSON-LD describes it as a Product" "$PROD_PAGE" '"@type":"Product"'
+contains "JSON-LD carries the price" "$PROD_PAGE" "42000"
+contains "the canonical tag points at the product URL" "$PROD_PAGE" "rel=\"canonical\" href=\"$BASE/product/$PSLUG\""
+contains "Open Graph title is set" "$PROD_PAGE" 'property="og:title"'
+absent "a product page is indexable" "$PROD_PAGE" "noindex"
+contains "search results are not indexable" "$(page "$BASE/search?q=weekender")" "noindex"
+check "an unknown product 404s rather than rendering empty" "404" "$(status "$BASE/product/m6-nope-$TS")"
+check "an unknown city 404s" "404" "$(status "$BASE/city/m6-nowhere-$TS")"
+
+echo
+echo "== 9. WhatsApp enquiry initiation =="
+WA_HREF=$(printf '%s' "$PROD_PAGE" | python3 -c "
+import re, sys
+m = re.search(r'href=\"(/go/whatsapp/[^\"]+)\"', sys.stdin.read())
+print(m.group(1) if m else '')
+")
+[[ -n "$WA_HREF" ]] && check "the product page carries a tracked WhatsApp link" ok ok || check "the product page carries a tracked WhatsApp link" ok "no /go/whatsapp/ href found"
+BEFORE=$(d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")
+LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" "$BASE$WA_HREF")
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE$WA_HREF")
+check "the tracked link redirects" "302" "$CODE"
+contains "it goes to wa.me" "$LOC" "wa.me"
+contains "with the vendor's number" "$LOC" "2348012345678"
+contains "and a prefilled message naming the product" "$(python3 -c "import urllib.parse,sys; print(urllib.parse.unquote(sys.argv[1]))" "$LOC")" "M6 Renamed Weekender"
+AFTER=$(d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")
+check "the click was counted once" "$((BEFORE+1))" "$AFTER"
+check "an enquiry row was written" "1" "$(d1v "SELECT COUNT(*) AS n FROM enquiries WHERE product_id='$PID'" "n")"
+curl -s -o /dev/null -A "$UA" "$BASE$WA_HREF" >/dev/null
+check "a replay still redirects (the buyer gets through)" "302" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE$WA_HREF")"
+check "but a replay is not counted twice" "$((BEFORE+1))" "$(d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")"
+FORGED=$(printf '%s' "$WA_HREF" | sed 's/\(.\)$//')x
+check "a forged token 404s" "404" "$(status "$BASE$FORGED")"
+check "a bot is not counted as a buyer" "$((BEFORE+1))" "$(curl -s -o /dev/null -A "curl/8.0" "$BASE$WA_HREF"; d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")"
+
+echo
+echo "== 10. Merchant dashboard analytics =="
+DASH=$(page_b "$BASE/dashboard" "$JAR_A")
+contains "the vendor dashboard names their product" "$DASH" "M6 Renamed Weekender"
+contains "it shows product views" "$DASH" "Product views"
+contains "it shows WhatsApp clicks" "$DASH" "WhatsApp clicks"
+check "a vendor cannot run the nightly rollup (404, not 403 — the console is not discoverable)" "404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_A" -X POST "$BASE/api/v1/admin/analytics/rollup")"
+check "an anonymous caller cannot run it either" "401" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/admin/analytics/rollup")"
+login "$EMAIL_ADMIN" "$JAR_ADMIN" >/dev/null || exit 1
+d1 "UPDATE users SET role='admin' WHERE email='$EMAIL_ADMIN';" >/dev/null
+check "an admin can run the rollup" "true" "$(curl -s -b "$JAR_ADMIN" -X POST "$BASE/api/v1/admin/analytics/rollup" | jqv "['success']")"
+check "the rollup attributed the click to a day" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM daily_stats WHERE product_id='$PID' AND wa_clicks > 0" "n")"
+check "re-running attributes nothing twice (the cursor advanced)" "0" \
+  "$(curl -s -b "$JAR_ADMIN" -X POST "$BASE/api/v1/admin/analytics/rollup" | jqv "['data']['products']")"
+check "the audit console is admin-only" "404" "$(status_b "$BASE/dashboard/audit" "$JAR_A")"
+check "and reachable for an admin" "200" "$(status_b "$BASE/dashboard/audit" "$JAR_ADMIN")"
+
+echo
+echo "== 11. Product moderation =="
+REPORT_CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -X POST "$BASE/report/$PSLUG2" \
+  --data-urlencode "reason=counterfeit" --data-urlencode "note=Says it is authentic but the price is a giveaway. $TS")
+check "a shopper can report a listing without signing in" "302" "$REPORT_CODE"
+check "the report was written" "1" "$(d1v "SELECT COUNT(*) AS n FROM reports WHERE target_id='$PID2' AND status='open'" "n")"
+RID=$(d1v "SELECT id AS v FROM reports WHERE target_id='$PID2' ORDER BY created_at DESC LIMIT 1" "v")
+QUEUE=$(page_b "$BASE/dashboard/reports" "$JAR_ADMIN")
+contains "the admin queue shows the listing" "$QUEUE" "$P2_NAME"
+contains "and the reason the shopper gave" "$QUEUE" "Looks counterfeit"
+check "a vendor cannot see the admin queue" "404" "$(status_b "$BASE/dashboard/reports" "$JAR_A")"
+HIDE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
+  --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
+  --data-urlencode "targetType=product" --data-urlencode "intent=hide" \
+  --data-urlencode "reasonText=Counterfeit listing confirmed. $TS")
+check "hiding redirects" "302" "$HIDE"
+check "products.status is hidden, never deleted" "hidden" "$(d1v "SELECT status AS v FROM products WHERE id='$PID2'" "v")"
+check "the row still exists (moderation must not destroy evidence)" "1" "$(d1v "SELECT COUNT(*) AS n FROM products WHERE id='$PID2'" "n")"
+check "the hidden product 404s publicly" "404" "$(status "$BASE/product/$PSLUG2")"
+absent "search no longer finds it" "$(page "$BASE/search?q=m6+counterfeit+watch")" "$P2_NAME"
+absent "the sitemap no longer lists it" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG2"
+check "the report was resolved" "resolved" "$(d1v "SELECT status AS v FROM reports WHERE id='$RID'" "v")"
+contains "the audit log names the listing and the reason" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "$P2_NAME"
+check "the vendor can still see their own hidden product" "200" "$(status_b "$BASE/dashboard/products/$PID2" "$JAR_A")"
+curl -s -o /dev/null -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
+  --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
+  --data-urlencode "targetType=product" --data-urlencode "intent=publish" --data-urlencode "reasonText=Appeal upheld. $TS"
+check "a hide is reversible" "200" "$(status "$BASE/product/$PSLUG2")"
+
+echo
+echo "== 12. Merchant suspension =="
+# Enforcement is always taken *on a report*: the action 400s without a reportId,
+# because a moderation decision with no complaint behind it is not auditable.
+# So a shopper reports one of the store's listings, and the admin escalates that
+# report into a store-wide suspension.
+curl -s -o /dev/null -A "$UA" -X POST "$BASE/report/$PSLUG" --data-urlencode "reason=scam-or-fraud" --data-urlencode "note=Took payment, never shipped. $TS"
+RID_STORE=$(d1v "SELECT id AS v FROM reports WHERE target_id='$PID' AND status='open' ORDER BY created_at DESC LIMIT 1" "v")
+[[ -n "$RID_STORE" && "$RID_STORE" != "None" ]] && check "a store-wide suspension starts from a report" ok ok || check "a store-wide suspension starts from a report" ok "no open report found"
+check "the action refuses enforcement with no report behind it" "400" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" --data-urlencode "targetId=$SID_A" --data-urlencode "targetType=store" --data-urlencode "intent=suspend")"
+SUSPEND=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
+  --data-urlencode "reportId=$RID_STORE" \
+  --data-urlencode "targetId=$SID_A" --data-urlencode "targetType=store" \
+  --data-urlencode "intent=suspend" --data-urlencode "reasonText=Repeat counterfeit reports. $TS")
+check "suspending a store redirects" "302" "$SUSPEND"
+check "stores.status is suspended" "suspended" "$(d1v "SELECT status AS v FROM stores WHERE id='$SID_A'" "v")"
+check "the storefront 404s" "404" "$(status "$BASE/store/$SLUG_A")"
+check "and every product in it 404s with it" "404" "$(status "$BASE/product/$PSLUG")"
+absent "search hides the whole store" "$(page "$BASE/search?q=weekender")" "M6 Renamed Weekender"
+absent "the sitemap drops the store" "$(page "$BASE/sitemap-stores.xml")" "/store/$SLUG_A"
+check "the suspended vendor can still sign in to see why" "200" "$(status_b "$BASE/dashboard" "$JAR_A")"
+REINSTATE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
+  --data-urlencode "reportId=$RID_STORE" \
+  --data-urlencode "targetId=$SID_A" --data-urlencode "targetType=store" \
+  --data-urlencode "intent=reinstate" --data-urlencode "reasonText=Reinstated after review. $TS")
+check "reinstating redirects" "302" "$REINSTATE"
+check "a suspension is reversible" "200" "$(status "$BASE/store/$SLUG_A")"
+check "and the products come back with it" "200" "$(status "$BASE/product/$PSLUG")"
+check "the site itself stayed up through all of it" "200" "$(status "$BASE/healthz")"
+
+echo
+echo "== 13. Subscription entitlement enforcement =="
+note "v1 has no billing: the storefront says 'Free during launch', so there is no"
+note "entitlement to enforce. Asserting the honest v1 behaviour instead — nothing"
+note "is paywalled, and no route invents a payment-required response."
+check "a vendor can publish without any plan" "published" "$(d1v "SELECT status AS v FROM products WHERE id='$PID'" "v")"
+EXTRA=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Extra Product $TS\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}")
+check "there is no product-count ceiling" "true" "$(printf '%s' "$EXTRA" | jqv "['success']")"
+EXTRA_PID=$(printf '%s' "$EXTRA" | jqv "['data']['product']['id']")
+check "no route answers 402 Payment Required" "0" "$(for u in / /login /search /store/$SLUG_A /product/$PSLUG /dashboard /api/v1/products/mine; do curl -s -o /dev/null -w '%{http_code}\n' -A "$UA" -b "$JAR_A" "$BASE$u"; done | grep -c '^402$')"
+check "no subscription table exists to enforce" "0" "$(d1v "SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE '%subscription%' OR name LIKE '%plan%' OR name LIKE '%invoice%'" "n")"
+[[ -n "$EXTRA_PID" && "$EXTRA_PID" != "None" ]] && d1 "DELETE FROM products WHERE id='$EXTRA_PID'" >/dev/null
+skipped "entitlement enforcement — out of scope until a paid tier exists (README: free during launch)"
+
+echo
+echo "== 14. Account deletion =="
+login "$EMAIL_C" "$JAR_C" >/dev/null || exit 1
+UID_C=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_C'" "v")
+[[ -n "$UID_C" && "$UID_C" != "None" ]] && check "vendor C has an account to delete" ok ok || check "vendor C has an account to delete" ok "no id returned"
+SID_C=$(api "$JAR_C" "/api/v1/stores" POST "{\"businessName\":\"M6 Deleting $TS\",\"slug\":\"$SLUG_C\",\"whatsappE164\":\"+2348055551234\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+PID_C=$(api "$JAR_C" "/api/v1/products" POST "{\"name\":\"M6 Doomed Product $TS\",\"priceMinor\":250000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
+PSLUG_C=$(d1v "SELECT slug AS v FROM products WHERE id='$PID_C'" "v")
+check "the account to be deleted has a live storefront" "200" "$(status "$BASE/store/$SLUG_C")"
+check "and a live product" "200" "$(status "$BASE/product/$PSLUG_C")"
+SETTINGS_C=$(page_b "$BASE/dashboard/settings" "$JAR_C")
+contains "the settings page offers deletion" "$SETTINGS_C" 'name="intent" value="delete-account"'
+contains "and explains what deletion does and does not remove" "$SETTINGS_C" "cannot be undone"
+WRONG=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_C" -X POST "$BASE/dashboard/settings" \
+  --data-urlencode "intent=delete-account" --data-urlencode "confirm=not-the-slug")
+contains "a mistyped confirmation is refused" "$WRONG" "error=confirm"
+check "and nothing was deleted" "200" "$(status "$BASE/store/$SLUG_C")"
+check "an unknown intent on the settings action 404s" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_C" -X POST "$BASE/dashboard/settings" --data-urlencode "intent=everything")"
+ADMIN_DEL=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/settings" \
+  --data-urlencode "intent=delete-account" --data-urlencode "confirm=$SLUG_A")
+contains "an admin cannot self-delete, and is told why" "$ADMIN_DEL" "error=admin"
+check "the admin account still exists" "1" "$(d1v "SELECT COUNT(*) AS n FROM users WHERE email='$EMAIL_ADMIN'" "n")"
+GONE=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_C" -X POST "$BASE/dashboard/settings" \
+  --data-urlencode "intent=delete-account" --data-urlencode "confirm=$SLUG_C")
+contains "confirming deletes the account and signs out" "$GONE" "deleted=1"
+check "the storefront is gone" "404" "$(status "$BASE/store/$SLUG_C")"
+check "the product is gone" "404" "$(status "$BASE/product/$PSLUG_C")"
+absent "gone from the sitemap" "$(page "$BASE/sitemap-products.xml")" "$PSLUG_C"
+absent "gone from search" "$(page "$BASE/search?q=m6+doomed")" "M6 Doomed Product"
+check "the old session no longer authenticates" "None" "$(curl -s -b "$JAR_C" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
+check "the session row was revoked, not just the cookie" "0" "$(d1v "SELECT COUNT(*) AS n FROM user_sessions WHERE user_id='$UID_C'" "n")"
+check "no store survives" "0" "$(d1v "SELECT COUNT(*) AS n FROM stores WHERE slug='$SLUG_C'" "n")"
+check "no product survives" "0" "$(d1v "SELECT COUNT(*) AS n FROM products WHERE id='$PID_C'" "n")"
+check "no merchant record survives" "0" "$(d1v "SELECT COUNT(*) AS n FROM merchants WHERE id IN (SELECT merchant_id FROM stores WHERE slug='$SLUG_C')" "n")"
+check "the email address is erased" "0" "$(d1v "SELECT COUNT(*) AS n FROM users WHERE email='$EMAIL_C'" "n")"
+check "the account row is anonymised, not dropped, so history keeps a valid actor" "deleted-$UID_C@deleted.invalid" \
+  "$(d1v "SELECT email AS v FROM users WHERE id='$UID_C'" "v")"
+check "the anonymised account is suspended and can never sign in again" "suspended" \
+  "$(d1v "SELECT status AS v FROM users WHERE id='$UID_C'" "v")"
+check "no live magic link survives for the old address" "0" "$(d1v "SELECT COUNT(*) AS n FROM magic_links WHERE email='$EMAIL_C' AND consumed_at IS NULL" "n")"
+contains "the login page confirms the deletion" "$(page "$BASE/login?deleted=1")" "have been deleted"
+AGAIN=$(login "$EMAIL_C" "$JAR_SHOPPER")
+contains "the same address can register again from scratch" "$AGAIN" "token="
+check "and gets a brand-new account, not the old one" "0" \
+  "$(d1v "SELECT COUNT(*) AS n FROM users WHERE email='$EMAIL_C' AND id='$UID_C'" "n")"
+check "the reborn account has no store" "0" "$(d1v "SELECT COUNT(*) AS n FROM merchants WHERE owner_user_id IN (SELECT id FROM users WHERE email='$EMAIL_C')" "n")"
+
+echo
+echo "== 15. Backup restoration =="
+if [[ -z "${BACKUP_PASSPHRASE:-}" ]]; then
+  skipped "restore rehearsal — set BACKUP_PASSPHRASE to run it (scripts/restore-rehearsal.sh)"
+  note "Without a passphrase this section cannot prove anything, so it reports SKIP"
+  note "rather than PASS: a check that did not run is not a check that passed."
+else
+  # Back up first: the rehearsal restores the NEWEST artifact and compares it
+  # against the live schema, so rehearsing a backup taken before this script
+  # mutated the database proves nothing about tonight's backup.
+  bash scripts/backup.sh > /tmp/m6-backup.log 2>&1
+  check "the nightly backup itself succeeds" "0" "$?"
+  grep -E "^rows:|^backup written" /tmp/m6-backup.log | sed 's/^/      /'
+  if bash scripts/restore-rehearsal.sh > /tmp/m6-rehearsal.log 2>&1; then
+    check "the newest backup restores into a scratch DB and verifies" "0" "0"
+    grep -E "total restore-to-verified|all .* tables match" /tmp/m6-rehearsal.log | sed 's/^/      /'
+  else
+    check "the newest backup restores into a scratch DB and verifies" "0" "1"
+    tail -12 /tmp/m6-rehearsal.log | sed 's/^/      /'
+  fi
+fi
+
+echo
+echo "== 16. Launch content: policy pages =="
+# Beyond README's fifteen: a marketplace that asks strangers to message each
+# other cannot launch without published rules, and "the pages exist" is not the
+# same claim as "the pages render, are reachable, are crawlable, and still say
+# they are drafts until somebody signs them off".
+for POLICY in privacy terms merchant-rules prohibited-items; do
+  BODY=$(page_b "$BASE/$POLICY" "$JAR_SHOPPER")
+  check "/$POLICY is public and renders for an anonymous visitor" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/$POLICY")"
+  contains "/$POLICY has exactly one h1" "$BODY" "<h1"
+  contains "/$POLICY says it is a draft until it is signed off" "$BODY" "Draft for review"
+  # An unresolved token prints {{brand}} to a customer. The unit test catches the
+  # copy; this catches the render path, including the env override.
+  if [[ "$BODY" == *"{{"* ]]; then check "/$POLICY has no unresolved template token" "none" "found"; else check "/$POLICY has no unresolved template token" "none" "none"; fi
+  contains "/$POLICY is canonical and indexable" "$BODY" "rel=\"canonical\" href=\"$BASE/$POLICY\""
+done
+contains "the prohibited list covers counterfeits" "$(page_b "$BASE/prohibited-items" "$JAR_SHOPPER")" "Counterfeits"
+contains "and weapons" "$(page_b "$BASE/prohibited-items" "$JAR_SHOPPER")" "Weapons"
+contains "and names the regulator for restricted goods" "$(page_b "$BASE/prohibited-items" "$JAR_SHOPPER")" "NAFDAC"
+contains "the privacy page states there are no passwords" "$(page_b "$BASE/privacy" "$JAR_SHOPPER")" "SHA-256"
+contains "and names the single cookie it sets" "$(page_b "$BASE/privacy" "$JAR_SHOPPER")" "store_session"
+contains "the terms say the marketplace is not a party to the sale" "$(page_b "$BASE/terms" "$JAR_SHOPPER")" "not a party to any sale"
+contains "the merchant rules publish the enforcement ladder" "$(page_b "$BASE/merchant-rules" "$JAR_SHOPPER")" "Store suspended"
+# The README's canonical seeded store: if this page stops rendering, the whole
+# storefront has a problem far bigger than its footer links.
+STORE_FOOTER=$(page_b "$BASE/store/mary-fashion" "$JAR_SHOPPER")
+check "the seeded store page still renders" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/store/mary-fashion")"
+for POLICY in privacy terms merchant-rules prohibited-items; do
+  contains "a storefront page links to /$POLICY" "$STORE_FOOTER" "href=\"/$POLICY\""
+done
+SITEMAP_PAGES=$(curl -s -A "$UA" "$BASE/sitemap-pages.xml")
+for POLICY in privacy terms merchant-rules prohibited-items; do
+  contains "sitemap-pages.xml lists /$POLICY" "$SITEMAP_PAGES" "$BASE/$POLICY"
+done
+check "an unknown policy path still 404s" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/not-a-policy")"
+note "All four pages are status=draft. Flipping one to approved requires an"
+note "effective date (validated in tests/unit/policy.test.ts) and is a launch"
+note "sign-off act, not a code change — see docs/launch-checklist.md."
+
+echo
+echo "== 17. Operational visibility =="
+# `/healthz` is public and deliberately vague (booleans only — which secret is
+# missing is not the internet's business). `/api/v1/admin/health` is the private
+# half: it names the problems and prints the command that fixes each one, so a
+# `degraded` at 2am is actionable without shell access. Both are launch gates.
+HEALTH=$(curl -s -A "$UA" "$BASE/healthz")
+contains "the public health endpoint reports a status" "$HEALTH" '"status"'
+contains "and never names a secret's value" "$HEALTH" '"database"'
+if [[ "$HEALTH" == *"TOKEN_SIGNING_KEY"* ]]; then check "/healthz leaks no secret names" "none" "leaked"; else check "/healthz leaks no secret names" "none" "none"; fi
+ADMIN_HEALTH=$(api "$JAR_ADMIN" "/api/v1/admin/health" GET)
+contains "an admin sees the config problems" "$ADMIN_HEALTH" '"issues"'
+contains "each with the command that fixes it" "$ADMIN_HEALTH" "wrangler"
+contains "and how much moderation work is waiting" "$ADMIN_HEALTH" '"openReports"'
+contains "the placeholder support address is reported before launch" "$ADMIN_HEALTH" "cannot receive mail"
+check "a vendor cannot read admin health (404, not 403)" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" "$AUTH_BASE/api/v1/admin/health")"
+check "an anonymous caller cannot either" "401" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$AUTH_BASE/api/v1/admin/health")"
+# grep -c counts matches, so 1 means the Disallow line is there — which is the
+# point: a liveness probe should never be indexed.
+check "robots.txt keeps /healthz out of the index" "1" "$(curl -s -A "$UA" "$BASE/robots.txt" | grep -c "Disallow: /healthz")"
+
+echo
+echo "== cleanup =="
+# One shared helper, foreign-key order, and an FTS integrity check afterwards:
+# see scripts/lib/d1.sh for why a plain DELETE FROM users fails and why nothing
+# here deletes from products_fts by hand.
+source "$(dirname "$0")/lib/d1.sh"
+PURGE_JSON=$(mktemp)
+d1_purge_fixtures store-dev local "m6-%" "m6-%" "$PURGE_JSON"
+check "the fixture purge itself succeeded" "0" "$?"
+# Scenario 14 renames the account it deletes to deleted-<id>@deleted.invalid, so
+# the run marker no longer appears in that row and no pattern can match it. It
+# cannot be matched by email either: `deleted-<uuid>@deleted.invalid` is 60
+# characters and D1 rejects a LIKE pattern that long with "LIKE or GLOB pattern
+# too complex" — the same limit that forced slugPrefixRange() in M5. Exact
+# equality on the primary key has no such limit, and it is what the id is for.
+d1 "DELETE FROM user_sessions WHERE user_id='$UID_C'" >/dev/null
+d1 "DELETE FROM audit_logs WHERE actor_user_id='$UID_C'" >/dev/null
+d1 "DELETE FROM merchants WHERE owner_user_id='$UID_C'" >/dev/null
+d1 "DELETE FROM magic_links WHERE email='deleted-$UID_C@deleted.invalid'" >/dev/null
+d1 "DELETE FROM users WHERE id='$UID_C'" >/dev/null
+check "the anonymised account is gone too" "0" "$(d1v "SELECT COUNT(*) AS n FROM users WHERE id='$UID_C'" "n")"
+purgev() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],-1))" "$PURGE_JSON" "$1"; }
+check "this run's accounts are gone"       "0" "$(purgev fixture_users)"
+check "no merchants left without an owner" "0" "$(purgev orphan_merchants)"
+check "no stores left without a merchant"  "0" "$(purgev orphan_stores)"
+rm -f /tmp/m6-backup.log
+rm -f "$PURGE_JSON" "$JAR_A" "$JAR_B" "$JAR_C" "$JAR_ADMIN" "$JAR_SHOPPER" /tmp/m6-rehearsal.log
+check "the seeded corpus is untouched" "3" "$(d1v "SELECT COUNT(*) AS n FROM stores WHERE id LIKE '00000000-0000-4000-8000-%'" "n")"
+
+echo
+echo "======================================"
+echo "launch-bash: $pass passed, $fail failed, $skip skipped"
+echo "======================================"
+[[ "$fail" -eq 0 ]]

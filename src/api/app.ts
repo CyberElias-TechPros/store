@@ -5,6 +5,7 @@ import { authRoutes } from "~/modules/auth/routes";
 import { storeRoutes } from "~/modules/stores/routes";
 import { categoryRoutes } from "~/modules/categories/routes";
 import { mediaRoutes } from "~/modules/media/routes";
+import { opsRoutes } from "~/modules/ops/routes";
 import { productRoutes } from "~/modules/products/routes";
 
 /** REST API, versioned under /api/v1 (plan §7). */
@@ -14,7 +15,9 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   .route("/api/v1/categories", categoryRoutes)
   .route("/api/v1/media", mediaRoutes)
   .route("/api/v1/products", productRoutes)
-  .route("/api/v1/admin/analytics", analyticsRoutes);
+  .route("/api/v1/admin/analytics", analyticsRoutes)
+  // `/api/v1/admin/health`: the private half of `/healthz` (see ops/routes.ts).
+  .route("/api/v1/admin", opsRoutes);
 
 api.notFound((c) => c.json(fail("NOT_FOUND", "Endpoint not found."), 404));
 api.onError((err, c) => {

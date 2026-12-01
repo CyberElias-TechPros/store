@@ -1,0 +1,386 @@
+# Ops runbook
+
+Written for the person handling a problem at 2am, including a future me who will
+not remember any of this. Every command here has been run against this repository;
+where a command depends on a production resource that does not exist yet, it says
+so rather than pretending.
+
+Conventions: `store-dev` is the local D1 database, `store-media-dev` the local R2
+bucket (`wrangler.toml`). Production equivalents do not exist yet — see
+[First deploy](#first-deploy). Nothing in this runbook should be run against
+production data as a "quick check".
+
+## 1. Is it healthy?
+
+```bash
+curl -s https://$PUBLIC_URL/healthz | jq          # public, booleans only
+```
+
+`ok` / `degraded` / `down`. **`degraded` means the storefront still works** — buyers
+can still reach vendors — but something is missing. `down` means D1 is unreachable,
+and the process returns 503 so an uptime monitor sees it.
+
+Which secret is missing is not the public's business, so `/healthz` only reports
+booleans. An administrator gets the detail:
+
+```bash
+curl -s -b cookies.txt https://$PUBLIC_URL/api/v1/admin/health | jq
+```
+
+That returns each problem with the exact command that fixes it, plus the moderation
+queue (`openReports`, `suspendedStores`, `hiddenProducts`, `publishedProducts`,
+`vendors`). A vendor asking for it gets a 404, not a 403 — admin surfaces do not
+advertise that they exist.
+
+The hourly uptime probe lives in `.github/workflows/ops.yml` and fails on `down`
+**and** on `degraded`, because a marketplace silently unable to email sign-in links
+is an outage for every vendor trying to log in. It needs `vars.PUBLIC_URL` set or it
+skips.
+
+## 2. Respond to an abuse report
+
+The most common operational task. Reports arrive from the public report link on any
+product page — no account needed.
+
+```
+/dashboard/reports      the queue, filterable by status
+/dashboard/audit        who did what, when, and why
+```
+
+Enforcement is **form-action only** — there is no JSON write surface, so nothing here
+can be scripted by a vendor's browser. Every action posts to
+`/dashboard/reports?index` with four fields:
+
+| Field | Values |
+| --- | --- |
+| `reportId` | Required. A decision with no complaint behind it is not auditable, so the action 400s without one |
+| `targetId` | The product or store id |
+| `targetType` | `product` \| `store` |
+| `intent` | `product.hide` \| `product.publish` \| `store.suspend` \| `store.reinstate` \| `report.dismiss` |
+
+What each does:
+
+* **Hide a product** — sets `status='hidden'`. It disappears from `/product/:slug`,
+  search, its category, its city page, the store page and every sitemap
+  **immediately**, with no cache purge, because every public query filters
+  `status='published'` on the product *and* its store. The row is kept; the owner
+  still sees it in their dashboard.
+* **Reinstate** — `product.publish` or `store.reinstate`. The same URL comes back, so
+  links already printed on packaging or posted in a WhatsApp Status keep working.
+* **Suspend a store** — takes the store page and every product in it offline at once.
+  The vendor can still sign in and see why; they just cannot sell.
+* **Dismiss** — closes the report with no action.
+
+Every decision writes an audit row in the same `db.batch()` as the status change, so
+there is no window where the listing is hidden but nobody can say who hid it. A
+deleted listing shows as `(deleted listing)` in the queue rather than blanking the
+row.
+
+Duplicate open reports for the same (target, reason) collapse into the first one, so
+a coordinated report campaign cannot bury the queue.
+
+## 3. Emergency hide without the UI
+
+If the console is unreachable and a listing must come down now:
+
+```bash
+npx wrangler d1 execute store-prod --remote \
+  --command "UPDATE products SET status='hidden', updated_at=$(date +%s)000 WHERE id='<product-id>'"
+```
+
+Then record it in the audit trail by hand — the UI writes that row for you, and a
+hide with no reason attached is the kind of decision a merchant appeals successfully.
+
+**Never** delete from the search index directly:
+
+```bash
+-- WRONG, and it corrupts the index: SQLITE_CORRUPT_VTAB
+-- DELETE FROM products_fts WHERE rowid = …
+
+-- Right: the index is external-content with an AFTER DELETE trigger
+INSERT INTO products_fts(products_fts) VALUES('integrity-check');
+INSERT INTO products_fts(products_fts) VALUES('rebuild');
+```
+
+Search only ever returns published products in published stores, so hiding a product
+removes it from results without touching the index. The `rebuild` is for recovery
+after something went wrong, not part of normal moderation.
+
+## 4. Restore the database
+
+Nightly at 03:17 UTC, `.github/workflows/ops.yml` exports D1, encrypts it and
+uploads it. Artifacts (`*.sql.gz.enc`) are kept 14 days; manifests and checksums 90
+days. The workflow then runs a restore rehearsal against the artifact it just made.
+
+To rehearse locally, exactly as CI would:
+
+```bash
+BACKUP_PASSPHRASE=… bash scripts/backup.sh
+BACKUP_PASSPHRASE=… bash scripts/restore-rehearsal.sh    # 15 assertions, ~25 s
+```
+
+The rehearsal proves: the checksum matches, a flipped byte changes it, a truncated
+file and a wrong passphrase both fail, the plaintext size matches the manifest, all
+14 tables match row for row, the DDL hash of source equals restored, the newest
+product survived, the search index is consistent, all 20 indexes are present, and a
+duplicate-slug insert is still rejected (i.e. constraints survived).
+
+To actually restore production:
+
+```bash
+BACKUP_PASSPHRASE=… bash scripts/restore-rehearsal.sh   # confirm the artifact is good
+# then import into the target database:
+gunzip -c backups/<newest>.sql.gz | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass pass:… \
+  > /tmp/restore.sql
+npx wrangler d1 execute store-prod --remote --file=/tmp/restore.sql
+shred -u /tmp/restore.sql                                # plaintext, on disk, briefly
+```
+
+Two things the dump does not contain, by design:
+
+* **The search index.** `products_fts` is derived data; the dump ships the rebuild
+  recipe (`migrations/0002_products_fts.sql`) instead of the rows. Run the rebuild
+  after importing.
+* **`daily_stats` / `stats_cursors`.** Also derived — the rollup reconstructs them
+  from the counters. Run `POST /api/v1/admin/analytics/rollup` (admin only) after a
+  restore to catch up.
+
+`wrangler d1 export <db>` **fails outright on a database containing an FTS5 virtual
+table**, which is why `scripts/backup.sh` enumerates real tables from
+`sqlite_master`, exports each with `--table`, and appends the FTS DDL by hand. Do not
+"fix" that by removing the loop.
+
+Per-table dumps omit indexes, so restoring them in the wrong order loses every UNIQUE
+constraint and every query plan. `scripts/lib/d1.sh` and `scripts/lib/index-ddl.py`
+topologically sort parents-first because D1 enforces foreign keys and
+`PRAGMA foreign_keys=OFF` does not survive between statements.
+
+## 5. Rotate a secret
+
+```bash
+npx wrangler secret put TOKEN_SIGNING_KEY
+```
+
+What each rotation costs:
+
+| Secret | Consequence of rotating |
+| --- | --- |
+| `TOKEN_SIGNING_KEY` | **Every tracked WhatsApp link already in the wild stops working** — a signed `/go/whatsapp/:token` from the old key 404s as `INVALID_LINK`. Product pages keep working and fall back to untracked `wa.me` links, so clicks still reach vendors; only attribution is lost. Rotate knowing that, and prefer rotating at a quiet hour |
+| `GMAIL_SMTP_USER/PASS/FROM` | Nothing breaks if the new values are right. If they are wrong, **no vendor can sign in at all** — there are no passwords. Test with a real link immediately |
+| `TURNSTILE_SITE_KEY/SECRET_KEY` | Nothing breaks: bot protection **fails open** when the secret is missing or the challenge cannot be verified. That is deliberate — a Turnstile outage must not stop abuse reports |
+| `BACKUP_PASSPHRASE` | Old artifacts become undecryptable. Keep the previous passphrase until the last artifact made with it expires (14 days), and record both |
+| `SUPPORT_EMAIL` | Changes the address printed on the four policy pages. Until it is a real inbox, `/api/v1/admin/health` reports it as a warning — a privacy policy that points at a dead inbox is a defect |
+| `ADMIN_EMAIL` | **Ignored entirely in production.** It promotes a first sign-in to admin in dev/CI only; an env var may never mint an admin in production |
+
+A missing signing key degrades the storefront rather than killing it, and logs loudly
+(`SIGNING_KEY_MISSING`). That decision is why `getSigningKey` stays strict and the
+catch lives in `mintTrackedLink`: a missing secret should cost analytics, not pages.
+
+## 6. Rate limits and throttling
+
+Limits are in `src/modules/security/rate-limit.ts`, applied in `workers/app.ts`:
+
+| Limit | Value |
+| --- | --- |
+| Magic links per email | 3 / hour |
+| Magic links per IP | 60 / hour |
+| Uploads per user | 60 / minute |
+| Reports per IP | 20 / hour |
+
+They are **in-memory per isolate**: a deploy, an isolate eviction or a cold start in
+another colo resets them. That is why the Cloudflare WAF rate-limiting rule is the
+real edge control and these are the second line — see
+[First deploy](#first-deploy).
+
+A rate-limit key must come from an unforgeable source. The limiter uses
+`cf-connecting-ip` and **ignores any address that is not public** (`isPublicIp()`),
+because local `wrangler dev` and `vite preview` inject `127.0.0.1` into every request;
+keying on that put the whole test battery in one bucket and throttled it. It never
+reads `x-forwarded-for`, which a client can forge. CGNAT space (`100.64.0.0/10`) is
+still treated as public and limited.
+
+Symptom: a report form redirecting to `?error=slow-down`, or a 429 on upload. That is
+the limiter working, not a bug. It is not a ban — it expires within the hour.
+
+## 7. A vendor cannot sign in
+
+In order:
+
+1. **Did the email arrive?** In dev the link is printed to the console (`devLink` in
+   the response) and is *not* emailed; outside dev `devLink` is omitted entirely and
+   `GMAIL_SMTP_*` must be set. Check `/api/v1/admin/health` for the SMTP issue.
+2. **Are they throttled?** 3 links per email per hour. A vendor refreshing the login
+   page hits this fast. It expires; do not "fix" it by raising the limit.
+3. **Did the link expire?** 30 minutes, single use. A second visit to the same link
+   does nothing — replaying a consumed link signs nobody in.
+4. **Is the address allowlisted?** `isEmailAllowed()` currently returns `true` for
+   everyone. If a launch allowlist is ever added, it is in
+   `src/modules/auth/guards.ts`.
+5. Tokens are stored only as SHA-256 hashes, so **the link cannot be recovered from
+   the database**. Send a fresh one.
+
+Sessions last 30 days in a `store_session` cookie (HttpOnly, SameSite=Lax, `Secure`
+over HTTPS, no `Domain=`). The server stores the hash and can revoke it; logging out
+and deleting an account both do.
+
+## 8. Images look wrong
+
+Uploads go to R2 under `products/<uuidv7>` and are written as three WebP variants —
+`-thumb.webp` (320w), `-medium.webp` (800w), `-large.webp` (1400w) — through a
+four-step quality ladder (`0.82, 0.7, 0.58, 0.46`) until each fits its budget
+(medium ≤ 80 KB, large ≤ 400 KB). Upload cap is 2 MB; `scope=logos` is the only other
+accepted scope.
+
+Served through `/media/*`, which sets `immutable` cache headers. A 404 there means the
+object is missing, not that the route is broken: check the three variant keys, because
+a partial upload leaves a product referencing an object that was never written.
+
+## 9. Search is missing a product
+
+Search is FTS5 over an external-content index with insert/update/delete triggers.
+Only product-owned text is indexed — never the store name or category — and only
+published products in published stores are returned.
+
+```bash
+npx wrangler d1 execute store-dev --local --json \
+  --command "SELECT COUNT(*) n FROM products_fts"
+npx wrangler d1 execute store-dev --local \
+  --command "INSERT INTO products_fts(products_fts) VALUES('integrity-check')"
+```
+
+If a published product is missing from results: confirm its store is `published`
+(a suspended store hides everything in it), then check the index count against
+`SELECT COUNT(*) FROM products`. If they disagree, rebuild (§3).
+
+Never build a `LIKE` pattern from unbounded user text: D1 rejects patterns over ~50
+characters (prefix) or ~60 (substring) with "LIKE or GLOB pattern too complex".
+`slugPrefixRange()` + `instr()` exist for exactly this.
+
+Performance is measured, not guessed:
+
+```bash
+bash scripts/measure-search.sh      # 40 varied queries; AC is p95 < 150 ms
+```
+
+Last measured: median 24 ms, **p95 29 ms** over ~533 products.
+
+## 10. Analytics look wrong
+
+The rollup attributes counter movement to a UTC day using a cursor, and is idempotent:
+running it twice attributes nothing twice. It is scheduled daily at 00:17 UTC
+(`[triggers] crons` in `wrangler.toml`, handled by `scheduled()` in `workers/app.ts`).
+
+The Cloudflare vite plugin **does not dispatch `scheduled` events locally**, so to
+test the job, call the endpoint:
+
+```bash
+curl -s -X POST -b admin-cookies.txt https://$PUBLIC_URL/api/v1/admin/analytics/rollup | jq
+```
+
+A vendor calling it gets a 404; an anonymous caller gets a 401.
+
+Note that views are counted by page render, so **a script that views a page changes
+the number it is asserting** — never assert `view_count = 0` in a test that just
+loaded the page.
+
+## 11. Delete a vendor's account (data subject request)
+
+The vendor does it themselves at `/dashboard/settings` → "Delete your account", typing
+their store slug to confirm. If they ask us to do it, use the same screen while signed
+in as them, or write the equivalent by hand — do **not** delete the `users` row:
+`merchants.owner_user_id` and `audit_logs.actor_user_id` reference it with no cascade,
+so the delete fails on a foreign key, and forcing it would destroy the moderation
+history that says who hid what.
+
+`deleteVendorAccount()` (`src/modules/account/service.ts`) is the supported path. It
+deletes media first (best-effort, counted, logged), then in one `db.batch()`: product
+images → products (cascading `daily_stats`/`stats_cursors`) → stores (enquiries and
+reports get their references set NULL) → merchants → sessions → unconsumed magic links
+→ and finally anonymises the user row to `deleted-<id>@deleted.invalid` with
+`status='suspended'`. It is idempotent, and it refuses administrators — this
+deployment bootstraps exactly one admin, and an account that can delete itself leaves
+nobody able to action a report.
+
+For a data-export request there is no button yet: produce it by hand from D1 and send
+it within 30 days, as the privacy policy promises.
+
+## 12. Test fixtures leaked into a database
+
+Local only. `scripts/lib/d1.sh` provides one purge helper used by every suite:
+
+```bash
+source scripts/lib/d1.sh
+d1_purge_fixtures store-dev local "m6-%" "m6-%" /tmp/purge.json
+```
+
+It deletes in foreign-key order with SET-NULL children first (enquiries → reports →
+products → stores → merchants → audit_logs → sessions → magic_links → users), reports
+what it left behind (`orphan_merchants`, `orphan_stores`, `dangling_report_targets`),
+and ends with an FTS integrity check and rebuild.
+
+Three traps it encodes, all learned the hard way:
+
+* `DELETE FROM users` alone fails on a foreign key — see §11.
+* `reports.target_id` has **no** foreign key, so reports must go before products, and
+  a "0 dangling targets" assertion can never pass.
+* `DELETE … WHERE product_id NOT IN (SELECT …)` can never match when the column is
+  NULL, so it silently leaves rows behind.
+
+Suites must prove they left nothing behind, and must **never assign to an exported env
+var name**: `smoke-m3.sh` once did `HOME=$(curl …)` and every later `npx` in the run
+broke.
+
+The seeded corpus is `admin@store.test` (env-bootstrapped) plus three vendors
+(`vendor@example.com`, `chidi@chidielectronics.test`, `bisi@auntybisi.test`), three
+published stores (`mary-fashion`, `chidi-electronics`, `aunty-bisi-groceries`) and 33
+products (32 published, 1 draft, 2 out of stock). Two consecutive full runs of every
+suite leave it byte-identical.
+
+## 13. Running the gates
+
+```bash
+npm run typecheck && npm run lint && npm run format:check && npm run build
+npx vitest run                                  # unit: 22 files
+bash scripts/launch-bash.sh                     # 198 assertions, README's 15 scenarios
+for s in smoke-m2 smoke-m3 smoke-m4 smoke-m5 security-pass; do bash scripts/$s.sh; done
+bash scripts/measure-bundle.sh                  # < 200 KB gz per public route
+bash scripts/measure-search.sh                  # p95 < 150 ms
+bash scripts/measure-publish.sh                 # time-to-post
+```
+
+The smoke scripts are **not** in CI: they mutate a database, and a CI job that mutates
+a database cannot be trusted to clean up after itself. Playwright specs run in CI.
+
+Two habits that make these trustworthy: authenticate against the **dev** server
+(magic-link `devLink` only exists outside production MODE) while asserting against the
+**production build** — they share the local D1; and restart a preview server after
+adding route files, because a server started before they existed does not discover
+them.
+
+## First deploy
+
+Not yet done. The repository has no production Cloudflare resources; `wrangler.toml`
+carries a placeholder `database_id`.
+
+1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create
+   the R2 bucket (`store-media-prod`) and update its binding.
+2. `npx wrangler d1 migrations apply store-prod --remote` — all four migrations, in
+   order. `migrations/0002_products_fts.sql` is hand-written and absent from
+   `meta/`; drizzle-kit cannot model FTS5 virtual tables or triggers, so
+   `npm run db:generate` must never be allowed to renumber or regenerate it.
+3. Seed **categories only** (`database/seed/001-categories.sql`). `002-storefront.sql`
+   is demo data — three fake vendors and 33 products — and must not reach production.
+4. `wrangler secret put` for `TOKEN_SIGNING_KEY` (32+ random characters),
+   `GMAIL_SMTP_USER/PASS/FROM`, `TURNSTILE_SITE_KEY/SECRET_KEY`; `wrangler vars put
+   SUPPORT_EMAIL` with a real inbox. Do **not** set `ADMIN_EMAIL` in production — it is
+   ignored there by design; create the first admin deliberately.
+5. Turn on the WAF rate-limiting rule for `/api/v1/auth/magic-link`,
+   `/api/v1/media/*` and `/report/*`. The in-process limiter is per isolate (§6) and is
+   the second line, not the first.
+6. Force HTTPS, enable HSTS (add `preload` only once the domain is committed), and set
+   `vars.PUBLIC_URL` so the uptime workflow runs.
+7. `npm run deploy`, then `curl -s https://$PUBLIC_URL/healthz | jq` and
+   `/api/v1/admin/health` as the new admin. Confirm `status: ok` with no warnings, then
+   submit `sitemap.xml` to Search Console.
+
+Then: `docs/launch-checklist.md`.
