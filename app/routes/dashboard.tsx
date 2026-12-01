@@ -1,5 +1,6 @@
 import { AppBar, Box, Button, Chip, Container, Toolbar, Typography } from "@mui/material";
 import { NavLink, Outlet, redirect, useLoaderData, useNavigate } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -10,7 +11,7 @@ import { getVendorTotals } from "~/modules/storefront/service";
 import type { VendorTotals } from "~/modules/storefront/service";
 
 export const meta: MetaFunction = () => [
-  { title: "Dashboard — Store" },
+  { title: `Dashboard — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

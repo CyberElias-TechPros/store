@@ -1,5 +1,6 @@
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, useRouteLoaderData } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { MetaFunction } from "react-router";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { CopyButton } from "~/ui/components/CopyButton";
@@ -7,7 +8,7 @@ import { timeAgo } from "~/lib/domain/time";
 import type { DashboardLoaderData } from "./dashboard";
 
 export const meta: MetaFunction = () => [
-  { title: "Dashboard — Store" },
+  { title: `Dashboard — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

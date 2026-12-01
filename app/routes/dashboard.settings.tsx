@@ -13,6 +13,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { eq } from "drizzle-orm";
 import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { stores } from "~/lib/db/schema";
@@ -27,7 +28,7 @@ import { CopyButton } from "~/ui/components/CopyButton";
 import { useToast } from "~/ui/components/Toast";
 
 export const meta: MetaFunction = () => [
-  { title: "Store settings — Store" },
+  { title: `Store settings — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

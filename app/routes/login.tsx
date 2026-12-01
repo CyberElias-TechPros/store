@@ -7,7 +7,7 @@ import { useToast } from "~/ui/components/Toast";
 import { AlertIcon, CheckIcon, InfoIcon, StoreIcon, WhatsAppIcon } from "~/ui/components/icons";
 
 export const meta: MetaFunction = () => [
-  { title: "Sign in — Store" },
+  { title: `Sign in — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

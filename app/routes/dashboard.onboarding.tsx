@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { redirect, useLoaderData, useNavigate } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -23,7 +24,7 @@ import { slugify } from "~/lib/domain/slug";
 import { useToast } from "~/ui/components/Toast";
 
 export const meta: MetaFunction = () => [
-  { title: "Open your store — Store" },
+  { title: `Open your store — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { redirect, useLoaderData, useSearchParams } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -18,7 +19,9 @@ import { checkIpLimit } from "~/modules/security/rate-limit";
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => [
   {
-    title: loaderData ? `Report ${loaderData.target.name} — Store` : "Report a listing — Store",
+    title: loaderData
+      ? `Report ${loaderData.target.name} — ${BRAND_NAME}`
+      : `Report a listing — ${BRAND_NAME}`,
   },
   { name: "robots", content: "noindex,nofollow" },
 ];

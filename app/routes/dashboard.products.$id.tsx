@@ -1,6 +1,7 @@
 import { Stack } from "@mui/material";
 import { asc } from "drizzle-orm";
 import { useNavigate, useRouteLoaderData } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { guardLoader, requireDashboardUser } from "../guards";
 import { categories } from "~/lib/db/schema";
@@ -8,7 +9,7 @@ import { getProductForUser } from "~/modules/products/service";
 import { ProductForm } from "~/ui/components/ProductForm";
 
 export const meta: MetaFunction = () => [
-  { title: "Edit product — Store" },
+  { title: `Edit product — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

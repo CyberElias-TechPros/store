@@ -17,6 +17,7 @@ import {
   useRouteLoaderData,
 } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import { requireDashboardUser } from "../guards";
 import { listProductsForUser } from "~/modules/products/service";
 import { toggleStock } from "~/modules/products/schema";
@@ -28,7 +29,7 @@ import type { ProductListItem } from "~/modules/products/service";
 import type { DashboardLoaderData } from "./dashboard";
 
 export const meta: MetaFunction = () => [
-  { title: "Products — Store" },
+  { title: `Products — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 
