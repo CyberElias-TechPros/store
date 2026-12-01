@@ -5,6 +5,8 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { listNavigation } from "~/modules/storefront/navigation";
+import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatMoney } from "~/lib/domain/money";
 import { variantUrl } from "~/modules/products/images";
 import {
@@ -25,13 +27,7 @@ import { ProductCard } from "~/ui/components/ProductCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
-import {
-  ArrowRightIcon,
-  ChevronRightIcon,
-  FlagIcon,
-  ImageIcon,
-  MapPinIcon,
-} from "~/ui/components/icons";
+import { ArrowRightIcon, FlagIcon, ImageIcon, MapPinIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -84,6 +80,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     canonical,
     ogImage,
     waHref,
+    navigation: await listNavigation(db),
     origin,
     storeUrl,
     /** False only when TOKEN_SIGNING_KEY is missing in production. */
@@ -153,6 +150,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
       "script:ld+json": breadcrumbJsonLd([
         ["Home", `${origin}/`],
         [product.storeTitle, storeUrl],
+        ...(product.categorySlug && product.categoryName
+          ? ([[product.categoryName, `${origin}/category/${product.categorySlug}`]] as Array<
+              [string, string]
+            >)
+          : []),
         [product.name, canonical],
       ]),
     },
@@ -169,7 +171,7 @@ export default function ProductPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader />
+      <SiteHeader browse={data.navigation} />
 
       <main
         id="main-content"
@@ -177,40 +179,24 @@ export default function ProductPage() {
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
       >
         {/* Breadcrumbs: a shopper who landed here from Google needs a way up to
-            the shop and the category without using the back button. */}
-        <nav aria-label="Breadcrumb" className="mb-5">
-          <ol className="flex flex-wrap items-center gap-1 text-sm text-ink-muted">
-            <li>
-              <RouterLink
-                to={`/store/${product.storeSlug}`}
-                className="underline-offset-4 hover:text-wa-dark hover:underline"
-              >
-                {product.storeTitle}
-              </RouterLink>
-            </li>
-            {product.categorySlug ? (
-              <>
-                <li aria-hidden="true">
-                  <ChevronRightIcon className="size-3.5" />
-                </li>
-                <li>
-                  <RouterLink
-                    to={`/category/${product.categorySlug}`}
-                    className="underline-offset-4 hover:text-wa-dark hover:underline"
-                  >
-                    {product.categoryName}
-                  </RouterLink>
-                </li>
-              </>
-            ) : null}
-            <li aria-hidden="true">
-              <ChevronRightIcon className="size-3.5" />
-            </li>
-            <li aria-current="page" className="truncate font-medium text-ink">
-              {product.name}
-            </li>
-          </ol>
-        </nav>
+            the shop and the category without using the back button. The visible
+            trail and the BreadcrumbList JSON-LD in meta() list the same items in
+            the same order — Google asks for markup that mirrors the page. */}
+        <Breadcrumbs
+          items={[
+            { label: "Home", to: "/" },
+            { label: product.storeTitle, to: `/store/${product.storeSlug}` },
+            ...(product.categorySlug && product.categoryName
+              ? [
+                  {
+                    label: product.categoryName,
+                    to: `/category/${product.categorySlug}`,
+                  },
+                ]
+              : []),
+            { label: product.name },
+          ]}
+        />
 
         <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
           {/* ── Gallery ──────────────────────────────────────── */}
@@ -397,7 +383,7 @@ export default function ProductPage() {
         </p>
       </main>
 
-      <SiteFooter />
+      <SiteFooter browse={data.navigation} />
     </div>
   );
 }

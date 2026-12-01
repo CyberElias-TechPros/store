@@ -63,6 +63,13 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     products,
     // What the grid shows is capped at 24; what actually matched can be more.
     resultTotal: searchPage ? searchPage.total : products.length,
+    // Browse nav reuses rows this loader already fetches: zero extra queries.
+    navigation: {
+      categories: categoryRows
+        .filter((c) => c.productCount > 0)
+        .map(({ slug, name }) => ({ slug, name })),
+      cities: cityPages,
+    },
     stats,
     q,
     city,
@@ -177,14 +184,14 @@ const BUYER_STEPS = [
 ];
 
 export default function Home() {
-  const { categories, cities, cityPages, products, resultTotal, stats, q, city } =
+  const { categories, cities, cityPages, products, resultTotal, stats, q, city, navigation } =
     useLoaderData<LoaderData>();
   const filtered = Boolean(q || city);
   const hero = products[0];
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader hideSearch initialQuery={q} />
+      <SiteHeader hideSearch initialQuery={q} browse={navigation} />
 
       <main id="main-content" tabIndex={-1} className="flex-1">
         {/* ── Hero ─────────────────────────────────────────────── */}
@@ -572,7 +579,7 @@ export default function Home() {
         </section>
       </main>
 
-      <SiteFooter />
+      <SiteFooter browse={navigation} />
     </div>
   );
 }

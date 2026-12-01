@@ -6,6 +6,8 @@ import { getDb } from "~/lib/db";
 import { categories } from "~/lib/db/schema";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { listNavigation } from "~/modules/storefront/navigation";
+import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { listCities, listPublishedProducts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ProductCard } from "~/ui/components/ProductCard";
@@ -45,6 +47,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     cities: cityRows,
     q,
     city,
+    navigation: await listNavigation(db),
     canonical: `${url.origin}/category/${slug}`,
   };
 }
@@ -82,7 +85,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 };
 
 export default function CategoryPage() {
-  const { category, products, cities, q, city } = useLoaderData<LoaderData>();
+  const { category, products, cities, q, city, navigation } = useLoaderData<LoaderData>();
   const basePath = `/category/${category.slug}`;
   // Clicking a filter chip removes that filter (plain links — works without JS).
   const dropQueryHref = city ? `${basePath}?city=${encodeURIComponent(city)}` : basePath;
@@ -90,13 +93,14 @@ export default function CategoryPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader initialQuery={q} />
+      <SiteHeader initialQuery={q} browse={navigation} />
 
       <main
         id="main-content"
         tabIndex={-1}
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
       >
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: category.name }]} />
         <div className="rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
           <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
             <TagIcon className="size-4" />
@@ -160,7 +164,7 @@ export default function CategoryPage() {
         )}
       </main>
 
-      <SiteFooter />
+      <SiteFooter browse={navigation} />
     </div>
   );
 }

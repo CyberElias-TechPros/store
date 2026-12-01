@@ -4,6 +4,8 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { listNavigation } from "~/modules/storefront/navigation";
+import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import {
   buildStatusText,
   buildStoreWhatsAppMessage,
@@ -45,6 +47,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   return {
     store,
     products,
+    navigation: await listNavigation(db),
     canonical,
     ogImage: store.logoKey ? `${origin}/media/${store.logoKey}` : null,
     storeWaUrl: buildWaMeUrl(
@@ -114,7 +117,7 @@ export default function StorePage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader />
+      <SiteHeader browse={data.navigation} />
 
       {/* A shop front deserves more than a heading on a white page: this is the
           page a vendor puts in their WhatsApp bio, so it has to look like a shop. */}
@@ -177,6 +180,7 @@ export default function StorePage() {
         tabIndex={-1}
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6"
       >
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: store.title }]} />
         <h2 className="flex items-center gap-2 font-display text-xl font-extrabold sm:text-2xl">
           <GridIcon className="size-5 text-wa-dark" />
           {store.title}&apos;s catalogue
@@ -210,7 +214,7 @@ export default function StorePage() {
         </p>
       </main>
 
-      <SiteFooter />
+      <SiteFooter browse={data.navigation} />
     </div>
   );
 }

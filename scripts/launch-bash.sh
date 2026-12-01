@@ -477,6 +477,13 @@ contains "homepage ships the shared social tags"        "$HOME_H" 'property="og:
 contains "homepage declares the large Twitter card"    "$HOME_H" 'content="summary_large_image"'
 contains "homepage og:image is absolute (scrapers need it)" "$HOME_H" "content=\"$BASE/og-image.png\""
 contains "homepage links the web manifest"             "$HOME_H" 'rel="manifest"'
+# Navigation: before this row existed, categories and cities were only linked
+# from homepage sections — a shopper (or crawler) on any deep page had no way
+# sideways. The header browse nav and the footer browse columns are the fix,
+# and entity pages pair a visible breadcrumb trail with their BreadcrumbList
+# JSON-LD (Google asks for markup that mirrors what a person can see).
+contains "homepage header offers the category browse nav" "$HOME_H" 'aria-label="Browse categories"'
+contains "homepage footer offers browse columns"       "$HOME_H" 'aria-label="Browse"'
 contains "homepage links a favicon"                    "$HOME_H" 'rel="icon"'
 check "the share card is served as image/png" "image/png" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/og-image.png")"
 check "the manifest is served as application/manifest+json" "application/manifest+json" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/site.webmanifest")"
@@ -487,6 +494,10 @@ if [[ -n "$PROD_SLUG" && -n "$STORE_SLUG" && -n "$CAT_SLUG" ]]; then
   PROD_H=$(page "$BASE/product/$PROD_SLUG")
   check "product page emits exactly one og:image (no dupes)" "1" "$(printf '%s' "$PROD_H" | grep -o 'property="og:image"' | wc -l | tr -d ' ')"
   contains "product page carries BreadcrumbList markup" "$PROD_H" "BreadcrumbList"
+  contains "product page shows a visible breadcrumb trail" "$PROD_H" 'aria-label="Breadcrumb"'
+  contains "category page shows a visible breadcrumb trail" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Breadcrumb"'
+  contains "store page shows a visible breadcrumb trail" "$(page "$BASE/store/$STORE_SLUG")" 'aria-label="Breadcrumb"'
+  contains "category page offers the browse nav" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Browse categories"'
   contains "product page carries Product markup"        "$PROD_H" '"@type":"Product"'
   contains "store page carries BreadcrumbList markup"   "$(page "$BASE/store/$STORE_SLUG")" "BreadcrumbList"
   contains "category page carries BreadcrumbList markup" "$(page "$BASE/category/$CAT_SLUG")" "BreadcrumbList"

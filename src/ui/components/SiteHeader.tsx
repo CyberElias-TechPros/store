@@ -1,4 +1,5 @@
 import { Form, Link as RouterLink } from "react-router";
+import type { Navigation } from "~/modules/storefront/navigation";
 import { BRAND_NAME } from "~/lib/brand";
 import { POLICY_INDEX } from "~/modules/content/policy-index";
 import { cx } from "~/ui/cx";
@@ -89,10 +90,15 @@ export function SearchForm({
 export function SiteHeader({
   initialQuery,
   hideSearch,
+  browse,
 }: {
   initialQuery?: string;
   /** The homepage renders its own larger search form. */
   hideSearch?: boolean;
+  /** Category shortcuts, fetched by the route loader (see
+   *  `listNavigation`). Type-only import keeps this component free of data
+   *  code; pages whose loaders must not touch the db simply omit it. */
+  browse?: Navigation | null;
 }) {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-paper">
@@ -123,11 +129,32 @@ export function SiteHeader({
           Open your store
         </RouterLink>
       </div>
+
+      {/* Site-wide browse row: before this, categories and cities were only
+          reachable from homepage sections, so a shopper on any deep page had
+          no way sideways except the back button. Horizontally scrollable on
+          narrow screens instead of a hamburger: ten links fit in a swipe. */}
+      {browse && browse.categories.length > 0 ? (
+        <nav aria-label="Browse categories" className="border-t border-line/70">
+          <ul className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 py-2 sm:px-6 [scrollbar-width:none]">
+            {browse.categories.map((c) => (
+              <li key={c.slug} className="shrink-0">
+                <RouterLink
+                  to={`/category/${c.slug}`}
+                  className="inline-flex rounded-full border border-line bg-white px-3 py-1 text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:border-wa-dark/40 hover:text-wa-dark"
+                >
+                  {c.name}
+                </RouterLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
     </header>
   );
 }
 
-export function SiteFooter() {
+export function SiteFooter({ browse }: { browse?: Navigation | null }) {
   return (
     <footer className="mt-16 border-t border-line bg-paper-dim/60">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -147,6 +174,49 @@ export function SiteFooter() {
               close the sale in the WhatsApp chat you already have.
             </p>
           </div>
+
+          {browse && (browse.categories.length > 0 || browse.cities.length > 0) ? (
+            <nav aria-label="Browse" className="grid grid-cols-2 gap-8">
+              {browse.categories.length > 0 ? (
+                <div>
+                  <p className="text-xs font-semibold tracking-[0.14em] text-ink-muted uppercase">
+                    Categories
+                  </p>
+                  <ul className="mt-3 space-y-1.5">
+                    {browse.categories.map((c) => (
+                      <li key={c.slug}>
+                        <RouterLink
+                          to={`/category/${c.slug}`}
+                          className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
+                        >
+                          {c.name}
+                        </RouterLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {browse.cities.length > 0 ? (
+                <div>
+                  <p className="text-xs font-semibold tracking-[0.14em] text-ink-muted uppercase">
+                    Cities
+                  </p>
+                  <ul className="mt-3 space-y-1.5">
+                    {browse.cities.map((c) => (
+                      <li key={c.slug}>
+                        <RouterLink
+                          to={`/city/${c.slug}`}
+                          className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
+                        >
+                          {c.city}
+                        </RouterLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </nav>
+          ) : null}
 
           {/* A marketplace asking strangers to message each other has to be able
               to point at its rules from every page, so these live in the footer

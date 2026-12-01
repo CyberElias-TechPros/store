@@ -3,7 +3,9 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
-import { siteMeta } from "~/modules/seo/meta";
+import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { listNavigation } from "~/modules/storefront/navigation";
+import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { buildSearchHref } from "~/modules/search/query";
 import {
   findCityBySlug,
@@ -36,6 +38,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     city,
     products: productRows,
     stores: storeRows,
+    navigation: await listNavigation(db),
     canonical: `${url.origin}/city/${city.slug}`,
     searchHref: buildSearchHref({ city: city.city }),
   };
@@ -55,8 +58,9 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     products.length === 1 ? "product" : "products"
   } and message any seller directly on WhatsApp.`;
 
+  const origin = new URL(canonical).origin;
   return [
-    ...siteMeta({ origin: new URL(canonical).origin }),
+    ...siteMeta({ origin }),
     { title },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: canonical },
@@ -78,6 +82,13 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         },
       },
     },
+    // Mirrors the visible trail rendered by <Breadcrumbs> on this page.
+    {
+      "script:ld+json": breadcrumbJsonLd([
+        ["Home", `${origin}/`],
+        [city.city, canonical],
+      ]),
+    },
   ];
 };
 
@@ -87,13 +98,14 @@ export default function CityPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader />
+      <SiteHeader browse={data.navigation} />
 
       <main
         id="main-content"
         tabIndex={-1}
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
       >
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: data.city.city }]} />
         <div className="rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
           <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
             <StoreIcon className="size-4" />
@@ -155,7 +167,7 @@ export default function CityPage() {
         </section>
       </main>
 
-      <SiteFooter />
+      <SiteFooter browse={data.navigation} />
     </div>
   );
 }
