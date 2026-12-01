@@ -43,7 +43,10 @@ export function ProductCard({ product }: { product: PublicProductSummary }) {
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 p-4">
-        <h3 className="line-clamp-2 font-display text-base leading-snug font-bold text-ink">
+        {/* `group` on the anchor makes the whole card one hover target: lifting
+            the card and greening the title have to read as one event, or the
+            lift looks like a layout glitch. */}
+        <h3 className="line-clamp-2 font-display text-base leading-snug font-bold text-ink transition-colors group-hover:text-wa-dark">
           {product.name}
         </h3>
         <PriceTag amountMinor={product.priceMinor} currency={product.currency} size="md" />
@@ -90,7 +93,7 @@ export function StoreCard({
     <a
       href={`/store/${store.slug}`}
       className={cx(
-        "card-hover flex items-center gap-4 rounded-2xl border border-line bg-white p-4 shadow-card",
+        "card-hover group flex items-center gap-4 rounded-2xl border border-line bg-white p-4 shadow-card",
         className,
       )}
     >
@@ -111,7 +114,7 @@ export function StoreCard({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-display text-base font-bold text-ink">
+        <span className="block truncate font-display text-base font-bold text-ink transition-colors group-hover:text-wa-dark">
           {store.title}
         </span>
         {store.tagline ? (
