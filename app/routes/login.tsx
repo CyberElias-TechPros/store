@@ -74,7 +74,11 @@ export default function Login() {
         aria-hidden="true"
       />
 
-      <div className="relative mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="relative mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20"
+      >
         {/* The left column is the argument, not decoration: a vendor deciding
             whether to hand over an email address should see what they get. */}
         <div className="hidden lg:block">
@@ -145,12 +149,12 @@ export default function Login() {
 
                 {devLink ? (
                   <div className="flex gap-3 rounded-2xl border border-line bg-white p-4">
-                    <InfoIcon className="mt-0.5 size-4 shrink-0 text-wa-deep" />
+                    <InfoIcon className="mt-0.5 size-4 shrink-0 text-wa-dark" />
                     <p className="text-sm leading-relaxed text-ink-soft">
                       Development mode —{" "}
                       <a
                         href={devLink}
-                        className="font-semibold text-wa-deep underline underline-offset-2"
+                        className="font-semibold text-wa-dark underline underline-offset-2"
                       >
                         click here to sign in now
                       </a>
@@ -173,6 +177,7 @@ export default function Login() {
                   <div
                     className="flex gap-3 rounded-2xl border border-clay/30 bg-clay/10 p-4"
                     role="alert"
+                    aria-live="assertive"
                   >
                     <AlertIcon className="mt-0.5 size-4 shrink-0 text-clay" />
                     <p className="text-sm leading-relaxed text-ink-soft">{error}</p>
@@ -220,7 +225,7 @@ export default function Login() {
             )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

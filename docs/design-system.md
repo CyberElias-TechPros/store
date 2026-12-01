@@ -41,6 +41,13 @@ for this week. `--color-*` in `app.css` becomes `bg-*` / `text-*` / `border-*`.
 | `line`        | `#ddd6c4` | Every border and divider.                                         |
 | `wa`          | `#25d366` | **WhatsApp green. Reserved** — see below.                         |
 | `wa-deep`     | `#128c7e` | Links, eyebrows, focus rings, secondary green.                    |
+> **A11y amendment (2026-12-01, WCAG 2.2 AA).** `wa-deep` (#128c7e, 3.8:1 on paper) and
+> `clay` (#d94f36, 3.7:1) pass the 3:1 *graphics* threshold but fail the 4.5:1 *text*
+> threshold on light surfaces. Body-size text therefore uses `wa-dark` (#075e54, 7.0:1)
+> and the new `clay-deep` (#a63a24, 5.9:1); the brand hues stay for icons, borders,
+> large display type and dark surfaces. MUI `primary.main` is `wa-dark` for the same
+> reason (white-on-wa-deep contained buttons failed AA).
+
 | `wa-dark`     | `#075e54` | Green text on light backgrounds (contrast-safe).                  |
 | `clay`        | `#d94f36` | Danger: destructive actions, report buttons, errors.              |
 | `amber`       | `#eda02c` | Caution: draft banners, rate-limit notices.                       |

@@ -166,7 +166,11 @@ export default function ProductPage() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+      >
         {/* Breadcrumbs: a shopper who landed here from Google needs a way up to
             the shop and the category without using the back button. */}
         <nav aria-label="Breadcrumb" className="mb-5">
@@ -174,7 +178,7 @@ export default function ProductPage() {
             <li>
               <RouterLink
                 to={`/store/${product.storeSlug}`}
-                className="underline-offset-4 hover:text-wa-deep hover:underline"
+                className="underline-offset-4 hover:text-wa-dark hover:underline"
               >
                 {product.storeTitle}
               </RouterLink>
@@ -187,7 +191,7 @@ export default function ProductPage() {
                 <li>
                   <RouterLink
                     to={`/category/${product.categorySlug}`}
-                    className="underline-offset-4 hover:text-wa-deep hover:underline"
+                    className="underline-offset-4 hover:text-wa-dark hover:underline"
                   >
                     {product.categoryName}
                   </RouterLink>
@@ -362,7 +366,7 @@ export default function ProductPage() {
               </h2>
               <RouterLink
                 to={`/store/${product.storeSlug}`}
-                className="shrink-0 text-sm font-semibold text-wa-deep underline-offset-4 hover:underline"
+                className="shrink-0 text-sm font-semibold text-wa-dark underline-offset-4 hover:underline"
               >
                 See all
               </RouterLink>
@@ -380,7 +384,7 @@ export default function ProductPage() {
           Something wrong with this listing?{" "}
           <RouterLink
             to={`/report/${product.slug}`}
-            className="font-semibold underline-offset-4 hover:text-clay hover:underline"
+            className="font-semibold underline-offset-4 hover:text-clay-deep hover:underline"
           >
             Report it
           </RouterLink>{" "}

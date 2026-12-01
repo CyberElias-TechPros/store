@@ -149,7 +149,7 @@ export default function Home() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader hideSearch initialQuery={q} />
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1">
         {/* ── Hero ─────────────────────────────────────────────── */}
         <section className="relative overflow-hidden border-b border-line bg-ink text-paper">
           <div className="grain-light absolute inset-0 opacity-50" aria-hidden="true" />
@@ -304,7 +304,7 @@ export default function Home() {
             </div>
             <RouterLink
               to="/search"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-wa-deep underline-offset-4 hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-wa-dark underline-offset-4 hover:underline"
             >
               <SearchIcon className="size-4" />
               Search with filters
@@ -392,7 +392,7 @@ export default function Home() {
         <section className="border-y border-line bg-paper-dim/50">
           <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
             <div>
-              <p className="text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+              <p className="text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
                 Why a catalogue beats a Status
               </p>
               <h2 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
@@ -439,7 +439,7 @@ export default function Home() {
                       <td className="px-5 py-3.5 text-ink-muted">{status}</td>
                       <td className="bg-wa/5 px-5 py-3.5 font-medium">
                         <span className="inline-flex items-center gap-1.5">
-                          <CheckIcon className="size-4 shrink-0 text-wa-deep" />
+                          <CheckIcon className="size-4 shrink-0 text-wa-dark" />
                           {store}
                         </span>
                       </td>
@@ -455,7 +455,7 @@ export default function Home() {
         <section className="border-b border-line bg-white">
           <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
             <div>
-              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
                 <StoreIcon className="size-4" />
                 For vendors
               </p>
@@ -478,7 +478,7 @@ export default function Home() {
             </div>
 
             <div>
-              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
                 <GridIcon className="size-4" />
                 For buyers
               </p>

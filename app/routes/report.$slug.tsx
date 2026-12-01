@@ -126,8 +126,12 @@ export default function ReportPage() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6">
-        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6"
+      >
+        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
           <FlagIcon className="size-4" />
           Moderation
         </p>
@@ -224,7 +228,7 @@ export default function ReportPage() {
         )}
 
         <p className="mt-6 flex gap-2.5 text-xs leading-relaxed text-ink-muted">
-          <ShieldIcon className="mt-0.5 size-4 shrink-0 text-wa-deep" />
+          <ShieldIcon className="mt-0.5 size-4 shrink-0 text-wa-dark" />
           Reports are reviewed by a person, not automatically. Filing a false report against a
           seller can get your own listings removed.
         </p>

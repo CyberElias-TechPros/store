@@ -178,7 +178,11 @@ export default function SearchPage() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader initialQuery={filters.q} hideSearch />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+      >
         <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
           {/* ── Filters ────────────────────────────────────────
               A plain GET form: filtering works with JavaScript disabled, and the
@@ -191,7 +195,7 @@ export default function SearchPage() {
               className="space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card"
             >
               <h2 className="flex items-center gap-2 font-display text-base font-extrabold">
-                <SlidersIcon className="size-4 text-wa-deep" />
+                <SlidersIcon className="size-4 text-wa-dark" />
                 Filters
               </h2>
 
@@ -305,7 +309,7 @@ export default function SearchPage() {
               {activeChips.length > 0 ? (
                 <RouterLink
                   to="/search"
-                  className="block text-center text-xs font-semibold text-wa-deep underline-offset-4 hover:underline"
+                  className="block text-center text-xs font-semibold text-wa-dark underline-offset-4 hover:underline"
                 >
                   Clear all filters
                 </RouterLink>

@@ -120,7 +120,7 @@ export function StoreCard({
         {store.tagline ? (
           <span className="mt-0.5 block truncate text-xs text-ink-muted">{store.tagline}</span>
         ) : null}
-        <span className="mt-1 flex items-center gap-1 text-xs font-medium text-wa-deep">
+        <span className="mt-1 flex items-center gap-1 text-xs font-medium text-wa-dark">
           <MapPinIcon className="size-3.5" />
           {store.city ?? "Nigeria"}
           {typeof store.productCount === "number" ? (

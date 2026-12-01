@@ -103,7 +103,7 @@ export function SiteHeader({
           </span>
           <span className="font-display text-xl font-extrabold tracking-tight text-ink">
             {BRAND_NAME}
-            <span className="text-wa-deep">.</span>
+            <span className="text-wa-dark">.</span>
           </span>
         </RouterLink>
 
@@ -139,7 +139,7 @@ export function SiteFooter() {
               </span>
               <span className="font-display text-lg font-extrabold tracking-tight">
                 {BRAND_NAME}
-                <span className="text-wa-deep">.</span>
+                <span className="text-wa-dark">.</span>
               </span>
             </p>
             <p className="mt-3 text-sm leading-relaxed text-ink-muted">
@@ -156,7 +156,7 @@ export function SiteFooter() {
               <RouterLink
                 key={policy.slug}
                 to={policy.path}
-                className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-deep hover:underline"
+                className="text-sm font-medium text-ink-soft underline-offset-4 transition-colors hover:text-wa-dark hover:underline"
               >
                 {policy.shortTitle}
               </RouterLink>

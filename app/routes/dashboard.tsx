@@ -133,7 +133,7 @@ export default function DashboardLayout() {
           </Button>
         </Toolbar>
       </AppBar>
-      <Container maxWidth="md" sx={{ py: 4 }}>
+      <Container component="main" id="main-content" tabIndex={-1} maxWidth="md" sx={{ py: 4 }}>
         <Outlet />
       </Container>
     </Box>

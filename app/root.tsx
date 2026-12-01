@@ -62,6 +62,14 @@ export const App = withEmotionCache(() => {
         <Links />
       </head>
       <body className="min-h-dvh bg-paper text-ink antialiased">
+        {/* WCAG 2.4.1 bypass blocks: first focusable element jumps past the
+            header straight to the page's primary content. */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-5 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-paper"
+        >
+          Skip to content
+        </a>
         <ThemeProvider theme={theme}>
           <CssBaseline />
           <ToastProvider>

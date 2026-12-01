@@ -32,6 +32,8 @@
   --color-wa-deep: #128c7e;
   --color-wa-dark: #075e54;
   --color-clay: #d94f36;
+  /* AA text variant of clay on paper (5.9:1); clay itself is graphics-only. */
+  --color-clay-deep: #a63a24;
   --color-amber: #eda02c;
   --color-plum: #6c4ab6;
 

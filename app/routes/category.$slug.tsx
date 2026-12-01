@@ -92,9 +92,13 @@ export default function CategoryPage() {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader initialQuery={q} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+      >
         <div className="rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8">
-          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">
+          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">
             <TagIcon className="size-4" />
             Category
           </p>

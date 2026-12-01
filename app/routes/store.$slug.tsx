@@ -172,9 +172,13 @@ export default function StorePage() {
         </div>
       </section>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6"
+      >
         <h2 className="flex items-center gap-2 font-display text-xl font-extrabold sm:text-2xl">
-          <GridIcon className="size-5 text-wa-deep" />
+          <GridIcon className="size-5 text-wa-dark" />
           {store.title}&apos;s catalogue
         </h2>
 
@@ -198,7 +202,7 @@ export default function StorePage() {
           Shopping around?{" "}
           <RouterLink
             to="/"
-            className="font-semibold text-wa-deep underline-offset-4 hover:underline"
+            className="font-semibold text-wa-dark underline-offset-4 hover:underline"
           >
             Browse all products
           </RouterLink>

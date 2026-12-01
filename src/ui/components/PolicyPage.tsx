@@ -40,7 +40,7 @@ function RichText({ text }: { text: string }) {
           <RouterLink
             key={`${part.href}-${index}`}
             to={part.href}
-            className="font-medium text-wa-deep underline decoration-wa-deep/40 underline-offset-2 hover:decoration-wa-deep"
+            className="font-medium text-wa-dark underline decoration-wa-dark/40 underline-offset-2 hover:decoration-wa-deep"
           >
             {part.label}
           </RouterLink>
@@ -138,9 +138,13 @@ export function PolicyPage({ policy }: { policy: Policy }) {
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6"
+      >
         <header className="max-w-3xl">
-          <p className="text-xs font-semibold tracking-[0.14em] text-wa-deep uppercase">Policies</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-wa-dark uppercase">Policies</p>
           {/* Exactly one h1 — the gate counts them, and a page needs one anyway. */}
           <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
             {policy.title}
@@ -173,7 +177,7 @@ export function PolicyPage({ policy }: { policy: Policy }) {
                     href={`#${sectionId(section.heading)}`}
                     className="flex items-center gap-2.5 rounded-full px-3.5 py-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-white hover:text-ink lg:rounded-xl"
                   >
-                    <span className="tabular font-display text-xs font-bold text-wa-deep">
+                    <span className="tabular font-display text-xs font-bold text-wa-dark">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     {section.heading}
