@@ -22,3 +22,6 @@ playwright/.cache/
 # Database dumps and restore drills. Never commit (they contain vendor emails).
 backups/
 .restore-drill/
+
+# UI/UX proposal gallery — static mockups for review, not part of the app build.
+mockups/
