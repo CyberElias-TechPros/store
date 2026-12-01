@@ -1,5 +1,6 @@
 /**
- * The brand. Decided 2026-12-01: **Biz**, launching on `biz.name.ng` as a
+ * The brand. Decided 2026-12-01 and revised the same day: **Bizz**, launching
+ * on `bizz.name.ng` as a
  * deliberate experiment (the founder accepted the two documented caveats:
  * `.name.ng` is NiRA's natural-persons zone, and the "MyBiz" string is shared
  * with an existing Nigerian marketplace — see docs/launch-checklist.md).
@@ -7,7 +8,7 @@
  * the WhatsApp message template read from here, so renaming stays a one-line
  * change. `public/og-image.png` is wordmark-free on purpose and survives it.
  */
-export const BRAND_NAME = "Biz";
+export const BRAND_NAME = "Bizz";
 
 /**
  * Public contact address, printed on the policy pages and in moderation replies.
