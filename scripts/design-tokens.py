@@ -534,6 +534,94 @@ def cmd_manifest() -> int:
     return 0
 
 
+def _png_wa_pixels(blob: bytes, wa: tuple[int, int, int]) -> int:
+    """Count exact chat-hue pixels in a PNG, with nothing but the stdlib.
+
+    Filters 0-4 are unrolled by hand; the brand rasters are 8-bit RGBA or RGB as
+    Pillow writes them, and anything else raises so the mode fails loudly rather
+    than reporting zero from a file it could not read.
+    """
+    import struct
+    import zlib
+
+    assert blob[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+    pos = 8
+    idat = b""
+    width = height = bitdepth = colortype = None
+    while pos < len(blob):
+        (length,) = struct.unpack(">I", blob[pos : pos + 4])
+        kind = blob[pos + 4 : pos + 8]
+        data = blob[pos + 8 : pos + 8 + length]
+        if kind == b"IHDR":
+            width, height, bitdepth, colortype = struct.unpack(">IIBB", data[:10])
+        elif kind == b"IDAT":
+            idat += data
+        pos += 12 + length
+    if bitdepth != 8 or colortype not in (2, 6):
+        raise SystemExit(f"assets: unsupported PNG (depth {bitdepth}, type {colortype})")
+    channels = 4 if colortype == 6 else 3
+    raw = zlib.decompress(idat)
+    stride = width * channels
+    out = bytearray()
+    prev = bytearray(stride)
+    i = 0
+    for _ in range(height):
+        f = raw[i]
+        i += 1
+        line = bytearray(raw[i : i + stride])
+        i += stride
+        if f == 1:
+            for x in range(channels, stride):
+                line[x] = (line[x] + line[x - channels]) & 255
+        elif f == 2:
+            for x in range(stride):
+                line[x] = (line[x] + prev[x]) & 255
+        elif f == 3:
+            for x in range(stride):
+                a = line[x - channels] if x >= channels else 0
+                line[x] = (line[x] + (a + prev[x]) // 2) & 255
+        elif f == 4:
+            for x in range(stride):
+                a = line[x - channels] if x >= channels else 0
+                b = prev[x]
+                c = prev[x - channels] if x >= channels else 0
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[x] = (line[x] + pr) & 255
+        elif f != 0:
+            raise SystemExit(f"assets: bad filter {f}")
+        out += line
+        prev = line
+    return sum(
+        1
+        for px in range(0, len(out), channels)
+        if tuple(out[px : px + 3]) == wa
+    )
+
+
+def cmd_assets() -> None:
+    """Scan every committed brand raster for the chat hue.
+
+    The favicon set once carried wa-green (the bag handle), and before that the
+    whole identity was a WhatsApp glyph — somebody else's trademark in our
+    favicon, our manifest and our header. A raster cannot be checked for a glyph
+    without a model, but it can be checked for a hue: if any brand asset paints
+    #25d366 again, either the chat colour crept back into the identity or the old
+    mark did. scripts/make-logo.py is the only thing allowed to write these
+    files; this mode is why.
+    """
+    wa = (0x25, 0xD3, 0x66)
+    # og-image.png is excluded on purpose: it is a social *card*, and a card may
+    # carry the chat pill ("Chat to buy on WhatsApp") for the same reason a web
+    # page may — it names the destination. The identity assets (favicon, manifest
+    # icons, apple-touch) may not, and they are what this mode guards.
+    files = sorted(f for f in (ROOT / "public").glob("*.png") if f.name != "og-image.png")
+    if not files:
+        raise SystemExit("assets: no PNGs in public/")
+    total = sum(_png_wa_pixels(f.read_bytes(), wa) for f in files)
+    print(f"assets wa_pixels {total} files {len(files)}")
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
@@ -552,6 +640,7 @@ def main() -> int:
         "sweep": cmd_sweep,
         "manifest": cmd_manifest,
         "over": cmd_over,
+        "assets": cmd_assets,
     }[sys.argv[1]]()
 
 

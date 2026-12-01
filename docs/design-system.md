@@ -90,9 +90,33 @@ marker. The consequences, all of them enforced by a gate:
   as the category sidebar. `aria-current="page"` and the chat hue never co-occur.
 - Text on a wa surface is `wa-ink`. `text-ink` on `bg-wa` is 14.23:1 of the wrong
   relationship: maximum contrast, wrong meaning.
-- **One exception, named:** the wordmark tile carries `brandmark`, because that
-  tile *is* the WhatsApp glyph the product is built on. `launch-bash.sh` §20 fails
-  if the class appears in any second file, so the exception cannot spread.
+- **No exceptions.** There used to be one: the wordmark tile wore the chat hue
+  while it carried the WhatsApp glyph. The mark is now a shopping bag of our own
+  drawing (`BagMarkIcon`, rasters from `scripts/make-logo.py`), the tile is paper
+  on ink (ink on paper), and §20 fails on *any* solid wa surface that is not a
+  bubble or a pill. Retiring an exception is better than scoping it.
+
+### The identity: one mark, generated
+
+The logo is a shopping bag carrying the wordmark — drawn for this service, and
+the only mark on any asset. It replaced a WhatsApp glyph that had reached the
+header tile, the sign-in tile, the favicon and the manifest: a third party's
+trademark worn as an identity is an affiliation claim the product never meant to
+make. The WhatsApp name and glyph still appear *next to chat actions*, which is
+nominative use, and every footer carries the sentence that says so
+(`TRADEMARK_NOTICE` in `src/modules/content/safety.ts`).
+
+- `scripts/make-logo.py` renders every raster — `icon-32`, `favicon-48`,
+  `apple-touch-icon` (180), `favicon-192`, `favicon-512` (maskable), the 16/32/48
+  `.ico` and the 1200×630 og card — from one description, in the app's own
+  display face. The wordmark sits on the bag face at ≥180 px; below that the
+  silhouette carries alone, because a 12 px wordmark is a smudge.
+- The handle and body are paper; the wordmark and the fold are brand green. The
+  chat hue appears in no identity raster, and `design-tokens.py assets` decodes
+  all five PNGs with the stdlib and fails §22 if a single `#25d366` pixel returns.
+- On the page the lockup is one component (`Wordmark`, exported from
+  `SiteHeader.tsx` so the sign-in screen cannot keep its own copy again): bag
+  tile plus wordmark plus the green full stop.
 
 ### Amber — money and the sticker
 
@@ -253,7 +277,7 @@ Two honest gaps, both reported in the PASS line rather than hidden:
   nothing, so the faintness is the design.
 
 §20 also polices the rendered page: no solid wa surface carries ink text, every
-solid wa surface is a bubble, a pill or the `brandmark`, no `aria-current`
+solid wa surface is a bubble or a pill, no `aria-current`
 marker is painted with the chat hue, and the browse rail's counts add up to the
 inventory the homepage advertises. That last one found a real bug — two modules
 each defined "live" slightly differently, so the rail said 17 items in a

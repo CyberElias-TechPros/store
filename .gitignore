@@ -28,3 +28,6 @@ mockups/
 
 # Python bytecode from the gate helpers (scripts/design-tokens.py)
 __pycache__/
+
+# font cache for scripts/make-logo.py (woff2 → ttf), regenerable
+.arena/
