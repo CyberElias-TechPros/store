@@ -3,6 +3,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { siteMeta } from "~/modules/seo/meta";
 import { buildSearchHref } from "~/modules/search/query";
 import {
   findCityBySlug,
@@ -55,10 +56,10 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   } and message any seller directly on WhatsApp.`;
 
   return [
+    ...siteMeta({ origin: new URL(canonical).origin }),
     { title },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },

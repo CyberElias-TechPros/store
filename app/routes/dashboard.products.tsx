@@ -4,7 +4,10 @@ import { Link as RouterLink } from "react-router";
 import type { MetaFunction } from "react-router";
 import type { DashboardLoaderData } from "./dashboard";
 
-export const meta: MetaFunction = () => [{ title: "Products — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Products — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 /** Products section layout: heading + new-product action + child outlet. */
 export default function ProductsLayout() {

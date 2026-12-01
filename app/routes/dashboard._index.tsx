@@ -6,7 +6,10 @@ import { CopyButton } from "~/ui/components/CopyButton";
 import { timeAgo } from "~/lib/domain/time";
 import type { DashboardLoaderData } from "./dashboard";
 
-export const meta: MetaFunction = () => [{ title: "Dashboard — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Dashboard — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export default function DashboardHome() {
   const { stores, origin, totals, range } = useRouteLoaderData(

@@ -22,7 +22,10 @@ import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modu
 import { slugify } from "~/lib/domain/slug";
 import { useToast } from "~/ui/components/Toast";
 
-export const meta: MetaFunction = () => [{ title: "Open your store — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Open your store — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);

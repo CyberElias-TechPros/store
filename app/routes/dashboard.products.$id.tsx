@@ -7,7 +7,10 @@ import { categories } from "~/lib/db/schema";
 import { getProductForUser } from "~/modules/products/service";
 import { ProductForm } from "~/ui/components/ProductForm";
 
-export const meta: MetaFunction = () => [{ title: "Edit product — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Edit product — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader(args: LoaderFunctionArgs) {
   return guardLoader(async () => {

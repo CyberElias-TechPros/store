@@ -7,7 +7,10 @@ import { categories } from "~/lib/db/schema";
 import { asc } from "drizzle-orm";
 import { ProductForm } from "~/ui/components/ProductForm";
 
-export const meta: MetaFunction = () => [{ title: "New product — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "New product — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);

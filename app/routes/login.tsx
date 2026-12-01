@@ -6,7 +6,10 @@ import { cx } from "~/ui/cx";
 import { useToast } from "~/ui/components/Toast";
 import { AlertIcon, CheckIcon, InfoIcon, StoreIcon, WhatsAppIcon } from "~/ui/components/icons";
 
-export const meta: MetaFunction = () => [{ title: "Sign in — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Sign in — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ request }: LoaderFunctionArgs) {
   // Set by the settings page after a successful account deletion, so the person

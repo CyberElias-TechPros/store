@@ -22,7 +22,10 @@ import {
   REASON_LABELS,
 } from "~/modules/moderation/service";
 
-export const meta: MetaFunction = () => [{ title: "Report — Store admin" }];
+export const meta: MetaFunction = () => [
+  { title: "Report — Store admin" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ params, context, request }: LoaderFunctionArgs) {
   const { db } = await requireAdminConsole({ request, context });

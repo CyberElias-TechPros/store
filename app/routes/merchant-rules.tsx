@@ -2,6 +2,7 @@ import { useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
+import { siteMeta } from "~/modules/seo/meta";
 import { policyLoaderData, type PolicySlug } from "~/modules/content/policy";
 import { PolicyPage } from "~/ui/components/PolicyPage";
 
@@ -23,10 +24,10 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }: { loaderData?:
   if (!loaderData) return [{ title: `Page not found — ${BRAND_NAME}` }];
   const { policy, canonical } = loaderData;
   return [
+    ...siteMeta({ origin: new URL(canonical).origin }),
     { title: `${policy.title} | ${BRAND_NAME}` },
     { name: "description", content: policy.description },
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: `${policy.title} | ${BRAND_NAME}` },
     { property: "og:description", content: policy.description },
     { property: "og:url", content: canonical },

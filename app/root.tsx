@@ -1,4 +1,4 @@
-import type { MetaFunction } from "react-router";
+import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import "@fontsource-variable/bricolage-grotesque/index.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "./app.css";
@@ -13,14 +13,21 @@ import {
   ScrollRestoration,
   useRouteError,
 } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
+import { siteMeta } from "~/modules/seo/meta";
 import { ErrorPage } from "~/ui/components/ErrorPage";
 import { ToastProvider } from "~/ui/components/Toast";
 import { theme } from "~/ui/theme";
 
-export const meta: MetaFunction = () => [
-  { title: "Store — permanent online shops for WhatsApp sellers" },
-  // Browser chrome takes the ink colour; the reference design sets the same.
-  { name: "theme-color", content: "#0a1f1a" },
+/** `og:image` must be an absolute URL, and root meta has no loader by default,
+ * so expose the origin here. Cheap: it runs once per document request, SSR-side. */
+export const loader = ({ request }: LoaderFunctionArgs) => ({
+  origin: new URL(request.url).origin,
+});
+
+export const meta: MetaFunction<typeof loader> = ({ loaderData }) => [
+  ...siteMeta({ origin: loaderData?.origin ?? "" }),
+  { title: `${BRAND_NAME} — permanent online shops for WhatsApp sellers` },
   {
     name: "description",
     content:
@@ -28,7 +35,17 @@ export const meta: MetaFunction = () => [
   },
 ];
 
-export const links = () => [];
+export const links = () => [
+  // A favicon is a documented Google SERP feature and the first thing a
+  // WhatsApp/Facebook link-preview scraper requests. Sizes are multiples of
+  // 48px so the icon survives Google's favicon processing.
+  { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+  { rel: "icon", type: "image/png", sizes: "32x32", href: "/icon-32.png" },
+  { rel: "icon", type: "image/png", sizes: "48x48", href: "/favicon-48.png" },
+  { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon-192.png" },
+  { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
+  { rel: "manifest", href: "/site.webmanifest" },
+];
 
 /**
  * Root layout. Emotion styles collected during SSR are injected into <head>

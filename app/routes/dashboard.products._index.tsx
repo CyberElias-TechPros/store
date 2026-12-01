@@ -27,7 +27,10 @@ import { useToast } from "~/ui/components/Toast";
 import type { ProductListItem } from "~/modules/products/service";
 import type { DashboardLoaderData } from "./dashboard";
 
-export const meta: MetaFunction = () => [{ title: "Products — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Products — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);

@@ -26,7 +26,10 @@ import {
 import { CopyButton } from "~/ui/components/CopyButton";
 import { useToast } from "~/ui/components/Toast";
 
-export const meta: MetaFunction = () => [{ title: "Store settings — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Store settings — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);

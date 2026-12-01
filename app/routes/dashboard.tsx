@@ -9,7 +9,10 @@ import type { VendorRange } from "~/modules/analytics/series";
 import { getVendorTotals } from "~/modules/storefront/service";
 import type { VendorTotals } from "~/modules/storefront/service";
 
-export const meta: MetaFunction = () => [{ title: "Dashboard — Store" }];
+export const meta: MetaFunction = () => [
+  { title: "Dashboard — Store" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export type DashboardLoaderData = {
   user: { id: string; email: string; role: string };

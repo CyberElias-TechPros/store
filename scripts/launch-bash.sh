@@ -464,6 +464,45 @@ check "an anonymous caller cannot either" "401" "$(curl -s -o /dev/null -w '%{ht
 check "robots.txt keeps /healthz out of the index" "1" "$(curl -s -A "$UA" "$BASE/robots.txt" | grep -c "Disallow: /healthz")"
 
 echo
+echo "== 18. Search & social head (SEO) =="
+# React Router 8 renders ONLY the deepest matched route's meta array — a child
+# that defines `meta` replaces its parents' instead of merging, and duplicate
+# descriptors are emitted twice (no de-duplication). Both behaviours are silent:
+# a forgotten `...siteMeta()` in a new route drops og:image/og:site_name from
+# that page's shares without any error. This scenario pins the contract on the
+# live server: shared tags on every document type, one og:image per page,
+# breadcrumbs on the three entity types, and noindex on the utility pages.
+HOME_H=$(page "$BASE/")
+contains "homepage ships the shared social tags"        "$HOME_H" 'property="og:site_name"'
+contains "homepage declares the large Twitter card"    "$HOME_H" 'content="summary_large_image"'
+contains "homepage og:image is absolute (scrapers need it)" "$HOME_H" "content=\"$BASE/og-image.png\""
+contains "homepage links the web manifest"             "$HOME_H" 'rel="manifest"'
+contains "homepage links a favicon"                    "$HOME_H" 'rel="icon"'
+check "the share card is served as image/png" "image/png" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/og-image.png")"
+check "the manifest is served as application/manifest+json" "application/manifest+json" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/site.webmanifest")"
+PROD_SLUG=$(page "$BASE/sitemap-products.xml" | grep -oE "/product/[a-z0-9-]+" | head -1 | sed 's|/product/||')
+STORE_SLUG=$(page "$BASE/sitemap-stores.xml"  | grep -oE "/store/[a-z0-9-]+"  | head -1 | sed 's|/store/||')
+CAT_SLUG=$(page "$BASE/sitemap-pages.xml"     | grep -oE "/category/[a-z0-9-]+" | head -1 | sed 's|/category/||')
+if [[ -n "$PROD_SLUG" && -n "$STORE_SLUG" && -n "$CAT_SLUG" ]]; then
+  PROD_H=$(page "$BASE/product/$PROD_SLUG")
+  check "product page emits exactly one og:image (no dupes)" "1" "$(printf '%s' "$PROD_H" | grep -o 'property="og:image"' | wc -l | tr -d ' ')"
+  contains "product page carries BreadcrumbList markup" "$PROD_H" "BreadcrumbList"
+  contains "product page carries Product markup"        "$PROD_H" '"@type":"Product"'
+  contains "store page carries BreadcrumbList markup"   "$(page "$BASE/store/$STORE_SLUG")" "BreadcrumbList"
+  contains "category page carries BreadcrumbList markup" "$(page "$BASE/category/$CAT_SLUG")" "BreadcrumbList"
+  contains "policy pages keep the shared social tags"   "$(page "$BASE/privacy")" 'property="og:site_name"'
+else
+  skipped "entity-page SEO checks (sitemap returned no slugs)"
+fi
+contains "login is noindex,nofollow"      "$(page "$BASE/login")" 'content="noindex,nofollow"'
+# Unauthenticated /dashboard is a 302 to /login; a crawler follows redirects, so
+# the document it can ever see is the login page's. -L mirrors that.
+contains "the dashboard redirect lands on a noindex page" "$(curl -sL -A "$UA" "$BASE/dashboard" | sed 's/<!-- -->//g')" 'content="noindex,nofollow"'
+# And the signed-in dashboard document itself: RR8 lets the child route's meta
+# replace the layout's, so the child screens carry their own noindex.
+contains "the signed-in dashboard is noindex,nofollow" "$(page_b "$BASE/dashboard" "$JAR_A")" 'content="noindex,nofollow"'
+contains "search stays noindex,follow"    "$(page "$BASE/search?q=tote")" 'content="noindex,follow"'
+
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:
 # see scripts/lib/d1.sh for why a plain DELETE FROM users fails and why nothing

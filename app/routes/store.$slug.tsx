@@ -3,6 +3,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import {
   buildStatusText,
   buildStoreWhatsAppMessage,
@@ -60,21 +61,20 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData)
     return [{ title: `Store not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
   const { store, canonical, ogImage } = loaderData;
+  const origin = new URL(canonical).origin;
   const title = `${store.title}${store.city ? ` — ${store.city}` : ""} | ${BRAND_NAME}`;
   const description =
     store.description?.trim().slice(0, 155) ||
     `Shop ${store.title}${store.city ? ` in ${store.city}` : ""} on ${BRAND_NAME}. Message the seller on WhatsApp.`;
 
   return [
+    ...siteMeta({ origin, image: ogImage, imageAlt: store.title }),
     { title },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },
-    ...(ogImage ? [{ property: "og:image", content: ogImage }] : []),
-    { name: "twitter:card", content: ogImage ? "summary_large_image" : "summary" },
     {
       "script:ld+json": {
         "@context": "https://schema.org",
@@ -93,6 +93,12 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
             }
           : {}),
       },
+    },
+    {
+      "script:ld+json": breadcrumbJsonLd([
+        ["Home", `${origin}/`],
+        [store.title, canonical],
+      ]),
     },
   ];
 };

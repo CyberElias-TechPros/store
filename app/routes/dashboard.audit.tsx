@@ -6,7 +6,10 @@ import { timeAgo } from "~/lib/domain/time";
 import { listAuditLog, listTargets } from "~/modules/moderation/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 
-export const meta: MetaFunction = () => [{ title: "Audit trail — Store admin" }];
+export const meta: MetaFunction = () => [
+  { title: "Audit trail — Store admin" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { db } = await requireAdminConsole({ request, context });

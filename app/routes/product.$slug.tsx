@@ -4,6 +4,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { formatMoney } from "~/lib/domain/money";
 import { variantUrl } from "~/modules/products/images";
 import {
@@ -83,6 +84,8 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     canonical,
     ogImage,
     waHref,
+    origin,
+    storeUrl,
     /** False only when TOKEN_SIGNING_KEY is missing in production. */
     clickTracking: link.tracked,
     storeWaUrl: buildWaMeUrl(
@@ -99,7 +102,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData) {
     return [{ title: `Product not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
   }
-  const { product, priceLabel, canonical, ogImage } = loaderData;
+  const { product, priceLabel, canonical, ogImage, origin, storeUrl } = loaderData;
   const title = `${product.name} — ${priceLabel} | ${product.storeTitle}`;
   const description =
     product.description?.trim().slice(0, 155) ||
@@ -107,18 +110,16 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
       `${product.storeCity ? ` in ${product.storeCity}` : ""}. Message the seller on WhatsApp.`;
 
   return [
+    ...siteMeta({ origin, type: "product", image: ogImage, imageAlt: product.name }),
     { title },
     { name: "description", content: description },
     // RR8's links() receives no arguments, so the data-dependent canonical goes
     // through meta. The LCP image needs no manual preload: React 19 hoists one
     // automatically from the <img fetchPriority="high"> in the gallery.
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "product" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },
-    ...(ogImage ? [{ property: "og:image", content: ogImage }] : []),
-    { name: "twitter:card", content: ogImage ? "summary_large_image" : "summary" },
     {
       "script:ld+json": {
         "@context": "https://schema.org",
@@ -127,6 +128,10 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         description,
         ...(ogImage ? { image: ogImage } : {}),
         brand: { "@type": "Brand", name: product.storeTitle },
+        // Real data only: the seller is the store this product belongs to.
+        // No aggregateRating/reviews — the marketplace has no review system,
+        // and fabricating ratings in markup is a manual-action risk.
+        seller: { "@type": "Store", name: product.storeTitle, url: storeUrl },
         offers: {
           "@type": "Offer",
           url: canonical,
@@ -138,6 +143,13 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
               : "https://schema.org/OutOfStock",
         },
       },
+    },
+    {
+      "script:ld+json": breadcrumbJsonLd([
+        ["Home", `${origin}/`],
+        [product.storeTitle, storeUrl],
+        [product.name, canonical],
+      ]),
     },
   ];
 };

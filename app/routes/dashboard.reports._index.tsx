@@ -24,7 +24,10 @@ import {
 import type { ReportStatus } from "~/modules/moderation/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 
-export const meta: MetaFunction = () => [{ title: "Report queue — Store admin" }];
+export const meta: MetaFunction = () => [
+  { title: "Report queue — Store admin" },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { db } = await requireAdminConsole({ request, context });

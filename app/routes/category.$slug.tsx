@@ -5,6 +5,7 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { categories } from "~/lib/db/schema";
 import { BRAND_NAME } from "~/lib/brand";
+import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listCities, listPublishedProducts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ProductCard } from "~/ui/components/ProductCard";
@@ -57,19 +58,26 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
       { name: "robots", content: "noindex" },
     ];
   const { category, products, canonical } = loaderData;
+  const origin = new URL(canonical).origin;
   const title = `${category.name} for sale in Nigeria | ${BRAND_NAME}`;
   const description = `Browse ${products.length} ${category.name.toLowerCase()} ${
     products.length === 1 ? "product" : "products"
   } from verified WhatsApp sellers on ${BRAND_NAME}. Message any seller directly on WhatsApp.`;
 
   return [
+    ...siteMeta({ origin }),
     { title },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },
+    {
+      "script:ld+json": breadcrumbJsonLd([
+        ["Home", `${origin}/`],
+        [category.name, canonical],
+      ]),
+    },
   ];
 };
 

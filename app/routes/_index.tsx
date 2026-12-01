@@ -3,6 +3,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { siteMeta } from "~/modules/seo/meta";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
@@ -80,19 +81,19 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     ? `${q ? `“${q}”` : "Products"}${city ? ` in ${city}` : ""} — ${BRAND_NAME}`
     : `${BRAND_NAME} — permanent online shops for WhatsApp sellers`;
 
+  const description = filtered
+    ? `${count} ${count === 1 ? "product" : "products"} found on ${BRAND_NAME}. Message sellers directly on WhatsApp.`
+    : `Discover products from WhatsApp vendors with permanent online stores. Post once, sell continuously.`;
+
   return [
+    ...siteMeta({ origin: loaderData?.origin ?? "" }),
     { title },
-    {
-      name: "description",
-      content: filtered
-        ? `${count} ${count === 1 ? "product" : "products"} found on ${BRAND_NAME}. Message sellers directly on WhatsApp.`
-        : `Discover products from WhatsApp vendors with permanent online stores. Post once, sell continuously.`,
-    },
+    { name: "description", content: description },
     // Search/filter combinations are infinite — canonicalise them to the homepage
     // and keep them out of the index.
     { tagName: "link", rel: "canonical", href: `${loaderData?.origin ?? ""}/` },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: title },
+    { property: "og:description", content: description },
     { property: "og:url", content: `${loaderData?.origin ?? ""}/` },
     ...(filtered ? [{ name: "robots", content: "noindex,follow" }] : []),
   ];
