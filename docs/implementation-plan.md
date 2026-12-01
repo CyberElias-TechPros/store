@@ -301,7 +301,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 **Tasks**
 - [x] Scaffold RR7 + Vite + TS app; MUI theme; Prettier/ESLint(strict)/Husky
 - [ ] Wrangler project, staging + production environments; secrets layout — **partial**: dev bindings only; the `[env.staging]` / `[env.production]` sections need real D1/R2 ids from a Cloudflare account
-- [x] Drizzle + first migration (all §6 tables); seed script (categories)
+- [x] Drizzle + first migration (all §6 tables); seed scripts (categories, plus the demo storefront added in M5 — `database/seed/002-storefront.sql`, idempotent, and what makes README's canonical URLs resolve)
 - [x] CI: typecheck → lint → unit tests → build on every PR
 - [ ] Deploy empty app to `*.workers.dev` (staging) — pipeline proven end-to-end — **blocked**: no Cloudflare auth in this environment, so nothing has ever deployed
 - [ ] Create GitHub branch protection on `main` — **blocked**: the GitHub integration gets `403 Resource not accessible by integration`
@@ -352,19 +352,21 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 
 **AC:** Search returns correct results for a 500-product seed set in < 150ms p95. Sitemap lists all published products. Product page passes Rich Results test.
 
-> **Measured:** `scripts/measure-search.sh` seeds 500 products (572 total) and reports **24ms p95** against the production build under local workerd, with 6/6 correctness checks passing — see `docs/milestone-4.md` for the join-direction finding behind that number and for why the dev server would have reported a false FAIL. Sitemap coverage is asserted by `scripts/smoke-m4.sh` (83 checks). The Rich Results test still needs a Google account.
+> **Measured:** `scripts/measure-search.sh` seeds 500 products (533 total, on top of the demo corpus from `database/seed/002-storefront.sql`) and reports **24ms p95** against the production build under local workerd, with 6/6 correctness checks passing — see `docs/milestone-4.md` for the join-direction finding behind that number and for why the dev server would have reported a false FAIL. Sitemap coverage is asserted by `scripts/smoke-m4.sh` (86 checks). The Rich Results test still needs a Google account.
 
 ### Milestone 5 — Admin, trust, hardening (Week 5)
 
 **Tasks**
-- [ ] Admin console: pending/hide/restore products, reports queue, vendor list, 7-day stats
-- [ ] Report button on product page (Turnstile-protected)
-- [ ] Security pass: rate limits (auth, presign, search), security headers (CSP/HSTS), IDOR test suite, input fuzzing on product fields
-- [ ] Performance pass: bundle budget (< 150 KB gz JS on public routes), image lazy-loading, edge cache rules for public GETs
-- [ ] Backup automation: nightly D1 export → encrypted → Google Drive (alert on failure)
-- [ ] Error tracking (Sentry free or Workers Tail) + uptime check
+- [x] Admin console: pending/hide/restore products, reports queue, vendor list, 7-day stats — form actions only, no JSON write surface; admin gating 404s rather than 403s so the console is not discoverable
+- [x] Report button on product page (Turnstile-protected) — public, no sign-in; Turnstile is wired and **fails open** until a sitekey/secret pair exists, which `/healthz` reports as `botProtection: false`
+- [x] Security pass: rate limits (auth, presign, search), security headers (CSP/HSTS), IDOR test suite, input fuzzing on product fields — `scripts/security-pass.sh`, 133 assertions
+- [ ] Performance pass: bundle budget (< 150 KB gz JS on public routes), image lazy-loading, edge cache rules for public GETs — lazy-loading and cache rules **done**; the bundle is **178–197 KB gz** and the budget is self-imposed (it is in this document, not in `README.md`). React ≈68 KB + MUI ≈74 KB is fixed vendor cost, so meeting it means dropping MUI from public routes. Left open as a decision — see `docs/milestone-5.md` §6
+- [x] Backup automation: nightly D1 export → encrypted → Google Drive (alert on failure) — `.github/workflows/ops.yml` nightly, encrypted + checksummed + manifest, uploaded as a workflow artifact (a genuinely off-machine copy needing no extra credentials); the Drive/rclone step is written and commented out until Drive credentials exist. The job also **rehearses the restore** every night
+- [x] Error tracking (Sentry free or Workers Tail) + uptime check — `/healthz` (ok/degraded/down, no secret names leaked) + an hourly probe in `ops.yml` that fails the run on `degraded`, so a missing secret reaches a human. Sentry needs a DSN; the Worker's error path already funnels through one `maybeCaptureError` hook, so adding it later is one function
 
 **AC:** Admin can hide an abusive product and it disappears from public routes within cache TTL. Backup restores into a scratch DB in a rehearsed run. No high/critical findings from the security checklist.
+
+> **Measured:** all three AC items are proven by re-runnable scripts — `smoke-m5.sh` **76/76** (a hide propagates to eight public surfaces with no cache purge, because every public query filters `status='published'`), `restore-rehearsal.sh` **15/15** (restore-to-verified in **25 s**, DDL hash equal, FTS rebuilt, unique constraints still enforced), `security-pass.sh` **133/133**. Six findings, all fixed; four gaps documented and accepted in `docs/milestone-5.md` §4. Running the whole suite together also surfaced four bugs no single suite could see — the smoke scripts were corrupting the FTS index, one assigned the homepage HTML to `$HOME` and poisoned every child process, the rate limiter keyed on the `127.0.0.1` that `wrangler dev` injects and throttled the test battery itself, and the "seed corpus" turned out to be accumulated test debris (`README.md`'s canonical product URL was 404ing). All four are recorded in §5 with the reasoning, and `database/seed/002-storefront.sql` now makes the corpus deliberate and idempotent.
 
 ### Milestone 6 — Launch (Week 6)
 

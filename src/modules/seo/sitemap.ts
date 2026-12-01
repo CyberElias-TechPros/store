@@ -89,6 +89,7 @@ export function buildRobotsTxt(origin: string, sitemapPaths: string[]): string {
     "Disallow: /login",
     "Disallow: /go/",
     "Disallow: /api/",
+    "Disallow: /healthz",
     "",
     ...sitemapPaths.map((path) => `Sitemap: ${absoluteUrl(origin, path)}`),
     "",

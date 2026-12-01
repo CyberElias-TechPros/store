@@ -192,7 +192,14 @@ export const reports = sqliteTable(
     targetType: text("target_type", { enum: ["product", "store"] }).notNull(),
     targetId: text("target_id").notNull(),
     reason: text("reason").notNull(),
-    status: text("status", { enum: ["open", "resolved"] })
+    /** Free text from the reporter. Optional — most reports are one tap. */
+    note: text("note"),
+    /**
+     * `resolved` = action was taken; `dismissed` = the report was invalid. The
+     * distinction matters for the report rate per vendor: dismissing a flood of
+     * junk reports against one seller is evidence about the reporter, not them.
+     */
+    status: text("status", { enum: ["open", "resolved", "dismissed"] })
       .notNull()
       .default("open"),
     createdAt: createdAt(),

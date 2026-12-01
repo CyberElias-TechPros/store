@@ -251,6 +251,23 @@ contains "dashboard explains today updates live" "$D" "nightly rollup"
 contains "the click now appears in the dashboard panel" "$D" "Latest WhatsApp clicks"
 contains "dashboard keeps the M3 stat tiles" "$D" "Product views"
 
+
+echo
+echo "== cleanup =="
+# Every run used to leave its users, merchants and stores behind, so the local
+# corpus grew a few rows per run and the search/bundle measurements quietly
+# drifted. d1_purge_fixtures deletes in foreign-key order (merchants and
+# audit_logs reference users WITHOUT cascade, so a plain user delete fails) and
+# then proves the search index survived it.
+source "$(dirname "$0")/lib/d1.sh"
+PURGE_JSON=$(mktemp)
+d1_purge_fixtures store-dev local "m4-%" "m4-%" "$PURGE_JSON"
+purgev() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],-1))" "$PURGE_JSON" "$1"; }
+check "this run's accounts are gone"   "0" "$(purgev fixture_users)"
+check "no merchants left without an owner" "0" "$(purgev orphan_merchants)"
+check "no stores left without a merchant"  "0" "$(purgev orphan_stores)"
+rm -f "$PURGE_JSON"
+
 echo
 echo "==================== $pass passed, $fail failed ===================="
 rm -f "$JAR_A" "$JAR_B" "$JAR_ADMIN"

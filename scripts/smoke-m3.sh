@@ -185,15 +185,21 @@ contains "storefront canonical" "$STORE_PAGE" "rel=\"canonical\" href=\"$BASE/st
 contains "storefront JSON-LD Store" "$STORE_PAGE" "\"@type\":\"Store\""
 
 echo "== homepage discovery =="
-HOME=$(curl -s -A "$BROWSER_UA" "$BASE/")
+# Not called HOME: that variable is exported, so assigning the homepage HTML to
+# it silently poisons every child process this script starts afterwards — npm
+# resolves its cache and log directory against $HOME and dies with "Log files
+# were not written due to an error writing to the directory: /repo/<!DOCTYPE
+# html>…", which is what made the cleanup step below fail while every assertion
+# above it passed.
+HOME_PAGE=$(curl -s -A "$BROWSER_UA" "$BASE/")
 check "homepage 200" "200" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/")"
-contains "homepage has search form" "$HOME" "name=\"q\""
-contains "homepage has city select" "$HOME" "name=\"city\""
-contains "homepage lists Lagos as a city" "$HOME" ">Lagos<"
-contains "homepage has category chips from DB" "$HOME" "/category/$CAT_SLUG"
-contains "homepage shows recent products" "$HOME" "$PRODUCT_NAME"
-contains "homepage canonical" "$HOME" "rel=\"canonical\" href=\"$BASE/\""
-absent "homepage is indexable" "$HOME" "noindex"
+contains "homepage has search form" "$HOME_PAGE" "name=\"q\""
+contains "homepage has city select" "$HOME_PAGE" "name=\"city\""
+contains "homepage lists Lagos as a city" "$HOME_PAGE" ">Lagos<"
+contains "homepage has category chips from DB" "$HOME_PAGE" "/category/$CAT_SLUG"
+contains "homepage shows recent products" "$HOME_PAGE" "$PRODUCT_NAME"
+contains "homepage canonical" "$HOME_PAGE" "rel=\"canonical\" href=\"$BASE/\""
+absent "homepage is indexable" "$HOME_PAGE" "noindex"
 
 SEARCH=$(curl -s -A "$BROWSER_UA" "$BASE/?q=Ankara+Tote")
 contains "search finds the product" "$SEARCH" "$PRODUCT_NAME"
@@ -233,6 +239,23 @@ B_SLUG=$(curl -s -X POST "$BASE/api/v1/products" -b "$JAR_B" -H 'Content-Type: a
 [[ "$B_SLUG" != "$PSLUG" ]] && check "same name in another store gets a distinct URL" "ok" "ok" || check "same name in another store gets a distinct URL" "ok" "collision: $B_SLUG"
 check "second vendor's product is publicly reachable" "200" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/product/$B_SLUG")"
 contains "second vendor's page shows its own price" "$(curl -s -A "$BROWSER_UA" "$BASE/product/$B_SLUG")" "20"
+
+
+echo
+echo "== cleanup =="
+# Every run used to leave its users, merchants and stores behind, so the local
+# corpus grew a few rows per run and the search/bundle measurements quietly
+# drifted. d1_purge_fixtures deletes in foreign-key order (merchants and
+# audit_logs reference users WITHOUT cascade, so a plain user delete fails) and
+# then proves the search index survived it.
+source "$(dirname "$0")/lib/d1.sh"
+PURGE_JSON=$(mktemp)
+d1_purge_fixtures store-dev local "m3-%" "m3-%" "$PURGE_JSON"
+purgev() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],-1))" "$PURGE_JSON" "$1"; }
+check "this run's accounts are gone"   "0" "$(purgev fixture_users)"
+check "no merchants left without an owner" "0" "$(purgev orphan_merchants)"
+check "no stores left without a merchant"  "0" "$(purgev orphan_stores)"
+rm -f "$PURGE_JSON"
 
 echo
 echo "==================== $pass passed, $fail failed ===================="

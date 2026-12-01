@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isBot, referrerHost, shouldCountView } from "~/modules/storefront/analytics";
-import {
-  buildSearchPattern,
-  escapeLikePattern,
-  normalizeCityFilter,
-} from "~/modules/storefront/search";
+import { normalizeCityFilter } from "~/modules/storefront/search";
 import { timeAgo } from "~/lib/domain/time";
 
 const CHROME_ANDROID =
@@ -67,23 +63,7 @@ describe("referrerHost", () => {
   });
 });
 
-describe("search patterns", () => {
-  it("escapes LIKE wildcards so input cannot widen its own match", () => {
-    expect(escapeLikePattern("100%")).toBe("100\\%");
-    expect(escapeLikePattern("a_b")).toBe("a\\_b");
-    expect(escapeLikePattern("a\\b")).toBe("a\\\\b");
-  });
-
-  it("wraps a query as a substring pattern", () => {
-    expect(buildSearchPattern("tote")).toBe("%tote%");
-    expect(buildSearchPattern("  tote  ")).toBe("%tote%");
-  });
-
-  it("returns null for a blank query (no filter)", () => {
-    expect(buildSearchPattern("")).toBeNull();
-    expect(buildSearchPattern("   ")).toBeNull();
-  });
-
+describe("city filters", () => {
   it("normalises city filters", () => {
     expect(normalizeCityFilter("  Lagos ")).toBe("Lagos");
     expect(normalizeCityFilter("")).toBeNull();

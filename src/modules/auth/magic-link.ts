@@ -87,14 +87,22 @@ export function evaluateMagicLink(row: {
 export async function upsertUserByEmail(
   db: Database,
   email: string,
+  opts: { bootstrapAdminEmail?: string | null } = {},
 ): Promise<{ id: string; email: string; role: "vendor" | "admin" } | null> {
   const normalized = email.trim().toLowerCase();
+  const isBootstrapAdmin = opts.bootstrapAdminEmail === normalized;
   const existing = await db.select().from(users).where(eq(users.email, normalized)).limit(1);
   if (existing[0]) {
     if (existing[0].status !== "active") return null;
+    if (isBootstrapAdmin && existing[0].role !== "admin") {
+      await db.update(users).set({ role: "admin" }).where(eq(users.id, existing[0].id));
+      return { id: existing[0].id, email: existing[0].email, role: "admin" };
+    }
     return { id: existing[0].id, email: existing[0].email, role: existing[0].role };
   }
   const id = uuidv7();
-  await db.insert(users).values({ id, email: normalized });
-  return { id, email: normalized, role: "vendor" };
+  await db
+    .insert(users)
+    .values({ id, email: normalized, role: isBootstrapAdmin ? "admin" : "vendor" });
+  return { id, email: normalized, role: isBootstrapAdmin ? "admin" : "vendor" };
 }

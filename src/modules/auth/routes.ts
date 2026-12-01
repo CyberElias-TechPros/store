@@ -13,6 +13,7 @@ import {
   serializeSessionCookie,
 } from "./session";
 import { verifyTurnstile } from "./turnstile";
+import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 
 type Vars = { user: NonNullable<Awaited<ReturnType<typeof getUserForSession>>> };
 
@@ -33,6 +34,27 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
     const parsed = requestMagicLinkSchema.safeParse(body);
     if (!parsed.success) {
       throw badRequest(parsed.error.issues[0]?.message ?? "Invalid email.");
+    }
+
+    // Rate limit before doing any work: each request otherwise costs an SMTP
+    // round trip and a database write, and an unthrottled endpoint here is a
+    // mail-bomb aimed at whoever's address the caller typed in.
+    const email = parsed.data.email.trim().toLowerCase();
+    for (const decision of [
+      // Per address: the limit that actually protects a person from being
+      // mail-bombed. Always applied.
+      checkLimit("magicLinkPerEmail", email),
+      // Per IP: SMTP cost control. Skipped when the request carries no
+      // trustworthy IP, so IP-less clients do not share one bucket.
+      checkIpLimit("magicLinkPerIp", c.req.raw),
+    ]) {
+      if (!decision.ok) {
+        return c.json(
+          fail("RATE_LIMITED", "Too many sign-in links requested. Wait a few minutes and retry."),
+          429,
+          { "Retry-After": String(decision.retryAfter) },
+        );
+      }
     }
 
     const turnstileOk = await verifyTurnstile(

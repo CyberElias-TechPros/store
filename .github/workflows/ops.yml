@@ -1,0 +1,133 @@
+name: ops
+
+# Nightly encrypted backup + hourly uptime probe (plan M5).
+#
+# Two things must exist before this runs green, both of them account-level
+# rather than code-level:
+#
+#   1. `secrets.CLOUDFLARE_API_TOKEN` with D1 read access, so `--remote` can
+#      export the deployed database. Nothing has ever been deployed, so there is
+#      no remote database to back up yet.
+#   2. `vars.PUBLIC_URL` (e.g. https://store.example) for the uptime probe.
+#
+# Until then the backup job runs against the local database in CI, which
+# exercises the whole path — export, encrypt, checksum, artifact upload — and
+# proves the script works without proving the production database is safe.
+#
+# Off-site copies: the encrypted backup is uploaded as a workflow artifact, which
+# is genuinely off-machine and needs no extra credentials. Artifacts expire, so
+# for anything beyond a two-week rollback window also push to Google Drive with
+# rclone (`secrets.RCLONE_GDRIVE`) — see the commented step.
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC, an hour before the Lagos business day
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Backup source"
+        required: true
+        default: "local"
+        type: choice
+        options: [local, remote]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Nightly D1 backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply migrations (local mode only)
+        if: ${{ github.event.inputs.mode != 'remote' }}
+        run: npm run db:migrate:local
+
+      - name: Export, encrypt, checksum
+        env:
+          MODE: ${{ github.event.inputs.mode || 'local' }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: bash scripts/backup.sh
+
+      - name: Upload the encrypted backup
+        uses: actions/upload-artifact@v7
+        with:
+          name: d1-backup-${{ github.run_number }}
+          path: backups/*.sql.gz.enc
+          # The manifest and checksum travel with it: a restore without them
+          # cannot verify itself.
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload manifest + checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: d1-backup-meta-${{ github.run_number }}
+          path: |
+            backups/*.manifest.json
+            backups/*.sha256
+          if-no-files-found: error
+          retention-days: 90
+
+      # - name: Push to Google Drive (long-term off-site copy)
+      #   env:
+      #     RCLONE_CONFIG_GDRIVE_TYPE: drive
+      #     RCLONE_CONFIG_GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      #     RCLONE_CONFIG_GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      #     RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.RCLONE_GDRIVE }}
+      #   run: |
+      #     curl -O https://downloads.rclone.org/rclone-current-linux-amd64.zip
+      #     unzip -q rclone-current-linux-amd64.zip && cd rclone-*-linux-amd64
+      #     ./rclone copy ../backups gdrive:store-backups --include "*.enc" \
+      #       --include "*.sha256" --include "*.manifest.json"
+
+      - name: Rehearse the restore
+        # The point of the rehearsal is that it runs *unattended*: a backup that
+        # has not been restored is a hypothesis.
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/restore-rehearsal.sh
+
+  uptime:
+    name: Uptime probe
+    runs-on: ubuntu-latest
+    if: ${{ vars.PUBLIC_URL != '' }}
+    steps:
+      - name: GET /healthz
+        run: |
+          set -euo pipefail
+          url="${{ vars.PUBLIC_URL }}/healthz"
+          echo "probing $url"
+          body=$(curl -fsS --max-time 20 "$url") || {
+            echo "::error::healthz did not answer within 20s"
+            exit 1
+          }
+          printf '%s' "$body" > health.json
+          cat health.json; echo
+          python3 - <<'PY'
+          import json, sys
+          body = json.load(open("health.json"))
+          checks = body.get("checks", {})
+          if body.get("status") == "down":
+              print("::error::database unreachable")
+              sys.exit(1)
+          if body.get("status") == "degraded":
+              # Not page-down: the storefront still serves and buyers can still
+              # reach vendors. Failing the run is what makes a missing secret
+              # reach a human instead of sitting in a log.
+              missing = [k for k, v in checks.items() if v is False]
+              print(f"::error::degraded — failing checks: {', '.join(missing)}")
+              sys.exit(1)
+          print("ok:", checks)
+          PY

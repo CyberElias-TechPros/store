@@ -53,6 +53,12 @@ const NAV = [
   { to: "/dashboard/settings", label: "Settings", end: false },
 ];
 
+/** Admin-only section. Vendors never see these links and get a 404 if they guess the URL. */
+const ADMIN_NAV = [
+  { to: "/dashboard/reports", label: "Reports", end: false },
+  { to: "/dashboard/audit", label: "Audit", end: false },
+];
+
 export default function DashboardLayout() {
   const { user, stores } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
@@ -81,27 +87,25 @@ export default function DashboardLayout() {
             </Box>
           </Typography>
 
-          {hasStore ? (
-            <Box sx={{ display: "flex", gap: 0.5 }}>
-              {NAV.map((item) => (
-                <Button
-                  key={item.to}
-                  component={NavLink}
-                  to={item.to}
-                  end={item.end}
-                  size="small"
-                  variant="text"
-                  sx={{
-                    fontWeight: 500,
-                    color: "text.secondary",
-                    "&.active": { color: "primary.main", fontWeight: 700 },
-                  }}
-                >
-                  {item.label}
-                </Button>
-              ))}
-            </Box>
-          ) : null}
+          <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+            {(user.role === "admin" ? [...NAV, ...ADMIN_NAV] : hasStore ? NAV : []).map((item) => (
+              <Button
+                key={item.to}
+                component={NavLink}
+                to={item.to}
+                end={item.end}
+                size="small"
+                variant="text"
+                sx={{
+                  fontWeight: 500,
+                  color: "text.secondary",
+                  "&.active": { color: "primary.main", fontWeight: 700 },
+                }}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </Box>
 
           <Box sx={{ flexGrow: 1 }} />
 

@@ -7,6 +7,7 @@ import {
   Container,
   Divider,
   Grid,
+  Link as MuiLink,
   Stack,
   Typography,
 } from "@mui/material";
@@ -22,8 +23,9 @@ import {
   buildStatusText,
   buildStoreWhatsAppMessage,
   buildWaMeUrl,
+  buildWhatsAppMessage,
 } from "~/modules/enquiries/message";
-import { getSigningKey, mintNonce, signEnquiryToken } from "~/modules/enquiries/token";
+import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
 import { shouldCountView } from "~/modules/storefront/analytics";
 import {
   bumpProductView,
@@ -52,12 +54,24 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   }
 
   const origin = new URL(request.url).origin;
-  const waToken = await signEnquiryToken(
-    { productId: product.id, nonce: mintNonce() },
-    getSigningKey(env),
-  );
+  const priceLabel = formatMoney(product.priceMinor, product.currency);
+  const productUrl = `${origin}/product/${product.slug}`;
 
-  const canonical = `${origin}/product/${product.slug}`;
+  // Tracked when the signing key is present; a direct wa.me link when it is not.
+  // A missing secret degrades attribution, it does not 500 the storefront.
+  const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
+  const waHref = link.tracked
+    ? link.href
+    : (buildWaMeUrl(
+        product.storeWhatsappE164,
+        buildWhatsAppMessage({
+          productName: product.name,
+          priceLabel,
+          productUrl,
+        }),
+      ) ?? `/go/whatsapp/unavailable`);
+
+  const canonical = productUrl;
   const ogImage = product.image ? `${origin}${variantUrl(product.image, "medium")}` : null;
   const storeUrl = `${origin}/store/${product.storeSlug}`;
 
@@ -70,10 +84,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   return {
     product,
     related,
-    priceLabel: formatMoney(product.priceMinor, product.currency),
+    priceLabel,
     canonical,
     ogImage,
-    waHref: `/go/whatsapp/${waToken}`,
+    waHref,
+    /** False only when TOKEN_SIGNING_KEY is missing in production. */
+    clickTracking: link.tracked,
     storeWaUrl: buildWaMeUrl(
       product.storeWhatsappE164,
       buildStoreWhatsAppMessage({ storeTitle: product.storeTitle, storeUrl }),
@@ -365,6 +381,16 @@ export default function ProductPage() {
             </Grid>
           </>
         ) : null}
+
+        <Box sx={{ mt: 4, pt: 2, borderTop: 1, borderColor: "divider" }}>
+          <Typography variant="caption">
+            Something wrong with this listing?{" "}
+            <MuiLink href={`/report/${product.slug}`} variant="caption" color="text.secondary">
+              Report it
+            </MuiLink>{" "}
+            and a person will review it.
+          </Typography>
+        </Box>
       </Container>
 
       <SiteFooter />
