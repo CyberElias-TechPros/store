@@ -206,7 +206,10 @@ the page rendered `Effective 2026-12-15` with no banner.
 
 Two related decisions worth recording. A **contact address that cannot receive mail is
 a defect, not a placeholder**, so `SUPPORT_EMAIL` is audited: `auditConfig` warns while
-it is still `hello@store.test`, and `/api/v1/admin/health` reports it. And
+it is still `hello@store.test`, and `/api/v1/admin/health` reports it. (Since M6 the
+default was replaced with a working inbox and the `launch-bash` §17 check was rewritten
+to assert the published address *matches* the source default rather than to expect a
+placeholder — so the gate now fails if the address regresses, not if it is fixed.) And
 `/api/v1/admin/health` now exists at all — `healthz.tsx` had promised it in a comment
 since M5 while returning 404, which is exactly the sort of documentation lie a runbook
 would have propagated. It is the private half of `/healthz`: same audit, but naming the

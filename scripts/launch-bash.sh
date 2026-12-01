@@ -444,7 +444,19 @@ ADMIN_HEALTH=$(api "$JAR_ADMIN" "/api/v1/admin/health" GET)
 contains "an admin sees the config problems" "$ADMIN_HEALTH" '"issues"'
 contains "each with the command that fixes it" "$ADMIN_HEALTH" "wrangler"
 contains "and how much moderation work is waiting" "$ADMIN_HEALTH" '"openReports"'
-contains "the placeholder support address is reported before launch" "$ADMIN_HEALTH" "cannot receive mail"
+# Consistency, not a fixed value — the same discipline §16 applies to the policy
+# statuses. Read the support address the source declares, then require the health
+# endpoint and the rendered policy page to agree with it. A hardcoded expectation
+# here would fail the moment the placeholder is replaced, which is the one change
+# this check exists to encourage. (A deployment can override the default with the
+# SUPPORT_EMAIL var; locally nothing sets it, so the source default governs.)
+SUPPORT_SRC=$(grep -oE 'SUPPORT_EMAIL = "[^"]+"' src/lib/brand.ts | head -1 | sed 's/.*"\(.*\)"/\1/')
+if [[ "$SUPPORT_SRC" =~ \@(store\.test|example\.(com|org)|.*\.invalid)$ ]]; then
+  contains "the placeholder support address is reported before launch" "$ADMIN_HEALTH" "cannot receive mail"
+else
+  absent "a real support address is not reported as a config problem" "$ADMIN_HEALTH" "cannot receive mail"
+  contains "and the policy pages publish that address" "$(page_b "$BASE/privacy" "$JAR_SHOPPER")" "$SUPPORT_SRC"
+fi
 check "a vendor cannot read admin health (404, not 403)" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" "$AUTH_BASE/api/v1/admin/health")"
 check "an anonymous caller cannot either" "401" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$AUTH_BASE/api/v1/admin/health")"
 # grep -c counts matches, so 1 means the Disallow line is there — which is the

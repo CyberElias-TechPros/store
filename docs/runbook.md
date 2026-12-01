@@ -180,7 +180,7 @@ What each rotation costs:
 | `GMAIL_SMTP_USER/PASS/FROM` | Nothing breaks if the new values are right. If they are wrong, **no vendor can sign in at all** — there are no passwords. Test with a real link immediately |
 | `TURNSTILE_SITE_KEY/SECRET_KEY` | Nothing breaks: bot protection **fails open** when the secret is missing or the challenge cannot be verified. That is deliberate — a Turnstile outage must not stop abuse reports |
 | `BACKUP_PASSPHRASE` | Old artifacts become undecryptable. Keep the previous passphrase until the last artifact made with it expires (14 days), and record both |
-| `SUPPORT_EMAIL` | Changes the address printed on the four policy pages. Until it is a real inbox, `/api/v1/admin/health` reports it as a warning — a privacy policy that points at a dead inbox is a defect |
+| `SUPPORT_EMAIL` | Changes the address printed on the four policy pages. The default in `src/lib/brand.ts` is now a working inbox; `auditConfig` only warns if it is reverted to a reserved-TLD placeholder (`*.test`, `example.*`, `*.invalid`) — a privacy policy that points at a dead inbox is a defect |
 | `ADMIN_EMAIL` | **Ignored entirely in production.** It promotes a first sign-in to admin in dev/CI only; an env var may never mint an admin in production |
 
 A missing signing key degrades the storefront rather than killing it, and logs loudly
