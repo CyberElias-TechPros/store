@@ -2,7 +2,7 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { BRAND_NAME } from "~/lib/brand";
+import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import { siteMeta } from "~/modules/seo/meta";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
@@ -96,6 +96,43 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:description", content: description },
     { property: "og:url", content: `${loaderData?.origin ?? ""}/` },
     ...(filtered ? [{ name: "robots", content: "noindex,follow" }] : []),
+    // Site-level structured data lives on the homepage only (convention):
+    // who runs this place, and what the site is. Verified with the
+    // schema-markup skill's validator (scripts/schema_validator.py).
+    ...(!filtered
+      ? [
+          {
+            "script:ld+json": {
+              "@context": "https://schema.org",
+              "@type": "Organization",
+              name: BRAND_NAME,
+              url: `${loaderData?.origin ?? ""}/`,
+              logo: `${loaderData?.origin ?? ""}/favicon-512.png`,
+              description: "A permanent, searchable online store for WhatsApp vendors in Nigeria.",
+              // Real, published address (policy pages print it). sameAs and
+              // foundingDate stay out: no social profiles exist yet, and a
+              // invented date would be a lie in structured data.
+              contactPoint: {
+                "@type": "ContactPoint",
+                contactType: "customer support",
+                email: SUPPORT_EMAIL,
+                availableLanguage: "en",
+              },
+            },
+          },
+          {
+            "script:ld+json": {
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: BRAND_NAME,
+              url: `${loaderData?.origin ?? ""}/`,
+              inLanguage: "en-NG",
+              description: "A permanent, searchable online store for WhatsApp vendors in Nigeria.",
+              publisher: { "@type": "Organization", name: BRAND_NAME },
+            },
+          },
+        ]
+      : []),
   ];
 };
 

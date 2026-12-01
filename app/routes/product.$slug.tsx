@@ -125,6 +125,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         "@context": "https://schema.org",
         "@type": "Product",
         name: product.name,
+        // The platform's own identifier for the item: factual, and it gives
+        // price-comparison crawlers a stable key. No aggregateRating ever —
+        // the marketplace has no review system and fabricated ratings are a
+        // manual-action risk.
+        sku: product.id,
         description,
         ...(ogImage ? { image: ogImage } : {}),
         brand: { "@type": "Brand", name: product.storeTitle },
