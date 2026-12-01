@@ -371,7 +371,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 ### Milestone 6 — Launch (Week 6)
 
 **Tasks**
-- [x] Bug bash against the 15 critical scenarios (README §testing list, trimmed to v1) — `scripts/launch-bash.sh`, **198 assertions, 0 failures, 1 honest skip**. See `docs/milestone-6.md` §1
+- [x] Bug bash against the 15 critical scenarios (README §testing list, trimmed to v1) — `scripts/launch-bash.sh`, **206 assertions, 0 failures, 1 honest skip**. See `docs/milestone-6.md` §1
 - [x] Content: category seed (10 launch categories) — `database/seed/001-categories.sql`
 - [~] Policy pages (privacy/terms/merchant rules) + prohibited-items list — **built, linked, sitemapped and asserted**, but shipped `status: "draft"`: the copy describes implemented behaviour and is unit-tested, and it still needs a founder/lawyer read before it is the version we rely on. `src/modules/content/policies/`, `docs/milestone-6.md` §3
 - [x] Account deletion (README scenario 14 — the one genuine gap the bash found) — `src/modules/account/service.ts`, `/dashboard/settings`, 22 assertions + 8 unit tests. `docs/milestone-6.md` §2
@@ -384,7 +384,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 **AC:** 10 live vendors with ≥5 products each; ≥1 tracked WhatsApp enquiry per active store in week 1; median time-to-post < 30s; zero Sev-1 issues open.
 
 > **Status:** every AC item that code can satisfy is proven by a re-runnable script —
-> `launch-bash.sh` 198/0, `security-pass.sh` 133/0, `restore-rehearsal.sh` 15/15,
+> `launch-bash.sh` 206/0, `security-pass.sh` 133/0, `restore-rehearsal.sh` 15/15,
 > `measure-search.sh` p95 29 ms, `measure-publish.sh` 61 ms, `measure-bundle.sh` ≤197 KB,
 > `vitest` 227 tests. Zero Sev-1 issues are open in code. The remaining AC items
 > (10 vendors, real enquiries, the median measured on humans) are deployment and demand,
@@ -464,7 +464,7 @@ Watch items: Workers 100k req/day, D1 500MB, R2 10GB, Resend 100/day. Set Cloudf
 Tracked item by item, with evidence and an owner, in **`docs/launch-checklist.md`**.
 Summary as of M6:
 
-- [x] All §3.1 spine items demoable — `scripts/launch-bash.sh` 198/0 against the production build
+- [x] All §3.1 spine items demoable — `scripts/launch-bash.sh` 206/0 against the production build
 - [~] 5 E2E journeys green; security checklist signed off — `security-pass.sh` 133/0 and Playwright in CI are green; the slow-3G LCP spec *logs* rather than asserts 2.5 s (needs a real-run baseline before it can be tightened without going flaky)
 - [x] Nightly backup ran and a restore was rehearsed — `ops.yml` → `backup.sh` → `restore-rehearsal.sh` 15/15 in ~25 s
 - [~] Sitemap submitted to Search Console; meta/OG on all public pages — meta/OG/canonical/JSON-LD asserted per route; submission needs the deployed origin

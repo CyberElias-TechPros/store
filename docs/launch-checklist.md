@@ -11,7 +11,7 @@ Legend: ✅ done and proven · ⬜ blocked on something this repository cannot p
 
 | | Item | Evidence |
 | --- | --- | --- |
-| ✅ | All §3.1 spine journeys work end to end | `scripts/launch-bash.sh` — **198 assertions, 0 failures**, walking all fifteen of README's critical scenarios against the production build |
+| ✅ | All §3.1 spine journeys work end to end | `scripts/launch-bash.sh` — **206 assertions, 0 failures**, walking all fifteen of README's critical scenarios against the production build |
 | ✅ | Security checklist: IDOR, rate limits, CSP, headers | `scripts/security-pass.sh` — **133 assertions**; six findings fixed in M5 (`docs/milestone-5.md` §4) |
 | ✅ | Search, publish and bundle budgets measured | `measure-search.sh` p95 **29 ms** (AC < 150) · `measure-publish.sh` **61 ms** repeat / 239 ms cold · `measure-bundle.sh` all routes ≤ **197 KB** (budget 200 KB) |
 | ✅ | Unit tests | `npx vitest run` — 22 files, 227 tests |
@@ -33,7 +33,7 @@ Legend: ✅ done and proven · ⬜ blocked on something this repository cannot p
 | | Item | Evidence |
 | --- | --- | --- |
 | ✅ | Privacy policy, terms, merchant rules, prohibited items live | `/privacy`, `/terms`, `/merchant-rules`, `/prohibited-items` — rendered from `src/modules/content/policies/`, linked in the footer of every public page, listed in `sitemap-pages.xml`, indexable. Bug bash §16 (33 assertions) |
-| ⚠️ | **Those four pages are marked `status: "draft"`** | Every page renders a "Draft for review" banner. The copy describes implemented behaviour and is unit-tested (`tests/unit/policy.test.ts`, 22 tests: no broken internal links, no unresolved tokens, no empty sections, prohibited categories aligned with the report reasons a moderator actually enforces). **What it has not had is a founder's or a lawyer's read.** Signing off means flipping `status` to `"approved"` and setting `effectiveDate` in each document — `validatePolicy` refuses "approved" without a date, and the bug bash asserts the banner is present, so the flip is a deliberate act that cannot happen by accident |
+| ⚠️ | **Those four pages are marked `status: "draft"`** | Every page renders a "Draft for review" banner. The copy describes implemented behaviour and is unit-tested (`tests/unit/policy.test.ts`, 22 tests: no broken internal links, no unresolved tokens, no empty sections, prohibited categories aligned with the report reasons a moderator actually enforces). **What it has not had is a founder's or a lawyer's read.** **Signing off is two fields per document and needs no test edits**: set `status: "approved"` and `effectiveDate: "YYYY-MM-DD"` in `src/modules/content/policies/<page>.ts`. The gates check consistency, not the current value — `validatePolicy` refuses `approved` without an ISO date, the unit test requires a draft to claim no date and an approved page to state one, and bug bash §16 reads each document's declared status and asserts the rendered page agrees. Verified by flipping `/privacy`: the bash went 206/0, not red |
 | ⬜ | A real contact address | `SUPPORT_EMAIL` is `hello@store.test`. `/api/v1/admin/health` reports it as a warning until it is a working inbox; a privacy policy that directs data-subject requests to a dead address is a defect, not a placeholder |
 | ⬜ | Brand name | `BRAND_NAME` is `"Store"` (`src/lib/brand.ts`). Every user-visible string, the WhatsApp message template and the policy pages read from that one constant |
 | ✅ | Category seed (10 launch categories) | `database/seed/001-categories.sql` — fashion, electronics, beauty, furniture & home, food & groceries, arts/crafts/gifts, sports & fitness, books & educational, office supplies, general retail |
@@ -65,7 +65,7 @@ decision, four secrets, a real support inbox, a legal read of four pages, and te
 vendors. Everything the code can prove, proves itself on demand:
 
 ```bash
-bash scripts/launch-bash.sh          # 198 passed, 0 failed, 1 skipped (billing — no paid tier in v1)
+bash scripts/launch-bash.sh          # 206 passed, 0 failed, 1 skipped (billing — no paid tier in v1)
 bash scripts/security-pass.sh        # 133 passed
 bash scripts/restore-rehearsal.sh    # 15 passed
 npx vitest run                       # 227 tests

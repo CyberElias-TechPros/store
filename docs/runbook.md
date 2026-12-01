@@ -341,7 +341,7 @@ suite leave it byte-identical.
 ```bash
 npm run typecheck && npm run lint && npm run format:check && npm run build
 npx vitest run                                  # unit: 22 files
-bash scripts/launch-bash.sh                     # 198 assertions, README's 15 scenarios
+bash scripts/launch-bash.sh                     # 206 assertions, README's 15 scenarios
 for s in smoke-m2 smoke-m3 smoke-m4 smoke-m5 security-pass; do bash scripts/$s.sh; done
 bash scripts/measure-bundle.sh                  # < 200 KB gz per public route
 bash scripts/measure-search.sh                  # p95 < 150 ms

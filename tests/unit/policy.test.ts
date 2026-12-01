@@ -37,13 +37,21 @@ describe("the policy set", () => {
     expect(problems).toEqual([]);
   });
 
-  it("marks every page draft until someone signs it off", () => {
-    // Flipping one to `approved` should be a deliberate act that also sets a
-    // date — this test is the reminder, and validatePolicy enforces the date.
+  it("keeps every page's status consistent with its effective date", () => {
+    // Deliberately not `expect(status).toBe("draft")`. Sign-off is a real act —
+    // someone reads the page, flips `status` to "approved" and sets a date — and
+    // it must not require editing a test to do it. What has to hold either way
+    // is the pairing: a draft claims no date, and an approved page states one.
     for (const policy of listPolicies()) {
-      expect(policy.status).toBe("draft");
-      expect(policy.effectiveDate).toBeNull();
+      if (policy.status === "draft") {
+        expect(policy.effectiveDate, `${policy.slug} is a draft`).toBeNull();
+      } else {
+        expect(policy.effectiveDate, `${policy.slug} is approved`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
     }
+    // At least one page must still be unsigned, or this suite has stopped
+    // checking anything: all four ship as drafts until the founder reads them.
+    expect(listPolicies().filter((policy) => policy.status === "draft").length).toBeGreaterThan(0);
     expect(REVIEW_BANNER).toContain("not been reviewed");
   });
 

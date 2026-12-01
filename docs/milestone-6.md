@@ -13,7 +13,7 @@ the launch gate, so `scripts/launch-bash.sh` walks all fifteen in README's order
 against the production build:
 
 ```
-bash scripts/launch-bash.sh     →  198 passed, 0 failed, 1 skipped
+bash scripts/launch-bash.sh     →  206 passed, 0 failed, 1 skipped
 ```
 
 | # | Scenario | Assertions | Notes |
@@ -33,7 +33,7 @@ bash scripts/launch-bash.sh     →  198 passed, 0 failed, 1 skipped
 | 13 | Subscription entitlement | 5 + SKIP | See below |
 | 14 | Account deletion | 22 | **Did not exist. Built for this milestone** — see §2 |
 | 15 | Backup restoration | 2 | Delegates to `scripts/restore-rehearsal.sh`, backing up first |
-| 16 | Launch content *(beyond README's list)* | 33 | The four policy pages render, are indexable, footer-linked and sitemapped, and still say they are drafts |
+| 16 | Launch content *(beyond README's list)* | 41 | The four policy pages render, are indexable, footer-linked and sitemapped, and still say they are drafts |
 | 17 | Operational visibility *(beyond README's list)* | 10 | `/healthz` leaks no secret names; the admin route names the problems and their fixes; vendor 404, anonymous 401 |
 
 Two scenarios cannot be automated as written, and both are handled rather than
@@ -169,13 +169,31 @@ categories line up with the report reasons a moderator can actually pick. That l
 check is the one that makes the list enforceable: a shopper filing a report and an
 admin acting on it are reading the same document.
 
-The pages are `status: "draft"` and render a "Draft for review" banner, which the bug
-bash asserts is present. That is not hedging. The copy describes implemented behaviour
-accurately, but a privacy policy makes legal claims and a prohibited-items list decides
-what gets removed from someone's livelihood — those words need the founder, and ideally
-a lawyer, to own them. Signing off is a one-line flip per document (`status` plus
-`effectiveDate`), and it cannot happen by accident: `validatePolicy` refuses
-`approved` without a date, and the banner assertion would go red.
+The pages are `status: "draft"` and render a "Draft for review" banner. That is not
+hedging. The copy describes implemented behaviour accurately, but a privacy policy
+makes legal claims and a prohibited-items list decides what gets removed from
+someone's livelihood — those words need the founder, and ideally a lawyer, to own
+them.
+
+Signing off is two fields per document, and **it requires no test edits** — which was
+worth arranging deliberately, because a gate that has to be edited to be passed is a
+gate that gets edited without being read:
+
+```ts
+// src/modules/content/policies/privacy.ts
+status: "approved",
+effectiveDate: "2026-12-15",   // ISO; validatePolicy refuses approved without one
+```
+
+What the gates check is *consistency*, not the current value. `validatePolicy` refuses
+`approved` without an ISO date; the unit test asserts a draft claims no date and an
+approved page states one (and that at least one page is still unsigned, so the suite
+cannot quietly stop checking anything); and bug bash §16 reads each document's declared
+status from source and asserts the rendered page agrees — an approved page must show
+`Effective <date>` and no banner, a draft must show the banner and no date. Verified by
+flipping `/privacy` to approved: the bash stayed at 206/0 rather than going red (the
+check count is the same either way — three per page, whichever branch applies), and
+the page rendered `Effective 2026-12-15` with no banner.
 
 Two related decisions worth recording. A **contact address that cannot receive mail is
 a defect, not a placeholder**, so `SUPPORT_EMAIL` is audited: `auditConfig` warns while
@@ -212,6 +230,6 @@ npm run dev -- --host 0.0.0.0 --port 5173          # terminal 1
 TOKEN_SIGNING_KEY=local-preview-signing-key-0123456789 ADMIN_EMAIL=admin@store.test \
   npx vite preview --port 5199 --host 0.0.0.0 --strictPort   # terminal 2
 
-BACKUP_PASSPHRASE=… bash scripts/launch-bash.sh     # 198 passed, 1 skipped
+BACKUP_PASSPHRASE=… bash scripts/launch-bash.sh     # 206 passed, 1 skipped
 npx vitest run                                      # 21 files, 204 tests
 ```

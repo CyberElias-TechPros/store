@@ -379,7 +379,29 @@ for POLICY in privacy terms merchant-rules prohibited-items; do
   BODY=$(page_b "$BASE/$POLICY" "$JAR_SHOPPER")
   check "/$POLICY is public and renders for an anonymous visitor" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/$POLICY")"
   contains "/$POLICY has exactly one h1" "$BODY" "<h1"
-  contains "/$POLICY says it is a draft until it is signed off" "$BODY" "Draft for review"
+  # Assert the page matches its declared status rather than asserting "draft":
+  # signing a page off is changing two fields in its document, and that must not
+  # require editing this script. What has to hold either way is that the rendered
+  # page and the source agree — an approved document rendering a draft banner (or
+  # the reverse) is the defect worth catching.
+  SRC_STATUS=$(grep -oE 'status: "(draft|approved)"' "src/modules/content/policies/$POLICY.ts" | head -1 | grep -oE 'draft|approved')
+  check "/$POLICY declares a status in source" "ok" "$([[ "$SRC_STATUS" == "draft" || "$SRC_STATUS" == "approved" ]] && echo ok || echo "none")"
+  if [[ "$SRC_STATUS" == "approved" ]]; then
+    if [[ "$BODY" == *"Draft for review"* ]]; then
+      check "/$POLICY is approved but still renders the draft banner" "no banner" "banner present"
+    else
+      check "/$POLICY renders no draft banner once approved" "no banner" "no banner"
+    fi
+    SRC_DATE=$(grep -oE 'effectiveDate: "[0-9]{4}-[0-9]{2}-[0-9]{2}"' "src/modules/content/policies/$POLICY.ts" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+    contains "/$POLICY states its effective date" "$BODY" "Effective $SRC_DATE"
+  else
+    contains "/$POLICY says it is a draft until it is signed off" "$BODY" "Draft for review"
+    if [[ "$BODY" == *"Effective 2"* ]]; then
+      check "/$POLICY is a draft but claims an effective date" "no date" "date present"
+    else
+      check "/$POLICY claims no effective date while a draft" "no date" "no date"
+    fi
+  fi
   # An unresolved token prints {{brand}} to a customer. The unit test catches the
   # copy; this catches the render path, including the env override.
   if [[ "$BODY" == *"{{"* ]]; then check "/$POLICY has no unresolved template token" "none" "found"; else check "/$POLICY has no unresolved template token" "none" "none"; fi
