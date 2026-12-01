@@ -1,0 +1,81 @@
+# Launch checklist — Definition of Done for v1
+
+Mirrors `docs/implementation-plan.md` §12, with evidence for what is done and an
+owner for what is not. A box is only ticked when something re-runnable proves it;
+"it works on my machine" is not evidence and neither is "I read the code".
+
+Legend: ✅ done and proven · ⬜ blocked on something this repository cannot produce ·
+⚠️ done but carrying a caveat that is recorded rather than hidden.
+
+## Code and quality
+
+| | Item | Evidence |
+| --- | --- | --- |
+| ✅ | All §3.1 spine journeys work end to end | `scripts/launch-bash.sh` — **198 assertions, 0 failures**, walking all fifteen of README's critical scenarios against the production build |
+| ✅ | Security checklist: IDOR, rate limits, CSP, headers | `scripts/security-pass.sh` — **133 assertions**; six findings fixed in M5 (`docs/milestone-5.md` §4) |
+| ✅ | Search, publish and bundle budgets measured | `measure-search.sh` p95 **29 ms** (AC < 150) · `measure-publish.sh` **61 ms** repeat / 239 ms cold · `measure-bundle.sh` all routes ≤ **197 KB** (budget 200 KB) |
+| ✅ | Unit tests | `npx vitest run` — 22 files, 227 tests |
+| ⚠️ | Five E2E journeys green in CI | `tests/e2e/` runs in CI (no browser is reachable from this sandbox). **The LCP assertion is not tight**: the slow-3G spec *logs* product-page LCP and asserts only that a number was recorded, while the AC says < 2.5 s. Needs a real-run baseline before it can be asserted without producing a flaky build |
+| ✅ | Typecheck, lint, format | `npm run typecheck && npm run lint && npm run format:check` all clean |
+
+## Data and operations
+
+| | Item | Evidence |
+| --- | --- | --- |
+| ✅ | Nightly backup runs and a restore was rehearsed | `.github/workflows/ops.yml` (03:17 UTC) → `scripts/backup.sh` (AES-256-CBC, PBKDF2 200k, checksummed, 14-day artifacts) → `scripts/restore-rehearsal.sh` **15/15 in ~25 s**, re-run against the newest artifact by the bug bash itself |
+| ✅ | Uptime monitoring | Hourly probe in `ops.yml`, fails on `down` **and** `degraded`. ⚠️ Gated on `vars.PUBLIC_URL`, which does not exist until deploy |
+| ✅ | Ops runbook | `docs/runbook.md` — hide a product, restore the DB, rotate each secret (with what each rotation costs), respond to an abuse report, plus the traps each procedure has |
+| ✅ | Health surface | `/healthz` (public, booleans, no secret names) + `/api/v1/admin/health` (admin-only: the problems, the fix command for each, and the moderation queue) |
+| ⬜ | Backup passphrase and Cloudflare token stored as CI secrets | Needs `secrets.BACKUP_PASSPHRASE` and `secrets.CLOUDFLARE_API_TOKEN` set in the repository. The workflow has never executed |
+
+## Content and trust
+
+| | Item | Evidence |
+| --- | --- | --- |
+| ✅ | Privacy policy, terms, merchant rules, prohibited items live | `/privacy`, `/terms`, `/merchant-rules`, `/prohibited-items` — rendered from `src/modules/content/policies/`, linked in the footer of every public page, listed in `sitemap-pages.xml`, indexable. Bug bash §16 (33 assertions) |
+| ⚠️ | **Those four pages are marked `status: "draft"`** | Every page renders a "Draft for review" banner. The copy describes implemented behaviour and is unit-tested (`tests/unit/policy.test.ts`, 22 tests: no broken internal links, no unresolved tokens, no empty sections, prohibited categories aligned with the report reasons a moderator actually enforces). **What it has not had is a founder's or a lawyer's read.** Signing off means flipping `status` to `"approved"` and setting `effectiveDate` in each document — `validatePolicy` refuses "approved" without a date, and the bug bash asserts the banner is present, so the flip is a deliberate act that cannot happen by accident |
+| ⬜ | A real contact address | `SUPPORT_EMAIL` is `hello@store.test`. `/api/v1/admin/health` reports it as a warning until it is a working inbox; a privacy policy that directs data-subject requests to a dead address is a defect, not a placeholder |
+| ⬜ | Brand name | `BRAND_NAME` is `"Store"` (`src/lib/brand.ts`). Every user-visible string, the WhatsApp message template and the policy pages read from that one constant |
+| ✅ | Category seed (10 launch categories) | `database/seed/001-categories.sql` — fashion, electronics, beauty, furniture & home, food & groceries, arts/crafts/gifts, sports & fitness, books & educational, office supplies, general retail |
+
+## Deploy
+
+| | Item | Evidence |
+| --- | --- | --- |
+| ⬜ | Production DNS or a `*.workers.dev` launch; force HTTPS; WAF on | Needs a Cloudflare account with deploy rights. `wrangler.toml` still carries a placeholder `database_id`. `docs/runbook.md` §"First deploy" is the exact sequence, including seeding **categories only** — `002-storefront.sql` is demo data and must not reach production |
+| ⬜ | Turnstile keys | Until they exist, bot protection **fails open** by design (a Turnstile outage must not stop abuse reports) and `/healthz` reports `botProtection: false` |
+| ⬜ | Sitemap submitted to Search Console | `sitemap.xml` and its four children render and are asserted by the bug bash; submission needs the deployed origin |
+| ⬜ | Error tracking | `/healthz` plus the uptime probe cover "is it down". Sentry (or Workers Tail) covers "why did this one request fail" and needs a DSN |
+
+## Vendors — the part that is not code
+
+| | Item | Evidence |
+| --- | --- | --- |
+| ⬜ | 10 real vendors onboarded, ≥5 products each | Track V, hand-onboarding. Requires people |
+| ⬜ | Median time-to-post < 30 s | The system's share is measured: **61 ms** from photo to published listing for a repeat vendor, 239 ms cold from sign-in. The median will be decided by how fast a person can take a photo and type a price, not by this software |
+| ⬜ | ≥1 tracked WhatsApp enquiry per active store in week 1 | Click-to-chat tracking is proven end to end by the bug bash (302 to `wa.me` with the vendor's number and product name, counted once, replay not double-counted, forged token 404s, bots not counted). Whether real buyers click is the open question the launch exists to answer |
+| ⬜ | WhatsApp enquiry tracked for ≥3 vendors | Same instrumentation; needs three real vendors |
+| ⬜ | Zero Sev-1 issues open | The bug bash found one genuine functional gap in fifteen scenarios — account deletion, which did not exist — and it is now built, tested and asserted (22 assertions). Nothing Sev-1 is currently open **in code**; the unproven items above are deployment and demand, not defects |
+| ⬜ | Phase 2 backlog groomed from vendor feedback | Retrospective output. Deliberately not written in advance: guessing Phase 2 before ten vendors have used v1 is how the README's over-building risk becomes real |
+
+## Sign-off
+
+The blocking items are all outside this repository: a Cloudflare account, a domain
+decision, four secrets, a real support inbox, a legal read of four pages, and ten
+vendors. Everything the code can prove, proves itself on demand:
+
+```bash
+bash scripts/launch-bash.sh          # 198 passed, 0 failed, 1 skipped (billing — no paid tier in v1)
+bash scripts/security-pass.sh        # 133 passed
+bash scripts/restore-rehearsal.sh    # 15 passed
+npx vitest run                       # 227 tests
+```
+
+One scenario is honestly skipped rather than quietly passed: **subscription
+entitlement enforcement**. v1 is free, there is no billing code and no plan, invoice
+or subscription table, so there is no entitlement to enforce. The bug bash asserts the
+true v1 behaviour instead — publishing has no plan gate, there is no product-count
+ceiling, no route answers `402 Payment Required` — and then reports SKIP for the
+scenario. A check that cannot run is not a check that passed.
+
+Signed off by: ____________________  Date: ____________

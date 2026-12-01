@@ -7,6 +7,8 @@
  * console and the pre-launch checklist can all ask.
  */
 
+import { isPlaceholderSupportEmail, SUPPORT_EMAIL as SUPPORT_EMAIL_DEFAULT } from "./brand";
+
 export type ConfigIssue = {
   key: string;
   /** `critical` means a core journey is broken or silently degraded. */
@@ -17,6 +19,8 @@ export type ConfigIssue = {
 
 export type ConfigEnv = {
   TOKEN_SIGNING_KEY?: string;
+  /** Public contact address; falls back to the constant in `src/lib/brand.ts`. */
+  SUPPORT_EMAIL?: string;
   GMAIL_SMTP_USER?: string;
   GMAIL_SMTP_PASS?: string;
   GMAIL_SMTP_FROM?: string;
@@ -76,6 +80,19 @@ export function auditConfig(env: ConfigEnv, isProduction: boolean): ConfigIssue[
       severity: severity("warning"),
       problem: `${turnstileMissing.join(", ")} not set — public forms accept automated submissions.`,
       fix: "wrangler secret put TURNSTILE_SECRET_KEY   # and TURNSTILE_SITE_KEY",
+    });
+  }
+
+  // The policy pages print a contact address. If it is still the placeholder the
+  // published privacy policy directs people to an inbox that does not exist — a
+  // defect in the page rather than in the code, so warn rather than fail.
+  const support = env.SUPPORT_EMAIL ?? SUPPORT_EMAIL_DEFAULT;
+  if (isPlaceholderSupportEmail(support)) {
+    issues.push({
+      key: "SUPPORT_EMAIL",
+      severity: "warning",
+      problem: `The policy pages publish ${support}, which cannot receive mail, so data-subject requests and abuse appeals have nowhere to land.`,
+      fix: 'wrangler vars put SUPPORT_EMAIL "you@yourdomain"   # or edit src/lib/brand.ts',
     });
   }
 

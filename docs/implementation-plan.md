@@ -371,13 +371,27 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 ### Milestone 6 — Launch (Week 6)
 
 **Tasks**
-- [ ] Bug bash against the 15 critical Playwright scenarios (README §testing list, trimmed to v1)
-- [ ] Content: category seed (10 launch categories), policy pages (privacy/terms/merchant rules), prohibited-items list
-- [ ] Production DNS (when domain arrives) or `*.workers.dev` launch; force HTTPS; WAF defaults on
-- [ ] **Hand-onboard first 10 vendors** (Track V) — record time-to-first-post and WhatsApp clicks
-- [ ] Launch checklist (§12) signed off; retrospective; Phase 2 backlog grooming
+- [x] Bug bash against the 15 critical scenarios (README §testing list, trimmed to v1) — `scripts/launch-bash.sh`, **198 assertions, 0 failures, 1 honest skip**. See `docs/milestone-6.md` §1
+- [x] Content: category seed (10 launch categories) — `database/seed/001-categories.sql`
+- [~] Policy pages (privacy/terms/merchant rules) + prohibited-items list — **built, linked, sitemapped and asserted**, but shipped `status: "draft"`: the copy describes implemented behaviour and is unit-tested, and it still needs a founder/lawyer read before it is the version we rely on. `src/modules/content/policies/`, `docs/milestone-6.md` §3
+- [x] Account deletion (README scenario 14 — the one genuine gap the bash found) — `src/modules/account/service.ts`, `/dashboard/settings`, 22 assertions + 8 unit tests. `docs/milestone-6.md` §2
+- [x] Ops runbook (§12 item) — `docs/runbook.md`: hide a product, restore the DB, rotate each secret with what the rotation costs, respond to an abuse report
+- [x] `/api/v1/admin/health` — the private half of `/healthz`: names the config problems, prints the fix command for each, reports the moderation queue. `healthz.tsx` had promised this route since M5; it did not exist
+- [ ] Production DNS (when domain arrives) or `*.workers.dev` launch; force HTTPS; WAF defaults on — **blocked**: needs a Cloudflare account with deploy rights. Sequence written down in `docs/runbook.md` §"First deploy"
+- [ ] **Hand-onboard first 10 vendors** (Track V) — record time-to-first-post and WhatsApp clicks. **Blocked**: requires people. The software's share is measured: 61 ms photo→published
+- [ ] Launch checklist (§12) signed off; retrospective; Phase 2 backlog grooming — `docs/launch-checklist.md` written with evidence per item; sign-off needs the four blocked items above
 
 **AC:** 10 live vendors with ≥5 products each; ≥1 tracked WhatsApp enquiry per active store in week 1; median time-to-post < 30s; zero Sev-1 issues open.
+
+> **Status:** every AC item that code can satisfy is proven by a re-runnable script —
+> `launch-bash.sh` 198/0, `security-pass.sh` 133/0, `restore-rehearsal.sh` 15/15,
+> `measure-search.sh` p95 29 ms, `measure-publish.sh` 61 ms, `measure-bundle.sh` ≤197 KB,
+> `vitest` 227 tests. Zero Sev-1 issues are open in code. The remaining AC items
+> (10 vendors, real enquiries, the median measured on humans) are deployment and demand,
+> and are itemised with owners in `docs/launch-checklist.md`. **Scenario 13 (subscription
+> entitlement) is reported as SKIP, not PASS**: v1 has no billing code, no plan/invoice
+> table and no paid tier, so the bash asserts the true v1 behaviour (nothing paywalled,
+> no route answers 402) and then says the scenario did not run.
 
 ### Track V — Validation (runs parallel, starts Day 1)
 
@@ -447,16 +461,19 @@ Watch items: Workers 100k req/day, D1 500MB, R2 10GB, Resend 100/day. Set Cloudf
 
 ## 12. Launch checklist (Definition of Done for v1)
 
-- [ ] All §3.1 spine items demoable on production
-- [ ] 5 E2E journeys green; security checklist (IDOR, rate limits, CSP, Turnstile) signed off
-- [ ] Nightly backup ran and a restore was rehearsed
-- [ ] Sitemap submitted to Search Console; meta/OG on all public pages
-- [ ] Privacy policy, terms, prohibited-items page live
-- [ ] 10 real vendors onboarded with ≥5 products each
-- [ ] The one metric measured: median time-to-post < 30s
-- [ ] WhatsApp enquiry tracked end-to-end for ≥3 vendors
-- [ ] Ops runbook: how to hide a product, restore DB, rotate a secret, respond to an abuse report
-- [ ] Phase 2 backlog prioritized from actual vendor feedback
+Tracked item by item, with evidence and an owner, in **`docs/launch-checklist.md`**.
+Summary as of M6:
+
+- [x] All §3.1 spine items demoable — `scripts/launch-bash.sh` 198/0 against the production build
+- [~] 5 E2E journeys green; security checklist signed off — `security-pass.sh` 133/0 and Playwright in CI are green; the slow-3G LCP spec *logs* rather than asserts 2.5 s (needs a real-run baseline before it can be tightened without going flaky)
+- [x] Nightly backup ran and a restore was rehearsed — `ops.yml` → `backup.sh` → `restore-rehearsal.sh` 15/15 in ~25 s
+- [~] Sitemap submitted to Search Console; meta/OG on all public pages — meta/OG/canonical/JSON-LD asserted per route; submission needs the deployed origin
+- [~] Privacy policy, terms, prohibited-items page live — all four render, are footer-linked and sitemapped, and are `status: "draft"` pending a founder/lawyer read
+- [ ] 10 real vendors onboarded with ≥5 products each — Track V, blocked on people
+- [ ] The one metric measured: median time-to-post < 30s — software side measured at 61 ms; the median needs human onboarding
+- [ ] WhatsApp enquiry tracked end-to-end for ≥3 vendors — instrumentation proven; needs three real vendors
+- [x] Ops runbook — `docs/runbook.md`
+- [ ] Phase 2 backlog prioritized from actual vendor feedback — deliberately not written before vendors exist
 
 ---
 

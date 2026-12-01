@@ -33,8 +33,25 @@ describe("auditConfig", () => {
       GMAIL_SMTP_FROM: "a@b.c",
       TURNSTILE_SITE_KEY: "site",
       TURNSTILE_SECRET_KEY: "secret",
+      SUPPORT_EMAIL: "support@real-domain.ng",
     };
     expect(auditConfig(env, true)).toEqual([]);
+  });
+
+  it("warns while the policy pages still publish a placeholder contact address", () => {
+    // A privacy policy that points at an inbox nobody reads is a defect in the
+    // published page, so it is reported rather than shipped silently.
+    const issues = auditConfig({ SUPPORT_EMAIL: "hello@store.test" }, true);
+    const contact = issues.find((i) => i.key === "SUPPORT_EMAIL");
+    expect(contact?.severity).toBe("warning");
+    expect(contact?.problem).toContain("cannot receive mail");
+    // ...and a real address clears that one issue (the missing secrets still
+    // report, which is the point of auditing them individually).
+    expect(
+      auditConfig({ SUPPORT_EMAIL: "support@real-domain.ng" }, true).some(
+        (i) => i.key === "SUPPORT_EMAIL",
+      ),
+    ).toBe(false);
   });
 
   it("calls a missing signing key critical in production, with the exact fix", () => {

@@ -1,6 +1,7 @@
 import { Box, Button, Container, Stack, Typography } from "@mui/material";
 import { Form, Link as RouterLink } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { POLICY_INDEX } from "~/modules/content/policy-index";
 
 /** Compact search box; shared by the header and the homepage hero. */
 export function SearchForm({
@@ -155,9 +156,21 @@ export function SiteFooter() {
   return (
     <Box component="footer" sx={{ borderTop: 1, borderColor: "divider", py: 3, mt: 6 }}>
       <Container maxWidth="lg">
-        <Typography variant="body2" color="text.secondary" align="center">
-          {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
-        </Typography>
+        <Stack spacing={1.5} sx={{ alignItems: "center" }}>
+          {/* A marketplace asking strangers to message each other has to be able
+              to point at its rules from every page, so these are in the footer
+              rather than on a page nobody navigates to. */}
+          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", justifyContent: "center" }}>
+            {POLICY_INDEX.map((policy) => (
+              <Typography key={policy.slug} variant="body2" component="span">
+                <RouterLink to={policy.path}>{policy.shortTitle}</RouterLink>
+              </Typography>
+            ))}
+          </Stack>
+          <Typography variant="body2" color="text.secondary" align="center">
+            {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
+          </Typography>
+        </Stack>
       </Container>
     </Box>
   );

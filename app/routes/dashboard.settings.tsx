@@ -12,11 +12,17 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { eq } from "drizzle-orm";
-import { redirect, useRevalidator, useRouteLoaderData } from "react-router";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { stores } from "~/lib/db/schema";
-import { listStoresForUser } from "~/modules/auth/session";
+import { authoriseDeletion, deleteVendorAccount } from "~/modules/account/service";
+import {
+  clearSessionCookie,
+  listStoresForUser,
+  parseSessionCookie,
+  revokeSession,
+} from "~/modules/auth/session";
 import { CopyButton } from "~/ui/components/CopyButton";
 import { useToast } from "~/ui/components/Toast";
 
@@ -30,13 +36,61 @@ export async function loader(args: LoaderFunctionArgs) {
   const store = rows[0];
   if (!store) throw redirect("/dashboard/onboarding");
   const origin = new URL(args.request.url).origin;
-  return { store, origin };
+  const error = new URL(args.request.url).searchParams.get("error");
+  return { store, origin, error };
+}
+
+/**
+ * The only action on this page: deleting the account. Everything else here goes
+ * through the JSON API, but this one must not — it ends the session, and a
+ * fetch() that clears its own cookie leaves the page in a state React cannot
+ * describe. A document-navigation form post redirects instead.
+ */
+export async function action(args: ActionFunctionArgs) {
+  const { env, db, user } = await requireDashboardUser(args);
+  const form = await args.request.formData();
+  if (form.get("intent") !== "delete-account") {
+    throw new Response("Not found", { status: 404 });
+  }
+
+  // Refuse first, and say why. Checking the typed confirmation before the role
+  // would tell an admin to "type your store slug" when the real answer is that
+  // admins cannot self-delete at all.
+  if (!authoriseDeletion(user).allowed) {
+    return redirect("/dashboard/settings?error=admin");
+  }
+
+  // Confirmation is the store slug, typed by hand. A destructive action that
+  // deletes a vendor's public catalogue should not be one stray click away, and
+  // the slug is the one string they are certain to know.
+  const mine = await listStoresForUser(db, user.id);
+  const confirm = String(form.get("confirm") ?? "").trim();
+  if (!mine[0] || confirm !== mine[0].slug) {
+    return redirect("/dashboard/settings?error=confirm");
+  }
+
+  const outcome = await deleteVendorAccount({ db, media: env.MEDIA, userId: user.id });
+  if (!outcome.ok) {
+    return redirect(`/dashboard/settings?error=${outcome.reason}`);
+  }
+
+  // Revoke the stored session as well as clearing the cookie: a copy of the
+  // cookie taken before this moment must stop working now.
+  await revokeSession(db, parseSessionCookie(args.request.headers.get("cookie")));
+  const secure = new URL(args.request.url).protocol === "https:";
+  return redirect("/login?deleted=1", {
+    headers: { "Set-Cookie": clearSessionCookie({ secure }) },
+  });
 }
 
 type ApiBody = { success: boolean; error?: { message: string } };
 
 export default function Settings() {
-  const { store, origin } = useRouteLoaderData("routes/dashboard.settings") as {
+  const {
+    store,
+    origin,
+    error: actionError,
+  } = useRouteLoaderData("routes/dashboard.settings") as {
     store: {
       id: string;
       slug: string;
@@ -47,6 +101,7 @@ export default function Settings() {
       logoKey: string | null;
     };
     origin: string;
+    error: string | null;
   };
   const revalidator = useRevalidator();
   const { show } = useToast();
@@ -235,6 +290,54 @@ export default function Settings() {
                 Print the QR code on packaging and business cards.
               </Typography>
             </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card variant="outlined" sx={{ borderColor: "error.main" }}>
+        <CardContent>
+          <Stack spacing={2}>
+            <Box>
+              <Typography variant="subtitle2" color="error" gutterBottom>
+                Delete your account
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Removes your store, every product and all of its photos from the site, then signs
+                you out. Your email address is erased. Click counts and any moderation record stay
+                as anonymous totals, because those are records about the marketplace rather than
+                about you. This cannot be undone.
+              </Typography>
+            </Box>
+            {actionError === "confirm" ? (
+              <Alert severity="error">
+                Type <strong>{store.slug}</strong> exactly to confirm.
+              </Alert>
+            ) : null}
+            {actionError === "admin" ? (
+              <Alert severity="error">
+                Admin accounts cannot delete themselves — another admin has to remove yours, so the
+                moderation history keeps a valid actor.
+              </Alert>
+            ) : null}
+            <Form method="post">
+              <input type="hidden" name="intent" value="delete-account" />
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={2}
+                sx={{ alignItems: { sm: "flex-end" } }}
+              >
+                <TextField
+                  name="confirm"
+                  label={`Type ${store.slug} to confirm`}
+                  size="small"
+                  autoComplete="off"
+                  sx={{ flexGrow: 1 }}
+                />
+                <Button type="submit" color="error" variant="outlined">
+                  Delete my account
+                </Button>
+              </Stack>
+            </Form>
           </Stack>
         </CardContent>
       </Card>

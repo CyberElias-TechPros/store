@@ -10,6 +10,8 @@ interface Env {
   GMAIL_SMTP_FROM?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  /** Overrides the public contact address printed on the policy pages. */
+  SUPPORT_EMAIL?: string;
   /**
    * Dev-only: this email is promoted to admin on first sign-in so the
    * moderation console can be reached without editing the database by hand.

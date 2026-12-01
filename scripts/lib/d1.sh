@@ -159,6 +159,11 @@ d1_purge_fixtures() {
   work=$(mktemp -d)
   sqlfile="$work/purge.sql"
   [[ -n "$persist" ]] && extra=(--persist-to "$persist")
+  # Remove the previous result first. Without this, a purge that fails (D1
+  # rejects a LIKE pattern over ~50 characters with "LIKE or GLOB pattern too
+  # complex") leaves the caller grading its assertions against the last
+  # successful run's counts — which read as PASS.
+  rm -f "$out"
 
   python3 -c '
 import sys
