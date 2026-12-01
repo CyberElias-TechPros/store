@@ -1,6 +1,6 @@
 import { Link as RouterLink } from "react-router";
-import { BRAND_NAME } from "~/lib/brand";
 import { ArrowLeftIcon, HomeIcon, SearchIcon } from "./icons";
+import { Wordmark } from "./SiteHeader";
 
 /**
  * Shared error/404 page.
@@ -30,15 +30,10 @@ export function ErrorPage({
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-7xl items-center gap-2.5 px-4 py-3 sm:px-6">
           <RouterLink to="/" className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-xl bg-ink text-wa">
-              <HomeIcon className="size-4.5" aria-hidden="true" />
-            </span>
-            <span className="font-display text-xl font-extrabold tracking-tight text-ink">
-              {BRAND_NAME}
-              {/* The full stop is the brand's, and on paper it is `green` — the
-                  same treatment the wordmark uses in the header and footer. */}
-              <span className="text-green">.</span>
-            </span>
+            {/* The same lockup the header draws, not a second hand-rolled
+                wordmark: the error page is exactly where a copied mark drifts
+                first, because nobody reviews it. */}
+            <Wordmark tone="light" />
           </RouterLink>
         </div>
       </header>
@@ -66,7 +61,7 @@ export function ErrorPage({
             to="/"
             className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-paper transition-colors hover:bg-ink-2"
           >
-            <HomeIcon className="size-4 text-wa" aria-hidden="true" />
+            <HomeIcon className="size-4 text-paper" aria-hidden="true" />
             Back to the marketplace
           </RouterLink>
           <RouterLink

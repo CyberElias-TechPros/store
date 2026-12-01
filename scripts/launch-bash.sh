@@ -863,7 +863,8 @@ echo "== 22. The brand is ours, and the money warnings travel =="
 ASSETS=$(python3 scripts/design-tokens.py assets)
 check "no brand asset paints the chat hue" "0" \
   "$(printf '%s' "$ASSETS" | grep -oE 'wa_pixels [0-9]+' | cut -d' ' -f2)"
-check "every committed identity raster was scanned" "5" \
+check "every committed identity raster was scanned" \
+  "$(ls public/*.png | grep -vc 'og-image.png')" \
   "$(printf '%s' "$ASSETS" | grep -oE 'files [0-9]+' | cut -d' ' -f2)"
 
 # The warnings are read out of the module that owns them, exactly as §21 reads

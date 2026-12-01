@@ -1,28 +1,43 @@
 #!/usr/bin/env python3
 """
-Regenerate every brand asset from one description of the mark.
+Derive every brand asset from the master logo raster.
 
-    python3 scripts/make-logo.py            # writes public/*.png + favicon.ico
+    python3 scripts/make-logo.py   # writes public/*.png, public/logo-lockup*.png, favicon.ico
 
 Why this script exists
 ----------------------
 The logo used to be a WhatsApp glyph. It is not ours: WhatsApp is a trademark of
 WhatsApp LLC / Meta Platforms, and a marketplace whose favicon is somebody else's
 logo is a takedown waiting to happen — worse, it implies an affiliation that does
-not exist. The mark is now a shopping bag carrying the wordmark, drawn here.
+not exist. The mark is now the brand's own: an orange shopping bag carrying a
+white B, navy handles, the "Bizz" wordmark with an orange dot, a spark and a
+swoosh — supplied as one master raster in brand/bizz-logo-master.png.
 
-The WhatsApp glyph still appears in the product, and deliberately so: next to
-"Order on WhatsApp" it names the destination, which is nominative use, not a
-brand claim. It appears nowhere in the identity — no favicon, no manifest icon,
-no og image, no wordmark tile.
+The master is the source of truth and this script is the only hand that touches
+the served copies. It derives, from that one file:
 
-Assets are generated, not committed-by-hand: an image nobody can reproduce is an
-image that drifts the first time somebody recolours the palette. The palette
-literals below are the same values as app/app.css @theme, and §20 of
-scripts/launch-bash.sh compares the built CSS against those tokens.
+  * two lockups at a fixed 96 px height — navy wordmark for paper backgrounds
+    (logo-lockup.png) and the same lockup with the navy recoloured to paper for
+    ink backgrounds (logo-lockup-light.png). The header and footer sit on ink,
+    the sign-in page on paper; one prop picks the variant.
+  * five icon tiles (32/48/180/192/512, the last maskable) carrying the bag
+    component alone on a paper tile — a wordmark under ~20 px cap height is a
+    smudge, and the bag with its white B is the part that survives 16 px.
+  * favicon.ico at 16/32/48 from the same tiles.
+  * og-image.png, the 1200x630 social card: the light lockup on the ink wash,
+    the approved tagline, and the wa-green "Chat to buy on WhatsApp" pill. The
+    pill stays because it names where the tap goes — nominative use of a
+    third-party name, not our brand colour; §22 of scripts/launch-bash.sh
+    excludes the card from the chat-hue scan by name, for exactly that reason.
 
-Dependencies: Pillow (`pip install pillow`) and the variable font the app already
-ships in node_modules, converted from woff2 on the fly (fonttools + brotli).
+Recolouring rule for the light variant: a pixel is "navy" when it is dark and
+blue-dominant (b > r+12, b > g+8, sum < 430). That catches the wordmark, the
+handles and their antialiased edges, and leaves the orange, the white B and the
+partial-alpha fringe alone.
+
+Dependencies: Pillow (`pip install --break-system-packages pillow`) and, for the
+card's type, the variable font the app ships in node_modules, converted from
+woff2 on the fly (fonttools + brotli).
 """
 
 from __future__ import annotations
@@ -37,6 +52,7 @@ except ImportError:  # pragma: no cover - environment guard
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
+MASTER = ROOT / "brand" / "bizz-logo-master.png"
 FONT_WOFF2 = (
     ROOT
     / "node_modules/@fontsource-variable/bricolage-grotesque/files"
@@ -46,18 +62,20 @@ FONT_WOFF2 = (
 # ── Palette. Mirrors app/app.css @theme; §20 gates the CSS side. ──────────
 INK = "#0b241c"
 INK_LIFT = "#0f4a3a"  # the og gradient's second stop
-PAPER = "#f2efe6"
-GREEN = "#0e6b4a"
+PAPER = (242, 239, 230)
 WA = "#25d366"
 
-WORDMARK = "Bizz"
+# The saved lockup height. SiteHeader.tsx hard-codes the matching intrinsic
+# width/height attributes so the browser knows the aspect ratio before the
+# fetch — keep the two in step (the script prints what it saved).
+LOCKUP_H = 96
 
 
 def load_font(size: int) -> ImageFont.FreeTypeFont:
     """Bricolage Grotesque at its heaviest weight — the app's display face.
 
     The variable font ships as woff2, which FreeType will not read, so it is
-    converted to ttf once per run and cached in a temp file next to the build.
+    converted to ttf once per run and cached next to the build.
     """
     ttf = ROOT / ".arena" / "bricolage-wght.ttf"
     if not ttf.exists():
@@ -70,8 +88,6 @@ def load_font(size: int) -> ImageFont.FreeTypeFont:
         font.flavor = None
         font.save(str(ttf))
     loaded = ImageFont.truetype(str(ttf), size)
-    # wght axis defaults to 800 (extrabold) in this file; set it explicitly so a
-    # future re-export with a different default cannot quietly thin the logo.
     try:
         loaded.set_variation_by_axes([800])
     except (AttributeError, OSError):
@@ -84,152 +100,138 @@ def text_size(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont
     return right - left, bottom - top, left, top
 
 
-def rounded_polygon(
-    draw: ImageDraw.ImageDraw,
-    points: list[tuple[float, float]],
-    radius: float,
-    fill: str,
-    steps: int = 24,
-) -> None:
-    """A filled polygon with rounded corners.
+def load_master() -> Image.Image:
+    """The master raster, cropped to its own alpha so every derived asset shares
+    one coordinate frame. The master ships with transparency already; cropping
+    the empty margin is what makes the tile padding arithmetic honest.
 
-    Pillow has `rounded_rectangle` and nothing else, but a bag tapers — a
-    straight-sided rectangle reads as a box. So: walk the outline, and at every
-    vertex replace the corner with an arc sampled between the two tangent
-    points. The inscribed-circle centre sits on the angle bisector at
-    r / sin(half-angle), which is the whole of the geometry here.
+    The master also ships with a soft grey drop-shadow under the bag, drawn for
+    a white page. On a paper tile it is a smudge and on an ink header it is a
+    hole, so it goes. Colour alone cannot name it — the shadow is lighter than
+    the navy and desaturated like the white B and the paper wordmark — but the
+    lockup is a handful of disconnected shapes, and the shadow is the only
+    component whose pixels are all grey. So: label the connected components of
+    the alpha mask and drop every component whose mean saturation says "grey".
+    The bag (orange), the spark, the swoosh, the dot and the navy wordmark all
+    survive on their colour; the white B survives by being inside the bag.
     """
-    import math
-
-    n = len(points)
-    outline: list[tuple[float, float]] = []
-    for i in range(n):
-        v = points[i]
-        p = points[i - 1]
-        nx = points[(i + 1) % n]
-        u = (p[0] - v[0], p[1] - v[1])
-        w = (nx[0] - v[0], nx[1] - v[1])
-        lu = math.hypot(*u)
-        lw = math.hypot(*w)
-        u = (u[0] / lu, u[1] / lu)
-        w = (w[0] / lw, w[1] / lw)
-        cos2 = max(-1.0, min(1.0, u[0] * w[0] + u[1] * w[1]))
-        phi = math.acos(cos2) / 2
-        if phi < 1e-6 or phi > math.pi / 2 - 1e-6:
-            outline.append(v)
-            continue
-        r = min(radius, lu / 2, lw / 2)
-        t1 = (v[0] + u[0] * r, v[1] + u[1] * r)
-        t2 = (v[0] + w[0] * r, v[1] + w[1] * r)
-        d = r / math.sin(phi)
-        bx, by = u[0] + w[0], u[1] + w[1]
-        lb = math.hypot(bx, by)
-        c = (v[0] + bx / lb * d, v[1] + by / lb * d)
-        a1 = math.atan2(t1[1] - c[1], t1[0] - c[0])
-        a2 = math.atan2(t2[1] - c[1], t2[0] - c[0])
-        delta = a2 - a1
-        while delta > math.pi:
-            delta -= 2 * math.pi
-        while delta < -math.pi:
-            delta += 2 * math.pi
-        for s in range(steps + 1):
-            a = a1 + delta * s / steps
-            outline.append((c[0] + r * math.cos(a), c[1] + r * math.sin(a)))
-    draw.polygon(outline, fill=fill)
-
-
-def draw_bag(
-    draw: ImageDraw.ImageDraw,
-    box: tuple[float, float, float, float],
-    body_fill: str,
-    accent: str,
-    word: str | None,
-) -> None:
-    """The mark: a shopping bag, front-on, with the wordmark on its face.
-
-    Drawn from proportions of the box rather than absolute pixels so the same
-    function serves a 16 px favicon and a 400 px og mark.
-    """
-    x0, y0, x1, y1 = box
-    w = x1 - x0
-    h = y1 - y0
-
-    # Handle: the top half of a ring, sitting above the body.
-    handle_w = w * 0.40
-    handle_h = h * 0.34
-    hx0 = x0 + (w - handle_w) / 2
-    hy0 = y0
-    stroke = max(2.0, w * 0.075)
-    draw.arc(
-        [hx0, hy0, hx0 + handle_w, hy0 + handle_h * 2],
-        start=180,
-        end=360,
-        fill=body_fill,
-        width=int(round(stroke)),
-    )
-
-    # Body: a tapered bag (wider at the top than the base reads as a bag, not a
-    # box) with rounded corners.
-    top_y = y0 + handle_h
-    inset = w * 0.045
-    body = [
-        (x0, top_y),
-        (x1, top_y),
-        (x1 - inset, y1),
-        (x0 + inset, y1),
-    ]
-    radius = w * 0.10
-    rounded_polygon(draw, body, radius=radius, fill=body_fill)
-
-    # The fold line under the rim: one detail that makes it read as paper bag.
-    fold_y = top_y + h * 0.085
-    draw.line(
-        [(x0 + w * 0.06, fold_y), (x1 - w * 0.06, fold_y)],
-        fill=accent,
-        width=max(1, int(round(h * 0.018))),
-    )
-
-    if not word:
-        return
-    font = load_font(int(h * 0.30))
-    # Fit the word inside the bag face, shrinking rather than overflowing.
-    for _ in range(24):
-        tw, th, ox, oy = text_size(draw, word, font)
-        if tw <= w * 0.68:
+    if not MASTER.exists():
+        sys.exit(f"missing master logo: {MASTER}")
+    im = Image.open(MASTER).convert("RGBA")
+    px = im.load()
+    w, h = im.size
+    mask = im.getchannel("A").point(lambda a: 255 if a > 8 else 0)
+    label = 100
+    while True:
+        # getbbox would see the already-labelled components too, so look at a
+        # mask of what is still unlabelled; tobytes().find() seeds in C instead
+        # of a getpixel walk across the whole canvas.
+        rem = mask.point(lambda v: 255 if v == 255 else 0)
+        box = rem.getbbox()
+        if not box:
             break
-        font = load_font(int(font.size * 0.92))
-    tw, th, ox, oy = text_size(draw, word, font)
-    draw.text(
-        (x0 + (w - tw) / 2 - ox, top_y + (y1 - top_y - th) / 2 - oy + h * 0.02),
-        word,
-        font=font,
-        fill=accent,
-    )
+        data = rem.crop(box).tobytes()
+        i = data.find(b"\xff")
+        if i < 0:
+            break
+        stride = box[2] - box[0]
+        seed = (box[0] + i % stride, box[1] + i // stride)
+        ImageDraw.floodfill(mask, seed, label, thresh=0)
+        comp = mask.point(lambda v, l=label: 255 if v == l else 0)
+        cb = comp.getbbox()
+        area = comp.crop(cb).histogram()[255]
+        if area < 300:
+            # Antialiasing confetti beside a real shape: too small to be a
+            # design element, and harmless left in place.
+            label += 1
+            continue
+        sat_sum = lum_sum = n = 0
+        for y in range(cb[1], cb[3], 2):
+            for x in range(cb[0], cb[2], 2):
+                if comp.getpixel((x, y)) != 255:
+                    continue
+                r, g, b, a = px[x, y]
+                sat_sum += max(r, g, b) - min(r, g, b)
+                lum_sum += (r + g + b) / 3
+                n += 1
+        if n and sat_sum / n < 25 and lum_sum / n > 140:
+            for y in range(cb[1], cb[3]):
+                for x in range(cb[0], cb[2]):
+                    if comp.getpixel((x, y)) == 255:
+                        r, g, b, a = px[x, y]
+                        px[x, y] = (r, g, b, 0)
+            mask = im.getchannel("A").point(lambda a: 255 if a > 8 else 0)
+        label += 1
+        if label > 400:  # a master with four hundred shapes is not this master
+            sys.exit("too many components in the master logo; shadow rule misfired")
+    bbox = mask.getbbox()
+    if not bbox:
+        sys.exit("master logo has no opaque pixels")
+    return im.crop(bbox)
 
 
-def tile(size: int, word: str | None, maskable: bool = False) -> Image.Image:
-    """An icon on an ink tile. `maskable` keeps the mark inside the safe zone."""
-    ss = 4  # supersample, then downscale: rounded corners and arcs stay smooth
-    S = size * ss
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
+def light_variant(lockup: Image.Image) -> Image.Image:
+    """The same lockup for ink backgrounds: navy becomes paper.
 
-    radius = S * (0.28 if maskable else 0.22)
-    draw.rounded_rectangle([0, 0, S - 1, S - 1], radius=radius, fill=INK)
+    Done per pixel rather than by hue rotation because the lockup is exactly two
+    inks — orange and navy — plus white, and "the dark ink, but paper" is a
+    sentence a hue rotation cannot say.
+    """
+    out = lockup.copy()
+    px = out.load()
+    w, h = out.size
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a and b > r + 12 and b > g + 8 and r + g + b < 430:
+                px[x, y] = (PAPER[0], PAPER[1], PAPER[2], a)
+    return out
 
-    # A maskable icon is cropped to a circle by launchers, so the mark has to sit
-    # inside the central 80%: pad it further than a plain icon.
-    pad = 0.20 if maskable else 0.155
-    span = S * (1 - 2 * pad)
-    box = (
-        S * pad,
-        S * pad + span * 0.045,
-        S * pad + span,
-        S * pad + span * 0.045 + span * 0.94,
-    )
-    draw_bag(draw, box, body_fill=PAPER, accent=GREEN, word=word)
 
-    return img.resize((size, size), Image.LANCZOS)
+def bag_component(lockup: Image.Image) -> Image.Image:
+    """Just the bag (handles included), for the icon tiles.
+
+    The lockup is four disconnected shapes — bag, spark dashes, wordmark,
+    swoosh — so a flood fill from one orange pixel inside the bag isolates
+    exactly the component the tiles want, without any coordinate guessing that
+    would break the day the master is redrawn.
+    """
+    w, h = lockup.size
+    px = lockup.load()
+    seed = None
+    for y in range(h // 2, h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 200 and r > 200 and g < 170 and b < 120:
+                seed = (x, y)
+                break
+        if seed:
+            break
+    if not seed:
+        sys.exit("could not find the bag in the master logo")
+    mask = lockup.getchannel("A").point(lambda a: 255 if a > 8 else 0)
+    ImageDraw.floodfill(mask, seed, 128, thresh=0)
+    comp = mask.point(lambda v: 255 if v == 128 else 0)
+    out = lockup.copy()
+    out.putalpha(comp)
+    return out.crop(comp.getbbox())
+
+
+def tile(size: int, bag: Image.Image, maskable: bool = False) -> Image.Image:
+    """The bag on an opaque paper tile. Opaque because launchers (iOS, Android)
+    put transparent icons on black, and a black square is not our brand."""
+    img = Image.new("RGBA", (size, size), (*PAPER, 255))
+    pad = 0.20 if maskable else 0.10  # maskable icons get cropped to a circle
+    span = size * (1 - 2 * pad)
+    ratio = min(span / bag.width, span / bag.height)
+    bw, bh = max(1, round(bag.width * ratio)), max(1, round(bag.height * ratio))
+    img.alpha_composite(bag.resize((bw, bh), Image.LANCZOS), ((size - bw) // 2, (size - bh) // 2))
+    return img
+
+
+def lockup_at(lockup: Image.Image, height: int = LOCKUP_H) -> Image.Image:
+    ratio = height / lockup.height
+    return lockup.resize((round(lockup.width * ratio), height), Image.LANCZOS)
 
 
 def wrap(
@@ -251,73 +253,6 @@ def wrap(
     return lines
 
 
-def og_image() -> Image.Image:
-    """1200x630: the mark, the promise, the address of the chat.
-
-    Copy is the card the launch review approved ("List once, sell
-    continuously."); what changed is the mark, which is now ours. The wa-green
-    pill stays, because it names where the tap goes — nominative use of a
-    third-party name, not our brand colour.
-    """
-    W, H = 1200, 630
-    ss = 2
-    SW, SH = W * ss, H * ss
-    img = Image.new("RGBA", (SW, SH), INK)
-    draw = ImageDraw.Draw(img)
-
-    # The green wash the previous card carried, kept so the share preview stays
-    # recognisable in a chat thread while the mark changes.
-    for i in range(SH):
-        t = i / SH
-        draw.line([(0, i), (SW, i)], fill=_mix(INK_LIFT, INK, t**0.85))
-
-    mark = int(SH * 0.56)
-    bag = Image.new("RGBA", (mark, mark), (0, 0, 0, 0))
-    bdraw = ImageDraw.Draw(bag)
-    draw_bag(bdraw, (0, mark * 0.04, mark, mark * 0.98), PAPER, GREEN, WORDMARK)
-    img.alpha_composite(bag, (int(SW * 0.07), int((SH - mark) / 2)))
-
-    col_x = int(SW * 0.42)
-    col_w = SW * 0.51
-
-    name_font = load_font(int(SH * 0.155))
-    draw.text((col_x, int(SH * 0.13)), WORDMARK, font=name_font, fill=PAPER)
-    nw = text_size(draw, WORDMARK, name_font)[0]
-    # The full stop is the brand's one green accent, exactly as the header
-    # draws it.
-    draw.text(
-        (col_x + nw + int(SW * 0.004), int(SH * 0.13)), ".", font=name_font, fill=GREEN
-    )
-
-    y = int(SH * 0.13) + int(SH * 0.19)
-    tag_font = load_font(int(SH * 0.052))
-    for line in wrap(draw, "List once, sell continuously.", tag_font, col_w):
-        draw.text((col_x, y), line, font=tag_font, fill=PAPER)
-        y += int(SH * 0.072)
-
-    y += int(SH * 0.02)
-    sub_font = load_font(int(SH * 0.033))
-    for line in wrap(
-        draw, "A searchable, permanent online store for WhatsApp vendors.", sub_font, col_w
-    ):
-        draw.text((col_x, y), line, font=sub_font, fill="#f2efe6b8")
-        y += int(SH * 0.048)
-
-    pill_font = load_font(int(SH * 0.036))
-    label = "Chat to buy on WhatsApp"
-    pw, ph, _, _ = text_size(draw, label, pill_font)
-    pad_x, pad_y = int(SH * 0.030), int(SH * 0.018)
-    py = int(SH * 0.80)
-    draw.rounded_rectangle(
-        [col_x, py, col_x + pw + pad_x * 2, py + ph + pad_y * 2],
-        radius=(ph + pad_y * 2) / 2,
-        fill=WA,
-    )
-    draw.text((col_x + pad_x, py + pad_y - int(ph * 0.10)), label, font=pill_font, fill=INK)
-
-    return img.resize((W, H), Image.LANCZOS)
-
-
 def _mix(a: str, b: str, t: float) -> tuple[int, int, int, int]:
     ar, ag, ab = (int(a[i : i + 2], 16) for i in (1, 3, 5))
     br, bg, bb = (int(b[i : i + 2], 16) for i in (1, 3, 5))
@@ -329,29 +264,92 @@ def _mix(a: str, b: str, t: float) -> tuple[int, int, int, int]:
     )
 
 
+def og_image(lockup_light: Image.Image) -> Image.Image:
+    """1200x630: the lockup on the ink wash, the promise, the address of the chat.
+
+    Copy is the card the launch review approved ("List once, sell
+    continuously."); the mark is the brand's own. Centre-stacked because the
+    lockup already carries the name — a left column would set the name twice.
+    """
+    W, H = 1200, 630
+    ss = 2
+    SW, SH = W * ss, H * ss
+    img = Image.new("RGBA", (SW, SH), INK)
+    draw = ImageDraw.Draw(img)
+
+    for i in range(SH):
+        t = i / SH
+        draw.line([(0, i), (SW, i)], fill=_mix(INK_LIFT, INK, t**0.85))
+
+    mark_h = int(SH * 0.40)
+    ratio = mark_h / lockup_light.height
+    mark = lockup_light.resize((round(lockup_light.width * ratio), mark_h), Image.LANCZOS)
+    mark_y = int(SH * 0.10)
+    img.alpha_composite(mark, ((SW - mark.width) // 2, mark_y))
+
+    y = mark_y + mark_h + int(SH * 0.055)
+    tag_font = load_font(int(SH * 0.055))
+    for line in wrap(draw, "List once, sell continuously.", tag_font, SW * 0.84):
+        tw = text_size(draw, line, tag_font)[0]
+        draw.text(((SW - tw) // 2, y), line, font=tag_font, fill="#f2efe6")
+        y += int(SH * 0.075)
+
+    y += int(SH * 0.012)
+    sub_font = load_font(int(SH * 0.033))
+    for line in wrap(
+        draw, "A searchable, permanent online store for WhatsApp vendors.", sub_font, SW * 0.80
+    ):
+        tw = text_size(draw, line, sub_font)[0]
+        draw.text(((SW - tw) // 2, y), line, font=sub_font, fill="#f2efe6b8")
+        y += int(SH * 0.048)
+
+    pill_font = load_font(int(SH * 0.036))
+    label = "Chat to buy on WhatsApp"
+    pw, ph, _, _ = text_size(draw, label, pill_font)
+    pad_x, pad_y = int(SH * 0.030), int(SH * 0.018)
+    py = int(SH * 0.84)
+    px0 = (SW - (pw + pad_x * 2)) // 2
+    draw.rounded_rectangle(
+        [px0, py, px0 + pw + pad_x * 2, py + ph + pad_y * 2],
+        radius=(ph + pad_y * 2) / 2,
+        fill=WA,
+    )
+    draw.text((px0 + pad_x, py + pad_y - int(ph * 0.10)), label, font=pill_font, fill=INK)
+
+    return img.resize((W, H), Image.LANCZOS)
+
+
 def main() -> None:
     PUBLIC.mkdir(exist_ok=True)
     written: list[str] = []
 
-    # Small sizes carry the bag alone: a wordmark under ~20 px cap height is a
-    # smudge, and a smudge is worse than a clean silhouette.
+    lockup_dark = load_master()
+    lockup_light = light_variant(lockup_dark)
+    bag = bag_component(lockup_dark)
+
+    dark = lockup_at(lockup_dark)
+    light = lockup_at(lockup_light)
+    dark.save(PUBLIC / "logo-lockup.png", "PNG", optimize=True)
+    light.save(PUBLIC / "logo-lockup-light.png", "PNG", optimize=True)
+    written.append(f"logo-lockup.png {dark.width}×{dark.height} (navy, for paper)")
+    written.append(f"logo-lockup-light.png {light.width}×{light.height} (paper, for ink)")
+    print(f"# SiteHeader intrinsic size: width={dark.width} height={dark.height}")
+
     sizes = {
-        "icon-32.png": (32, None, False),
-        "favicon-48.png": (48, None, False),
-        "apple-touch-icon.png": (180, WORDMARK, False),
-        "favicon-192.png": (192, WORDMARK, False),
-        "favicon-512.png": (512, WORDMARK, True),
+        "icon-32.png": (32, False),
+        "favicon-48.png": (48, False),
+        "apple-touch-icon.png": (180, False),
+        "favicon-192.png": (192, False),
+        "favicon-512.png": (512, True),
     }
-    for name, (size, word, maskable) in sizes.items():
-        out = PUBLIC / name
-        tile(size, word, maskable).save(out, "PNG", optimize=True)
+    for name, (size, maskable) in sizes.items():
+        tile(size, bag, maskable).save(PUBLIC / name, "PNG", optimize=True)
         written.append(f"{name} {size}×{size}{' maskable' if maskable else ''}")
 
-    og_image().save(PUBLIC / "og-image.png", "PNG", optimize=True)
+    og_image(lockup_light).save(PUBLIC / "og-image.png", "PNG", optimize=True)
     written.append("og-image.png 1200×630")
 
-    # favicon.ico: the three sizes browsers actually ask for, in one file.
-    ico = [tile(s, None).convert("RGBA") for s in (16, 32, 48)]
+    ico = [tile(s, bag) for s in (16, 32, 48)]
     ico[0].save(
         PUBLIC / "favicon.ico",
         format="ICO",

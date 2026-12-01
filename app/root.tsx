@@ -45,6 +45,9 @@ export const links = () => [
   { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon-192.png" },
   { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
   { rel: "manifest", href: "/site.webmanifest" },
+  // The header lockup is the largest paint on every storefront page; fetching
+  // it with the document instead of after layout keeps the bar from shifting.
+  { rel: "preload", as: "image", href: "/logo-lockup-light.png" },
 ];
 
 /**

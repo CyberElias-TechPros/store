@@ -11,10 +11,11 @@ gaps and pretending otherwise is how launch checklists rot.
 
 - **The mark is ours.** The header tile, sign-in tile, favicon set, manifest
   icons and og card used to carry a WhatsApp glyph; WhatsApp is Meta's
-  trademark. The mark is now a shopping bag carrying the wordmark, drawn in
-  `src/ui/components/icons.tsx` (`BagMarkIcon`) and rasterised by
-  `scripts/make-logo.py`. `design-tokens.py assets` decodes every identity
-  raster with the stdlib and §22 fails if one pixel of the chat hue returns.
+  trademark. The mark is now the brand's own lockup — master raster in
+  `brand/bizz-logo-master.png`, every served asset derived from it by
+  `scripts/make-logo.py` (two lockup variants, five tiles, the ico, the og
+  card). `design-tokens.py assets` decodes every identity raster with the
+  stdlib and §22 fails if one pixel of the chat hue returns.
 - **Nominative use is stated, not assumed.** The WhatsApp name and glyph remain
   next to chat actions only, and `TRADEMARK_NOTICE`
   (`src/modules/content/safety.ts`) renders in every footer.

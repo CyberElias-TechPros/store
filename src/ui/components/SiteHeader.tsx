@@ -5,7 +5,7 @@ import { POLICY_INDEX } from "~/modules/content/policy-index";
 import { cx } from "~/ui/cx";
 import { TrademarkNotice } from "./SafetyNotice";
 import { PLATFORM_NOT_A_PARTY } from "~/modules/content/safety";
-import { BagMarkIcon, SearchIcon, StoreIcon } from "./icons";
+import { SearchIcon, StoreIcon } from "./icons";
 
 /**
  * Shared chrome for every public page — Market OS.
@@ -108,42 +108,29 @@ export function SearchForm({
   );
 }
 
-/** The wordmark: the brand name with a wa-green full stop, on an ink chip that
- *  carries the one glyph the product is actually about. */
 /**
- * The brand lockup: the bag tile plus the wordmark.
+ * The brand lockup: bag, wordmark, spark and swoosh — one raster, two inks.
  *
- * Exported because two screens draw it (the storefront header and the sign-in
- * page), and a wordmark that exists twice is a wordmark that drifts — the
- * sign-in page kept its own copy through a whole redesign and still painted the
- * tile with the chat hue after the hue rules changed.
+ * scripts/make-logo.py derives both variants from brand/bizz-logo-master.png at
+ * a fixed 96 px height: the navy wordmark for paper surfaces, and the same
+ * lockup with the navy recoloured to paper for ink surfaces. `tone` names the
+ * surface it sits on, as it always has — the header and footer are ink, the
+ * sign-in page and the error page are paper.
  *
- * The tile is paper-on-ink or ink-on-paper: the mark no longer borrows wa-green,
- * because wa-green means "this opens a chat" and a logo opens nothing. That
- * retired the last sanctioned exception to the reserved-hue rule; §20 now fails
- * on any solid chat-green surface that is not a bubble or a pill.
+ * The width/height attributes are the intrinsic size the script saves (it
+ * prints them on every run); they let the browser reserve the box before the
+ * fetch, so the header never shifts. If the script prints a different pair,
+ * update them here.
  */
 export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
   return (
-    <span className="flex shrink-0 items-center gap-2.5">
-      <span
-        className={cx(
-          "grid size-9 place-items-center rounded-xl",
-          tone === "dark" ? "bg-paper text-green" : "bg-ink text-paper",
-        )}
-      >
-        <BagMarkIcon className="size-5" aria-hidden="true" />
-      </span>
-      <span
-        className={cx(
-          "font-display text-xl font-extrabold tracking-tight",
-          tone === "dark" ? "text-paper" : "text-ink",
-        )}
-      >
-        {BRAND_NAME}
-        <span className="text-green">.</span>
-      </span>
-    </span>
+    <img
+      src={tone === "dark" ? "/logo-lockup-light.png" : "/logo-lockup.png"}
+      width={237}
+      height={96}
+      alt={BRAND_NAME}
+      className="h-9 w-auto shrink-0"
+    />
   );
 }
 

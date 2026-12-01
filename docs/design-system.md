@@ -91,32 +91,47 @@ marker. The consequences, all of them enforced by a gate:
 - Text on a wa surface is `wa-ink`. `text-ink` on `bg-wa` is 14.23:1 of the wrong
   relationship: maximum contrast, wrong meaning.
 - **No exceptions.** There used to be one: the wordmark tile wore the chat hue
-  while it carried the WhatsApp glyph. The mark is now a shopping bag of our own
-  drawing (`BagMarkIcon`, rasters from `scripts/make-logo.py`), the tile is paper
-  on ink (ink on paper), and §20 fails on *any* solid wa surface that is not a
-  bubble or a pill. Retiring an exception is better than scoping it.
+  while it carried the WhatsApp glyph. The mark is now the brand's own lockup —
+  an orange bag, a navy wordmark — served as a raster and carrying no chat hue
+  at all, and §20 fails on *any* solid wa surface that is not a bubble or a
+  pill. Retiring an exception is better than scoping it.
 
-### The identity: one mark, generated
+### The identity: one master raster, every asset derived
 
-The logo is a shopping bag carrying the wordmark — drawn for this service, and
-the only mark on any asset. It replaced a WhatsApp glyph that had reached the
-header tile, the sign-in tile, the favicon and the manifest: a third party's
-trademark worn as an identity is an affiliation claim the product never meant to
-make. The WhatsApp name and glyph still appear *next to chat actions*, which is
-nominative use, and every footer carries the sentence that says so
-(`TRADEMARK_NOTICE` in `src/modules/content/safety.ts`).
+The logo is the brand's own lockup — an orange shopping bag carrying a white B,
+navy handles, the "Bizz" wordmark with an orange dot, a spark and a swoosh. It
+replaced a WhatsApp glyph that had reached the header tile, the sign-in tile,
+the favicon and the manifest: a third party's trademark worn as an identity is
+an affiliation claim the product never meant to make. The WhatsApp name and
+glyph still appear *next to chat actions*, which is nominative use, and every
+footer carries the sentence that says so (`TRADEMARK_NOTICE` in
+`src/modules/content/safety.ts`).
 
-- `scripts/make-logo.py` renders every raster — `icon-32`, `favicon-48`,
-  `apple-touch-icon` (180), `favicon-192`, `favicon-512` (maskable), the 16/32/48
-  `.ico` and the 1200×630 og card — from one description, in the app's own
-  display face. The wordmark sits on the bag face at ≥180 px; below that the
-  silhouette carries alone, because a 12 px wordmark is a smudge.
-- The handle and body are paper; the wordmark and the fold are brand green. The
-  chat hue appears in no identity raster, and `design-tokens.py assets` decodes
-  all five PNGs with the stdlib and fails §22 if a single `#25d366` pixel returns.
-- On the page the lockup is one component (`Wordmark`, exported from
-  `SiteHeader.tsx` so the sign-in screen cannot keep its own copy again): bag
-  tile plus wordmark plus the green full stop.
+The master lives in `brand/bizz-logo-master.png` and is the only hand-touched
+image in the identity; `scripts/make-logo.py` derives everything served from it,
+so a redraw is one file and a run, and the served copies cannot drift:
+
+- Two lockups at a fixed 96 px height: navy wordmark for paper surfaces
+  (`logo-lockup.png`) and the same lockup with the navy recoloured to paper for
+  ink surfaces (`logo-lockup-light.png`). The header and footer sit on ink, the
+  sign-in and error pages on paper; `Wordmark` in `SiteHeader.tsx` is the one
+  component that picks between them, exported so no screen can keep its own
+  copy again.
+- Five icon tiles — `icon-32`, `favicon-48`, `apple-touch-icon` (180),
+  `favicon-192`, `favicon-512` (maskable) — plus the 16/32/48 `.ico`, carrying
+  the bag component alone on an opaque paper tile. The bag is isolated by flood
+  fill from one orange pixel, not by coordinates, so a redraw cannot misplace
+  it; tiles are opaque because launchers put transparent icons on black.
+- The 1200×630 og card: the light lockup on the ink wash, the approved tagline,
+  and the wa-green "Chat to buy on WhatsApp" pill — nominative use, which is
+  why §22 excludes the card from the chat-hue scan by name.
+
+The master ships with a soft grey drop-shadow drawn for a white page; on a paper
+tile it is a smudge and on ink it is a hole, so the script drops the connected
+grey component before deriving anything. The chat hue appears in no identity
+raster, and `design-tokens.py assets` decodes every committed PNG under
+`public/` (the og card excepted) with the stdlib and fails §22 if a single
+`#25d366` pixel returns.
 
 ### Amber — money and the sticker
 
