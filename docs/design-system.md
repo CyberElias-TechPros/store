@@ -139,8 +139,17 @@ These strings and labels are asserted by `tests/e2e/*.spec.ts`,
 
 The status line on a policy page is the load-bearing one: `launch-bash.sh` §16
 reads the declared `status`/`effectiveDate` from
-`src/modules/content/policies/<page>.ts` and asserts the rendered page agrees.
-Signing a policy off is two field edits in that file and requires no test changes.
+`src/modules/content/policies/<page>.ts` and asserts the rendered page agrees. It
+never asserts a fixed value, so signing a page off is two field edits in that file
+and no gate changes.
+
+All four pages are now `approved`, effective **2026-11-30**. Signing off the *last*
+draft did need one test edit: `tests/unit/policy.test.ts` asserted that at least
+one page was still a draft, whose whole premise was that nobody had read them yet.
+It was replaced rather than deleted — it now requires every page to be signed and
+forbids an approved page from claiming a future effective date, since the renderer
+has no "coming into force on X" state. Both directions were proven by flipping the
+values and watching it fail.
 
 ## Icons
 

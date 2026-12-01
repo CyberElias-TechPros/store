@@ -19,8 +19,8 @@ export const PROHIBITED_ITEMS: Policy = {
   title: "Prohibited and restricted items",
   shortTitle: "Prohibited items",
   description: `What cannot be sold on {{brand}} at all, what is allowed only with conditions, and what happens when we find it.`,
-  status: "draft",
-  effectiveDate: null,
+  status: "approved",
+  effectiveDate: "2026-11-30",
   sections: [
     {
       heading: "How to read this",
@@ -164,7 +164,7 @@ export const PROHIBITED_ITEMS: Policy = {
           kind: "list",
           items: [
             "The listing is hidden. It stops resolving publicly at once — it disappears from search, its category, its city page, the store page and the sitemaps without waiting for a cache.",
-            "The reason is recorded against the report, and you can see it in your dashboard.",
+            "The reason is recorded against the report and in an audit log. It is not shown in your dashboard — write to {{supportEmail}} and we will tell you what was reported.",
             "If the item is on the prohibited list, the store is usually suspended as well, because a merchant who lists a counterfeit or a weapon has told us something about the rest of the catalogue.",
             "For anything illegal, we keep the record of what was published and who published it, and we will cooperate with law enforcement.",
             "Hiding is reversible where the problem was the listing rather than the merchant — correct it, tell us, and it goes back up at the same web address.",

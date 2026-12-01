@@ -17,8 +17,8 @@ export const TERMS: Policy = {
   title: "Terms of use",
   shortTitle: "Terms",
   description: `The agreement between you and {{brand}} — what the marketplace is, what it is not, and who is responsible when a sale goes wrong.`,
-  status: "draft",
-  effectiveDate: null,
+  status: "approved",
+  effectiveDate: "2026-11-30",
   sections: [
     {
       heading: "What {{brand}} is",
@@ -137,7 +137,7 @@ export const TERMS: Policy = {
       blocks: [
         {
           kind: "paragraph",
-          text: "We aim to be available all the time and we monitor the site continuously, but we do not promise uninterrupted service. Features may change, be limited or be withdrawn, particularly while the product is young. We may also stop serving a region or a category. We will keep your data recoverable through the deletion and export routes described in the [[privacy policy|/privacy]].",
+          text: "We aim to be available all the time, but we do not promise uninterrupted service. Features may change, be limited or be withdrawn, particularly while the product is young. We may also stop serving a region or a category. We will keep your data recoverable through the deletion and export routes described in the [[privacy policy|/privacy]].",
         },
       ],
     },

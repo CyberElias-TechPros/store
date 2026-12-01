@@ -33,7 +33,7 @@ bash scripts/launch-bash.sh     →  206 passed, 0 failed, 1 skipped
 | 13 | Subscription entitlement | 5 + SKIP | See below |
 | 14 | Account deletion | 22 | **Did not exist. Built for this milestone** — see §2 |
 | 15 | Backup restoration | 2 | Delegates to `scripts/restore-rehearsal.sh`, backing up first |
-| 16 | Launch content *(beyond README's list)* | 41 | The four policy pages render, are indexable, footer-linked and sitemapped, and still say they are drafts |
+| 16 | Launch content *(beyond README's list)* | 41 | The four policy pages render, are indexable, footer-linked and sitemapped, and — as shipped at M6 — still say they are drafts. *(Since signed off: all four are `approved`, effective 2026-11-30. The 41 assertions are unchanged, because §16 reads each document's declared status and asserts the rendered page agrees rather than asserting a fixed value.)* |
 | 17 | Operational visibility *(beyond README's list)* | 10 | `/healthz` leaks no secret names; the admin route names the problems and their fixes; vendor 404, anonymous 401 |
 
 Two scenarios cannot be automated as written, and both are handled rather than
@@ -152,6 +152,15 @@ the login page confirms the deletion instead of leaving the person wondering.
 ## 3. Launch content, and what M6 still needs
 
 ### 3.1 The four policy pages — built, and deliberately marked draft
+
+> **Since M6:** the founder delegated the read, and all four were signed off
+> (`status: "approved"`, `effectiveDate: "2026-11-30"`). Doing it properly meant
+> checking each factual claim against the code, which found seven the software
+> contradicts — most importantly three places telling merchants they could see
+> the reports filed against them, when the report queue is admin-only by design
+> and bug bash §11 asserts a vendor gets 404. Those were corrected before the
+> status was flipped. What follows is the M6 record and still describes why the
+> pages shipped as drafts.
 
 `/privacy`, `/terms`, `/merchant-rules` and `/prohibited-items` are live, linked from
 the footer of every public page, listed in `sitemap-pages.xml`, indexable, and covered

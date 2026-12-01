@@ -49,9 +49,33 @@ describe("the policy set", () => {
         expect(policy.effectiveDate, `${policy.slug} is approved`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       }
     }
-    // At least one page must still be unsigned, or this suite has stopped
-    // checking anything: all four ship as drafts until the founder reads them.
-    expect(listPolicies().filter((policy) => policy.status === "draft").length).toBeGreaterThan(0);
+    // This used to assert the opposite — that at least one page was still a
+    // draft — because all four shipped unsigned and a suite that let them go
+    // live unnoticed would have been checking nothing. Sign-off has now
+    // happened, so the invariant flips rather than disappears: the four pages
+    // launch requires must all be signed, and nothing may silently revert.
+    // Adding a fifth page as a draft is a deliberate act and means editing this
+    // list, which is the point — it should not be possible by accident.
+    const unsigned = listPolicies()
+      .filter((policy) => policy.status !== "approved")
+      .map((policy) => policy.slug);
+    expect(unsigned, "every published policy must be signed off").toEqual([]);
+
+    // An approved page renders as operative ("Effective <date>") with no draft
+    // banner, so a future date would present rules as being in force that are
+    // not. The renderer has no "coming into force on X" state, which makes
+    // "not in the future" a real constraint rather than a tidy one.
+    const today = new Date().toISOString().slice(0, 10);
+    for (const policy of listPolicies()) {
+      if (policy.status !== "approved") continue;
+      expect(
+        (policy.effectiveDate ?? "") <= today,
+        `${policy.slug} claims to be in force from ${policy.effectiveDate}, which has not happened yet`,
+      ).toBe(true);
+    }
+
+    // Still asserted even though nothing renders it today: the banner has to be
+    // accurate for any page that is ever put back to draft.
     expect(REVIEW_BANNER).toContain("not been reviewed");
   });
 

@@ -373,7 +373,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 **Tasks**
 - [x] Bug bash against the 15 critical scenarios (README §testing list, trimmed to v1) — `scripts/launch-bash.sh`, **206 assertions, 0 failures, 1 honest skip**. See `docs/milestone-6.md` §1
 - [x] Content: category seed (10 launch categories) — `database/seed/001-categories.sql`
-- [~] Policy pages (privacy/terms/merchant rules) + prohibited-items list — **built, linked, sitemapped and asserted**, but shipped `status: "draft"`: the copy describes implemented behaviour and is unit-tested, and it still needs a founder/lawyer read before it is the version we rely on. `src/modules/content/policies/`, `docs/milestone-6.md` §3
+- [x] Policy pages (privacy/terms/merchant rules) + prohibited-items list — **built, linked, sitemapped, asserted and signed off**: all four are `status: "approved"`, effective 2026-11-30. Sign-off was a claim-by-claim verification against the implementation, which found and fixed seven statements the code contradicted. A lawyer's read is still outstanding. `src/modules/content/policies/`, `docs/milestone-6.md` §3
 - [x] Account deletion (README scenario 14 — the one genuine gap the bash found) — `src/modules/account/service.ts`, `/dashboard/settings`, 22 assertions + 8 unit tests. `docs/milestone-6.md` §2
 - [x] Ops runbook (§12 item) — `docs/runbook.md`: hide a product, restore the DB, rotate each secret with what the rotation costs, respond to an abuse report
 - [x] `/api/v1/admin/health` — the private half of `/healthz`: names the config problems, prints the fix command for each, reports the moderation queue. `healthz.tsx` had promised this route since M5; it did not exist
@@ -468,7 +468,7 @@ Summary as of M6:
 - [~] 5 E2E journeys green; security checklist signed off — `security-pass.sh` 139/0 and Playwright in CI are green; the slow-3G LCP spec *logs* rather than asserts 2.5 s (needs a real-run baseline before it can be tightened without going flaky)
 - [x] Nightly backup ran and a restore was rehearsed — `ops.yml` → `backup.sh` → `restore-rehearsal.sh` 15/15 in ~25 s
 - [~] Sitemap submitted to Search Console; meta/OG on all public pages — meta/OG/canonical/JSON-LD asserted per route; submission needs the deployed origin
-- [~] Privacy policy, terms, prohibited-items page live — all four render, are footer-linked and sitemapped, and are `status: "draft"` pending a founder/lawyer read
+- [~] Privacy policy, terms, prohibited-items page live — all four render, are footer-linked, sitemapped and now `status: "approved"` (effective 2026-11-30) after an engineering sign-off; a lawyer's read is still pending
 - [ ] 10 real vendors onboarded with ≥5 products each — Track V, blocked on people
 - [ ] The one metric measured: median time-to-post < 30s — software side measured at 61 ms; the median needs human onboarding
 - [ ] WhatsApp enquiry tracked end-to-end for ≥3 vendors — instrumentation proven; needs three real vendors
