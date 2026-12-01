@@ -51,9 +51,15 @@ type ApiBody = { success: boolean; error?: { message: string } };
  * it. Dashboard state always equals public state — nothing here can claim a
  * listing is live that the storefront would not show.
  */
-type FilterKey = "all" | "live" | "sold_out" | "draft";
+type FilterKey = "all" | "live" | "sold_out" | "draft" | "hidden";
 
 function nextMove(product: ProductListItem): string | null {
+  // "Hidden" is not "draft": one is the vendor's own choice, the other is a
+  // moderation decision, and the merchant rules promise the vendor can see which
+  // is which ("your dashboard still shows the listing, marked as hidden") plus
+  // the two ways out — correct it and republish, or appeal to support.
+  if (product.status === "hidden")
+    return "Hidden by moderation — off every public page and the sitemaps. Correct it and republish it yourself, or write to support to appeal.";
   if (product.status === "draft")
     return "Draft — nobody can see this. Publish it when the price and photo are right.";
   if (product.stockStatus === "out_of_stock")
@@ -77,11 +83,13 @@ export default function ProductList() {
     sold_out: products.filter((p) => p.status === "published" && p.stockStatus === "out_of_stock")
       .length,
     draft: products.filter((p) => p.status === "draft").length,
+    hidden: products.filter((p) => p.status === "hidden").length,
   } satisfies Record<FilterKey, number>;
 
   const visible = products.filter((product) => {
     if (filter === "all") return true;
     if (filter === "draft") return product.status === "draft";
+    if (filter === "hidden") return product.status === "hidden";
     if (filter === "sold_out")
       return product.status === "published" && product.stockStatus === "out_of_stock";
     return product.status === "published" && product.stockStatus === "in_stock";
@@ -166,6 +174,7 @@ export default function ProductList() {
             ["live", "Live"],
             ["sold_out", "Sold out"],
             ["draft", "Drafts"],
+            ["hidden", "Hidden"],
           ] as Array<[FilterKey, string]>
         ).map(([key, label]) => (
           <Chip
@@ -191,7 +200,9 @@ export default function ProductList() {
                 ? "Every live product is in stock — that is the state you want."
                 : filter === "draft"
                   ? "No drafts waiting. Everything you have written is published."
-                  : "Nothing is live in the market right now."}
+                  : filter === "hidden"
+                    ? "Nothing has been hidden by moderation. If that changes, the listing stays here with the reason in the audit trail."
+                    : "Nothing is live in the market right now."}
             </Typography>
             <Button
               sx={{ mt: 1.5 }}
@@ -263,14 +274,16 @@ export default function ProductList() {
                           ? product.stockStatus === "in_stock"
                             ? "live"
                             : "sold out"
-                          : "draft"
+                          : product.status
                       }
                       color={
                         product.status === "published"
                           ? product.stockStatus === "in_stock"
                             ? "success"
                             : "warning"
-                          : "default"
+                          : product.status === "hidden"
+                            ? "error"
+                            : "default"
                       }
                       variant="outlined"
                     />
@@ -320,7 +333,11 @@ export default function ProductList() {
                       })
                     }
                   >
-                    {product.status === "published" ? "Unpublish" : "Publish"}
+                    {product.status === "published"
+                      ? "Unpublish"
+                      : product.status === "hidden"
+                        ? "Republish"
+                        : "Publish"}
                   </Button>
 
                   <Button

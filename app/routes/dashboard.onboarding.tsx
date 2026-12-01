@@ -4,23 +4,29 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   CircularProgress,
+  Grid,
   MenuItem,
   Stack,
-  Step,
-  StepLabel,
-  Stepper,
   TextField,
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { redirect, useLoaderData, useNavigate } from "react-router";
-import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
 import { slugify } from "~/lib/domain/slug";
+import {
+  buildStatusText,
+  buildStoreWhatsAppMessage,
+  normalizeWhatsAppNumber,
+} from "~/modules/enquiries/message";
+import { listCities } from "~/modules/storefront/service";
+import { inkPanel } from "~/ui/theme";
 import { useToast } from "~/ui/components/Toast";
 
 export const meta: MetaFunction = () => [
@@ -28,6 +34,26 @@ export const meta: MetaFunction = () => [
   { name: "robots", content: "noindex,nofollow" },
 ];
 
+/**
+ * First run: turn a signed-in person into a merchant.
+ *
+ * The shape of this screen is the onboarding argument (onboarding-cro: time to
+ * value is everything, one goal per session). The goal is stated in the header —
+ * a live store link you can put in your Status tonight — and the right-hand
+ * column renders that link, the shop card it opens and the exact message a buyer
+ * will send, *while the vendor is still typing*. Showing the aha before the work
+ * is finished is what makes a two-field form feel like opening a shop rather
+ * than filling in a database row.
+ *
+ * The preview is built by the same functions the storefront uses
+ * (`buildStoreWhatsAppMessage`, `buildStatusText`), so it cannot drift into
+ * promising a message the product does not send.
+ *
+ * Two steps, not three: identity and contact are the store, and the first
+ * product is a separate screen with its own buyer's-eye preview
+ * (`/dashboard/products/new`). Adding a third step here would put two forms on
+ * one goal (signup-flow-cro: one friction item per screen).
+ */
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
@@ -36,7 +62,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (!user) return redirect("/login");
   const stores = await listStoresForUser(db, user.id);
   if (stores.length > 0) return redirect("/dashboard");
-  return { userId: user.id };
+  // Suggestions, not a whitelist: a vendor in a city nobody sells in yet has to
+  // be able to type it, and that city page is created by their store existing.
+  return { userId: user.id, cities: (await listCities(db)).map((c) => c.city) };
 }
 
 type ApiBody<T> =
@@ -44,7 +72,10 @@ type ApiBody<T> =
 
 type Category = { id: string; slug: string; name: string };
 
-const STEPS = ["Business", "Contact & link"];
+const STEPS = [
+  { label: "Your business", hint: "the name buyers see in every chat" },
+  { label: "Where your chats land", hint: "the number, the city and your address" },
+] as const;
 
 async function postJson<T>(url: string, payload: unknown): Promise<ApiBody<T>> {
   const res = await fetch(url, {
@@ -56,7 +87,7 @@ async function postJson<T>(url: string, payload: unknown): Promise<ApiBody<T>> {
 }
 
 export default function Onboarding() {
-  useLoaderData<typeof loader>();
+  const { cities } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const { show } = useToast();
 
@@ -80,8 +111,8 @@ export default function Onboarding() {
   // Slug derives from the business name until the vendor edits it (render-time
   // derivation — no effect needed).
   const slug = customSlug ?? slugify(businessName);
+  const storeUrl = `https://${BRAND_DOMAIN}/store/${slug}`;
 
-  // Load categories once.
   useEffect(() => {
     fetch("/api/v1/categories")
       .then((r) => r.json() as Promise<ApiBody<{ categories: Category[] }>>)
@@ -91,7 +122,8 @@ export default function Onboarding() {
       .catch(() => {});
   }, []);
 
-  // Debounced slug availability check (only for vendor-edited slugs).
+  // Debounced availability check, only once the vendor has taken the slug into
+  // their own hands: a derived slug is checked when it is submitted.
   useEffect(() => {
     if (customSlug === null || slug.length < 3) return;
     const timer = setTimeout(async () => {
@@ -116,12 +148,19 @@ export default function Onboarding() {
     return () => clearTimeout(timer);
   }, [slug, customSlug]);
 
+  // The same conversion the storefront uses, so the number saved here is the
+  // number a buyer's chat opens. Nigerian numbers typed with a leading 0 are
+  // the common case; anything else is taken as already international.
   const whatsappE164 = useMemo(() => {
     const digits = whatsapp.replace(/[^\d]/g, "");
+    if (!digits) return "";
     return digits.startsWith("0") ? `+234${digits.slice(1)}` : `+${digits}`;
   }, [whatsapp]);
+  const whatsappValid =
+    whatsappE164 !== "" &&
+    normalizeWhatsAppNumber(whatsappE164) !== null &&
+    /^\+[1-9]\d{7,14}$/.test(whatsappE164);
 
-  const whatsappValid = /^\+[1-9]\d{7,14}$/.test(whatsappE164);
   const step0Valid = businessName.trim().length >= 2 && categoryId !== "";
   const step1Valid =
     city.trim().length >= 2 &&
@@ -129,6 +168,14 @@ export default function Onboarding() {
     slug.length >= 3 &&
     slugState !== "taken" &&
     slugState !== "invalid";
+
+  // The preview's copy: real functions, real domain, the name they typed.
+  const previewName = businessName.trim() || "Your shop name";
+  const previewMessage = buildStoreWhatsAppMessage({
+    storeTitle: previewName,
+    storeUrl,
+  });
+  const previewStatus = buildStatusText({ storeTitle: previewName, storeUrl });
 
   async function uploadLogo(file: File) {
     if (file.size > 2 * 1024 * 1024) {
@@ -168,8 +215,11 @@ export default function Onboarding() {
         setError(body.error.message ?? "Could not create your store.");
         return;
       }
-      show("Your store is live!");
-      navigate("/dashboard", { replace: true });
+      show("Your store is live — next, add the first item");
+      // Straight to the first product, not to an overview of an empty shop: the
+      // store is not worth anything to the vendor until there is something on
+      // the shelf to share (onboarding-cro: reach the aha moment).
+      navigate("/dashboard/products/new", { replace: true });
     } catch {
       setError("Network error — try again.");
     } finally {
@@ -178,168 +228,338 @@ export default function Onboarding() {
   }
 
   return (
-    <Stack spacing={3}>
-      <Box>
+    <Box>
+      <Box sx={{ mb: 3 }}>
         <Typography variant="h5" sx={{ fontWeight: 800 }}>
-          Open your store
+          Set up my store
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          A permanent link for your WhatsApp bio — free forever on the starter plan.
+          One goal: a live link you can put in your Status tonight. Two steps, nothing to pay, no
+          card details — free during launch.
         </Typography>
       </Box>
 
-      <Stepper activeStep={step} alternativeLabel>
-        {STEPS.map((label) => (
-          <Step key={label}>
-            <StepLabel>{label}</StepLabel>
-          </Step>
-        ))}
-      </Stepper>
+      {/* Progress in words. A stepper widget with two dots asks the vendor to
+          interpret a diagram; "Step 1 of 2" and the name of the step do not. */}
+      <Box sx={{ mb: 3 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 1 }}>
+          <Chip
+            size="small"
+            color="primary"
+            label={`Step ${step + 1} of ${STEPS.length}`}
+            sx={{ fontWeight: 800 }}
+          />
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {STEPS[step].label}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            — {STEPS[step].hint}
+          </Typography>
+        </Stack>
+        <Box
+          role="progressbar"
+          aria-valuemin={1}
+          aria-valuemax={STEPS.length}
+          aria-valuenow={step + 1}
+          aria-label="Setup progress"
+          sx={{
+            height: 6,
+            borderRadius: 999,
+            bgcolor: "action.hover",
+            overflow: "hidden",
+          }}
+        >
+          <Box
+            sx={{
+              height: "100%",
+              width: `${((step + 1) / STEPS.length) * 100}%`,
+              borderRadius: 999,
+              bgcolor: "primary.main",
+              transition: "width 220ms cubic-bezier(.22,1,.36,1)",
+            }}
+          />
+        </Box>
+      </Box>
 
-      <Card variant="outlined">
-        <CardContent>
-          {error ? (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {error}
-            </Alert>
-          ) : null}
+      <Grid container spacing={3} sx={{ alignItems: "flex-start" }}>
+        <Grid size={{ xs: 12, md: 7 }}>
+          <Card variant="outlined" sx={{ borderRadius: "18px" }}>
+            <CardContent sx={{ p: 3 }}>
+              {error ? (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {error}
+                </Alert>
+              ) : null}
 
-          {step === 0 ? (
-            <Stack spacing={2.5}>
-              <TextField
-                label="Business name"
-                required
-                fullWidth
-                autoFocus
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-                helperText="e.g. Mary Fashion Store"
-              />
-              <TextField
-                label="Category"
-                required
-                fullWidth
-                select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-              >
-                <MenuItem value="">
-                  <em>Select a category</em>
-                </MenuItem>
-                {categories.map((c) => (
-                  <MenuItem key={c.id} value={c.id}>
-                    {c.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <Box sx={{ textAlign: "right" }}>
-                <Button
-                  variant="contained"
-                  size="large"
-                  disabled={!step0Valid}
-                  onClick={() => setStep(1)}
-                >
-                  Continue
-                </Button>
-              </Box>
-            </Stack>
-          ) : (
-            <Stack spacing={2.5}>
-              <TextField
-                label="City"
-                required
-                fullWidth
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                helperText="e.g. Port Harcourt"
-              />
-              <TextField
-                label="WhatsApp number"
-                required
-                fullWidth
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
-                placeholder="8012345678"
-                helperText={
-                  whatsappValid
-                    ? `Will be saved as ${whatsappE164}`
-                    : "Nigerian numbers may start with 0 — we convert to international format"
-                }
-                error={whatsapp.length > 0 && !whatsappValid}
-              />
-              <TextField
-                label="Store link"
-                required
-                fullWidth
-                value={slug}
-                onChange={(e) => {
-                  const next = slugify(e.target.value);
-                  setCustomSlug(next);
-                  setSlugState(next.length >= 3 ? "checking" : "idle");
-                  setSlugSuggestion(null);
-                }}
-                helperText={
-                  slugState === "taken" && slugSuggestion
-                    ? `Taken — try ${slugSuggestion}`
-                    : slugState === "ok"
-                      ? `store.com/store/${slug} is available`
-                      : "Lowercase letters, numbers and hyphens"
-                }
-                error={slugState === "taken" || slugState === "invalid"}
-                slotProps={{
-                  input: {
-                    startAdornment: (
-                      <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
-                        /store/
-                      </Typography>
-                    ),
-                  },
-                }}
-              />
+              {step === 0 ? (
+                <Stack spacing={2.5}>
+                  <TextField
+                    label="Business name"
+                    required
+                    fullWidth
+                    autoFocus
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    helperText="This is the name buyers see in the chat message, and the one on your shop card. You can change it later; the link follows you."
+                  />
+                  <TextField
+                    label="What do you sell?"
+                    required
+                    fullWidth
+                    select
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
+                    helperText="One category now — it decides which shelf your items appear on."
+                  >
+                    <MenuItem value="">
+                      <em>Select a category</em>
+                    </MenuItem>
+                    {categories.map((c) => (
+                      <MenuItem key={c.id} value={c.id}>
+                        {c.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <Box sx={{ textAlign: "right" }}>
+                    <Button
+                      variant="contained"
+                      size="large"
+                      disabled={!step0Valid}
+                      onClick={() => setStep(1)}
+                    >
+                      Continue
+                    </Button>
+                  </Box>
+                </Stack>
+              ) : (
+                <Stack spacing={2.5}>
+                  <TextField
+                    label="WhatsApp number"
+                    required
+                    fullWidth
+                    autoFocus
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="8012345678"
+                    helperText={
+                      whatsappValid
+                        ? `Buyers' chats will open ${whatsappE164} with the item and price already typed.`
+                        : "Nigerian numbers may start with 0 — we convert to international format."
+                    }
+                    error={whatsapp.length > 0 && !whatsappValid}
+                  />
+                  <TextField
+                    label="City"
+                    required
+                    fullWidth
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Lagos"
+                    helperText="Shoppers filter by city. Type your own if it is not listed — your store creates that city page."
+                    slotProps={{
+                      htmlInput: { list: "onboarding-cities" },
+                    }}
+                  />
+                  <datalist id="onboarding-cities">
+                    {cities.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  <TextField
+                    label="Your store address"
+                    required
+                    fullWidth
+                    value={slug}
+                    onChange={(e) => {
+                      const next = slugify(e.target.value);
+                      setCustomSlug(next);
+                      setSlugState(next.length >= 3 ? "checking" : "idle");
+                      setSlugSuggestion(null);
+                    }}
+                    helperText={
+                      slugState === "taken" && slugSuggestion
+                        ? `Taken — try ${slugSuggestion}`
+                        : slugState === "ok"
+                          ? `${BRAND_DOMAIN}/store/${slug} is available`
+                          : "Lowercase letters, numbers and hyphens. This is the link for your bio."
+                    }
+                    error={slugState === "taken" || slugState === "invalid"}
+                    slotProps={{
+                      input: {
+                        startAdornment: (
+                          <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
+                            {BRAND_DOMAIN}/store/
+                          </Typography>
+                        ),
+                      },
+                    }}
+                  />
 
-              <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+                  <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+                    {logoPreview ? (
+                      <Box
+                        component="img"
+                        src={logoPreview}
+                        alt="Store logo preview"
+                        sx={{ width: 56, height: 56, borderRadius: 2, objectFit: "cover" }}
+                      />
+                    ) : null}
+                    <Button variant="outlined" component="label">
+                      {logoPreview ? "Change logo" : "Upload logo (optional)"}
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadLogo(file);
+                        }}
+                      />
+                    </Button>
+                  </Stack>
+
+                  <Stack direction="row" spacing={1.5} sx={{ justifyContent: "space-between" }}>
+                    <Button variant="text" onClick={() => setStep(0)} disabled={submitting}>
+                      ← Back
+                    </Button>
+                    <Button
+                      variant="contained"
+                      size="large"
+                      disabled={!step1Valid || submitting}
+                      onClick={submit}
+                      startIcon={
+                        submitting ? <CircularProgress size={16} color="inherit" /> : undefined
+                      }
+                    >
+                      {submitting ? "Creating…" : "Create my store"}
+                    </Button>
+                  </Stack>
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+            Nothing is saved until you press “Create my store”. If you close this page, ask for a
+            new sign-in link from your email — it takes ten seconds, and there is no password to
+            remember.
+          </Typography>
+        </Grid>
+
+        {/* ── The aha, rendered early ─────────────────────────────── */}
+        <Grid size={{ xs: 12, md: 5 }}>
+          <Box sx={{ position: { md: "sticky" }, top: { md: 24 } }}>
+            <Typography
+              variant="overline"
+              sx={{ fontWeight: 800, letterSpacing: ".14em", color: "text.secondary" }}
+            >
+              Live preview
+            </Typography>
+
+            {/* The shop card, on the ink panel the storefront's own chrome uses,
+                so what the vendor sees here is what a buyer sees there. */}
+            <Box
+              sx={{
+                mt: 1,
+                p: 2,
+                borderRadius: "18px",
+                bgcolor: inkPanel.bg,
+                color: inkPanel.text,
+              }}
+            >
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
                 {logoPreview ? (
                   <Box
                     component="img"
                     src={logoPreview}
-                    alt="Store logo preview"
-                    sx={{ width: 56, height: 56, borderRadius: 2, objectFit: "cover" }}
+                    alt=""
+                    sx={{ width: 40, height: 40, borderRadius: "12px", objectFit: "cover" }}
                   />
-                ) : null}
-                <Button variant="outlined" component="label">
-                  {logoPreview ? "Change logo" : "Upload logo (optional)"}
-                  <input
-                    hidden
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/avif"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) void uploadLogo(file);
+                ) : (
+                  <Box
+                    sx={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: "12px",
+                      display: "grid",
+                      placeItems: "center",
+                      bgcolor: inkPanel.chat,
+                      color: inkPanel.bg,
+                      fontWeight: 800,
+                      fontFamily: "var(--font-display, inherit)",
                     }}
-                  />
-                </Button>
+                  >
+                    {previewName.slice(0, 1).toUpperCase()}
+                  </Box>
+                )}
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 800 }} noWrap>
+                    {previewName}
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: inkPanel.textSoft }} noWrap>
+                    {BRAND_DOMAIN}/store/{slug || "your-shop"}
+                    {city.trim() ? ` · ${city.trim()}` : ""}
+                  </Typography>
+                </Box>
               </Stack>
 
-              <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end" }}>
-                <Button variant="text" onClick={() => setStep(0)} disabled={submitting}>
-                  Back
-                </Button>
-                <Button
-                  variant="contained"
-                  size="large"
-                  disabled={!step1Valid || submitting}
-                  onClick={submit}
-                  startIcon={
-                    submitting ? <CircularProgress size={16} color="inherit" /> : undefined
-                  }
+              {/* The message a buyer will send. Built by the storefront's own
+                  function, so this cannot promise wording the product does not
+                  send. */}
+              <Box
+                sx={{
+                  mt: 2,
+                  p: 1.5,
+                  borderRadius: "14px 14px 14px 6px",
+                  bgcolor: "background.paper",
+                  color: "text.primary",
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{ display: "block", fontWeight: 800, color: "text.secondary", mb: 0.5 }}
                 >
-                  {submitting ? "Creating…" : "Create my store"}
-                </Button>
-              </Stack>
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
-    </Stack>
+                  What a buyer&apos;s chat will open with
+                </Typography>
+                <Typography
+                  variant="body2"
+                  sx={{ whiteSpace: "pre-line", fontSize: "0.8rem", lineHeight: 1.5 }}
+                >
+                  {previewMessage}
+                </Typography>
+              </Box>
+
+              <Box
+                sx={{
+                  mt: 1.5,
+                  p: 1.5,
+                  borderRadius: "14px",
+                  bgcolor: inkPanel.hover,
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{ display: "block", fontWeight: 800, color: inkPanel.textSoft, mb: 0.5 }}
+                >
+                  And the Status you can post the moment it is live
+                </Typography>
+                <Typography
+                  variant="body2"
+                  sx={{ fontSize: "0.8rem", lineHeight: 1.5, color: inkPanel.text }}
+                >
+                  {previewStatus}
+                </Typography>
+              </Box>
+            </Box>
+
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+              Exactly what a buyer will see, built by the same code the storefront uses — not a
+              drawing. After “Create my store” you go straight to adding your first item, because a
+              link to an empty shelf is not worth posting yet.
+            </Typography>
+          </Box>
+        </Grid>
+      </Grid>
+    </Box>
   );
 }

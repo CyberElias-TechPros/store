@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { uuidv7 } from "~/lib/domain/ids";
 import { ApiError } from "~/lib/http";
 import { auditLogs, products, reports, stores, users } from "~/lib/db/schema";
@@ -80,6 +80,27 @@ export type AuditRow = {
 
 export type EnforcementAction =
   "product.hide" | "product.publish" | "store.suspend" | "store.reinstate" | "report.dismiss";
+
+/** Every action the app can write to `audit_logs`, in the order a moderator
+ *  thinks about them. The console's filter list is derived from this, so a new
+ *  enforcement action appears in the filters without a second edit — and a filter
+ *  can never offer an action the backend does not record. */
+export const ENFORCEMENT_ACTIONS: readonly EnforcementAction[] = [
+  "product.hide",
+  "product.publish",
+  "store.suspend",
+  "store.reinstate",
+  "report.dismiss",
+] as const;
+
+/** Plain-language label per action, matching the merchant rules' wording. */
+export const ACTION_LABELS: Record<EnforcementAction, string> = {
+  "product.hide": "Listing hidden",
+  "product.publish": "Listing republished",
+  "store.suspend": "Store suspended",
+  "store.reinstate": "Store reinstated",
+  "report.dismiss": "Report dismissed",
+};
 
 function toReportRow(row: {
   id: string;
@@ -204,6 +225,46 @@ export async function listReports(
     rows: rows.map(toReportRow),
     total: Number(counts[0]?.total ?? 0),
     openCount: Number(counts[0]?.open ?? 0),
+  };
+}
+
+/**
+ * Precedent for one target: what has been reported about it before, and how
+ * those reports ended.
+ *
+ * A moderation decision that ignores history is how inconsistent rulings happen
+ * — the same vendor treated as a first offender twice. This is the one aggregate
+ * the report detail screen needs to say "first report" or "third this quarter"
+ * without a moderator counting rows by eye. It counts reports against the target
+ * only; the actions taken are read from the audit trail, which is append-only.
+ */
+export async function getTargetPrecedent(
+  db: Database,
+  targetId: string,
+): Promise<{
+  lifetime: number;
+  actedOn: number;
+  dismissed: number;
+  firstReportAt: number | null;
+  lastReportAt: number | null;
+}> {
+  const rows = await db
+    .select({
+      lifetime: sql<number>`COUNT(*)`,
+      actedOn: sql<number>`SUM(CASE WHEN ${reports.status} = 'resolved' THEN 1 ELSE 0 END)`,
+      dismissed: sql<number>`SUM(CASE WHEN ${reports.status} = 'dismissed' THEN 1 ELSE 0 END)`,
+      first: sql<string | null>`MIN(${reports.createdAt})`,
+      last: sql<string | null>`MAX(${reports.createdAt})`,
+    })
+    .from(reports)
+    .where(eq(reports.targetId, targetId));
+  const row = rows[0];
+  return {
+    lifetime: Number(row?.lifetime ?? 0),
+    actedOn: Number(row?.actedOn ?? 0),
+    dismissed: Number(row?.dismissed ?? 0),
+    firstReportAt: toEpochMs(row?.first) ?? null,
+    lastReportAt: toEpochMs(row?.last) ?? null,
   };
 }
 
@@ -352,14 +413,33 @@ export async function applyEnforcement(
   return { ok: true, action: input.action, auditId };
 }
 
+/**
+ * The trail, newest first.
+ *
+ * `sinceMs` exists so the console's "last 7 / 30 days" filters are queries and
+ * not client-side guesses over a truncated page — an audit log that can only be
+ * read in one fixed window is not much of a record. The limit is capped at 500:
+ * enough for an export a regulator would accept, small enough that one request
+ * cannot page the whole table into a Worker's memory.
+ */
 export async function listAuditLog(
   db: Database,
-  opts: { limit?: number; action?: EnforcementAction; targetId?: string } = {},
+  opts: {
+    limit?: number;
+    action?: EnforcementAction;
+    targetId?: string;
+    sinceMs?: number;
+    /** Exact email. `system` rows (actorUserId null) are only reachable with no
+     *  actor filter, which is what "anyone" means in the console. */
+    actorEmail?: string;
+  } = {},
 ): Promise<AuditRow[]> {
-  const limit = Math.min(Math.max(opts.limit ?? 25, 1), 100);
+  const limit = Math.min(Math.max(opts.limit ?? 25, 1), 500);
   const conditions = [];
   if (opts.action) conditions.push(eq(auditLogs.action, opts.action));
   if (opts.targetId) conditions.push(eq(auditLogs.target, opts.targetId));
+  if (opts.sinceMs) conditions.push(gte(auditLogs.createdAt, new Date(opts.sinceMs)));
+  if (opts.actorEmail) conditions.push(eq(users.email, opts.actorEmail));
   const rows = await db
     .select({
       id: auditLogs.id,
@@ -468,6 +548,10 @@ export async function getModerationTarget(
   viewCount: number | null;
   waClicks: number | null;
   createdAt: number;
+  /** Product targets only. Bait pricing is a named breach, so the ruling screen
+   *  has to be able to read the price without opening a second tab. */
+  priceMinor: number | null;
+  currency: string | null;
 } | null> {
   if (targetType === "store") {
     const rows = await db
@@ -497,6 +581,8 @@ export async function getModerationTarget(
       viewCount: Number(r.productCount ?? 0),
       waClicks: Number(r.waClicks ?? 0),
       createdAt: toEpochMs(r.createdAt) ?? 0,
+      priceMinor: null,
+      currency: null,
     };
   }
 
@@ -509,6 +595,8 @@ export async function getModerationTarget(
       createdAt: products.createdAt,
       viewCount: products.viewCount,
       waClicks: products.waClicks,
+      priceMinor: products.priceMinor,
+      currency: products.currency,
       storeTitle: stores.title,
       storeStatus: stores.status,
     })
@@ -530,5 +618,7 @@ export async function getModerationTarget(
     viewCount: Number(r.viewCount ?? 0),
     waClicks: Number(r.waClicks ?? 0),
     createdAt: toEpochMs(r.createdAt) ?? 0,
+    priceMinor: r.priceMinor === null ? null : Number(r.priceMinor),
+    currency: r.currency,
   };
 }

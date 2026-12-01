@@ -79,6 +79,18 @@ UID_A=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_A'" "v")
 # "sign in" without treating an anonymous visitor as an error.
 check "an unregistered visitor is not signed in" "None" "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
 
+# The setup screen is the first thing a new vendor sees, so it is asserted here —
+# after §3 creates the store there is nothing left to set up and the route
+# redirects. The address it promises is derived from the brand module, never typed.
+DOMAIN_ONB=$(grep -oE 'BRAND_DOMAIN = "[^"]+"' src/lib/brand.ts | sed 's/.*"\(.*\)".*/\1/')
+ONBOARD=$(page_b "$BASE/dashboard/onboarding" "$JAR_A")
+check "a vendor with no store is shown the setup screen" "200" "$(status_b "$BASE/dashboard/onboarding" "$JAR_A")"
+contains "the setup screen states the one goal of the session" "$ONBOARD" "a live link you can put in your Status tonight"
+contains "the setup screen says progress in words, not dots" "$ONBOARD" "Step 1 of 2"
+contains "and shows the address they are about to own" "$ONBOARD" "$DOMAIN_ONB/store/"
+contains "the preview is built by the storefront's own message function" "$ONBOARD" "I found"
+contains "and the Status text they will post" "$ONBOARD" "shop my products on"
+
 echo
 echo "== 2. Merchant account verification =="
 # The magic link IS the verification: possession of the inbox proves the address.
@@ -99,6 +111,7 @@ CAT_ID=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]
 SID_A=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Store $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
 [[ -n "$SID_A" && "$SID_A" != "None" ]] && check "a vendor can create a store" ok ok || { check "a vendor can create a store" ok "no id returned"; echo "cannot continue"; exit 1; }
 check "a new store is published, not stuck in draft" "published" "$(d1v "SELECT status AS v FROM stores WHERE id='$SID_A'" "v")"
+check "a vendor who already has a store is sent to the dashboard" "302" "$(status_b "$BASE/dashboard/onboarding" "$JAR_A")"
 check "the storefront is publicly reachable" "200" "$(status "$BASE/store/$SLUG_A")"
 DUP=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Dupe $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}")
 check "a taken slug is refused, not silently suffixed" "false" "$(printf '%s' "$DUP" | jqv "['success']")"
@@ -238,6 +251,23 @@ QUEUE=$(page_b "$BASE/dashboard/reports" "$JAR_ADMIN")
 contains "the admin queue shows the listing" "$QUEUE" "$P2_NAME"
 contains "and the reason the shopper gave" "$QUEUE" "Looks counterfeit"
 check "a vendor cannot see the admin queue" "404" "$(status_b "$BASE/dashboard/reports" "$JAR_A")"
+
+# One screen carries evidence, precedent, decision and trail — asserted before the
+# ruling, while every published outcome is still on offer. The price is derived
+# from the row the gate itself created, so a formatting change cannot pass here.
+SUPPORT_ADDR=$(grep -oE 'SUPPORT_EMAIL = "[^"]+"' src/lib/brand.ts | sed 's/.*"\(.*\)".*/\1/')
+P2_MINOR=$(d1v "SELECT price_minor AS v FROM products WHERE id='$PID2'" "v")
+P2_PRICE="₦$(awk -v m="${P2_MINOR:-0}" 'BEGIN{v=int(m/100); s=sprintf("%d", v); n=length(s); out=""; for(i=1;i<=n;i++){out=out substr(s,i,1); if(i<n && (n-i)%3==0) out=out ","} print out}')"
+DETAIL=$(page_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
+contains "the ruling screen quotes the shopper" "$DETAIL" "Says it is authentic"
+contains "the ruling screen shows the listing as reported" "$DETAIL" "$P2_NAME"
+contains "with the price a bait-pricing ruling needs" "$DETAIL" "$P2_PRICE"
+contains "it states the precedent for this target" "$DETAIL" "reports lifetime"
+contains "the decision offered is the one the rules publish" "$DETAIL" "Hide listing"
+contains "and its consequence before the click" "$DETAIL" "Gone from its page, search, category, city, store page and sitemaps"
+contains "a dismissal is offered as well" "$DETAIL" "no violation"
+contains "the appeal route is the one the rules publish" "$DETAIL" "$SUPPORT_ADDR"
+absent "the screen promises no email the backend does not send" "$DETAIL" "has been emailed"
 HIDE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
   --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
   --data-urlencode "targetType=product" --data-urlencode "intent=hide" \
@@ -250,6 +280,14 @@ absent "search no longer finds it" "$(page "$BASE/search?q=m6+counterfeit+watch"
 absent "the sitemap no longer lists it" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG2"
 check "the report was resolved" "resolved" "$(d1v "SELECT status AS v FROM reports WHERE id='$RID'" "v")"
 contains "the audit log names the listing and the reason" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "$P2_NAME"
+DETAIL2=$(page_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
+contains "once hidden, the ruling screen offers the reversal" "$DETAIL2" "Publish again"
+contains "and says the same address comes back" "$DETAIL2" "Restores the same web address"
+contains "it warns that the public page 404s while hidden" "$DETAIL2" "It answers 404 right now"
+AUDIT_HIDE=$(page_b "$BASE/dashboard/audit?action=product.hide" "$JAR_ADMIN")
+contains "the audit console filters by action" "$AUDIT_HIDE" "Listing hidden"
+contains "and the filtered view still names the listing" "$AUDIT_HIDE" "$P2_NAME"
+absent "a suspension filter does not return a product action" "$(page_b "$BASE/dashboard/audit?action=store.suspend" "$JAR_ADMIN")" "$P2_NAME"
 check "the vendor can still see their own hidden product" "200" "$(status_b "$BASE/dashboard/products/$PID2" "$JAR_A")"
 curl -s -o /dev/null -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
   --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
