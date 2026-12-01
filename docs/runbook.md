@@ -375,8 +375,8 @@ carries a placeholder `database_id`.
 
 1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create
    the R2 bucket (`store-media-prod`) and update its binding.
-2. `npx wrangler d1 migrations apply store-prod --remote` — all four migrations, in
-   order. `migrations/0002_products_fts.sql` is hand-written and absent from
+2. `npx wrangler d1 migrations apply store-prod --remote` — all five migrations
+   (0000–0004), in order. `migrations/0002_products_fts.sql` is hand-written and absent from
    `meta/`; drizzle-kit cannot model FTS5 virtual tables or triggers, so
    `npm run db:generate` must never be allowed to renumber or regenerate it.
 3. Seed **categories only** (`database/seed/001-categories.sql`). `002-storefront.sql`
