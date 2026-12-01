@@ -22,11 +22,14 @@ import { SUPPORT_EMAIL } from "~/lib/brand";
 const VARS = { brand: "Market", supportEmail: "help@market.ng" };
 
 describe("the policy set", () => {
-  it("publishes exactly the four pages launch requires", () => {
+  it("publishes the pages launch requires, and the money page", () => {
+    // Four were required before launch; buyer-safety joined them because a
+    // marketplace whose payment flow is "two strangers in a chat" owes buyers a
+    // page that says so in words, not just a sentence under a button.
     expect([...POLICY_SLUGS].sort()).toEqual(
-      ["merchant-rules", "privacy", "prohibited-items", "terms"].sort(),
+      ["buyer-safety", "merchant-rules", "privacy", "prohibited-items", "terms"].sort(),
     );
-    expect(listPolicies()).toHaveLength(4);
+    expect(listPolicies()).toHaveLength(5);
   });
 
   it("has no structural defect in any of them", () => {

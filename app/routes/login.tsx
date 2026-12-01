@@ -4,7 +4,8 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { cx } from "~/ui/cx";
 import { useToast } from "~/ui/components/Toast";
-import { AlertIcon, CheckIcon, InfoIcon, WhatsAppIcon } from "~/ui/components/icons";
+import { Wordmark } from "~/ui/components/SiteHeader";
+import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
 
 export const meta: MetaFunction = () => [
   { title: `Sign in — ${BRAND_NAME}` },
@@ -87,13 +88,7 @@ export default function Login() {
             to="/"
             className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
           >
-            <span className="grid size-9 place-items-center rounded-xl bg-wa text-wa-ink">
-              <WhatsAppIcon className="size-4.5" aria-hidden="true" />
-            </span>
-            <span className="font-display text-xl font-extrabold tracking-tight">
-              {BRAND_NAME}
-              <span className="text-wa">.</span>
-            </span>
+            <Wordmark tone="light" />
           </RouterLink>
 
           {/* One h1 per document (a11y pass, WCAG 1.3.1). It is read out rather

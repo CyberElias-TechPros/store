@@ -3,7 +3,9 @@ import type { Navigation } from "~/modules/storefront/navigation";
 import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import { POLICY_INDEX } from "~/modules/content/policy-index";
 import { cx } from "~/ui/cx";
-import { SearchIcon, StoreIcon, WhatsAppIcon } from "./icons";
+import { TrademarkNotice } from "./SafetyNotice";
+import { PLATFORM_NOT_A_PARTY } from "~/modules/content/safety";
+import { BagMarkIcon, SearchIcon, StoreIcon } from "./icons";
 
 /**
  * Shared chrome for every public page — Market OS.
@@ -108,19 +110,29 @@ export function SearchForm({
 
 /** The wordmark: the brand name with a wa-green full stop, on an ink chip that
  *  carries the one glyph the product is actually about. */
-function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
+/**
+ * The brand lockup: the bag tile plus the wordmark.
+ *
+ * Exported because two screens draw it (the storefront header and the sign-in
+ * page), and a wordmark that exists twice is a wordmark that drifts — the
+ * sign-in page kept its own copy through a whole redesign and still painted the
+ * tile with the chat hue after the hue rules changed.
+ *
+ * The tile is paper-on-ink or ink-on-paper: the mark no longer borrows wa-green,
+ * because wa-green means "this opens a chat" and a logo opens nothing. That
+ * retired the last sanctioned exception to the reserved-hue rule; §20 now fails
+ * on any solid chat-green surface that is not a bubble or a pill.
+ */
+export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
   return (
     <span className="flex shrink-0 items-center gap-2.5">
       <span
         className={cx(
-          /* `brandmark` is the single sanctioned exception to "wa-green only
-             opens a chat": this tile *is* the WhatsApp glyph the product is
-             built on. launch-bash §20 fails if the class appears anywhere else. */
-          "brandmark grid size-9 place-items-center rounded-xl",
-          tone === "dark" ? "bg-wa text-wa-ink" : "bg-ink text-wa",
+          "grid size-9 place-items-center rounded-xl",
+          tone === "dark" ? "bg-paper text-green" : "bg-ink text-paper",
         )}
       >
-        <WhatsAppIcon className="size-4.5" aria-hidden="true" />
+        <BagMarkIcon className="size-5" aria-hidden="true" />
       </span>
       <span
         className={cx(
@@ -129,7 +141,7 @@ function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
         )}
       >
         {BRAND_NAME}
-        <span className={tone === "dark" ? "text-wa" : "text-green"}>.</span>
+        <span className="text-green">.</span>
       </span>
     </span>
   );
@@ -396,9 +408,17 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
           </nav>
         </div>
 
-        <p className="mt-10 border-t border-paper/15 pt-6 text-center text-xs text-paper/60">
-          {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
-        </p>
+        <div className="mt-10 space-y-2 border-t border-paper/15 pt-6 text-center">
+          {/* Every page, because the misunderstanding this prevents — "the site
+              took my money and vanished" — can start from any page. */}
+          <p className="mx-auto max-w-3xl text-xs leading-relaxed text-paper/60">
+            {PLATFORM_NOT_A_PARTY}
+          </p>
+          <TrademarkNotice tone="dark" className="mx-auto max-w-3xl" />
+          <p className="text-xs text-paper/60">
+            {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
+          </p>
+        </div>
       </div>
     </footer>
   );

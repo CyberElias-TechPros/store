@@ -18,6 +18,7 @@ import { listNavigation } from "~/modules/storefront/navigation";
 import { listPublishedProducts } from "~/modules/storefront/service";
 import { variantUrl } from "~/modules/products/images";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
+import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import {
   ArrowRightIcon,
@@ -550,6 +551,29 @@ export default function HowItWorks() {
                 ))}
               </ul>
             </div>
+          </section>
+
+          {/* ── Paying safely ───────────────────────────────────── */}
+          <section aria-labelledby="paying-safely" className="mt-16">
+            <h2
+              id="paying-safely"
+              className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+            >
+              The money stays between you and the seller
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-2">
+              This page explains what the platform does; this box explains what it deliberately does
+              not do with your money, and how to behave because of that. It is the same box that
+              sits under every “Order on WhatsApp” button on the site.
+            </p>
+            <PaymentNotice className="mt-5 max-w-2xl" />
+            <RouterLink
+              to="/buyer-safety"
+              className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-green underline-offset-4 hover:underline"
+            >
+              Read the full buying-safely guide
+              <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+            </RouterLink>
           </section>
 
           {/* ── FAQ ─────────────────────────────────────────────── */}

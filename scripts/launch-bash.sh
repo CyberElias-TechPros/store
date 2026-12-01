@@ -294,6 +294,7 @@ curl -s -o /dev/null -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?i
   --data-urlencode "targetType=product" --data-urlencode "intent=publish" --data-urlencode "reasonText=Appeal upheld. $TS"
 check "a hide is reversible" "200" "$(status "$BASE/product/$PSLUG2")"
 
+
 echo
 echo "== 12. Merchant suspension =="
 # Enforcement is always taken *on a report*: the action 400s without a reportId,
@@ -413,7 +414,7 @@ echo "== 16. Launch content: policy pages =="
 # other cannot launch without published rules, and "the pages exist" is not the
 # same claim as "the pages render, are reachable, are crawlable, and still say
 # they are drafts until somebody signs them off".
-for POLICY in privacy terms merchant-rules prohibited-items; do
+for POLICY in $(grep -oE 'path: "/[a-z-]+"' src/modules/content/policy-index.ts | sed 's|path: "/||; s|"||g'); do
   BODY=$(page_b "$BASE/$POLICY" "$JAR_SHOPPER")
   check "/$POLICY is public and renders for an anonymous visitor" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/$POLICY")"
   contains "/$POLICY has exactly one h1" "$BODY" "<h1"
@@ -456,17 +457,19 @@ contains "the merchant rules publish the enforcement ladder" "$(page_b "$BASE/me
 # storefront has a problem far bigger than its footer links.
 STORE_FOOTER=$(page_b "$BASE/store/mary-fashion" "$JAR_SHOPPER")
 check "the seeded store page still renders" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/store/mary-fashion")"
-for POLICY in privacy terms merchant-rules prohibited-items; do
+for POLICY in $(grep -oE 'path: "/[a-z-]+"' src/modules/content/policy-index.ts | sed 's|path: "/||; s|"||g'); do
   contains "a storefront page links to /$POLICY" "$STORE_FOOTER" "href=\"/$POLICY\""
 done
 SITEMAP_PAGES=$(curl -s -A "$UA" "$BASE/sitemap-pages.xml")
-for POLICY in privacy terms merchant-rules prohibited-items; do
+for POLICY in $(grep -oE 'path: "/[a-z-]+"' src/modules/content/policy-index.ts | sed 's|path: "/||; s|"||g'); do
   contains "sitemap-pages.xml lists /$POLICY" "$SITEMAP_PAGES" "$BASE/$POLICY"
 done
 check "an unknown policy path still 404s" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/not-a-policy")"
-note "All four pages are status=draft. Flipping one to approved requires an"
-note "effective date (validated in tests/unit/policy.test.ts) and is a launch"
-note "sign-off act, not a code change — see docs/launch-checklist.md."
+note "Each page is compared against the status declared in its own document:"
+note "flipping one to approved requires an effective date (validated in"
+note "tests/unit/policy.test.ts) and is a launch sign-off act, not a code change —"
+note "see docs/launch-checklist.md. Adding a page means adding it to"
+note "policy-index.ts; the loops above and the sitemap then pick it up."
 
 echo
 echo "== 17. Operational visibility =="
@@ -661,24 +664,34 @@ $TOKENS manifest public/site.webmanifest
 HOME_CLEAN=$(page "$BASE/")
 
 # The reserved hue means one thing: this opens a chat. So every solid wa
-# surface on the storefront is a bubble (rounded-br-sm is the tail), a pill, or
-# the brand tile — and none of them carries ink text, because ink-on-wa is
-# 14.23:1 of the wrong relationship (wa-ink is the pair, 6.34:1).
+# surface on the storefront is a bubble (rounded-br-sm is the tail) or a pill —
+# and none of them carries ink text, because ink-on-wa is 14.23:1 of the wrong
+# relationship (wa-ink is the pair, 6.34:1). There used to be a third exemption
+# here for the wordmark tile, which wore the chat hue while it carried the
+# WhatsApp glyph; the mark is now a shopping bag of our own drawing, so the
+# exemption is retired and this check is absolute.
 WA_CLASSES=$(printf '%s' "$HOME_CLEAN" | grep -oE 'class="[^"]*(^|[[:space:]"])bg-wa([[:space:]"])[^"]*"' || true)
 if [[ -n "$WA_CLASSES" ]]; then
   check "no solid chat-green surface carries ink text" "0" \
     "$(printf '%s\n' "$WA_CLASSES" | grep -c 'text-ink"' || true)"
   check "every solid chat-green surface is a bubble, a pill or the brand tile" "0" \
-    "$(printf '%s\n' "$WA_CLASSES" | grep -vc 'rounded-br-sm\|rounded-full\|brandmark' || true)"
+    "$(printf '%s\n' "$WA_CLASSES" | grep -vc 'rounded-br-sm\|rounded-full' || true)"
 else
   skipped "chat-green surfaces are bubbles (no solid bg-wa rendered on /)"
 fi
 
-# The brand tile is the sanctioned exception, so it has to stay an exception:
-# the marker class may only exist in the wordmark component. Read the file list
-# rather than naming it, so moving the component does not silently widen it.
+# The exception is retired, not moved: the identity no longer borrows the chat
+# hue, so any file reintroducing the marker class is a regression. Read the file
+# list rather than naming one, so a stray use anywhere fails here.
 BRANDMARK_FILES=$(grep -rl 'brandmark' app src --include='*.tsx' --include='*.ts' | sort | paste -sd, -)
-check "the brand-tile exception lives in exactly one component" "src/ui/components/SiteHeader.tsx" "$BRANDMARK_FILES"
+check "the brand-tile exception is retired — the mark is ours now" "" "$BRANDMARK_FILES"
+# And the wordmark itself: two screens draw it (header, sign-in) through one
+# component, and neither may reach for the WhatsApp glyph — a third party's
+# trademark that was our favicon for longer than it should have been.
+check "the header wordmark does not render the WhatsApp glyph" "0" \
+  "$(grep -c 'WhatsAppIcon' src/ui/components/SiteHeader.tsx || true)"
+check "and neither does the sign-in page" "0" \
+  "$(grep -c 'WhatsAppIcon' app/routes/login.tsx || true)"
 
 # "You are here" is never "opens a chat": a current-page marker painted with the
 # reserved hue would teach shoppers that the green means navigation.
@@ -815,7 +828,7 @@ if [[ "$HIW_STATUS" == "200" ]]; then
   check "no solid chat-green surface on the explainer carries ink text" "0" \
     "$(printf '%s\n' "$HIW_WA" | grep -c 'text-ink"' || true)"
   check "every solid chat-green surface on the explainer is a bubble, a pill or the brand tile" "0" \
-    "$(printf '%s\n' "$HIW_WA" | grep -vc 'rounded-br-sm\|rounded-full\|brandmark' || true)"
+    "$(printf '%s\n' "$HIW_WA" | grep -vc 'rounded-br-sm\|rounded-full' || true)"
 
   # And it is not a dead end: the whole point is to send somebody onward.
   contains "the explanation page offers the sign-up" "$HIW_H" 'href="/login"'
@@ -825,6 +838,64 @@ if [[ "$HIW_STATUS" == "200" ]]; then
 else
   skipped "the explanation page's content (it returned $HIW_STATUS)"
 fi
+
+echo
+echo "== 22. The brand is ours, and the money warnings travel =="
+# The identity used to render a third party's trademark: the WhatsApp glyph was
+# the header tile, the sign-in tile, the favicon and the manifest icon. The mark
+# is now a shopping bag drawn by scripts/make-logo.py, the tile wears paper and
+# brand green, and the chat hue may not appear in any brand raster. Separately:
+# this platform hands buyers to strangers' chats and never touches the money, so
+# the sentence that says so has to travel with every tap — under the button, on
+# the store, on the explanation page, in the footer, and on a page of its own.
+ASSETS=$(python3 scripts/design-tokens.py assets)
+check "no brand asset paints the chat hue" "0" \
+  "$(printf '%s' "$ASSETS" | grep -oE 'wa_pixels [0-9]+' | cut -d' ' -f2)"
+check "every committed identity raster was scanned" "5" \
+  "$(printf '%s' "$ASSETS" | grep -oE 'files [0-9]+' | cut -d' ' -f2)"
+
+# The warnings are read out of the module that owns them, exactly as §21 reads
+# the platform's promises: copy that drifts off a page is a promise the site
+# stopped making at the moment a buyer needed it.
+safety_str() { grep -A1 "export const $1" src/modules/content/safety.ts | grep -oE '"[^"]+"' | head -1 | tr -d '"'; }
+PAY_ROLE=$(safety_str PAYMENT_ROLE_LINE)
+ADVANCE=$(safety_str ADVANCE_PAYMENT_WARNING)
+NOT_PARTY=$(safety_str PLATFORM_NOT_A_PARTY)
+TRADEMARK=$(safety_str TRADEMARK_NOTICE)
+
+contains "the homepage footer states the platform is not a party to any sale" "$HOME_CLEAN" "$NOT_PARTY"
+contains "and names the trademark the product borrows" "$HOME_CLEAN" "$TRADEMARK"
+
+PROD_H=$(page "$BASE/product/$DESIGN_SLUG")
+contains "the product page carries the payment role line" "$PROD_H" "$PAY_ROLE"
+contains "and the advance-payment warning under the button" "$PROD_H" "$ADVANCE"
+
+if [[ -n "$STORE_RENDER" ]]; then
+  contains "the store page carries the payment role line" "$STORE_RENDER" "$PAY_ROLE"
+  contains "and the advance-payment warning" "$STORE_RENDER" "$ADVANCE"
+else
+  skipped "the store payment notice (no store render captured in §20)"
+fi
+
+contains "the explanation page gives the money its own section" "$HIW_H" "The money stays between you and the seller"
+contains "and carries the same warning as the buttons" "$HIW_H" "$ADVANCE"
+contains "and points at the full guide" "$HIW_H" "/buyer-safety"
+
+BS_STATUS=$(status "$BASE/buyer-safety")
+check "the buying-safely page is reachable" "200" "$BS_STATUS"
+if [[ "$BS_STATUS" == "200" ]]; then
+  BS_H=$(page "$BASE/buyer-safety")
+  check "the buying-safely page has exactly one h1" "1" \
+    "$(printf '%s' "$BS_H" | grep -o '<h1' | wc -l | tr -d ' ')"
+  contains "the buying-safely page is indexable" "$BS_H" 'content="index,follow"'
+  contains "it repeats the advance-payment warning verbatim" "$BS_H" "$ADVANCE"
+  contains "it states the trademark position" "$BS_H" "$TRADEMARK"
+  absent "it promises no escrow and no refund the backend cannot give" "$BS_H" "we will refund"
+else
+  skipped "the buying-safely page assertions (the page did not render)"
+fi
+contains "the pages sitemap lists /buyer-safety" "$(page "$BASE/sitemap-pages.xml")" "/buyer-safety"
+contains "and the footer offers it from every page" "$HOME_CLEAN" 'href="/buyer-safety"'
 
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:

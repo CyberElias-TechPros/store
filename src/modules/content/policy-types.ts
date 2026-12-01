@@ -38,6 +38,7 @@ export const POLICIES_SLUG_LIST = [
   "terms",
   "merchant-rules",
   "prohibited-items",
+  "buyer-safety",
 ] as const;
 
 export type PolicySlug = (typeof POLICIES_SLUG_LIST)[number];

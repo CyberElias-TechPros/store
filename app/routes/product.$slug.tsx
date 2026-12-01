@@ -22,6 +22,7 @@ import { cx } from "~/ui/cx";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
 import {
   ArrowRightIcon,
@@ -355,6 +356,10 @@ export default function ProductPage() {
               <WhatsAppButton href={waHref} fullWidth>
                 Order on WhatsApp — message pre-written
               </WhatsAppButton>
+              {/* The tap hands the buyer to a stranger's chat; the sentence
+                  under the button is the platform's only chance to say what
+                  that means for their money. */}
+              <PaymentNotice className="mt-3" />
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
               {messagePreview ? (

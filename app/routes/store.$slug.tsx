@@ -24,6 +24,7 @@ import {
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
+import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
 import { ChatIcon, GridIcon, MapPinIcon, PackageIcon } from "~/ui/components/icons";
@@ -219,9 +220,10 @@ export default function StorePage() {
                   </WhatsAppButton>
                 ) : null}
                 <ShareSheet url={canonical} statusText={statusText} title={store.title} />
-                <p className="max-w-[15rem] text-xs leading-relaxed text-ink-muted sm:text-right">
-                  Chats open in WhatsApp with this shop. {BRAND_NAME} never sees the money.
-                </p>
+                {/* The hero line this replaces said "we never see the money" in
+                    one clause; the notice says what a buyer should DO about it,
+                    which is the sentence that prevents the loss. */}
+                <PaymentNotice className="mt-1 w-full max-w-xs sm:max-w-sm" />
               </div>
             </div>
           </div>

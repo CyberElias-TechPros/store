@@ -20,4 +20,5 @@ export const POLICY_INDEX: ReadonlyArray<{
   { slug: "terms", path: "/terms", shortTitle: "Terms" },
   { slug: "merchant-rules", path: "/merchant-rules", shortTitle: "Merchant rules" },
   { slug: "prohibited-items", path: "/prohibited-items", shortTitle: "Prohibited items" },
+  { slug: "buyer-safety", path: "/buyer-safety", shortTitle: "Buying safely" },
 ];
