@@ -1,0 +1,252 @@
+import { variantUrl } from "~/modules/products/images";
+import type { PublicProductSummary } from "~/modules/storefront/service";
+import { formatMoney } from "~/lib/domain/money";
+import { cx } from "~/ui/cx";
+import { ImageIcon, MapPinIcon } from "./icons";
+
+/**
+ * The chat-card: one listing, as the market sees it.
+ *
+ * Market OS puts the price on the photograph as an amber sticker and ends the
+ * card with a chat bubble, because that is the shape of the transaction — a
+ * buyer looks at a photo, reads a price, and opens a conversation. The card is
+ * therefore not a "product tile with a price row"; it is a preview of a chat
+ * that has not happened yet.
+ *
+ * Interaction contract (both halves are load-bearing):
+ *
+ *   1. The whole card is one link — `a[href="/product/:slug"]`. The e2e spec
+ *      grabs that selector, and a shopper tapping the photo must not get a
+ *      different result from tapping the title.
+ *   2. The bubble inside it is a real second anchor to the same URL with
+ *      `tabIndex={-1}` and `aria-hidden`, so it reads as "this card opens a
+ *      chat" without adding a second keyboard stop or a second accessible name
+ *      for the same destination. A card grid where every item needs two tabs to
+ *      pass is a keyboard trap in everything but name.
+ *
+ * The image box keeps a 4:3 ratio whether or not a photo exists, so a grid of
+ * mixed listings never shifts as images arrive (CLS).
+ */
+export function ChatCard({
+  product,
+  /** Tracked chat link for this listing (`/go/whatsapp/<token>`), minted by the
+   *  page's loader when it can. Without it the bubble stays decorative and the
+   *  card link is the only way in — which is still one tap to the product page. */
+  waHref,
+  /** Sold-out listings stay on the shelf with a different bubble: for a vendor,
+   *  an empty shelf is still a lead ("ask about restock"). */
+  restockLabel,
+}: {
+  product: PublicProductSummary;
+  waHref?: string | null;
+  restockLabel?: string;
+}) {
+  const out = product.stockStatus === "out_of_stock";
+
+  return (
+    <a
+      href={`/product/${product.slug}`}
+      className="card-hover group flex h-full flex-col overflow-hidden rounded-card border border-line bg-card shadow-card"
+    >
+      <div className="relative aspect-4/3 bg-paper-dim">
+        {product.image ? (
+          <img
+            src={variantUrl(product.image, "thumb")}
+            alt={product.name}
+            loading="lazy"
+            decoding="async"
+            className={cx("size-full object-cover", out && "opacity-60 saturate-50")}
+          />
+        ) : (
+          <span className="grid size-full place-items-center text-ink-muted/45">
+            <ImageIcon className="size-9" />
+          </span>
+        )}
+
+        {/* The sticker. Amber is money and nothing else in this system, so a
+            shopper learns once that the yellow thing on a photo is the price. */}
+        <span
+          className={cx(
+            "sticker tabular absolute right-3 bottom-3 px-2.5 py-1 font-display text-sm font-extrabold",
+            // Sold out: recessed surface, but the caption still has to be read.
+            // `ink-muted` on `paper-dim` is 4.32:1 — under AA — so the sold-out
+            // state uses `ink-2` (6.16:1). Fading a card out must not fade the
+            // words explaining why.
+            out && "bg-paper-dim text-ink-2 shadow-none",
+          )}
+        >
+          {formatMoney(product.priceMinor, product.currency)}
+        </span>
+
+        {out ? (
+          <span className="absolute top-3 left-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">
+            Sold out
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-1 flex-col gap-1.5 p-3.5">
+        {/* `group` on the anchor makes the whole card one hover target: lifting
+            the card and greening the title have to read as one event, or the
+            lift looks like a layout glitch. */}
+        <h3 className="line-clamp-2 text-[14.5px] leading-snug font-bold text-ink transition-colors group-hover:text-green">
+          {product.name}
+        </h3>
+        <p className="flex items-center gap-1 truncate text-xs text-ink-muted">
+          <MapPinIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            {product.storeTitle}
+            {product.storeCity ? ` · ${product.storeCity}` : ""}
+          </span>
+        </p>
+      </div>
+
+      <BubbleCta
+        out={out}
+        href={waHref}
+        label={out ? (restockLabel ?? "Ask about restock") : "Chat to buy"}
+      />
+    </a>
+  );
+}
+
+/**
+ * The bubble-shaped call to action.
+ *
+ * Rendered as a decorative second anchor (see the contract above). WhatsApp
+ * green is the system's reserved hue — it may only mean "this opens a chat" —
+ * and the card does exactly that, one tap later. `rounded-br-sm` is the
+ * bubble's tail: the shape carries the meaning before the label is read.
+ */
+export function BubbleCta({
+  out,
+  label,
+  href,
+}: {
+  out?: boolean;
+  label: string;
+  /** Tracked chat link for this listing. When the page cannot mint one the
+   *  bubble stays decorative and the card's own anchor is the way in. */
+  href?: string | null;
+}) {
+  const classes = cx(
+    "mx-3.5 mb-3.5 flex items-center justify-center gap-2 rounded-full rounded-br-sm px-3 py-2 text-[13px] font-bold",
+    out
+      ? "border border-line bg-paper text-ink-2"
+      : "bg-wa text-wa-ink transition-opacity group-hover:opacity-90",
+  );
+  const dot = (
+    <span
+      className={cx("size-2 shrink-0 rounded-full", out ? "bg-ink-muted/60" : "bg-wa-ink/70")}
+      aria-hidden="true"
+    />
+  );
+
+  // A nested anchor is invalid HTML, so when a tracked chat link exists the
+  // bubble *is* that link and the card's own anchor still owns every other
+  // click on the card. `tabIndex={-1}` + `aria-hidden` keep it out of the tab
+  // order and out of the accessibility tree: one destination, one stop, and the
+  // card grid stays navigable in a sane number of keypresses.
+  return href ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-hidden="true"
+      tabIndex={-1}
+      className={classes}
+    >
+      {dot}
+      {label}
+    </a>
+  ) : (
+    <span aria-hidden="true" tabIndex={-1} className={classes}>
+      {dot}
+      {label}
+    </span>
+  );
+}
+
+/**
+ * Store tile for the "shops worth following" rows and the city page.
+ *
+ * Separate from ChatCard on purpose: a shop is a person a buyer might come back
+ * to, so it leads with the name, the city and how much stock is live rather than
+ * a price. It still ends in a bubble, because the next step is still a chat.
+ */
+export function StoreCard({
+  store,
+  className,
+}: {
+  store: {
+    slug: string;
+    title: string;
+    city?: string | null;
+    tagline?: string | null;
+    productCount?: number;
+    logoKey?: string | null;
+    /** Factual line about how the shop is reached. Never invent a reply time:
+     *  the database does not record one, and "replies in minutes" that is not
+     *  measured is a promise the marketplace cannot keep. */
+    contactLine?: string;
+  };
+  className?: string;
+}) {
+  const initials = store.title
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+  return (
+    <a
+      href={`/store/${store.slug}`}
+      className={cx(
+        "card-hover group flex flex-col rounded-card border border-line bg-card p-4 shadow-card",
+        className,
+      )}
+    >
+      <span className="flex items-center gap-3.5">
+        <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-ink font-display text-lg font-extrabold text-wa">
+          {store.logoKey ? (
+            /* Logos are a single uploaded object, not the three-variant product
+               pipeline, so they are addressed directly — `variantUrl` here would
+               ask R2 for a `-thumb.webp` that was never written. */
+            <img
+              src={`/media/${store.logoKey}`}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover"
+            />
+          ) : (
+            initials
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-display text-base font-bold text-ink transition-colors group-hover:text-green">
+            {store.title}
+          </span>
+          {store.tagline ? (
+            <span className="mt-0.5 line-clamp-1 block text-xs text-ink-2">{store.tagline}</span>
+          ) : null}
+          <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-ink-muted">
+            <MapPinIcon className="size-3.5" aria-hidden="true" />
+            {store.city ?? "Nigeria"}
+            {typeof store.productCount === "number" ? (
+              <span className="tabular">
+                {" "}
+                · {store.productCount} live {store.productCount === 1 ? "item" : "items"}
+              </span>
+            ) : null}
+          </span>
+        </span>
+      </span>
+
+      <span className="mt-3.5 flex items-center justify-center gap-2 rounded-full rounded-br-sm bg-wa px-3 py-2 text-[13px] font-bold text-wa-ink">
+        <span className="size-2 shrink-0 rounded-full bg-wa-ink/70" />
+        {store.contactLine ?? "Chat with this shop"}
+      </span>
+    </a>
+  );
+}

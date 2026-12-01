@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BRAND_NAME } from "~/lib/brand";
 import {
   buildStatusText,
   buildStoreWhatsAppMessage,
@@ -17,7 +18,7 @@ describe("buildWhatsAppMessage (plan §7 template)", () => {
   it("matches the v1 template exactly", () => {
     expect(message).toBe(
       [
-        "Hello! I found this on Store:",
+        `Hello! I found this on ${BRAND_NAME}:`,
         "",
         "Ladies Leather Tote",
         "₦35,000",

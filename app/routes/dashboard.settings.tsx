@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   CircularProgress,
   Stack,
   TextField,
@@ -13,6 +14,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { eq } from "drizzle-orm";
 import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
+import { normalizeWhatsAppNumber } from "~/modules/enquiries/message";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { stores } from "~/lib/db/schema";
@@ -26,7 +29,10 @@ import {
 import { CopyButton } from "~/ui/components/CopyButton";
 import { useToast } from "~/ui/components/Toast";
 
-export const meta: MetaFunction = () => [{ title: "Store settings — Store" }];
+export const meta: MetaFunction = () => [
+  { title: `Store settings — ${BRAND_NAME}` },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);
@@ -99,6 +105,9 @@ export default function Settings() {
       city: string | null;
       whatsappE164: string;
       logoKey: string | null;
+      deliveryTerms: string | null;
+      paymentTerms: string | null;
+      rulesAcceptedAt: Date;
     };
     origin: string;
     error: string | null;
@@ -109,7 +118,23 @@ export default function Settings() {
   const [title, setTitle] = useState(store.title);
   const [description, setDescription] = useState(store.description ?? "");
   const [city, setCity] = useState(store.city ?? "");
+  const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
+  const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164.replace(/^\+/, ""));
+  /** Valid international digits for the "test my chat" link, or null while the
+   *  field holds something WhatsApp could not route. Local-format numbers
+   *  (0…) are checked against the country code already saved on the store
+   *  rather than an assumed one — guessing "+234" here would hand a vendor a
+   *  test link to somebody else's phone. */
+  const savedCountry = store.whatsappE164.match(/^\+(\d+)/)?.[1] ?? "";
+  const testDigits = normalizeWhatsAppNumber(
+    whatsapp.trim().startsWith("0") && savedCountry
+      ? `+${savedCountry}${whatsapp.trim().slice(1)}`
+      : whatsapp,
+  );
+  const testHref = testDigits
+    ? `https://wa.me/${testDigits}?text=${encodeURIComponent("Testing my " + BRAND_NAME + " store link — this is the number buyers will message.")}`
+    : null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,6 +153,8 @@ export default function Settings() {
           title: title.trim(),
           description: description.trim() || null,
           city: city.trim() || null,
+          deliveryTerms: deliveryTerms.trim() || null,
+          paymentTerms: paymentTerms.trim() || null,
           whatsappE164: e164,
         }),
       });
@@ -183,6 +210,18 @@ export default function Settings() {
         <Typography variant="body2" color="text.secondary">
           What buyers see on your storefront and WhatsApp enquiries.
         </Typography>
+        {/* Clickwrap has a receipt: the date the rules were accepted at store
+            creation, so "I never agreed to that" is a question with an
+            answer. */}
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+          Merchant rules accepted{" "}
+          {store.rulesAcceptedAt.toLocaleDateString("en-NG", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
+          , at store creation.
+        </Typography>
       </Box>
 
       <Card variant="outlined">
@@ -210,13 +249,63 @@ export default function Settings() {
               value={city}
               onChange={(e) => setCity(e.target.value)}
             />
+            {/* The trade terms, editable where everything else about the store
+                is editable. They render above the chat button on the store
+                page — the place a buyer decides whether a chat is safe. */}
             <TextField
-              label="WhatsApp number"
+              label="How you deliver"
               fullWidth
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              helperText="Digits only, local format (0…) or international (+…)"
+              multiline
+              minRows={2}
+              value={deliveryTerms}
+              onChange={(e) => setDeliveryTerms(e.target.value)}
+              helperText="Shown on your store page above the chat button."
+              slotProps={{ htmlInput: { maxLength: 400 } }}
             />
+            <TextField
+              label="How you accept payment"
+              fullWidth
+              multiline
+              minRows={2}
+              value={paymentTerms}
+              onChange={(e) => setPaymentTerms(e.target.value)}
+              helperText="Buyers are warned never to pay in advance for goods they have not seen. Your terms are what they compare a chat against."
+              slotProps={{ htmlInput: { maxLength: 400 } }}
+            />
+            {/* The single highest-consequence field in the product. Every
+                "Chat to buy" bubble on the storefront opens a conversation with
+                this number, and a wrong digit loses sales silently — so it gets
+                its own heading, the consequence in the helper text, and a test
+                link that proves the wiring before a sale depends on it. */}
+            <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                  Where your chats land
+                </Typography>
+                <Chip size="small" color="success" label="this is the number buyers message" />
+              </Stack>
+              <TextField
+                label="WhatsApp number"
+                fullWidth
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                sx={{ mt: 1.5 }}
+                helperText="Digits only, local format (0…) or international (+…). A wrong digit does not error — it just sends your buyers to somebody else."
+              />
+              {testHref ? (
+                <Button
+                  component="a"
+                  href={testHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="small"
+                  variant="outlined"
+                  sx={{ mt: 1.5 }}
+                >
+                  Test my chat — message myself ↗
+                </Button>
+              ) : null}
+            </Box>
             <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
               {store.logoKey ? (
                 <Box
@@ -265,7 +354,14 @@ export default function Settings() {
             spacing={3}
             sx={{ alignItems: { sm: "center" } }}
           >
-            <Box sx={{ bgcolor: "grey.100", p: 1.5, borderRadius: 2, display: "inline-block" }}>
+            <Box
+              sx={{
+                bgcolor: "background.default",
+                p: 1.5,
+                borderRadius: 2,
+                display: "inline-block",
+              }}
+            >
               <QRCodeSVG value={storeUrl} size={132} marginSize={1} />
             </Box>
             <Stack spacing={1.5} sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -273,7 +369,7 @@ export default function Settings() {
                 variant="body1"
                 sx={{
                   fontFamily: "monospace",
-                  bgcolor: "grey.100",
+                  bgcolor: "background.default",
                   px: 1.5,
                   py: 0.75,
                   borderRadius: 1,

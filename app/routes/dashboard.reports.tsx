@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "~/lib/brand";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { Link, Outlet, useLoaderData, useLocation } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -5,7 +6,7 @@ import { requireAdminConsole } from "../guards";
 import { countOpenReports } from "~/modules/moderation/service";
 
 export const meta: MetaFunction = () => [
-  { title: "Reports — Store admin" },
+  { title: `Reports — ${BRAND_NAME} admin` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 

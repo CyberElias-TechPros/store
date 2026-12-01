@@ -38,6 +38,7 @@ export const POLICIES_SLUG_LIST = [
   "terms",
   "merchant-rules",
   "prohibited-items",
+  "buyer-safety",
 ] as const;
 
 export type PolicySlug = (typeof POLICIES_SLUG_LIST)[number];
@@ -58,6 +59,7 @@ export const REVIEW_BANNER =
  */
 export const LINKABLE_PATHS: readonly string[] = [
   "/",
+  "/how-it-works",
   "/login",
   "/search",
   "/dashboard",

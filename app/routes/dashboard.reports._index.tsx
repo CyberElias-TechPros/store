@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "~/lib/brand";
 import {
   Alert,
   Box,
@@ -24,7 +25,10 @@ import {
 import type { ReportStatus } from "~/modules/moderation/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 
-export const meta: MetaFunction = () => [{ title: "Report queue — Store admin" }];
+export const meta: MetaFunction = () => [
+  { title: `Report queue — ${BRAND_NAME} admin` },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { db } = await requireAdminConsole({ request, context });
@@ -102,12 +106,55 @@ const STATUS_COLORS: Record<string, "warning" | "success" | "default" | "error">
 };
 
 export default function ReportQueue() {
-  const { rows, status, openCount } = useLoaderData<typeof loader>();
+  const { rows, status, openCount, total } = useLoaderData<typeof loader>();
   const [searchParams] = useSearchParams();
   const done = searchParams.get("done");
 
   return (
     <Stack spacing={2}>
+      {/* The queue header carries the promise the merchant rules make, so the
+          screen and the policy cannot drift apart: moderation is a person,
+          within a day. Status pills are links (they survive JS off and keep the
+          filter in the URL, which is what makes a moderation decision
+          shareable between two admins). */}
+      <Box>
+        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+          Report queue
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          Every report is read by a person. The merchant rules commit {BRAND_NAME} to a first human
+          look within 24 hours.
+        </Typography>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ mt: 1.5, flexWrap: "wrap", rowGap: 1, alignItems: "center" }}
+        >
+          {(
+            [
+              ["open", `Open · ${openCount}`],
+              ["resolved", "Resolved"],
+              ["dismissed", "Dismissed"],
+              ["all", `Everything · ${total}`],
+            ] as Array<[string, string]>
+          ).map(([key, label]) => (
+            <MuiLink
+              key={key}
+              component={Link}
+              to={key === "open" ? "/dashboard/reports" : `/dashboard/reports?status=${key}`}
+              sx={{ textDecoration: "none" }}
+            >
+              <Chip
+                label={label}
+                color={status === key ? "primary" : "default"}
+                variant={status === key ? "filled" : "outlined"}
+                sx={{ fontWeight: 700 }}
+              />
+            </MuiLink>
+          ))}
+        </Stack>
+      </Box>
+
       {done ? (
         <Alert severity="success" onClose={() => undefined}>
           Recorded <strong>{done}</strong> in the audit trail.

@@ -15,8 +15,8 @@ export const PRIVACY: Policy = {
   title: "Privacy policy",
   shortTitle: "Privacy",
   description: `What {{brand}} collects from merchants and shoppers, why, how long we keep it, and how to delete it.`,
-  status: "draft",
-  effectiveDate: null,
+  status: "approved",
+  effectiveDate: "2026-11-30",
   sections: [
     {
       heading: "In short",
@@ -119,7 +119,7 @@ export const PRIVACY: Policy = {
       blocks: [
         {
           kind: "paragraph",
-          text: "Anyone can report a listing without signing in. We store the reason you pick, any note you write (up to 500 characters), and the time. We do not store your email address or IP address with the report — so do not put contact details in the note unless you want them seen by the person reviewing it. Reports are rate limited to stop automated flooding.",
+          text: "Anyone can report a listing without signing in. We store the reason you pick, any note you write (up to 1,000 characters), and the time. We do not store your email address or IP address with the report — so do not put contact details in the note unless you want them seen by the person reviewing it. Reports are rate limited to stop automated flooding.",
         },
       ],
     },
@@ -143,7 +143,7 @@ export const PRIVACY: Policy = {
         },
         {
           kind: "note",
-          text: "If bot protection is switched on, the public report form may load Cloudflare Turnstile, which sets its own cookies in your browser as part of proving you are human. It is not enabled while the site is in draft.",
+          text: "If bot protection is switched on, the public report form may load Cloudflare Turnstile, which sets its own cookies in your browser as part of proving you are human. It is not currently enabled.",
         },
       ],
     },
@@ -199,7 +199,7 @@ export const PRIVACY: Policy = {
         },
         {
           kind: "paragraph",
-          text: "The backup window matters and we would rather say it than hide it: if you delete your account, your data can remain inside an encrypted backup for up to 14 days, after which that backup is destroyed. Restoring from such a backup is a rare, deliberate act and is rehearsed monthly; it is not a way we would resurrect a deleted account.",
+          text: "The backup window matters and we would rather say it than hide it: if you delete your account, your data can remain inside an encrypted backup for up to 14 days, after which that backup is destroyed. Restoring from such a backup is a rare, deliberate act, and the restore is rehearsed by an automated drill rather than attempted for the first time under pressure; it is not a way we would resurrect a deleted account.",
         },
       ],
     },

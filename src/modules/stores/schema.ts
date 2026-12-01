@@ -23,6 +23,14 @@ export const createStoreSchema = z.object({
   categoryId: z.string().min(1).max(64).optional(),
   description: z.string().trim().max(1000).optional(),
   logoKey: z.string().min(1).max(300).optional(),
+  // Clickwrap. `literal(true)` means absent, false and "true" as a string all
+  // fail: a store cannot exist without a recorded assent to the merchant
+  // rules, and the timestamp lands in stores.rules_accepted_at.
+  rulesAccepted: z.literal(true, {
+    error: "You must accept the merchant rules to open a store.",
+  }),
+  deliveryTerms: z.string().trim().max(400).optional(),
+  paymentTerms: z.string().trim().max(400).optional(),
 });
 
 export type CreateStoreInput = z.infer<typeof createStoreSchema>;

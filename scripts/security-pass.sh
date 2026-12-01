@@ -53,8 +53,13 @@ echo "== setup: two vendors, one store each =="
 login "$EMAIL_A" "$JAR_A" || { echo "login A failed"; exit 1; }
 login "$EMAIL_B" "$JAR_B" || { echo "login B failed"; exit 1; }
 CAT_ID=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]['id']")
-SID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec A Store\",\"slug\":\"sec-a-$TS\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
-SID_B=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec B Store\",\"slug\":\"sec-b-$TS\",\"whatsappE164\":\"+2348099999999\",\"city\":\"Kano\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec A Store\",\"slug\":\"sec-a-$TS\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
+SID_B=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type: application/json' -d "{\"businessName\":\"Sec B Store\",\"slug\":\"sec-b-$TS\",\"whatsappE164\":\"+2348099999999\",\"city\":\"Kano\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
+# Clickwrap is an authorisation boundary, not a form nicety: an unauthenticated
+# JSON client must not be able to mint a store without the assent field.
+NOASSENT=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"No Assent\",\"slug\":\"no-assent-$TS\",\"whatsappE164\":\"+234801234000\"}")
+check "store creation without clickwrap assent is refused" "VALIDATION_ERROR" "$(printf '%s' "$NOASSENT" | jqv "['error']['code']")"
+
 PID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"name\":\"Sec A Widget $TS\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 SLUG_A=$(curl -s -b "$JAR_A" "$AUTH_BASE/api/v1/products/$PID_A" | jqv "['data']['product']['slug']")
 [[ "$SID_A" != "None" && "$SID_B" != "None" && "$PID_A" != "None" ]] && check "fixtures created" ok ok || check "fixtures created" ok "A=$SID_A B=$SID_B P=$PID_A"
@@ -98,8 +103,19 @@ HEALTH=$(curl -s "$BASE/healthz")
 absent "healthz does not print secret values" "$HEALTH" "local-preview-signing-key"
 absent "healthz does not print the admin email" "$HEALTH" "admin@store.test"
 # A 404 must not carry a stack trace or the framework's error page internals.
+#
+# This used to grep for the bare string "at ", on the theory that every stack
+# frame starts with it. That is true, and useless: "at " is also inside ordinary
+# English prose ("find that page", "look at this"), so the check failed on a
+# designed 404 page that leaked nothing while still passing a page that leaked a
+# frame written as "at\tat Object.fetch". A probe has to match the thing it
+# claims to detect, so these are the shapes an actual leak takes: an indented
+# frame, the V8/async frame prefixes, a server-side absolute path, and the names
+# of the framework's own error plumbing.
 NOTFOUND=$(curl -s -A "$UA" "$BASE/product/definitely-not-here-$TS")
-absent "404 body has no stack trace"  "$NOTFOUND" "at "
+for signature in "    at " "at Object." "at async " "file:///" "node:internal" "ErrorResponse" "getInternalRouterError"; do
+  absent "404 body has no stack trace ('$signature')" "$NOTFOUND" "$signature"
+done
 absent "404 body names no file paths" "$NOTFOUND" "/home/user"
 
 echo

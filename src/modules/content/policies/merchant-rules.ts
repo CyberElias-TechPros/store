@@ -16,8 +16,8 @@ export const MERCHANT_RULES: Policy = {
   title: "Merchant rules",
   shortTitle: "Merchant rules",
   description: `How to write a listing that stays published on {{brand}}, and what happens when one breaks the rules.`,
-  status: "draft",
-  effectiveDate: null,
+  status: "approved",
+  effectiveDate: "2026-11-30",
   sections: [
     {
       heading: "The one rule",
@@ -133,7 +133,7 @@ export const MERCHANT_RULES: Policy = {
             [
               "3. Listing hidden",
               "The product is set to hidden",
-              "Gone from its page, search, category, city and store pages and the sitemaps — immediately, with no cache purge. Your dashboard still shows it and why",
+              "Gone from its page, search, category, city and store pages and the sitemaps — immediately, with no cache purge. Your dashboard still shows the listing, marked as hidden",
             ],
             [
               "4. Reinstated, or escalated",
@@ -167,7 +167,7 @@ export const MERCHANT_RULES: Policy = {
         },
         {
           kind: "paragraph",
-          text: "You can also see the state of every listing yourself in your [[dashboard|/dashboard]], including which are hidden and which reports were made against your store.",
+          text: "You can see the state of every listing yourself in your [[dashboard|/dashboard]] — published, draft or hidden — and republish a hidden one yourself once you have corrected it. We do not show reports or the reviewer's reason in the dashboard; write to {{supportEmail}} and we will tell you what was reported and what needs to change.",
         },
       ],
     },

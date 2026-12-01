@@ -1,9 +1,11 @@
-import { Box, Button, Card, CardContent, Container, Grid, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { listNavigation } from "~/modules/storefront/navigation";
+import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { buildSearchHref } from "~/modules/search/query";
 import {
   findCityBySlug,
@@ -12,8 +14,9 @@ import {
 } from "~/modules/storefront/cities";
 import { listPublishedProducts } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ProductCard } from "~/ui/components/ProductCard";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { ChatCard, StoreCard } from "~/ui/components/ChatCard";
+import { SlidersIcon, StoreIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -35,6 +38,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     city,
     products: productRows,
     stores: storeRows,
+    navigation: await listNavigation(db),
     canonical: `${url.origin}/city/${city.slug}`,
     searchHref: buildSearchHref({ city: city.city }),
   };
@@ -54,11 +58,12 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     products.length === 1 ? "product" : "products"
   } and message any seller directly on WhatsApp.`;
 
+  const origin = new URL(canonical).origin;
   return [
+    ...siteMeta({ origin }),
     { title },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },
@@ -77,104 +82,151 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         },
       },
     },
+    // Mirrors the visible trail rendered by <Breadcrumbs> on this page.
+    {
+      "script:ld+json": breadcrumbJsonLd([
+        ["Home", `${origin}/`],
+        [city.city, canonical],
+      ]),
+    },
   ];
 };
 
 export default function CityPage() {
-  const { city, products, stores, searchHref } = useLoaderData<LoaderData>();
+  const data = useLoaderData<LoaderData>();
+  const { city, stores, products, searchHref } = data;
+  /** Other cities with live stock, from the same navigation rows the header
+   *  rail renders — no extra query, and the two can never disagree. */
+  const otherCities = (data.navigation?.cities ?? [])
+    .filter((place) => place.slug !== city.slug)
+    .slice(0, 6);
+  /** How many of each shop's items are actually in this city. */
+  const countInCity = new Map<string, number>();
+  for (const product of products) {
+    countInCity.set(product.storeSlug, (countInCity.get(product.storeSlug) ?? 0) + 1);
+  }
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
-      <SiteHeader />
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader browse={data.navigation} />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack spacing={3}>
-          <Box>
-            <Typography component="h1" variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.75 }}>
-              {city.city}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {city.productCount} {city.productCount === 1 ? "product" : "products"} from{" "}
-              {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"}
-            </Typography>
-          </Box>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+      >
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: data.city.city }]} />
+        <div className="rounded-sheet border border-line bg-card p-6 shadow-card sm:p-8">
+          <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
+            <StoreIcon className="size-4" aria-hidden="true" />
+            City
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+            {city.city}
+          </h1>
+          <p className="tabular mt-2 text-sm text-ink-muted">
+            {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"} · {city.productCount}{" "}
+            live {city.productCount === 1 ? "item" : "items"}
+          </p>
 
-          {stores.length > 0 ? (
-            <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
-                Sellers in {city.city}
-              </Typography>
-              <Grid container spacing={1.5}>
-                {stores.map((store) => (
-                  <Grid key={store.slug} size={{ xs: 12, sm: 6 }}>
-                    <Card
-                      component={RouterLink}
-                      to={`/store/${store.slug}`}
-                      variant="outlined"
-                      sx={{
-                        display: "block",
-                        textDecoration: "none",
-                        color: "inherit",
-                        transition: "border-color 120ms ease",
-                        "&:hover": { borderColor: "primary.main" },
-                      }}
-                    >
-                      <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                          {store.title}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {store.productCount} {store.productCount === 1 ? "product" : "products"}
-                        </Typography>
-                      </CardContent>
-                    </Card>
-                  </Grid>
-                ))}
-              </Grid>
-            </Box>
+          {/* Sibling markets. A city page is a landing page in its own right
+              (local-seo), and landing pages must not be islands: the next
+              nearest market is one tap away, and the counts come from the same
+              rows the header rail uses. */}
+          {otherCities.length > 0 ? (
+            <p className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
+              <span className="text-xs font-extrabold tracking-[0.12em] text-ink-muted uppercase">
+                Other markets
+              </span>
+              {otherCities.map((place) => (
+                <RouterLink
+                  key={place.slug}
+                  to={`/city/${place.slug}`}
+                  className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-paper px-3 py-1 font-semibold text-ink-2 underline-offset-4 transition-colors hover:border-green/45 hover:text-green"
+                >
+                  {place.city}
+                  <span className="tabular text-xs text-ink-muted">{place.storeCount}</span>
+                </RouterLink>
+              ))}
+            </p>
           ) : null}
+        </div>
 
-          <Box>
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}
+        {stores.length > 0 ? (
+          <section className="mt-10">
+            <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+              Sellers in {city.city}
+            </h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {stores.map((store) => (
+                <StoreCard
+                  key={store.slug}
+                  store={{
+                    ...store,
+                    city: city.city,
+                    productCount: countInCity.get(store.slug) ?? 0,
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="mt-10">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+              Products in {city.city}
+            </h2>
+            {/* The e2e spec finds this hand-off by name, and the href must keep
+                the city preselected — it is the whole point of the link. */}
+            <RouterLink
+              to={searchHref}
+              className="press inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-2"
             >
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                Products in {city.city}
-              </Typography>
-              <Button component={RouterLink} to={searchHref} size="small">
-                Filter &amp; search
-              </Button>
-            </Stack>
+              <SlidersIcon className="size-4 text-amber" aria-hidden="true" />
+              Filter &amp; search
+            </RouterLink>
+          </div>
 
-            {products.length === 0 ? (
+          {products.length === 0 ? (
+            <div className="mt-6">
               <EmptyState
                 title="Nothing listed here yet"
                 description={`Sellers in ${city.city} have not published any products yet.`}
-                icon={<span aria-hidden>📍</span>}
+                icon={<StoreIcon className="size-7" />}
+                action={
+                  /* No dead ends: a shopper who travelled to a city page with
+                     nothing on it still gets the whole market and, if they are
+                     the vendor this page was waiting for, the way to fill it. */
+                  <>
+                    <RouterLink
+                      to="/"
+                      className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2"
+                    >
+                      Browse the whole market
+                    </RouterLink>
+                    <RouterLink
+                      to="/login"
+                      className="press inline-flex items-center gap-2 rounded-full border border-green px-5 py-2.5 text-sm font-bold text-green transition-colors hover:bg-green-soft"
+                    >
+                      <StoreIcon className="size-4" aria-hidden="true" />
+                      Open your store in {city.city}
+                    </RouterLink>
+                  </>
+                }
               />
-            ) : (
-              <Grid container spacing={2}>
-                {products.map((product) => (
-                  <Grid key={product.id} size={{ xs: 6, sm: 4 }}>
-                    <ProductCard product={product} />
-                  </Grid>
-                ))}
-              </Grid>
-            )}
-          </Box>
-        </Stack>
-      </Container>
+            </div>
+          ) : (
+            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {products.map((product) => (
+                <ChatCard key={product.id} product={product} />
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
 
-      <SiteFooter />
-    </Box>
+      <SiteFooter browse={data.navigation} />
+    </div>
   );
 }

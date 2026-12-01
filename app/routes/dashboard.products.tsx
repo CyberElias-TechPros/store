@@ -1,10 +1,14 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { Outlet, useLocation, useRouteLoaderData } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import { Link as RouterLink } from "react-router";
 import type { MetaFunction } from "react-router";
 import type { DashboardLoaderData } from "./dashboard";
 
-export const meta: MetaFunction = () => [{ title: "Products — Store" }];
+export const meta: MetaFunction = () => [
+  { title: `Products — ${BRAND_NAME}` },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 /** Products section layout: heading + new-product action + child outlet. */
 export default function ProductsLayout() {

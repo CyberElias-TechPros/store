@@ -1,10 +1,16 @@
-import { Alert, Box, Button, Container, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
-import { useLoaderData } from "react-router";
+import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
+import { cx } from "~/ui/cx";
 import { useToast } from "~/ui/components/Toast";
+import { Wordmark } from "~/ui/components/SiteHeader";
+import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
 
-export const meta: MetaFunction = () => [{ title: "Sign in — Store" }];
+export const meta: MetaFunction = () => [
+  { title: `Sign in — ${BRAND_NAME}` },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export async function loader({ request }: LoaderFunctionArgs) {
   // Set by the settings page after a successful account deletion, so the person
@@ -57,67 +63,219 @@ export default function Login() {
     }
   }
 
+  const field =
+    "w-full rounded-2xl border border-line bg-card px-4 py-3 text-sm text-ink outline-none " +
+    "transition-colors placeholder:text-ink-muted focus:border-green focus:ring-2 focus:ring-green/25";
+
   return (
-    <Container maxWidth="xs" sx={{ py: { xs: 6, md: 12 } }}>
-      <Stack spacing={3}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, letterSpacing: -1 }}>
-            Sign in
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            We&apos;ll email you a one-time link — no password to remember.
-          </Typography>
-        </Box>
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-ink text-paper">
+      <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
+      <div
+        className="glow-wa absolute -top-40 -right-32 size-[28rem] rounded-full opacity-15 blur-3xl"
+        aria-hidden="true"
+      />
 
-        {accountDeleted ? (
-          <Alert severity="success">
-            Your account, store and listings have been deleted. If you change your mind you can
-            start again with a new store at any time.
-          </Alert>
-        ) : null}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="relative mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20"
+      >
+        {/* Left column: the argument and the one field. Sign-in's only real cost
+            is uncertainty, so the pitch, the form and the proof sit in one
+            column and the friction budget stays at exactly one input. */}
+        <div>
+          <RouterLink
+            to="/"
+            className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
+          >
+            <Wordmark tone="light" />
+          </RouterLink>
 
-        {sent ? (
-          <Stack spacing={2}>
-            <Alert severity="success">
-              Check <strong>{email}</strong> for your sign-in link.
-            </Alert>
-            {devLink ? (
-              <Alert severity="info">
-                Development mode — <a href={devLink}>click here to sign in now</a>.
-              </Alert>
+          {/* One h1 per document (a11y pass, WCAG 1.3.1). It is read out rather
+              than displayed, because the headline a person should read here is
+              the promise, not the word "Sign in". */}
+          <h1 className="sr-only">Sign in to your {BRAND_NAME} store</h1>
+          <p className="font-display mt-8 text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl">
+            Your catalogue,
+            <span className="block text-wa">live in a minute.</span>
+          </p>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-paper/75">
+            No password to remember. We email you a one-time link; it expires in 30 minutes and
+            works once.
+          </p>
+
+          <div className="mt-8 max-w-md rounded-sheet border border-paper/15 bg-paper p-6 text-ink shadow-lift sm:p-7">
+            {/* This screen has no site chrome, so it carries its own way out:
+                nobody should ever be isolated on a sign-in form. */}
+            <RouterLink
+              to="/"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-ink-muted underline-offset-4 transition-colors hover:text-green hover:underline"
+            >
+              ← Back to {BRAND_NAME}
+            </RouterLink>
+
+            {accountDeleted ? (
+              <div className="mt-5 flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
+                <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                <p className="text-sm leading-relaxed text-ink-2">
+                  Your account, store and listings have been deleted. If you change your mind you
+                  can start again with a new store at any time.
+                </p>
+              </div>
             ) : null}
-            <Button variant="text" onClick={() => setSent(false)}>
-              Use a different email
-            </Button>
-          </Stack>
-        ) : (
-          <Box component="form" onSubmit={requestLink} noValidate>
-            <Stack spacing={2}>
-              {error ? <Alert severity="error">{error}</Alert> : null}
-              <TextField
-                label="Email address"
-                type="email"
-                required
-                fullWidth
-                autoFocus
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <Button
-                type="submit"
-                variant="contained"
-                size="large"
-                disabled={sending || email.trim().length < 3}
-                fullWidth
-              >
-                {sending ? "Sending…" : "Email me a sign-in link"}
-              </Button>
-            </Stack>
-          </Box>
-        )}
-      </Stack>
-    </Container>
+
+            {sent ? (
+              <div className="mt-6 space-y-3">
+                <div className="flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
+                  <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <p className="text-sm leading-relaxed text-ink-2">
+                    Check <strong className="font-bold text-ink">{email}</strong> for your sign-in
+                    link. It expires in 30 minutes and works once.
+                  </p>
+                </div>
+
+                {devLink ? (
+                  <div className="flex gap-3 rounded-2xl border border-line bg-card p-4">
+                    <InfoIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                    <p className="text-sm leading-relaxed text-ink-2">
+                      Development mode —{" "}
+                      <a
+                        href={devLink}
+                        className="font-bold text-green underline underline-offset-2"
+                      >
+                        click here to sign in now
+                      </a>
+                      .
+                    </p>
+                  </div>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => setSent(false)}
+                  className="press text-sm font-bold text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+                >
+                  Use a different email
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={requestLink} noValidate className="mt-6 space-y-4">
+                {error ? (
+                  <div
+                    className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
+                    role="alert"
+                    aria-live="assertive"
+                  >
+                    <AlertIcon
+                      className="mt-0.5 size-4 shrink-0 text-clay-deep-deep"
+                      aria-hidden="true"
+                    />
+                    <p className="text-sm leading-relaxed text-ink-2">{error}</p>
+                  </div>
+                ) : null}
+
+                <div>
+                  <label
+                    htmlFor="email"
+                    className="mb-1.5 block text-xs font-extrabold tracking-[0.08em] text-ink-2 uppercase"
+                  >
+                    Your email
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    required
+                    autoFocus
+                    autoComplete="email"
+                    placeholder="you@yourshop.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={field}
+                  />
+                  <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                    We only use it to sign you in and to reach you about your store. No password is
+                    ever stored — the privacy page says exactly what is.
+                  </p>
+                </div>
+
+                {/* Green, not WhatsApp green: this button sends an email. The
+                    reserved hue may only ever mean "this opens a chat". */}
+                <button
+                  type="submit"
+                  disabled={sending || email.trim().length < 3}
+                  className={cx(
+                    "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
+                    sending || email.trim().length < 3
+                      ? "cursor-not-allowed bg-line text-ink-muted"
+                      : "bg-green text-paper shadow-card hover:bg-green-deep",
+                  )}
+                >
+                  {sending ? "Sending…" : "Email me a sign-in link"}
+                </button>
+
+                <p className="text-center text-xs leading-relaxed text-ink-muted">
+                  First time here? The same link creates your account — there is nothing else to
+                  fill in.
+                </p>
+              </form>
+            )}
+          </div>
+        </div>
+
+        {/* Right column: proof before the ask. Magic-link sign-in's failure mode
+            is "did it work, and then what?", so the inbox itself is drawn here —
+            and the benefit list is the vendor's own maths, not our adjectives. */}
+        <div className="flex flex-col items-center gap-8 lg:items-start">
+          <div className="w-full max-w-[20rem] rounded-[2rem] border border-paper/15 bg-ink-2 p-3 shadow-lift">
+            <div className="rounded-[1.5rem] bg-[#ece5da] p-3 text-ink">
+              <p className="px-1 text-[10.5px] font-extrabold tracking-[0.12em] text-ink-muted uppercase">
+                Inbox
+              </p>
+              <div className="mt-2 rounded-2xl bg-card p-3.5 shadow-card">
+                <p className="flex items-center gap-2 text-[11px] font-bold text-ink-muted">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-md bg-ink font-display text-[9px] font-extrabold text-wa">
+                    {BRAND_NAME.slice(0, 1)}
+                  </span>
+                  {BRAND_NAME}
+                  <span className="ml-auto font-medium">now</span>
+                </p>
+                <p className="mt-2 text-[13px] leading-snug font-bold">Sign in to your store</p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-ink-2">
+                  One tap, no password. This link works once and expires in 30 minutes.
+                </p>
+                <span className="mt-2.5 flex items-center justify-center rounded-full bg-green px-3 py-2 text-[11.5px] font-bold text-paper">
+                  Open my dashboard →
+                </span>
+              </div>
+              <p className="mt-2.5 px-1 text-center text-[11px] leading-relaxed text-ink-muted">
+                One tap. No password. That&apos;s the whole flow.
+              </p>
+            </div>
+          </div>
+
+          <ul className="grid max-w-md gap-3 text-sm text-paper/80">
+            {[
+              `A permanent store at ${BRAND_DOMAIN}/store/you`,
+              "Listings Google can actually find",
+              "Checkout stays in your WhatsApp",
+              "Free during launch — no listing fee, no commission",
+            ].map((line) => (
+              <li key={line} className="flex items-start gap-3">
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-wa text-wa-ink">
+                  <CheckIcon className="size-3" aria-hidden="true" />
+                </span>
+                {line}
+              </li>
+            ))}
+          </ul>
+
+          <p className="max-w-md text-xs leading-relaxed text-paper/55">
+            Payment always stays between you and your customer — {BRAND_NAME} is never a party to
+            the sale.
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }
 

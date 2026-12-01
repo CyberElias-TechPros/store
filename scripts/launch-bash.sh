@@ -79,6 +79,18 @@ UID_A=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_A'" "v")
 # "sign in" without treating an anonymous visitor as an error.
 check "an unregistered visitor is not signed in" "None" "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
 
+# The setup screen is the first thing a new vendor sees, so it is asserted here —
+# after §3 creates the store there is nothing left to set up and the route
+# redirects. The address it promises is derived from the brand module, never typed.
+DOMAIN_ONB=$(grep -oE 'BRAND_DOMAIN = "[^"]+"' src/lib/brand.ts | sed 's/.*"\(.*\)".*/\1/')
+ONBOARD=$(page_b "$BASE/dashboard/onboarding" "$JAR_A")
+check "a vendor with no store is shown the setup screen" "200" "$(status_b "$BASE/dashboard/onboarding" "$JAR_A")"
+contains "the setup screen states the one goal of the session" "$ONBOARD" "a live link you can put in your Status tonight"
+contains "the setup screen says progress in words, not dots" "$ONBOARD" "Step 1 of 2"
+contains "and shows the address they are about to own" "$ONBOARD" "$DOMAIN_ONB/store/"
+contains "the preview is built by the storefront's own message function" "$ONBOARD" "I found"
+contains "and the Status text they will post" "$ONBOARD" "shop my products on"
+
 echo
 echo "== 2. Merchant account verification =="
 # The magic link IS the verification: possession of the inbox proves the address.
@@ -96,18 +108,19 @@ check "the tampered token signed nobody in" "None" "$(curl -s -b "$JAR_SHOPPER" 
 echo
 echo "== 3. Store creation =="
 CAT_ID=$(curl -s "$AUTH_BASE/api/v1/categories" | jqv "['data']['categories'][0]['id']")
-SID_A=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Store $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_A=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Store $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 [[ -n "$SID_A" && "$SID_A" != "None" ]] && check "a vendor can create a store" ok ok || { check "a vendor can create a store" ok "no id returned"; echo "cannot continue"; exit 1; }
 check "a new store is published, not stuck in draft" "published" "$(d1v "SELECT status AS v FROM stores WHERE id='$SID_A'" "v")"
+check "a vendor who already has a store is sent to the dashboard" "302" "$(status_b "$BASE/dashboard/onboarding" "$JAR_A")"
 check "the storefront is publicly reachable" "200" "$(status "$BASE/store/$SLUG_A")"
-DUP=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Dupe $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}")
+DUP=$(api "$JAR_A" "/api/v1/stores" POST "{\"businessName\":\"M6 Dupe $TS\",\"slug\":\"$SLUG_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}")
 check "a taken slug is refused, not silently suffixed" "false" "$(printf '%s' "$DUP" | jqv "['success']")"
 check "the refusal says the store already exists" "STORE_EXISTS" "$(printf '%s' "$DUP" | jqv "['error']['code']")"
 note "one store per merchant in v1, and stores carry no category_id column at all —"
 note "the API accepts categoryId on store creation and ignores it. Asserting a"
 note "category error here would be asserting a column that does not exist."
 login "$EMAIL_B" "$JAR_B" >/dev/null || exit 1
-SID_B=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"M6 Rival $TS\",\"slug\":\"$SLUG_B\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_B=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"M6 Rival $TS\",\"slug\":\"$SLUG_B\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 [[ -n "$SID_B" && "$SID_B" != "None" ]] && check "a second vendor can create their own store" ok ok || check "a second vendor can create their own store" ok "no id returned"
 
 echo
@@ -238,6 +251,23 @@ QUEUE=$(page_b "$BASE/dashboard/reports" "$JAR_ADMIN")
 contains "the admin queue shows the listing" "$QUEUE" "$P2_NAME"
 contains "and the reason the shopper gave" "$QUEUE" "Looks counterfeit"
 check "a vendor cannot see the admin queue" "404" "$(status_b "$BASE/dashboard/reports" "$JAR_A")"
+
+# One screen carries evidence, precedent, decision and trail — asserted before the
+# ruling, while every published outcome is still on offer. The price is derived
+# from the row the gate itself created, so a formatting change cannot pass here.
+SUPPORT_ADDR=$(grep -oE 'SUPPORT_EMAIL = "[^"]+"' src/lib/brand.ts | sed 's/.*"\(.*\)".*/\1/')
+P2_MINOR=$(d1v "SELECT price_minor AS v FROM products WHERE id='$PID2'" "v")
+P2_PRICE="₦$(awk -v m="${P2_MINOR:-0}" 'BEGIN{v=int(m/100); s=sprintf("%d", v); n=length(s); out=""; for(i=1;i<=n;i++){out=out substr(s,i,1); if(i<n && (n-i)%3==0) out=out ","} print out}')"
+DETAIL=$(page_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
+contains "the ruling screen quotes the shopper" "$DETAIL" "Says it is authentic"
+contains "the ruling screen shows the listing as reported" "$DETAIL" "$P2_NAME"
+contains "with the price a bait-pricing ruling needs" "$DETAIL" "$P2_PRICE"
+contains "it states the precedent for this target" "$DETAIL" "reports lifetime"
+contains "the decision offered is the one the rules publish" "$DETAIL" "Hide listing"
+contains "and its consequence before the click" "$DETAIL" "Gone from its page, search, category, city, store page and sitemaps"
+contains "a dismissal is offered as well" "$DETAIL" "no violation"
+contains "the appeal route is the one the rules publish" "$DETAIL" "$SUPPORT_ADDR"
+absent "the screen promises no email the backend does not send" "$DETAIL" "has been emailed"
 HIDE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
   --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
   --data-urlencode "targetType=product" --data-urlencode "intent=hide" \
@@ -250,11 +280,32 @@ absent "search no longer finds it" "$(page "$BASE/search?q=m6+counterfeit+watch"
 absent "the sitemap no longer lists it" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG2"
 check "the report was resolved" "resolved" "$(d1v "SELECT status AS v FROM reports WHERE id='$RID'" "v")"
 contains "the audit log names the listing and the reason" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "$P2_NAME"
+DETAIL2=$(page_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
+contains "once hidden, the ruling screen offers the reversal" "$DETAIL2" "Publish again"
+contains "and says the same address comes back" "$DETAIL2" "Restores the same web address"
+contains "it warns that the public page 404s while hidden" "$DETAIL2" "It answers 404 right now"
+AUDIT_HIDE=$(page_b "$BASE/dashboard/audit?action=product.hide" "$JAR_ADMIN")
+contains "the audit console filters by action" "$AUDIT_HIDE" "Listing hidden"
+contains "and the filtered view still names the listing" "$AUDIT_HIDE" "$P2_NAME"
+absent "a suspension filter does not return a product action" "$(page_b "$BASE/dashboard/audit?action=store.suspend" "$JAR_ADMIN")" "$P2_NAME"
 check "the vendor can still see their own hidden product" "200" "$(status_b "$BASE/dashboard/products/$PID2" "$JAR_A")"
 curl -s -o /dev/null -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
   --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
   --data-urlencode "targetType=product" --data-urlencode "intent=publish" --data-urlencode "reasonText=Appeal upheld. $TS"
 check "a hide is reversible" "200" "$(status "$BASE/product/$PSLUG2")"
+
+# A store-level report: the scam that hurts worst is rarely one listing but a
+# shop whose whole catalogue is bait, and the moderation backend has always
+# accepted store targets. The door into it is public, unauthenticated, and shares
+# the listing form's rate-limit bucket.
+check "a shopper can report a whole store without signing in" "200" "$(status "$BASE/report/store/$SLUG_A")"
+check "the store report is accepted" "302" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -X POST "$BASE/report/store/$SLUG_A" --data-urlencode "reason=scam-or-fraud" --data-urlencode "note=Whole catalogue is bait. $TS")"
+check "and lands as a store-targeted row" "store" \
+  "$(d1v "SELECT target_type AS v FROM reports WHERE target_id='$SID_A' AND status='open' ORDER BY created_at DESC LIMIT 1" "v")"
+d1 "DELETE FROM reports WHERE target_id='$SID_A' AND status='open'" >/dev/null
+check "an unknown store cannot be reported" "404" "$(status "$BASE/report/store/no-such-shop-$TS")"
+contains "the store page offers the door into moderation" "$(page "$BASE/store/$SLUG_A")" "Report this store"
 
 echo
 echo "== 12. Merchant suspension =="
@@ -305,7 +356,7 @@ echo "== 14. Account deletion =="
 login "$EMAIL_C" "$JAR_C" >/dev/null || exit 1
 UID_C=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_C'" "v")
 [[ -n "$UID_C" && "$UID_C" != "None" ]] && check "vendor C has an account to delete" ok ok || check "vendor C has an account to delete" ok "no id returned"
-SID_C=$(api "$JAR_C" "/api/v1/stores" POST "{\"businessName\":\"M6 Deleting $TS\",\"slug\":\"$SLUG_C\",\"whatsappE164\":\"+2348055551234\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+SID_C=$(api "$JAR_C" "/api/v1/stores" POST "{\"businessName\":\"M6 Deleting $TS\",\"slug\":\"$SLUG_C\",\"whatsappE164\":\"+2348055551234\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 PID_C=$(api "$JAR_C" "/api/v1/products" POST "{\"name\":\"M6 Doomed Product $TS\",\"priceMinor\":250000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 PSLUG_C=$(d1v "SELECT slug AS v FROM products WHERE id='$PID_C'" "v")
 check "the account to be deleted has a live storefront" "200" "$(status "$BASE/store/$SLUG_C")"
@@ -375,11 +426,33 @@ echo "== 16. Launch content: policy pages =="
 # other cannot launch without published rules, and "the pages exist" is not the
 # same claim as "the pages render, are reachable, are crawlable, and still say
 # they are drafts until somebody signs them off".
-for POLICY in privacy terms merchant-rules prohibited-items; do
+for POLICY in $(grep -oE 'path: "/[a-z-]+"' src/modules/content/policy-index.ts | sed 's|path: "/||; s|"||g'); do
   BODY=$(page_b "$BASE/$POLICY" "$JAR_SHOPPER")
   check "/$POLICY is public and renders for an anonymous visitor" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/$POLICY")"
   contains "/$POLICY has exactly one h1" "$BODY" "<h1"
-  contains "/$POLICY says it is a draft until it is signed off" "$BODY" "Draft for review"
+  # Assert the page matches its declared status rather than asserting "draft":
+  # signing a page off is changing two fields in its document, and that must not
+  # require editing this script. What has to hold either way is that the rendered
+  # page and the source agree — an approved document rendering a draft banner (or
+  # the reverse) is the defect worth catching.
+  SRC_STATUS=$(grep -oE 'status: "(draft|approved)"' "src/modules/content/policies/$POLICY.ts" | head -1 | grep -oE 'draft|approved')
+  check "/$POLICY declares a status in source" "ok" "$([[ "$SRC_STATUS" == "draft" || "$SRC_STATUS" == "approved" ]] && echo ok || echo "none")"
+  if [[ "$SRC_STATUS" == "approved" ]]; then
+    if [[ "$BODY" == *"Draft for review"* ]]; then
+      check "/$POLICY is approved but still renders the draft banner" "no banner" "banner present"
+    else
+      check "/$POLICY renders no draft banner once approved" "no banner" "no banner"
+    fi
+    SRC_DATE=$(grep -oE 'effectiveDate: "[0-9]{4}-[0-9]{2}-[0-9]{2}"' "src/modules/content/policies/$POLICY.ts" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+    contains "/$POLICY states its effective date" "$BODY" "Effective $SRC_DATE"
+  else
+    contains "/$POLICY says it is a draft until it is signed off" "$BODY" "Draft for review"
+    if [[ "$BODY" == *"Effective 2"* ]]; then
+      check "/$POLICY is a draft but claims an effective date" "no date" "date present"
+    else
+      check "/$POLICY claims no effective date while a draft" "no date" "no date"
+    fi
+  fi
   # An unresolved token prints {{brand}} to a customer. The unit test catches the
   # copy; this catches the render path, including the env override.
   if [[ "$BODY" == *"{{"* ]]; then check "/$POLICY has no unresolved template token" "none" "found"; else check "/$POLICY has no unresolved template token" "none" "none"; fi
@@ -396,17 +469,19 @@ contains "the merchant rules publish the enforcement ladder" "$(page_b "$BASE/me
 # storefront has a problem far bigger than its footer links.
 STORE_FOOTER=$(page_b "$BASE/store/mary-fashion" "$JAR_SHOPPER")
 check "the seeded store page still renders" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/store/mary-fashion")"
-for POLICY in privacy terms merchant-rules prohibited-items; do
+for POLICY in $(grep -oE 'path: "/[a-z-]+"' src/modules/content/policy-index.ts | sed 's|path: "/||; s|"||g'); do
   contains "a storefront page links to /$POLICY" "$STORE_FOOTER" "href=\"/$POLICY\""
 done
 SITEMAP_PAGES=$(curl -s -A "$UA" "$BASE/sitemap-pages.xml")
-for POLICY in privacy terms merchant-rules prohibited-items; do
+for POLICY in $(grep -oE 'path: "/[a-z-]+"' src/modules/content/policy-index.ts | sed 's|path: "/||; s|"||g'); do
   contains "sitemap-pages.xml lists /$POLICY" "$SITEMAP_PAGES" "$BASE/$POLICY"
 done
 check "an unknown policy path still 404s" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE/not-a-policy")"
-note "All four pages are status=draft. Flipping one to approved requires an"
-note "effective date (validated in tests/unit/policy.test.ts) and is a launch"
-note "sign-off act, not a code change — see docs/launch-checklist.md."
+note "Each page is compared against the status declared in its own document:"
+note "flipping one to approved requires an effective date (validated in"
+note "tests/unit/policy.test.ts) and is a launch sign-off act, not a code change —"
+note "see docs/launch-checklist.md. Adding a page means adding it to"
+note "policy-index.ts; the loops above and the sitemap then pick it up."
 
 echo
 echo "== 17. Operational visibility =="
@@ -422,7 +497,19 @@ ADMIN_HEALTH=$(api "$JAR_ADMIN" "/api/v1/admin/health" GET)
 contains "an admin sees the config problems" "$ADMIN_HEALTH" '"issues"'
 contains "each with the command that fixes it" "$ADMIN_HEALTH" "wrangler"
 contains "and how much moderation work is waiting" "$ADMIN_HEALTH" '"openReports"'
-contains "the placeholder support address is reported before launch" "$ADMIN_HEALTH" "cannot receive mail"
+# Consistency, not a fixed value — the same discipline §16 applies to the policy
+# statuses. Read the support address the source declares, then require the health
+# endpoint and the rendered policy page to agree with it. A hardcoded expectation
+# here would fail the moment the placeholder is replaced, which is the one change
+# this check exists to encourage. (A deployment can override the default with the
+# SUPPORT_EMAIL var; locally nothing sets it, so the source default governs.)
+SUPPORT_SRC=$(grep -oE 'SUPPORT_EMAIL = "[^"]+"' src/lib/brand.ts | head -1 | sed 's/.*"\(.*\)"/\1/')
+if [[ "$SUPPORT_SRC" =~ \@(store\.test|example\.(com|org)|.*\.invalid)$ ]]; then
+  contains "the placeholder support address is reported before launch" "$ADMIN_HEALTH" "cannot receive mail"
+else
+  absent "a real support address is not reported as a config problem" "$ADMIN_HEALTH" "cannot receive mail"
+  contains "and the policy pages publish that address" "$(page_b "$BASE/privacy" "$JAR_SHOPPER")" "$SUPPORT_SRC"
+fi
 check "a vendor cannot read admin health (404, not 403)" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" "$AUTH_BASE/api/v1/admin/health")"
 check "an anonymous caller cannot either" "401" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$AUTH_BASE/api/v1/admin/health")"
 # grep -c counts matches, so 1 means the Disallow line is there — which is the
@@ -430,6 +517,461 @@ check "an anonymous caller cannot either" "401" "$(curl -s -o /dev/null -w '%{ht
 check "robots.txt keeps /healthz out of the index" "1" "$(curl -s -A "$UA" "$BASE/robots.txt" | grep -c "Disallow: /healthz")"
 
 echo
+echo "== 18. Search & social head (SEO) =="
+# React Router 8 renders ONLY the deepest matched route's meta array — a child
+# that defines `meta` replaces its parents' instead of merging, and duplicate
+# descriptors are emitted twice (no de-duplication). Both behaviours are silent:
+# a forgotten `...siteMeta()` in a new route drops og:image/og:site_name from
+# that page's shares without any error. This scenario pins the contract on the
+# live server: shared tags on every document type, one og:image per page,
+# breadcrumbs on the three entity types, and noindex on the utility pages.
+HOME_H=$(page "$BASE/")
+contains "homepage ships the shared social tags"        "$HOME_H" 'property="og:site_name"'
+contains "homepage declares the large Twitter card"    "$HOME_H" 'content="summary_large_image"'
+contains "homepage og:image is absolute (scrapers need it)" "$HOME_H" "content=\"$BASE/og-image.png\""
+contains "homepage links the web manifest"             "$HOME_H" 'rel="manifest"'
+# Navigation: before this row existed, categories and cities were only linked
+# from homepage sections — a shopper (or crawler) on any deep page had no way
+# sideways. The header browse nav and the footer browse columns are the fix,
+# and entity pages pair a visible breadcrumb trail with their BreadcrumbList
+# JSON-LD (Google asks for markup that mirrors what a person can see).
+contains "homepage header offers the category browse nav" "$HOME_H" 'aria-label="Browse categories"'
+contains "homepage footer offers browse columns"       "$HOME_H" 'aria-label="Browse"'
+contains "homepage links a favicon"                    "$HOME_H" 'rel="icon"'
+check "the share card is served as image/png" "image/png" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/og-image.png")"
+check "the manifest is served as application/manifest+json" "application/manifest+json" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/site.webmanifest")"
+PROD_SLUG=$(page "$BASE/sitemap-products.xml" | grep -oE "/product/[a-z0-9-]+" | head -1 | sed 's|/product/||')
+STORE_SLUG=$(page "$BASE/sitemap-stores.xml"  | grep -oE "/store/[a-z0-9-]+"  | head -1 | sed 's|/store/||')
+CAT_SLUG=$(page "$BASE/sitemap-pages.xml"     | grep -oE "/category/[a-z0-9-]+" | head -1 | sed 's|/category/||')
+if [[ -n "$PROD_SLUG" && -n "$STORE_SLUG" && -n "$CAT_SLUG" ]]; then
+  PROD_H=$(page "$BASE/product/$PROD_SLUG")
+  check "product page emits exactly one og:image (no dupes)" "1" "$(printf '%s' "$PROD_H" | grep -o 'property="og:image"' | wc -l | tr -d ' ')"
+  contains "product page carries BreadcrumbList markup" "$PROD_H" "BreadcrumbList"
+  contains "product page shows a visible breadcrumb trail" "$PROD_H" 'aria-label="Breadcrumb"'
+  contains "category page shows a visible breadcrumb trail" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Breadcrumb"'
+  contains "store page shows a visible breadcrumb trail" "$(page "$BASE/store/$STORE_SLUG")" 'aria-label="Breadcrumb"'
+  contains "category page offers the browse nav" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Browse categories"'
+  contains "product page carries Product markup"        "$PROD_H" '"@type":"Product"'
+  contains "store page carries BreadcrumbList markup"   "$(page "$BASE/store/$STORE_SLUG")" "BreadcrumbList"
+  contains "category page carries BreadcrumbList markup" "$(page "$BASE/category/$CAT_SLUG")" "BreadcrumbList"
+  contains "policy pages keep the shared social tags"   "$(page "$BASE/privacy")" 'property="og:site_name"'
+else
+  skipped "entity-page SEO checks (sitemap returned no slugs)"
+fi
+contains "login is noindex,nofollow"      "$(page "$BASE/login")" 'content="noindex,nofollow"'
+# Unauthenticated /dashboard is a 302 to /login; a crawler follows redirects, so
+# the document it can ever see is the login page's. -L mirrors that.
+contains "the dashboard redirect lands on a noindex page" "$(curl -sL -A "$UA" "$BASE/dashboard" | sed 's/<!-- -->//g')" 'content="noindex,nofollow"'
+# And the signed-in dashboard document itself: RR8 lets the child route's meta
+# replace the layout's, so the child screens carry their own noindex.
+contains "the signed-in dashboard is noindex,nofollow" "$(page_b "$BASE/dashboard" "$JAR_A")" 'content="noindex,nofollow"'
+contains "search stays noindex,follow"    "$(page "$BASE/search?q=tote")" 'content="noindex,follow"'
+
+echo "== 19. No isolated screens =="
+# Every screen a person can land on must offer at least one way onward: a
+# link home, a browse row, a back/cancel, or an empty-state action. These
+# assertions pin the screens that once had none (sign-in had zero links; the
+# dashboard brand and store chip were plain text) plus the dead-end states
+# (404, zero-result search) and the authenticated wall.
+contains "the sign-in screen offers a way home" "$(page "$BASE/login")" 'href="/"'
+contains "the 404 screen offers a way home" "$(page "$BASE/no-such-page-$TS")" 'href="/"'
+# With a query the active-filter chip exists, so the onward action is "Clear
+# all filters"; the chip-less "Browse the marketplace" action only renders on
+# an empty marketplace, which seeded data cannot produce — and even then the
+# header brand link is a way home, so no state is isolated.
+contains "a zero-result search offers a way onward" "$(page "$BASE/search?q=zzz-no-such-item-$TS")" "Clear all filters"
+DASH_H=$(page_b "$BASE/dashboard" "$JAR_A")
+contains "the dashboard brand links out to the marketplace" "$DASH_H" 'href="/"'
+contains "the dashboard links to the merchant's public store" "$DASH_H" "View my store"
+contains "the dashboard nav reaches the product manager" "$DASH_H" 'href="/dashboard/products"'
+
+echo "== 20. Market OS design system =="
+# The palette is written exactly twice on purpose: Tailwind's `@theme` block in
+# app/app.css and the MUI constants in src/ui/theme.ts. A runtime bridge would
+# cost more bundle than it saves, but duplication nobody checks is duplication
+# that drifts — and a drifted token ships silently, because the storefront and
+# the dashboard just stop being the same product.
+#
+# scripts/design-tokens.py reads the values out of those files and compares
+# them. Nothing below hardcodes a hex value: the pairs are names, so repainting
+# the whole brand is a two-file change and this section still tells the truth.
+# The contrast assertions measure the pairs the system actually puts text on
+# (WCAG 2.2 AA, 4.5:1) from the tokens themselves, never from typed numbers.
+TOKENS="python3 $(dirname "$0")/design-tokens.py"
+for pair in "--color-ink INK" "--color-ink-2 INK_2" "--color-ink-muted INK_MUTED" \
+            "--color-paper PAPER" "--color-line LINE" "--color-green GREEN" \
+            "--color-green-deep GREEN_DEEP" "--color-green-soft GREEN_SOFT" \
+            "--color-clay-deep CLAY_DEEP" "--color-clay-soft CLAY_SOFT" \
+            "--color-amber-note AMBER_NOTE" "--color-amber-soft AMBER_SOFT"; do
+  $TOKENS pair $pair
+done
+# The dashboard's inverse rail has its own block, and its soft text colours are
+# alpha values — composited over ink before they are measured, because the ratio
+# of the painted colour is the only one a person can see.
+$TOKENS pair --color-ink inkPanel.bg
+$TOKENS pair --color-paper inkPanel.text
+$TOKENS pair --color-wa inkPanel.chat
+$TOKENS panel
+$TOKENS theme-color
+# Nobody pastes a hex into the MUI theme, and the two sticker colours stay out
+# of it: MUI paints white on a palette `main`, and white on raw amber is 1.9:1.
+$TOKENS stray
+$TOKENS forbid --color-amber
+$TOKENS forbid --color-clay
+# …which is why the dashboard's saturated surfaces use the readable variants.
+$TOKENS contrast --color-card --color-green      "white text on the primary button"
+$TOKENS contrast --color-card --color-green-deep "white text on the primary hover"
+$TOKENS contrast --color-card --color-clay-deep  "white text on an error surface"
+$TOKENS contrast --color-card --color-amber-note "white text on a warning surface"
+$TOKENS contrast --color-card --color-ink-2      "white text on an info surface"
+
+# Text-on-surface pairs the design system promises. Each is a pair of token
+# names, so this reads as the rule ("muted text on paper is AA") rather than as
+# two numbers somebody typed in 2026.
+$TOKENS contrast --color-ink           --color-paper      "ink on paper"
+$TOKENS contrast --color-ink-2         --color-paper      "secondary text on paper"
+$TOKENS contrast --color-ink-muted     --color-paper      "muted text on paper"
+$TOKENS contrast --color-ink-muted     --color-card       "muted text on a card"
+$TOKENS contrast --color-green         --color-paper      "brand green on paper"
+$TOKENS contrast --color-green         --color-card       "brand green on a card"
+$TOKENS contrast --color-wa-ink        --color-wa         "bubble label on chat green"
+$TOKENS contrast --color-wa            --color-ink        "chat green on an ink panel"
+$TOKENS contrast --color-amber-ink     --color-amber      "price sticker"
+$TOKENS contrast --color-green         --color-green-soft "live pill"
+$TOKENS contrast --color-amber-note    --color-amber-soft "warning pill"
+$TOKENS contrast --color-clay-ink      --color-clay-soft  "report pill"
+$TOKENS contrast --color-clay-deep     --color-paper      "clay text on paper"
+
+# The build has to actually carry the tokens, or the source agreement above is
+# about two files nobody serves.
+BUILT_CSS=$(ls -1 build/client/assets/*.css 2>/dev/null | head -1)
+if [[ -n "$BUILT_CSS" ]]; then
+  $TOKENS css "$BUILT_CSS" --color-ink --color-ink-muted --color-paper --color-green \
+    --color-green-soft --color-wa --color-wa-ink --color-amber --color-amber-ink \
+    --color-clay-deep --color-clay-soft
+else
+  skipped "the built stylesheet carries the tokens (no build/client — run npm run build)"
+fi
+
+# The sweep reads every class string in the source, resolves both halves of a
+# surface/text pair through `@theme` and measures it — including hover and focus
+# states, which is where a 3.66:1 button hides behind a clean resting state.
+# Disabled controls are exempt (WCAG 2.2 1.4.3) and alpha surfaces are measured
+# separately below, so neither is quietly passed here.
+$TOKENS sweep app src
+
+# Alpha surfaces: the blend is the colour a person sees, so composite it over
+# the surface it actually sits on and measure that.
+$TOKENS over --color-wa 12 --color-wa --color-ink "the live-count badge on the ink hero"
+$TOKENS over --color-amber 85 --color-amber-ink --color-paper "an amber CTA on hover"
+$TOKENS over --color-green-soft 50 --color-ink-muted --color-paper "the comparison table's winning column"
+$TOKENS over --color-green-soft 50 --color-green --color-paper "the tick in that column"
+
+# The installed app's chrome is a static file no repaint ever opens by itself.
+$TOKENS manifest public/site.webmanifest
+
+# ── Rendered discipline ────────────────────────────────────────────────────
+# `page` strips React's `<!-- -->` separators, which otherwise land *inside*
+# class attributes and split every pattern below.
+HOME_CLEAN=$(page "$BASE/")
+
+# The reserved hue means one thing: this opens a chat. So every solid wa
+# surface on the storefront is a bubble (rounded-br-sm is the tail) or a pill —
+# and none of them carries ink text, because ink-on-wa is 14.23:1 of the wrong
+# relationship (wa-ink is the pair, 6.34:1). There used to be a third exemption
+# here for the wordmark tile, which wore the chat hue while it carried the
+# WhatsApp glyph; the mark is now a shopping bag of our own drawing, so the
+# exemption is retired and this check is absolute.
+WA_CLASSES=$(printf '%s' "$HOME_CLEAN" | grep -oE 'class="[^"]*(^|[[:space:]"])bg-wa([[:space:]"])[^"]*"' || true)
+if [[ -n "$WA_CLASSES" ]]; then
+  check "no solid chat-green surface carries ink text" "0" \
+    "$(printf '%s\n' "$WA_CLASSES" | grep -c 'text-ink"' || true)"
+  check "every solid chat-green surface is a bubble, a pill or the brand tile" "0" \
+    "$(printf '%s\n' "$WA_CLASSES" | grep -vc 'rounded-br-sm\|rounded-full' || true)"
+else
+  skipped "chat-green surfaces are bubbles (no solid bg-wa rendered on /)"
+fi
+
+# The exception is retired, not moved: the identity no longer borrows the chat
+# hue, so any file reintroducing the marker class is a regression. Read the file
+# list rather than naming one, so a stray use anywhere fails here.
+BRANDMARK_FILES=$(grep -rl 'brandmark' app src --include='*.tsx' --include='*.ts' | sort | paste -sd, -)
+check "the brand-tile exception is retired — the mark is ours now" "" "$BRANDMARK_FILES"
+# And the wordmark itself: two screens draw it (header, sign-in) through one
+# component, and neither may reach for the WhatsApp glyph — a third party's
+# trademark that was our favicon for longer than it should have been.
+check "the header wordmark does not render the WhatsApp glyph" "0" \
+  "$(grep -c 'WhatsAppIcon' src/ui/components/SiteHeader.tsx || true)"
+check "and neither does the sign-in page" "0" \
+  "$(grep -c 'WhatsAppIcon' app/routes/login.tsx || true)"
+
+# "You are here" is never "opens a chat": a current-page marker painted with the
+# reserved hue would teach shoppers that the green means navigation.
+CURRENT_WA=$(printf '%s' "$HOME_CLEAN" "$(page "$BASE/category/$CAT_SLUG")" \
+  | grep -oE '<a[^>]*aria-current="page"[^>]*>' | grep -c 'bg-wa' || true)
+check "no current-page marker is painted with the chat hue" "0" "$CURRENT_WA"
+
+# Which product and which store? Not the sitemaps' first rows: this gate
+# creates its own merchants and archives their products as it runs, so a slug
+# picked early can point at an empty shelf by the time §20 asks. Everything here
+# is derived from the seeded corpus by excluding this run's own timestamp.
+SEEDED=$(page "$BASE/sitemap-products.xml" | grep -oE '/product/[a-z0-9-]+' | sed 's|/product/||' | grep -v -- "$TS" || true)
+# `set -u` is on, so every name the tail of this section reads has to exist even
+# when the branch that sets it did not run.
+DESIGN_STORE=""; STORE_RENDER=""
+DESIGN_SLUG=$(printf '%s\n' "$SEEDED" | head -1)
+if [[ -n "$DESIGN_SLUG" ]]; then
+  DESIGN_RENDER=$(page "$BASE/product/$DESIGN_SLUG")
+  contains "a listing renders the price as a sticker" "$DESIGN_RENDER" "sticker tabular"
+  contains "a listing keeps the tracked chat hand-off" "$DESIGN_RENDER" 'href="/go/whatsapp/'
+  contains "a listing states the prefilled message" "$DESIGN_RENDER" "The chat opens with"
+
+  DESIGN_STORE=$(printf '%s' "$DESIGN_RENDER" | grep -oE 'href="/store/[a-z0-9-]+"' | head -1 | sed 's|.*/store/||; s|"||')
+  STORE_RENDER=$(page "$BASE/store/$DESIGN_STORE")
+  contains "a seller's shelf ends in a chat bubble" "$STORE_RENDER" "Chat to buy"
+  contains "a seller's shelf carries the WhatsApp hand-off" "$STORE_RENDER" 'href="/go/whatsapp/'
+  contains "a seller's shelf shows the live inventory count" "$STORE_RENDER" "live items"
+
+  # Sold-out stock is not removed from the shelf, it is re-pointed at a restock
+  # question. Find a listing that is actually out of stock rather than naming
+  # one: if the corpus has none, this is a SKIP — never a PASS.
+  SOLD_OUT=""
+  for slug in $SEEDED; do
+    BODY=$(page "$BASE/product/$slug")
+    if [[ "$BODY" == *"Out of stock"* ]]; then SOLD_OUT=$slug; break; fi
+  done
+  if [[ -n "$SOLD_OUT" ]]; then
+    SOLD_STORE=$(page "$BASE/product/$SOLD_OUT" | grep -oE 'href="/store/[a-z0-9-]+"' | head -1 | sed 's|.*/store/||; s|"||')
+    contains "sold-out stock stays on the shelf with a restock bubble" "$(page "$BASE/store/$SOLD_STORE")" "Ask about restock"
+  else
+    skipped "the restock bubble (no seeded listing is out of stock right now)"
+  fi
+else
+  skipped "the listing and shelf language (the product sitemap is empty — is the corpus seeded?)"
+fi
+
+# The rail's count must equal the shelf it opens. Both sides come from ONE
+# response, and the shelf's cap is read from the route source rather than typed
+# here, so raising the cap is a change in one place.
+SHELF_CAP=$(grep -oE 'limit: [0-9]+' "app/routes/category.\$slug.tsx" | head -1 | grep -oE '[0-9]+')
+if [[ -n "$CAT_SLUG" && -n "$SHELF_CAP" ]]; then
+  CAT_RENDER_FILE=$(mktemp)
+  page "$BASE/category/$CAT_SLUG" > "$CAT_RENDER_FILE"
+  $TOKENS rail "$CAT_RENDER_FILE" "$CAT_SLUG" "$SHELF_CAP"
+  rm -f "$CAT_RENDER_FILE"
+else
+  skipped "the browse rail's counts match the shelves (no category slug or no shelf cap found)"
+fi
+
+# The rail's counts have to add up to the inventory the homepage advertises,
+# and a seller's shelf has to hold what it says it holds. Both are read out of
+# one response each, because this gate mutates the database as it runs and two
+# fetches are two different databases. The shelf's cap comes from the route
+# source, so raising it is a change in one place.
+HOME_FILE=$(mktemp); printf '%s' "$HOME_CLEAN" > "$HOME_FILE"
+$TOKENS rail-total "$HOME_FILE"
+rm -f "$HOME_FILE"
+
+STORE_CAP=$(grep -oE 'limit: [0-9]+' "app/routes/store.\$slug.tsx" | head -1 | grep -oE '[0-9]+')
+if [[ -n "$DESIGN_STORE" && -n "$STORE_CAP" ]]; then
+  STORE_FILE=$(mktemp); printf '%s' "$STORE_RENDER" > "$STORE_FILE"
+  $TOKENS shelf "$STORE_FILE" "$STORE_CAP"
+  rm -f "$STORE_FILE"
+else
+  skipped "the shelf's claimed count against the listings it renders"
+fi
+
+echo "== 21. The explanation page =="
+# /how-it-works carries the platform's promises, so it is checked the way a
+# policy page is: the claims come out of the source module and have to appear in
+# the rendered HTML, one by one. Copy that drifts off the page is a promise the
+# site stopped making, and nobody notices until a buyer quotes it back.
+HIW_STATUS=$(status "$BASE/how-it-works")
+check "the explanation page is reachable" "200" "$HIW_STATUS"
+if [[ "$HIW_STATUS" == "200" ]]; then
+  HIW_H=$(page "$BASE/how-it-works")
+  check "the explanation page has exactly one h1" "1" "$(printf '%s' "$HIW_H" | grep -o '<h1' | wc -l | tr -d ' ')"
+  contains "the explanation page shows a breadcrumb trail" "$HIW_H" 'aria-label="Breadcrumb"'
+  contains "the explanation page carries BreadcrumbList markup" "$HIW_H" "BreadcrumbList"
+  contains "the explanation page is indexable" "$HIW_H" 'content="index,follow"'
+  absent "the explanation page is not hidden from crawlers" "$HIW_H" "noindex"
+  contains "the explanation page is submitted in the pages sitemap" "$(page "$BASE/sitemap-pages.xml")" "/how-it-works"
+
+  # The example sale is drawn from a real listing, so it names a real store
+  # address. The domain is read from the brand module, not typed here.
+  DOMAIN=$(grep -oE 'export const BRAND_DOMAIN = "[^"]+"' src/lib/brand.ts | sed 's/.*= "//; s/"$//')
+  contains "the example sale names a real store address" "$HIW_H" "$DOMAIN/store/"
+  contains "the example sale ends in a chat bubble" "$HIW_H" "Chat to buy"
+
+  # The phone left the hero: one job per screen. Pin both halves, or it drifts
+  # back in the next redesign and the hero competes with itself again.
+  absent "the homepage hero no longer carries the phone demo" "$HOME_CLEAN" "The whole sale, in three bubbles"
+  contains "the phone demo lives on the explanation page" "$HIW_H" "The whole sale, in three bubbles"
+  contains "the homepage links the explanation page" "$HOME_CLEAN" 'href="/how-it-works"'
+
+  # Every promise in the content module has to survive the render.
+  PROMISES=$(sed -n '/WHAT_BIZZ_NEVER_DOES/,/^];/p' src/modules/content/platform.ts \
+    | grep -oE 'title: "[^"]+"' | sed 's/title: "//; s/"$//')
+  if [[ -n "$PROMISES" ]]; then
+    while IFS= read -r claim; do
+      [[ -n "$claim" ]] && contains "the explainer states its boundary: $claim" "$HIW_H" "$claim"
+    done <<< "$PROMISES"
+  else
+    skipped "the explainer states its boundaries (no WHAT_BIZZ_NEVER_DOES copy found in the source)"
+  fi
+
+  QUESTIONS=$(sed -n '/PLATFORM_FAQ/,/^];/p' src/modules/content/platform.ts \
+    | grep -oE 'question: "[^"]+"' | sed 's/question: "//; s/"$//')
+  if [[ -n "$QUESTIONS" ]]; then
+    FAQ_RENDERED=0
+    while IFS= read -r question; do
+      [[ -z "$question" ]] && continue
+      if [[ "$HIW_H" == *"$question"* ]]; then FAQ_RENDERED=$((FAQ_RENDERED+1)); fi
+    done <<< "$QUESTIONS"
+    FAQ_TOTAL=$(printf '%s\n' "$QUESTIONS" | grep -c . || true)
+    check "every FAQ question in the source module renders on the page" "$FAQ_TOTAL" "$FAQ_RENDERED"
+  else
+    skipped "the FAQ renders (no PLATFORM_FAQ copy found in the source)"
+  fi
+
+  # The reserved hue is policed on this page too: a navigating CTA painted chat
+  # green here would undo the rule everywhere else.
+  HIW_WA=$(printf '%s' "$HIW_H" | grep -oE 'class="[^"]*(^|[[:space:]"])bg-wa([[:space:]"])[^"]*"' || true)
+  check "no solid chat-green surface on the explainer carries ink text" "0" \
+    "$(printf '%s\n' "$HIW_WA" | grep -c 'text-ink"' || true)"
+  check "every solid chat-green surface on the explainer is a bubble, a pill or the brand tile" "0" \
+    "$(printf '%s\n' "$HIW_WA" | grep -vc 'rounded-br-sm\|rounded-full' || true)"
+
+  # And it is not a dead end: the whole point is to send somebody onward.
+  contains "the explanation page offers the sign-up" "$HIW_H" 'href="/login"'
+  contains "the explanation page offers the market" "$HIW_H" 'href="/"'
+  contains "the explanation page offers the privacy policy" "$HIW_H" 'href="/privacy"'
+  contains "the explanation page names a human to write to" "$HIW_H" "mailto:"
+else
+  skipped "the explanation page's content (it returned $HIW_STATUS)"
+fi
+
+echo
+echo "== 22. The brand is ours, and the money warnings travel =="
+# The identity used to render a third party's trademark: the WhatsApp glyph was
+# the header tile, the sign-in tile, the favicon and the manifest icon. The mark
+# is now a shopping bag drawn by scripts/make-logo.py, the tile wears paper and
+# brand green, and the chat hue may not appear in any brand raster. Separately:
+# this platform hands buyers to strangers' chats and never touches the money, so
+# the sentence that says so has to travel with every tap — under the button, on
+# the store, on the explanation page, in the footer, and on a page of its own.
+ASSETS=$(python3 scripts/design-tokens.py assets)
+check "no brand asset paints the chat hue" "0" \
+  "$(printf '%s' "$ASSETS" | grep -oE 'wa_pixels [0-9]+' | cut -d' ' -f2)"
+check "every committed identity raster was scanned" \
+  "$(ls public/*.png | grep -vc 'og-image.png')" \
+  "$(printf '%s' "$ASSETS" | grep -oE 'files [0-9]+' | cut -d' ' -f2)"
+
+# The warnings are read out of the module that owns them, exactly as §21 reads
+# the platform's promises: copy that drifts off a page is a promise the site
+# stopped making at the moment a buyer needed it.
+safety_str() { grep -A1 "export const $1" src/modules/content/safety.ts | grep -oE '"[^"]+"' | head -1 | tr -d '"'; }
+PAY_ROLE=$(safety_str PAYMENT_ROLE_LINE)
+ADVANCE=$(safety_str ADVANCE_PAYMENT_WARNING)
+NOT_PARTY=$(safety_str PLATFORM_NOT_A_PARTY)
+TRADEMARK=$(safety_str TRADEMARK_NOTICE)
+
+contains "the homepage footer states the platform is not a party to any sale" "$HOME_CLEAN" "$NOT_PARTY"
+contains "and names the trademark the product borrows" "$HOME_CLEAN" "$TRADEMARK"
+
+PROD_H=$(page "$BASE/product/$DESIGN_SLUG")
+contains "the product page carries the payment role line" "$PROD_H" "$PAY_ROLE"
+contains "and the advance-payment warning under the button" "$PROD_H" "$ADVANCE"
+
+if [[ -n "$STORE_RENDER" ]]; then
+  contains "the store page carries the payment role line" "$STORE_RENDER" "$PAY_ROLE"
+  contains "and the advance-payment warning" "$STORE_RENDER" "$ADVANCE"
+else
+  skipped "the store payment notice (no store render captured in §20)"
+fi
+
+contains "the explanation page gives the money its own section" "$HIW_H" "The money stays between you and the seller"
+contains "and carries the same warning as the buttons" "$HIW_H" "$ADVANCE"
+contains "and points at the full guide" "$HIW_H" "/buyer-safety"
+
+BS_STATUS=$(status "$BASE/buyer-safety")
+check "the buying-safely page is reachable" "200" "$BS_STATUS"
+if [[ "$BS_STATUS" == "200" ]]; then
+  BS_H=$(page "$BASE/buyer-safety")
+  check "the buying-safely page has exactly one h1" "1" \
+    "$(printf '%s' "$BS_H" | grep -o '<h1' | wc -l | tr -d ' ')"
+  contains "the buying-safely page is indexable" "$BS_H" 'content="index,follow"'
+  contains "it repeats the advance-payment warning verbatim" "$BS_H" "$ADVANCE"
+  contains "it states the trademark position" "$BS_H" "$TRADEMARK"
+  absent "it promises no escrow and no refund the backend cannot give" "$BS_H" "we will refund"
+else
+  skipped "the buying-safely page assertions (the page did not render)"
+fi
+contains "the pages sitemap lists /buyer-safety" "$(page "$BASE/sitemap-pages.xml")" "/buyer-safety"
+contains "and the footer offers it from every page" "$HOME_CLEAN" 'href="/buyer-safety"'
+
+echo
+echo "== 23. Assent before existence, terms before chat, appeals before email =="
+# The merchant rules are a contract, not a notice: the onboarding checkbox is a
+# courtesy, the schema is the law. Absent, false and stringly-true all fail.
+NOASSENT=$(api "$JAR_B" "/api/v1/stores" POST "{\"businessName\":\"No Assent $TS\",\"slug\":\"no-assent-$TS\",\"whatsappE164\":\"+2348012340000\"}")
+check "a store cannot be created without clicking the rules" "VALIDATION_ERROR" \
+  "$(printf '%s' "$NOASSENT" | jqv "['error']['code']")"
+contains "and the refusal names the missing assent" "$NOASSENT" "accept the merchant rules"
+check "the assent landed on the store row" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM stores WHERE id='$SID_A' AND rules_accepted_at IS NOT NULL" "n")"
+
+# The store's own trade terms, patched through the tenant-guarded API and read
+# back on the public page — above the chat button, where they change decisions.
+api "$JAR_A" "/api/v1/stores/$SID_A" PATCH "{\"deliveryTerms\":\"Same-day within Lagos by bike. $TS\",\"paymentTerms\":\"Cash on delivery inside Lagos.\"}" >/dev/null
+STORE_TERMS=$(page "$BASE/store/$SLUG_A")
+contains "the store page shows the merchant's delivery terms" "$STORE_TERMS" "Same-day within Lagos by bike."
+contains "and the payment terms" "$STORE_TERMS" "Cash on delivery inside Lagos."
+contains "under a heading a buyer can scan" "$STORE_TERMS" "How this store trades"
+
+# The appeal loop: report, hide, appeal from the catalogue, decide in the queue.
+curl -s -o /dev/null -A "$UA" -X POST "$BASE/report/$PSLUG2" \
+  --data-urlencode "reason=scam-or-fraud" --data-urlencode "note=Appeal loop probe. $TS"
+RID2=$(d1v "SELECT id AS v FROM reports WHERE target_id='$PID2' AND status='open' ORDER BY created_at DESC LIMIT 1" "v")
+check "a fresh report opens the loop" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM reports WHERE id='$RID2'" "n")"
+check "hiding for the appeal loop redirects" "302" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
+     --data-urlencode "reportId=$RID2" --data-urlencode "targetId=$PID2" \
+     --data-urlencode "targetType=product" --data-urlencode "intent=hide" \
+     --data-urlencode "reasonText=Appeal-loop hiding. $TS")"
+APPEAL=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/products?index" \
+  --data-urlencode "intent=appeal" --data-urlencode "productId=$PID2" \
+  --data-urlencode "message=This listing is authentic stock with receipts; the report misread the brand label on the clasp. $TS")
+check "the merchant can appeal from the catalogue" "302" "$APPEAL"
+AID=$(d1v "SELECT id AS v FROM appeals WHERE target_id='$PID2' AND status='open' LIMIT 1" "v")
+check "the appeal lands open" "open" "$(d1v "SELECT status AS v FROM appeals WHERE id='$AID'" "v")"
+contains "the catalogue row says an appeal is open" "$(page_b "$BASE/dashboard/products" "$JAR_A")" "appeal open"
+contains "the admin queue carries the listing's name" "$(page_b "$BASE/dashboard/appeals" "$JAR_ADMIN")" "$P2_NAME"
+check "overturning redirects" "302" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/appeals" \
+     --data-urlencode "intent=overturn" --data-urlencode "appealId=$AID")"
+check "and republishes in the same transaction" "published" \
+  "$(d1v "SELECT status AS v FROM products WHERE id='$PID2'" "v")"
+check "the appeal closes as overturned" "overturned" "$(d1v "SELECT status AS v FROM appeals WHERE id='$AID'" "v")"
+check "the decision wrote the audit trail" "1" \
+  "$(d1v "SELECT COUNT(*) AS n FROM audit_logs WHERE action='appeal.overturned' AND target='$PID2'" "n")"
+LOC2=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/products?index" \
+  --data-urlencode "intent=appeal" --data-urlencode "productId=$PID2" \
+  --data-urlencode "message=Nothing is enforced any more, so this appeal has nothing at all to stand on. $TS")
+contains "a live listing cannot be appealed, and the refusal travels" "$LOC2" "nothing%20to%20appeal"
+
+# The nightly dead-man: once the rollup has ever run, a missing yesterday is a
+# dead cron, and the audit page says so instead of quietly ageing.
+OLD_DAY=$(date -u -d '2 days ago' +%F)
+# Reset first: §6 runs the rollup, so yesterday's row exists by now — and a
+# present yesterday is exactly what would hide the dead-man banner.
+d1 "DELETE FROM daily_stats" >/dev/null
+d1 "INSERT INTO daily_stats (day, product_id, store_id, views, wa_clicks) VALUES ('$OLD_DAY','$PID2','$SID_A',1,1)" >/dev/null
+contains "the audit page warns when the nightly row is missing" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
+d1 "DELETE FROM daily_stats WHERE day='$OLD_DAY'" >/dev/null
+absent "and goes quiet on a database the rollup never ran on" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
+
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:
 # see scripts/lib/d1.sh for why a plain DELETE FROM users fails and why nothing

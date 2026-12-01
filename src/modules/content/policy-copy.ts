@@ -1,4 +1,5 @@
 import type { Policy, PolicySlug } from "./policy-types";
+import { BUYER_SAFETY } from "./policies/buyer-safety";
 import { MERCHANT_RULES } from "./policies/merchant-rules";
 import { PRIVACY } from "./policies/privacy";
 import { PROHIBITED_ITEMS } from "./policies/prohibited-items";
@@ -16,4 +17,5 @@ export const POLICY_COPY: Record<PolicySlug, Policy> = {
   terms: TERMS,
   "merchant-rules": MERCHANT_RULES,
   "prohibited-items": PROHIBITED_ITEMS,
+  "buyer-safety": BUYER_SAFETY,
 };

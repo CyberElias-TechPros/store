@@ -1,12 +1,16 @@
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, useRouteLoaderData } from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
 import type { MetaFunction } from "react-router";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { CopyButton } from "~/ui/components/CopyButton";
 import { timeAgo } from "~/lib/domain/time";
 import type { DashboardLoaderData } from "./dashboard";
 
-export const meta: MetaFunction = () => [{ title: "Dashboard — Store" }];
+export const meta: MetaFunction = () => [
+  { title: `Dashboard — ${BRAND_NAME}` },
+  { name: "robots", content: "noindex,nofollow" },
+];
 
 export default function DashboardHome() {
   const { stores, origin, totals, range } = useRouteLoaderData(
@@ -36,6 +40,7 @@ export default function DashboardHome() {
   }
 
   const storeUrl = `${origin}/store/${store.slug}`;
+  const queue = totals.nextMoves;
 
   return (
     <Stack spacing={3}>
@@ -43,15 +48,25 @@ export default function DashboardHome() {
         <Typography variant="h5" sx={{ fontWeight: 800 }}>
           {store.title}
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: "center", mt: 1, flexWrap: "wrap", rowGap: 1 }}
+        >
           <Chip
-            label={store.status}
+            label={store.status === "published" ? "Live in the market" : store.status}
             size="small"
             color={store.status === "published" ? "success" : "default"}
           />
           <Typography variant="body2" color="text.secondary">
             {store.city ? `${store.city}, ` : ""}
             {store.country}
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.disabled" }} aria-hidden="true">
+            ·
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {totals.publishedCount} live {totals.publishedCount === 1 ? "item" : "items"}
           </Typography>
         </Stack>
       </Box>
@@ -70,40 +85,137 @@ export default function DashboardHome() {
               variant="body1"
               sx={{
                 fontFamily: "monospace",
-                bgcolor: "grey.100",
+                bgcolor: "background.default",
+                border: 1,
+                borderColor: "divider",
                 px: 1.5,
                 py: 0.75,
-                borderRadius: 1,
+                borderRadius: 3,
                 flexGrow: 1,
+                wordBreak: "break-all",
               }}
             >
               {storeUrl}
             </Typography>
             <CopyButton value={storeUrl}>Copy link</CopyButton>
           </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+            One link replaces twenty Status images — and it keeps working after 24 hours.
+          </Typography>
         </CardContent>
       </Card>
 
+      {/* The pulse. Three numbers, each with the label the launch gate pins:
+          what happened, what it produced, and how much of the catalogue is
+          actually on the shelf. Views without chats is the number that should
+          worry a vendor, so they sit side by side rather than on two screens. */}
       <Grid container spacing={2}>
         {[
-          { label: "Product views", value: totals.viewCount },
-          { label: "WhatsApp clicks", value: totals.waClicks },
-          { label: "Products", value: `${totals.publishedCount}/${productCount} live` },
+          { label: "Product views", value: totals.viewCount, note: "all time" },
+          { label: "WhatsApp clicks", value: totals.waClicks, note: "chats started" },
+          {
+            label: "Products",
+            value: `${totals.publishedCount}/${productCount} live`,
+            note: totals.publishedCount === productCount ? "nothing hidden" : "some not public",
+          },
         ].map((stat) => (
           <Grid key={stat.label} size={{ xs: 12, sm: 4 }}>
-            <Card variant="outlined" sx={{ textAlign: "center" }}>
+            <Card variant="outlined" sx={{ height: "100%" }}>
               <CardContent>
-                <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                <Typography
+                  variant="caption"
+                  sx={{ textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 800 }}
+                >
+                  {stat.label}
+                </Typography>
+                <Typography
+                  variant="h5"
+                  sx={{ fontWeight: 800, fontFamily: (t) => t.typography.h1.fontFamily, mt: 0.5 }}
+                >
                   {stat.value}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {stat.label}
+                <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 700 }}>
+                  {stat.note}
                 </Typography>
               </CardContent>
             </Card>
           </Grid>
         ))}
       </Grid>
+
+      {/* Do next. Derived from the merchant's own rows (see getVendorTotals):
+          a sold-out item is losing chats now, a draft is invisible, and a
+          listing with views but no clicks has a price or photo worth a second
+          look. The card says what to do and links straight to the editor. */}
+      {queue.length > 0 ? (
+        <Card variant="outlined">
+          <CardContent>
+            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              Do next
+            </Typography>
+            <Stack spacing={1}>
+              {queue.map((move) => (
+                <Stack
+                  key={move.id}
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={1.5}
+                  sx={{
+                    alignItems: { sm: "center" },
+                    justifyContent: "space-between",
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 4,
+                    px: 2,
+                    py: 1.5,
+                    gap: 1.5,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip
+                        size="small"
+                        label={
+                          move.kind === "sold_out"
+                            ? "sold out"
+                            : move.kind === "draft"
+                              ? "draft"
+                              : "no chats yet"
+                        }
+                        color={
+                          move.kind === "sold_out"
+                            ? "error"
+                            : move.kind === "draft"
+                              ? "warning"
+                              : "default"
+                        }
+                      />
+                      <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                        {move.name}
+                      </Typography>
+                    </Stack>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block", mt: 0.5 }}
+                    >
+                      {move.detail}
+                    </Typography>
+                  </Box>
+                  <Button
+                    component={RouterLink}
+                    to={`/dashboard/products/${move.id}`}
+                    size="small"
+                    variant={move.kind === "sold_out" ? "contained" : "outlined"}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {move.action}
+                  </Button>
+                </Stack>
+              ))}
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card variant="outlined">
         <CardContent>
@@ -132,7 +244,12 @@ export default function DashboardHome() {
                     sx={{
                       height: `${Math.max(3, Math.round((day.views / peak) * 48))}px`,
                       borderRadius: 1,
-                      bgcolor: day.views > 0 ? "primary.main" : "action.hover",
+                      bgcolor:
+                        day.waClicks > 0
+                          ? "primary.main"
+                          : day.views > 0
+                            ? "primary.light"
+                            : "action.hover",
                     }}
                   />
                   <Typography variant="caption" sx={{ fontSize: 10, color: "text.secondary" }}>
@@ -143,7 +260,8 @@ export default function DashboardHome() {
             })}
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-            Today updates live; earlier days come from the nightly rollup.
+            Today updates live; earlier days come from the nightly rollup. A darker bar is a day
+            somebody started a chat.
           </Typography>
         </CardContent>
       </Card>
@@ -176,25 +294,59 @@ export default function DashboardHome() {
                 </Stack>
               ))}
             </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+              These happened in the last few minutes to days. The chat itself lives in your WhatsApp
+              — {BRAND_NAME} never reads it.
+            </Typography>
           </CardContent>
         </Card>
       ) : null}
 
-      <EmptyState
-        title={productCount === 0 ? "Add your first product" : "Keep your catalogue fresh"}
-        description="Photo, name, price, category — publishing takes under 30 seconds."
-        action={
-          <Button
-            component={RouterLink}
-            to="/dashboard/products/new"
-            variant="contained"
-            size="large"
-          >
-            {productCount === 0 ? "Add your first product" : "Add another product"}
-          </Button>
-        }
-        icon={<span aria-hidden>📦</span>}
-      />
+      {productCount === 0 ? (
+        <EmptyState
+          title="Add your first product"
+          description="Photo, name, price, category — publishing takes under 30 seconds."
+          action={
+            <Button
+              component={RouterLink}
+              to="/dashboard/products/new"
+              variant="contained"
+              size="large"
+            >
+              Add your first product
+            </Button>
+          }
+          icon={<span aria-hidden>📦</span>}
+        />
+      ) : queue.length === 0 ? (
+        /* Nothing needs doing — say so, then offer the one growth action. A
+           dashboard that always shows a to-do list teaches vendors to ignore
+           it; one that can say "you are clear" earns the days it does not. */
+        <Card variant="outlined" sx={{ bgcolor: "primary.light", borderColor: "primary.light" }}>
+          <CardContent>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={2}
+              sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+            >
+              <Box>
+                <Typography sx={{ fontWeight: 800 }}>Your catalogue is live and tidy</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Every product is published and in stock. The next move is a new one.
+                </Typography>
+              </Box>
+              <Button
+                component={RouterLink}
+                to="/dashboard/products/new"
+                variant="contained"
+                sx={{ flexShrink: 0 }}
+              >
+                Add another product
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
     </Stack>
   );
 }

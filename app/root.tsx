@@ -1,12 +1,33 @@
-import type { MetaFunction } from "react-router";
+import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import "@fontsource-variable/bricolage-grotesque/index.css";
+import "@fontsource-variable/instrument-sans/index.css";
+import "./app.css";
 import { withEmotionCache } from "@emotion/react";
 import { CssBaseline, ThemeProvider } from "@mui/material";
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import {
+  isRouteErrorResponse,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useRouteError,
+} from "react-router";
+import { BRAND_NAME } from "~/lib/brand";
+import { siteMeta } from "~/modules/seo/meta";
+import { ErrorPage } from "~/ui/components/ErrorPage";
 import { ToastProvider } from "~/ui/components/Toast";
 import { theme } from "~/ui/theme";
 
-export const meta: MetaFunction = () => [
-  { title: "Store — permanent online shops for WhatsApp sellers" },
+/** `og:image` must be an absolute URL, and root meta has no loader by default,
+ * so expose the origin here. Cheap: it runs once per document request, SSR-side. */
+export const loader = ({ request }: LoaderFunctionArgs) => ({
+  origin: new URL(request.url).origin,
+});
+
+export const meta: MetaFunction<typeof loader> = ({ loaderData }) => [
+  ...siteMeta({ origin: loaderData?.origin ?? "" }),
+  { title: `${BRAND_NAME} — permanent online shops for WhatsApp sellers` },
   {
     name: "description",
     content:
@@ -14,7 +35,20 @@ export const meta: MetaFunction = () => [
   },
 ];
 
-export const links = () => [];
+export const links = () => [
+  // A favicon is a documented Google SERP feature and the first thing a
+  // WhatsApp/Facebook link-preview scraper requests. Sizes are multiples of
+  // 48px so the icon survives Google's favicon processing.
+  { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+  { rel: "icon", type: "image/png", sizes: "32x32", href: "/icon-32.png" },
+  { rel: "icon", type: "image/png", sizes: "48x48", href: "/favicon-48.png" },
+  { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon-192.png" },
+  { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
+  { rel: "manifest", href: "/site.webmanifest" },
+  // The header lockup is the largest paint on every storefront page; fetching
+  // it with the document instead of after layout keeps the bar from shifting.
+  { rel: "preload", as: "image", href: "/logo-lockup-light.png" },
+];
 
 /**
  * Root layout. Emotion styles collected during SSR are injected into <head>
@@ -30,7 +64,15 @@ export const App = withEmotionCache(() => {
         <Meta />
         <Links />
       </head>
-      <body>
+      <body className="min-h-dvh bg-paper text-ink antialiased">
+        {/* WCAG 2.4.1 bypass blocks: first focusable element jumps past the
+            header straight to the page's primary content. */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-5 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-paper"
+        >
+          Skip to content
+        </a>
         <ThemeProvider theme={theme}>
           <CssBaseline />
           <ToastProvider>
@@ -45,3 +87,39 @@ export const App = withEmotionCache(() => {
 });
 
 export default App;
+
+/**
+ * Root error boundary — every 404 and every unhandled throw lands here.
+ *
+ * Without it, react-router renders its own plain-text stack screen, which is the
+ * worst possible page to show a shopper who followed a dead link. A route error
+ * response (a thrown `new Response(..., { status: 404 })`) carries a real status
+ * and message; anything else is a genuine failure and is reported as 500 without
+ * leaking the stack to the visitor.
+ */
+export function ErrorBoundary() {
+  const error = useRouteError();
+
+  if (isRouteErrorResponse(error)) {
+    // Our own loaders throw a plain sentence ("Product not found"). The router's
+    // built-in 404s put "Error: No route matches URL ..." in the same field,
+    // which is debugging output a shopper should never have to read.
+    const data = typeof error.data === "string" ? error.data : "";
+    const message = data && !data.startsWith("Error:") ? data : undefined;
+
+    return <ErrorPage status={error.status} message={message} />;
+  }
+
+  const message = error instanceof Error ? error.message : undefined;
+  console.error(error);
+  return (
+    <ErrorPage
+      status={500}
+      message={
+        message
+          ? `Something broke on our side (${message}). Nothing you did — try again shortly.`
+          : undefined
+      }
+    />
+  );
+}

@@ -22,11 +22,14 @@ import { SUPPORT_EMAIL } from "~/lib/brand";
 const VARS = { brand: "Market", supportEmail: "help@market.ng" };
 
 describe("the policy set", () => {
-  it("publishes exactly the four pages launch requires", () => {
+  it("publishes the pages launch requires, and the money page", () => {
+    // Four were required before launch; buyer-safety joined them because a
+    // marketplace whose payment flow is "two strangers in a chat" owes buyers a
+    // page that says so in words, not just a sentence under a button.
     expect([...POLICY_SLUGS].sort()).toEqual(
-      ["merchant-rules", "privacy", "prohibited-items", "terms"].sort(),
+      ["buyer-safety", "merchant-rules", "privacy", "prohibited-items", "terms"].sort(),
     );
-    expect(listPolicies()).toHaveLength(4);
+    expect(listPolicies()).toHaveLength(5);
   });
 
   it("has no structural defect in any of them", () => {
@@ -37,13 +40,45 @@ describe("the policy set", () => {
     expect(problems).toEqual([]);
   });
 
-  it("marks every page draft until someone signs it off", () => {
-    // Flipping one to `approved` should be a deliberate act that also sets a
-    // date — this test is the reminder, and validatePolicy enforces the date.
+  it("keeps every page's status consistent with its effective date", () => {
+    // Deliberately not `expect(status).toBe("draft")`. Sign-off is a real act —
+    // someone reads the page, flips `status` to "approved" and sets a date — and
+    // it must not require editing a test to do it. What has to hold either way
+    // is the pairing: a draft claims no date, and an approved page states one.
     for (const policy of listPolicies()) {
-      expect(policy.status).toBe("draft");
-      expect(policy.effectiveDate).toBeNull();
+      if (policy.status === "draft") {
+        expect(policy.effectiveDate, `${policy.slug} is a draft`).toBeNull();
+      } else {
+        expect(policy.effectiveDate, `${policy.slug} is approved`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
     }
+    // This used to assert the opposite — that at least one page was still a
+    // draft — because all four shipped unsigned and a suite that let them go
+    // live unnoticed would have been checking nothing. Sign-off has now
+    // happened, so the invariant flips rather than disappears: the four pages
+    // launch requires must all be signed, and nothing may silently revert.
+    // Adding a fifth page as a draft is a deliberate act and means editing this
+    // list, which is the point — it should not be possible by accident.
+    const unsigned = listPolicies()
+      .filter((policy) => policy.status !== "approved")
+      .map((policy) => policy.slug);
+    expect(unsigned, "every published policy must be signed off").toEqual([]);
+
+    // An approved page renders as operative ("Effective <date>") with no draft
+    // banner, so a future date would present rules as being in force that are
+    // not. The renderer has no "coming into force on X" state, which makes
+    // "not in the future" a real constraint rather than a tidy one.
+    const today = new Date().toISOString().slice(0, 10);
+    for (const policy of listPolicies()) {
+      if (policy.status !== "approved") continue;
+      expect(
+        (policy.effectiveDate ?? "") <= today,
+        `${policy.slug} claims to be in force from ${policy.effectiveDate}, which has not happened yet`,
+      ).toBe(true);
+    }
+
+    // Still asserted even though nothing renders it today: the banner has to be
+    // accurate for any page that is ever put back to draft.
     expect(REVIEW_BANNER).toContain("not been reviewed");
   });
 

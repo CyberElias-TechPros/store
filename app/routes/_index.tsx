@@ -1,30 +1,31 @@
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  Container,
-  Grid,
-  Stack,
-  Typography,
-} from "@mui/material";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { BRAND_NAME } from "~/lib/brand";
+import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
+import { BUYER_STEPS, STATUS_VS_STORE, VENDOR_STEPS } from "~/modules/content/platform";
+import { siteMeta } from "~/modules/seo/meta";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
 import {
+  getMarketplaceStats,
   listCategoriesWithCounts,
   listCities,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { cx } from "~/ui/cx";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ProductCard } from "~/ui/components/ProductCard";
+import { ChatCard } from "~/ui/components/ChatCard";
 import { SearchForm, SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  GridIcon,
+  MapPinIcon,
+  SearchIcon,
+  StoreIcon,
+} from "~/ui/components/icons";
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -38,7 +39,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   // supported URL, it just no longer means something else.
   const filters = parseSearchFilters(url.searchParams);
 
-  const [categoryRows, cityRows, cityPages, browseRows, searchPage] = await Promise.all([
+  const [categoryRows, cityRows, cityPages, browseRows, searchPage, stats] = await Promise.all([
     listCategoriesWithCounts(db),
     listCities(db),
     listCitiesWithProducts(db),
@@ -46,6 +47,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       ? Promise.resolve(null)
       : listPublishedProducts(db, { city: filters.city, limit: 24 }),
     filters.fts ? searchProducts(db, filters) : Promise.resolve(null),
+    // Totals are the unfiltered truth about the marketplace; the hero shows them
+    // even while a shopper is looking at a filtered grid.
+    getMarketplaceStats(db),
   ]);
 
   const products = searchPage ? searchPage.items : (browseRows ?? []);
@@ -57,6 +61,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     products,
     // What the grid shows is capped at 24; what actually matched can be more.
     resultTotal: searchPage ? searchPage.total : products.length,
+    // Browse nav reuses rows this loader already fetches: zero extra queries.
+    navigation: {
+      categories: categoryRows
+        .filter((c) => c.productCount > 0)
+        .map(({ slug, name, productCount }) => ({ slug, name, productCount })),
+      cities: cityPages,
+    },
+    stats,
     q,
     city,
     origin: url.origin,
@@ -74,189 +86,452 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     ? `${q ? `“${q}”` : "Products"}${city ? ` in ${city}` : ""} — ${BRAND_NAME}`
     : `${BRAND_NAME} — permanent online shops for WhatsApp sellers`;
 
+  const description = filtered
+    ? `${count} ${count === 1 ? "product" : "products"} found on ${BRAND_NAME}. Message sellers directly on WhatsApp.`
+    : `Discover products from WhatsApp vendors with permanent online stores. Post once, sell continuously.`;
+
   return [
+    ...siteMeta({ origin: loaderData?.origin ?? "" }),
     { title },
-    {
-      name: "description",
-      content: filtered
-        ? `${count} ${count === 1 ? "product" : "products"} found on ${BRAND_NAME}. Message sellers directly on WhatsApp.`
-        : `Discover products from WhatsApp vendors with permanent online stores. Post once, sell continuously.`,
-    },
+    { name: "description", content: description },
     // Search/filter combinations are infinite — canonicalise them to the homepage
     // and keep them out of the index.
     { tagName: "link", rel: "canonical", href: `${loaderData?.origin ?? ""}/` },
-    { property: "og:type", content: "website" },
     { property: "og:title", content: title },
+    { property: "og:description", content: description },
     { property: "og:url", content: `${loaderData?.origin ?? ""}/` },
     ...(filtered ? [{ name: "robots", content: "noindex,follow" }] : []),
+    // Site-level structured data lives on the homepage only (convention):
+    // who runs this place, and what the site is. Verified with the
+    // schema-markup skill's validator (scripts/schema_validator.py).
+    ...(!filtered
+      ? [
+          {
+            "script:ld+json": {
+              "@context": "https://schema.org",
+              "@type": "Organization",
+              name: BRAND_NAME,
+              url: `${loaderData?.origin ?? ""}/`,
+              logo: `${loaderData?.origin ?? ""}/favicon-512.png`,
+              description: "A permanent, searchable online store for WhatsApp vendors in Nigeria.",
+              // Real, published address (policy pages print it). sameAs and
+              // foundingDate stay out: no social profiles exist yet, and a
+              // invented date would be a lie in structured data.
+              contactPoint: {
+                "@type": "ContactPoint",
+                contactType: "customer support",
+                email: SUPPORT_EMAIL,
+                availableLanguage: "en",
+              },
+            },
+          },
+          {
+            "script:ld+json": {
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: BRAND_NAME,
+              url: `${loaderData?.origin ?? ""}/`,
+              inLanguage: "en-NG",
+              description: "A permanent, searchable online store for WhatsApp vendors in Nigeria.",
+              publisher: { "@type": "Organization", name: BRAND_NAME },
+            },
+          },
+        ]
+      : []),
   ];
 };
 
+/** The comparison every vendor has to be shown once, in numbers they recognise. */
 export default function Home() {
-  const { categories, cities, cityPages, products, resultTotal, q, city } =
+  const { categories, cities, cityPages, products, resultTotal, stats, q, city, navigation } =
     useLoaderData<LoaderData>();
+  const shoppableCategories = categories.filter((c) => c.productCount > 0);
   const filtered = Boolean(q || city);
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
-      <SiteHeader hideSearch initialQuery={q} />
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader hideSearch initialQuery={q} browse={navigation} />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1 }}>
-        <Box sx={{ textAlign: "center", py: { xs: 5, md: 7 } }}>
-          <Typography variant="overline" color="text.secondary">
-            WhatsApp-first marketplace
-          </Typography>
-          <Typography
-            component="h1"
-            variant="h2"
-            sx={{
-              fontWeight: 800,
-              letterSpacing: -1.5,
-              mt: 1,
-              fontSize: { xs: "2.25rem", md: "3.25rem" },
-            }}
-          >
-            Post once. Sell on WhatsApp forever.
-          </Typography>
-          <Typography variant="h6" color="text.secondary" sx={{ mt: 2, mb: 4, fontWeight: 400 }}>
-            Permanent online stores for WhatsApp vendors — no more reposting your catalogue every 24
-            hours.
-          </Typography>
+      <main id="main-content" tabIndex={-1} className="flex-1">
+        {/* ── Hero ─────────────────────────────────────────────── */}
+        <section className="relative overflow-hidden border-b border-line bg-ink text-paper">
+          <div className="grain-light absolute inset-0 opacity-50" aria-hidden="true" />
+          <div
+            className="glow-wa absolute -top-40 -right-40 size-[32rem] rounded-full opacity-25 blur-3xl"
+            aria-hidden="true"
+          />
 
-          <Box sx={{ maxWidth: 640, mx: "auto", textAlign: "left" }}>
-            <SearchForm
-              size="large"
-              cities={cities}
-              initialQuery={q}
-              initialCity={city}
-              autoFocus
-            />
-          </Box>
-        </Box>
-
-        {categories.length > 0 ? (
-          <Stack
-            direction="row"
-            spacing={1}
-            useFlexGap
-            sx={{ justifyContent: "center", flexWrap: "wrap", rowGap: 1, pb: 4 }}
-          >
-            {categories.map((category) => (
-              <Chip
-                key={category.id}
-                component={RouterLink}
-                to={`/category/${category.slug}`}
-                clickable
-                variant="outlined"
-                label={
-                  category.productCount > 0
-                    ? `${category.name} · ${category.productCount}`
-                    : category.name
-                }
-              />
-            ))}
-          </Stack>
-        ) : null}
-
-        {cityPages.length > 0 ? (
-          <Stack spacing={1} sx={{ pb: 4, alignItems: "center" }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              Browse by city
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={1}
-              useFlexGap
-              sx={{ justifyContent: "center", flexWrap: "wrap", rowGap: 1 }}
-            >
-              {cityPages.slice(0, 12).map((place) => (
-                <Chip
-                  key={place.slug}
-                  component={RouterLink}
-                  to={`/city/${place.slug}`}
-                  clickable
-                  size="small"
-                  variant="outlined"
-                  label={`${place.city} · ${place.productCount}`}
+          {/* One column on purpose. The hero has one job — say what this is and
+              put a search box under it — and the phone demo that used to sit
+              beside it needed a page of context to mean anything, so it moved
+              to /how-it-works (page-cro: one job per screen). */}
+          <div className="relative mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:py-20">
+            <div className="fade-up">
+              <p className="tabular inline-flex items-center gap-2 rounded-full border border-wa/40 bg-wa/12 px-3.5 py-1.5 text-xs font-bold text-wa">
+                <span
+                  className="ring-presence size-1.5 shrink-0 rounded-full bg-wa"
+                  aria-hidden="true"
                 />
-              ))}
-            </Stack>
-            <Button component={RouterLink} to="/search" size="small" color="inherit">
-              Search with filters
-            </Button>
-          </Stack>
-        ) : null}
+                {stats.publishedProducts.toLocaleString("en-NG")} items live right now
+              </p>
 
-        <Stack spacing={2} sx={{ pb: 4 }}>
-          <Typography variant="h5" sx={{ fontWeight: 700 }}>
-            {filtered
-              ? `${resultTotal} ${resultTotal === 1 ? "result" : "results"}`
-              : "Fresh finds"}
-            {city ? ` in ${city}` : ""}
-            {q ? ` for “${q}”` : ""}
-          </Typography>
+              {/* The headline is the pitch in the vendor's own words, not ours:
+                  everyone who sells on WhatsApp already knows the 24-hour
+                  problem. Five seconds to understand what this is (page-cro). */}
+              <h1 className="mt-6 font-display text-5xl leading-[0.95] font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
+                Your Status disappears
+                <span className="block">in 24 hours.</span>
+                <span className="block text-wa">Your shop shouldn&apos;t.</span>
+              </h1>
+
+              <p className="mt-6 max-w-xl text-lg leading-relaxed text-paper/75">
+                {BRAND_NAME} gives every WhatsApp vendor a permanent, searchable store. Checkout is
+                still the chat you already have.
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {/* Amber, not wa-green: this scrolls to the shelves. The
+                    reserved green is kept for the one thing it means — the
+                    bubble that opens a chat. */}
+                <a
+                  href="#marketplace"
+                  className="press inline-flex items-center gap-2 rounded-full bg-amber px-6 py-3.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
+                >
+                  Browse the market
+                  <ArrowRightIcon className="size-4" aria-hidden="true" />
+                </a>
+                {/* Amber-bordered, never wa-green: this navigates to a sign-in
+                    form, and the reserved green may only mean "opens a chat". */}
+                <RouterLink
+                  to="/login"
+                  className="press inline-flex items-center gap-2 rounded-full border border-paper/25 px-6 py-3.5 text-sm font-bold text-paper transition-colors hover:border-amber hover:text-amber"
+                >
+                  <StoreIcon className="size-4" aria-hidden="true" />
+                  Open your store — free
+                </RouterLink>
+                {/* The third exit is for the person who is not sold yet: the
+                    explainer, with the example sale and the boundaries. */}
+                <RouterLink
+                  to="/how-it-works"
+                  className="press inline-flex items-center gap-2 rounded-full px-3 py-3.5 text-sm font-semibold text-paper/75 underline-offset-4 transition-colors hover:text-wa hover:underline"
+                >
+                  How it works
+                  <ArrowRightIcon className="size-4" aria-hidden="true" />
+                </RouterLink>
+              </div>
+
+              <div className="mt-8 max-w-2xl">
+                <SearchForm
+                  size="large"
+                  cities={cities}
+                  initialQuery={q}
+                  initialCity={city}
+                  autoFocus
+                />
+              </div>
+
+              {/* Real counters, never marketing numbers: a shopper who catches
+                  one invented figure stops believing all of them. */}
+              <dl className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-paper/15 pt-6">
+                {[
+                  { label: "Items listed", value: stats.publishedProducts.toLocaleString("en-NG") },
+                  { label: "Stores open", value: stats.publishedStores.toLocaleString("en-NG") },
+                  { label: "Chats started", value: stats.waClicks.toLocaleString("en-NG") },
+                ].map((entry) => (
+                  <div key={entry.label}>
+                    <dt className="text-xs font-semibold tracking-[0.1em] text-paper/60 uppercase">
+                      {entry.label}
+                    </dt>
+                    <dd className="tabular mt-1 font-display text-3xl font-extrabold text-wa">
+                      {entry.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Marketplace ──────────────────────────────────────── */}
+        <section id="marketplace" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-3xl font-extrabold sm:text-4xl">
+                {filtered ? (
+                  <>
+                    {resultTotal} {resultTotal === 1 ? "result" : "results"}
+                    {city ? ` in ${city}` : ""}
+                    {q ? ` for “${q}”` : ""}
+                  </>
+                ) : (
+                  "Fresh finds"
+                )}
+              </h2>
+              <p className="mt-2 text-sm text-ink-muted">
+                Every listing links straight to the seller&apos;s WhatsApp — no account, no app, no
+                cart.
+              </p>
+            </div>
+            <RouterLink
+              to="/search"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-green underline-offset-4 hover:underline"
+            >
+              <SearchIcon className="size-4" />
+              Search with filters
+            </RouterLink>
+          </div>
+
+          {/* Only categories a shopper can actually open. `productCount` is the
+              reachable count (published product in a published store), so a
+              category whose stock is all draft or archived is not offered here —
+              the same rule the header rail follows. An empty shelf is a dead end
+              dressed up as a choice. */}
+          {shoppableCategories.length > 0 ? (
+            <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto pb-1">
+              {shoppableCategories.map((category) => (
+                <RouterLink
+                  key={category.id}
+                  to={`/category/${category.slug}`}
+                  className="shrink-0 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink-2 transition-colors hover:border-ink/25 hover:text-ink"
+                >
+                  {category.name}
+                  {category.productCount > 0 ? (
+                    <span className="tabular ml-1.5 text-xs text-ink-muted">
+                      {category.productCount}
+                    </span>
+                  ) : null}
+                </RouterLink>
+              ))}
+            </div>
+          ) : null}
+
+          {cityPages.length > 0 ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1 text-xs font-semibold tracking-[0.1em] text-ink-muted uppercase">
+                <MapPinIcon className="size-3.5" />
+                By city
+              </span>
+              {cityPages.slice(0, 12).map((place) => (
+                <RouterLink
+                  key={place.slug}
+                  to={`/city/${place.slug}`}
+                  className="rounded-full bg-paper-dim px-3 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-line"
+                >
+                  {place.city}
+                  <span className="tabular ml-1 text-ink-muted">{place.productCount}</span>
+                </RouterLink>
+              ))}
+            </div>
+          ) : null}
 
           {products.length === 0 ? (
-            <EmptyState
-              title={filtered ? "No matches" : "No products yet"}
-              description={
-                filtered
-                  ? "Try a different word, or clear the city filter."
-                  : "Be the first — publish a product in under 30 seconds."
-              }
-              action={
-                filtered ? (
-                  <Button component={RouterLink} to="/" variant="contained">
-                    Clear filters
-                  </Button>
-                ) : (
-                  <Button component={RouterLink} to="/login" variant="contained">
-                    Open your store
-                  </Button>
-                )
-              }
-              icon={<span aria-hidden>🔍</span>}
-            />
+            <div className="mt-10">
+              <EmptyState
+                title={filtered ? "No matches" : "No products yet"}
+                description={
+                  filtered
+                    ? "Try a different word, or clear the city filter. Vendors add new stock every day."
+                    : "Be the first — publish a product in under 30 seconds."
+                }
+                icon={<SearchIcon className="size-7" />}
+                action={
+                  filtered ? (
+                    <RouterLink
+                      to="/"
+                      className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper"
+                    >
+                      Clear filters
+                    </RouterLink>
+                  ) : (
+                    <RouterLink
+                      to="/login"
+                      className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
+                    >
+                      <StoreIcon className="size-4" />
+                      Open your store
+                    </RouterLink>
+                  )
+                }
+              />
+            </div>
           ) : (
-            <Grid container spacing={2}>
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => (
-                <Grid key={product.id} size={{ xs: 6, sm: 4, md: 3 }}>
-                  <ProductCard product={product} />
-                </Grid>
+                <ChatCard key={product.id} product={product} />
               ))}
-            </Grid>
+            </div>
           )}
-        </Stack>
+        </section>
 
-        <Card variant="outlined" sx={{ mb: 4 }}>
-          <CardContent>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
-            >
-              <Box>
-                <Typography sx={{ fontWeight: 700 }}>Selling on WhatsApp already?</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Give your catalogue a permanent link for your bio and Status. Free during launch.
-                </Typography>
-              </Box>
-              <Button component={RouterLink} to="/login" variant="contained" sx={{ flexShrink: 0 }}>
+        {/* ── Status vs a catalogue ────────────────────────────── */}
+        <section className="border-y border-line bg-paper-dim/50">
+          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
+                Why a catalogue beats a Status
+              </p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
+                Status is a leaky bucket. A catalogue is a shop.
+              </h2>
+              <p className="mt-4 text-base leading-relaxed text-ink-muted">
+                Most vendors repost the same twenty items every day, pay for the data to do it, and
+                still only reach people who already saved their number. One permanent page inverts
+                that: an hour of work once, indexed by Google, visible to anyone searching.
+              </p>
+              {/* Amber, the same hue as the header's "Open your store": the
+                  vendor CTA has one colour across the page, and it is not the
+                  chat green. */}
+              <RouterLink
+                to="/login"
+                className="press mt-6 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
+              >
+                <StoreIcon className="size-4" aria-hidden="true" />
+                Open your store — free
+              </RouterLink>
+            </div>
+
+            <div className="overflow-x-auto rounded-card border border-line bg-card shadow-card">
+              <table className="w-full min-w-[34rem] text-left text-sm">
+                <caption className="sr-only">
+                  WhatsApp Status compared with a {BRAND_NAME} catalogue
+                </caption>
+                <thead className="bg-paper text-xs tracking-[0.1em] text-ink-muted uppercase">
+                  <tr>
+                    <th scope="col" className="px-5 py-3 font-semibold">
+                      <span className="sr-only">Comparison</span>
+                    </th>
+                    <th scope="col" className="px-5 py-3 font-semibold">
+                      WhatsApp Status
+                    </th>
+                    <th scope="col" className="bg-green-soft px-5 py-3 font-extrabold text-green">
+                      {BRAND_NAME}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STATUS_VS_STORE.map(([label, status, store]) => (
+                    <tr key={label} className="border-t border-line/70">
+                      <th scope="row" className="px-5 py-3.5 text-left font-semibold">
+                        {label}
+                      </th>
+                      <td className="px-5 py-3.5 text-ink-muted">{status}</td>
+                      <td className="bg-green-soft/50 px-5 py-3.5 font-medium">
+                        <span className="inline-flex items-center gap-1.5">
+                          <CheckIcon className="size-4 shrink-0 text-green" />
+                          {store}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* ── How it works ─────────────────────────────────────── */}
+        <section className="border-b border-line bg-card">
+          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
+                <StoreIcon className="size-4" />
+                For vendors
+              </p>
+              <h2 className="mt-3 font-display text-2xl font-extrabold sm:text-3xl">
+                Three steps, no capital
+              </h2>
+              <ol className="mt-6 space-y-5">
+                {VENDOR_STEPS.map((step, index) => (
+                  <li key={step.title} className="flex gap-4">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink font-display text-sm font-bold text-wa">
+                      {index + 1}
+                    </span>
+                    <div>
+                      <p className="font-semibold">{step.title}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-ink-muted">{step.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
+                <GridIcon className="size-4" />
+                For buyers
+              </p>
+              <h2 className="mt-3 font-display text-2xl font-extrabold sm:text-3xl">
+                No account, no app
+              </h2>
+              <ol className="mt-6 space-y-5">
+                {BUYER_STEPS.map((step, index) => (
+                  <li key={step.title} className="flex gap-4">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full border border-green/30 bg-green-soft font-display text-sm font-bold text-green">
+                      {index + 1}
+                    </span>
+                    <div>
+                      <p className="font-semibold">{step.title}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-ink-muted">{step.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+
+          {/* Three steps each is a summary; the mechanism, the boundaries and
+              the example sale live on their own page. */}
+          <div className="border-t border-line">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
+              <p className="text-sm text-ink-muted">
+                What happens when a buyer taps the button, what {BRAND_NAME} never touches, and the
+                questions sellers ask first.
+              </p>
+              <RouterLink
+                to="/how-it-works"
+                className="press inline-flex items-center gap-2 rounded-full border border-line bg-paper px-5 py-2.5 text-sm font-semibold text-ink-2 transition-colors hover:border-green/45 hover:text-green"
+              >
+                Read how it works
+                <ArrowRightIcon className="size-4" aria-hidden="true" />
+              </RouterLink>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Vendor call to action ────────────────────────────── */}
+        <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+          <div className="relative overflow-hidden rounded-sheet bg-ink px-6 py-10 text-paper sm:px-10 sm:py-12">
+            <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
+            <div
+              className="glow-wa absolute -right-24 -bottom-24 size-72 rounded-full opacity-20 blur-3xl"
+              aria-hidden="true"
+            />
+            <div className="relative flex flex-col items-start gap-6 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
+                  Already selling on WhatsApp?
+                </h2>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-paper/70">
+                  Give your catalogue one permanent link for your bio and your Status. Free during
+                  launch — no listing fee, no commission, we never touch the payment.
+                </p>
+              </div>
+              <RouterLink
+                to="/login"
+                className={cx(
+                  "press inline-flex shrink-0 items-center gap-2 rounded-full bg-amber px-6 py-3.5",
+                  "text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85",
+                )}
+              >
                 Create your store
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-      </Container>
+                <ArrowRightIcon className="size-4" />
+              </RouterLink>
+            </div>
+          </div>
+        </section>
+      </main>
 
-      <SiteFooter />
-    </Box>
+      <SiteFooter browse={navigation} />
+    </div>
   );
 }

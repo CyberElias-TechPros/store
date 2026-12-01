@@ -142,7 +142,7 @@ store/
 │   │   └── admin/              # admin screens wiring
 │   ├── ui/                     # theme, design tokens, shared components
 │   │   ├── theme.ts            # MUI theme (light default)
-│   │   └── components/         # ProductCard, PriceTag, WhatsAppButton…
+│   │   └── components/         # ChatCard, PriceTag, WhatsAppButton…
 │   ├── lib/                    # db (drizzle), r2, validation (zod), errors
 │   └── i18n/                   # string table (en only, but wired)
 ├── migrations/                 # versioned SQL (drizzle-kit)
@@ -314,7 +314,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 - [x] Magic-link auth (Resend free tier) + session cookies + logout; Turnstile on the form — shipped over Gmail SMTP via `cloudflare:sockets` instead of Resend; Turnstile is wired but passes open while the keys are unset
 - [x] Role middleware (`vendor`/`admin`); tenant-guard helper + unit tests
 - [x] Onboarding wizard: business name → category → city → WhatsApp (E.164) → slug check → store created
-- [x] Design system package-in-place: theme tokens, `ProductCard`, `PriceTag`, `WhatsAppButton`, `EmptyState`, toasts
+- [x] Design system package-in-place: theme tokens, `ChatCard` (was `ProductCard` — the Market OS port made the listing a chat card ending in a bubble CTA), `PriceTag`, `WhatsAppButton`, `EmptyState`, toasts
 - [x] R2 bucket + presign endpoint + upload confirm flow (even if used only in tests so far) — Workers cannot presign R2, so uploads POST through the worker (`/api/v1/media/*`) with a 2 MB cap and server-side variant generation
 
 **AC:** New vendor can register via email link, land in an empty dashboard, and has a store row with a unique `/store/:slug`. Guard tests prove cross-store access returns 404.
@@ -371,9 +371,9 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 ### Milestone 6 — Launch (Week 6)
 
 **Tasks**
-- [x] Bug bash against the 15 critical scenarios (README §testing list, trimmed to v1) — `scripts/launch-bash.sh`, **198 assertions, 0 failures, 1 honest skip**. See `docs/milestone-6.md` §1
+- [x] Bug bash against the 15 critical scenarios (README §testing list, trimmed to v1) — `scripts/launch-bash.sh`, **206 assertions, 0 failures, 1 honest skip**. See `docs/milestone-6.md` §1
 - [x] Content: category seed (10 launch categories) — `database/seed/001-categories.sql`
-- [~] Policy pages (privacy/terms/merchant rules) + prohibited-items list — **built, linked, sitemapped and asserted**, but shipped `status: "draft"`: the copy describes implemented behaviour and is unit-tested, and it still needs a founder/lawyer read before it is the version we rely on. `src/modules/content/policies/`, `docs/milestone-6.md` §3
+- [x] Policy pages (privacy/terms/merchant rules) + prohibited-items list — **built, linked, sitemapped, asserted and signed off**: all four are `status: "approved"`, effective 2026-11-30. Sign-off was a claim-by-claim verification against the implementation, which found and fixed seven statements the code contradicted. A lawyer's read is still outstanding. `src/modules/content/policies/`, `docs/milestone-6.md` §3
 - [x] Account deletion (README scenario 14 — the one genuine gap the bash found) — `src/modules/account/service.ts`, `/dashboard/settings`, 22 assertions + 8 unit tests. `docs/milestone-6.md` §2
 - [x] Ops runbook (§12 item) — `docs/runbook.md`: hide a product, restore the DB, rotate each secret with what the rotation costs, respond to an abuse report
 - [x] `/api/v1/admin/health` — the private half of `/healthz`: names the config problems, prints the fix command for each, reports the moderation queue. `healthz.tsx` had promised this route since M5; it did not exist
@@ -384,7 +384,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 **AC:** 10 live vendors with ≥5 products each; ≥1 tracked WhatsApp enquiry per active store in week 1; median time-to-post < 30s; zero Sev-1 issues open.
 
 > **Status:** every AC item that code can satisfy is proven by a re-runnable script —
-> `launch-bash.sh` 198/0, `security-pass.sh` 133/0, `restore-rehearsal.sh` 15/15,
+> `launch-bash.sh` 206/0, `security-pass.sh` 139/0, `restore-rehearsal.sh` 15/15,
 > `measure-search.sh` p95 29 ms, `measure-publish.sh` 61 ms, `measure-bundle.sh` ≤197 KB,
 > `vitest` 227 tests. Zero Sev-1 issues are open in code. The remaining AC items
 > (10 vendors, real enquiries, the median measured on humans) are deployment and demand,
@@ -464,11 +464,11 @@ Watch items: Workers 100k req/day, D1 500MB, R2 10GB, Resend 100/day. Set Cloudf
 Tracked item by item, with evidence and an owner, in **`docs/launch-checklist.md`**.
 Summary as of M6:
 
-- [x] All §3.1 spine items demoable — `scripts/launch-bash.sh` 198/0 against the production build
-- [~] 5 E2E journeys green; security checklist signed off — `security-pass.sh` 133/0 and Playwright in CI are green; the slow-3G LCP spec *logs* rather than asserts 2.5 s (needs a real-run baseline before it can be tightened without going flaky)
+- [x] All §3.1 spine items demoable — `scripts/launch-bash.sh` 206/0 against the production build
+- [~] 5 E2E journeys green; security checklist signed off — `security-pass.sh` 139/0 and Playwright in CI are green; the slow-3G LCP spec *logs* rather than asserts 2.5 s (needs a real-run baseline before it can be tightened without going flaky)
 - [x] Nightly backup ran and a restore was rehearsed — `ops.yml` → `backup.sh` → `restore-rehearsal.sh` 15/15 in ~25 s
 - [~] Sitemap submitted to Search Console; meta/OG on all public pages — meta/OG/canonical/JSON-LD asserted per route; submission needs the deployed origin
-- [~] Privacy policy, terms, prohibited-items page live — all four render, are footer-linked and sitemapped, and are `status: "draft"` pending a founder/lawyer read
+- [~] Privacy policy, terms, prohibited-items page live — all four render, are footer-linked, sitemapped and now `status: "approved"` (effective 2026-11-30) after an engineering sign-off; a lawyer's read is still pending
 - [ ] 10 real vendors onboarded with ≥5 products each — Track V, blocked on people
 - [ ] The one metric measured: median time-to-post < 30s — software side measured at 61 ms; the median needs human onboarding
 - [ ] WhatsApp enquiry tracked end-to-end for ≥3 vendors — instrumentation proven; needs three real vendors
@@ -506,6 +506,64 @@ Summary as of M6:
 - **(a)** Brand/marketplace name (used in WhatsApp messages, `title` defaults, emails) — can be a codename initially.
 - **(b)** Confirm Resend (free) as the email sender — requires a domain eventually; for staging we can use your Gmail via SMTP shim or Resend's test domain.
 - **(c)** Confirm Cloudflare account ownership (Workers, D1, R2 enabled) — or I provision via Wrangler login flow.
+
+---
+
+## 15. Storefront redesign (post-M6)
+
+M0–M6 shipped a working marketplace in MUI's default look: correct, accessible,
+and plain. The storefront was then rebuilt on a supplied design reference —
+paper/ink palette, a display + sans pairing, pill CTAs, textured dark sections —
+without changing a single route, loader, API or schema.
+
+> **Measured:** `app/app.css` holds the whole system (Tailwind v4 tokens +
+> utilities). Every public route was rewritten: `/`, `/search`, `/product/:slug`,
+> `/store/:slug`, `/category/:slug`, `/city/:slug`, `/login`, `/report/:slug` and
+> the four policy pages, plus the shared chrome (`SiteHeader`/`SearchForm`/
+> `SiteFooter`) and every shared component. A styled 404/500 page replaced the
+> framework's plain-text error screen (`app/root.tsx` `ErrorBoundary`).
+>
+> The bundle got **smaller**, because Tailwind emits CSS at build time where
+> MUI + Emotion shipped JS that computes CSS at runtime. Worst public route
+> **197 KB → 162 KB** gz (`/product/:slug`), `/login` **194 KB → 150 KB**; all
+> seven measured routes now sit under 162 KB against the 200 KB budget. CSS costs
+> 8.1 KB gz and the two latin font subsets ~71 KB, self-hosted so no CSP change
+> was needed.
+>
+> The dashboard is still MUI, deliberately: `src/ui/theme.ts` now carries the same
+> palette, typefaces and pill buttons, so the two halves do not clash, and porting
+> ten form/table screens is separable work. See `docs/design-system.md`.
+>
+> Gates after the redesign: `launch-bash.sh` **206/0/1**, smoke-m2 **60**, m3
+> **91**, m4 **86**, m5 **76**, `security-pass.sh` **139/0**, restore-rehearsal
+> **15/15**, vitest **22 files / 227 tests**, `measure-bundle`/`measure-search`
+> (p95 19 ms)/`measure-publish` (62 ms photo→published) all exit 0.
+>
+> One gate was **fixed, not weakened**: `security-pass.sh` asserted a 404 carried
+> no stack trace by grepping for the bare string `at `, which is also inside
+> ordinary prose ("find th**at** page") — it failed the new designed 404 while
+> passing nothing useful. It now checks seven signatures a real leak actually
+> carries (indented frame, `at Object.`, `at async `, `file:///`,
+> `node:internal`, `ErrorResponse`, `getInternalRouterError`). Proven both ways:
+> against a real framework stack trace copied from this app's own log the new set
+> fires 6 of 7 checks, and against the designed 404 body all 7 pass. That is why
+> the count moved 133 → 139.
+>
+> A second, older gate defect surfaced while re-running the battery.
+> `restore-rehearsal.sh` compared the restored database against the **live** one,
+> which silently assumes nothing has changed since the backup was taken. It has:
+> `launch-bash.sh` §15 backs up *before* its final fixture purge, so the newest
+> backup holds 36 products while the live database holds the seeded 33. Run
+> standalone after `launch-bash`, the rehearsal reported a faithful restore as a
+> broken one — **13 passed, 2 failed** — and its verdict depended on which script
+> ran before it. Every check now compares the restored copy against what the
+> backup itself claims (manifest row counts, `index_count`, a new `ddl_sha256`
+> fingerprint, and the decrypted dump), which is drift-immune and, for the FTS
+> step, the stronger test: internal consistency of the restored database is the
+> actual property. Backups written before the fingerprint existed report **SKIP**
+> for that one check instead of guessing. Proven on the drifted pair that used to
+> fail — backup at 36 products, live at 33 — the rehearsal now returns
+> **15 passed, 0 failed, 0 skipped**.
 
 ---
 

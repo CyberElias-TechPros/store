@@ -121,9 +121,20 @@ BACKUP_PASSPHRASE=… bash scripts/restore-rehearsal.sh    # 15 assertions, ~25 
 
 The rehearsal proves: the checksum matches, a flipped byte changes it, a truncated
 file and a wrong passphrase both fail, the plaintext size matches the manifest, all
-14 tables match row for row, the DDL hash of source equals restored, the newest
-product survived, the search index is consistent, all 20 indexes are present, and a
-duplicate-slug insert is still rejected (i.e. constraints survived).
+14 tables match row for row, the restored schema matches the `ddl_sha256` fingerprint
+the backup recorded, the newest product survived with its fields intact, the search
+index rebuilt itself consistently, all 20 indexes are present, and a duplicate-slug
+insert is still rejected (i.e. constraints survived).
+
+Every one of those compares the restored copy against **what the backup itself
+claims** — the manifest and the decrypted dump — never against the live database.
+That matters operationally: `launch-bash.sh` takes a backup mid-run, before its
+final fixture purge, so the newest backup and the live database routinely disagree
+about row counts. A rehearsal that compared the two reported a perfectly good
+backup as broken, and its verdict depended on which script had run before it.
+
+A backup written before `ddl_sha256` existed reports **SKIP** for the schema check
+rather than guessing. Take a fresh backup to get the full 15.
 
 To actually restore production:
 
@@ -169,7 +180,7 @@ What each rotation costs:
 | `GMAIL_SMTP_USER/PASS/FROM` | Nothing breaks if the new values are right. If they are wrong, **no vendor can sign in at all** — there are no passwords. Test with a real link immediately |
 | `TURNSTILE_SITE_KEY/SECRET_KEY` | Nothing breaks: bot protection **fails open** when the secret is missing or the challenge cannot be verified. That is deliberate — a Turnstile outage must not stop abuse reports |
 | `BACKUP_PASSPHRASE` | Old artifacts become undecryptable. Keep the previous passphrase until the last artifact made with it expires (14 days), and record both |
-| `SUPPORT_EMAIL` | Changes the address printed on the four policy pages. Until it is a real inbox, `/api/v1/admin/health` reports it as a warning — a privacy policy that points at a dead inbox is a defect |
+| `SUPPORT_EMAIL` | Changes the address printed on the four policy pages. The default in `src/lib/brand.ts` is now a working inbox; `auditConfig` only warns if it is reverted to a reserved-TLD placeholder (`*.test`, `example.*`, `*.invalid`) — a privacy policy that points at a dead inbox is a defect |
 | `ADMIN_EMAIL` | **Ignored entirely in production.** It promotes a first sign-in to admin in dev/CI only; an env var may never mint an admin in production |
 
 A missing signing key degrades the storefront rather than killing it, and logs loudly
@@ -341,7 +352,7 @@ suite leave it byte-identical.
 ```bash
 npm run typecheck && npm run lint && npm run format:check && npm run build
 npx vitest run                                  # unit: 22 files
-bash scripts/launch-bash.sh                     # 198 assertions, README's 15 scenarios
+bash scripts/launch-bash.sh                     # 206 assertions, README's 15 scenarios
 for s in smoke-m2 smoke-m3 smoke-m4 smoke-m5 security-pass; do bash scripts/$s.sh; done
 bash scripts/measure-bundle.sh                  # < 200 KB gz per public route
 bash scripts/measure-search.sh                  # p95 < 150 ms
@@ -364,8 +375,8 @@ carries a placeholder `database_id`.
 
 1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create
    the R2 bucket (`store-media-prod`) and update its binding.
-2. `npx wrangler d1 migrations apply store-prod --remote` — all four migrations, in
-   order. `migrations/0002_products_fts.sql` is hand-written and absent from
+2. `npx wrangler d1 migrations apply store-prod --remote` — all five migrations
+   (0000–0004), in order. `migrations/0002_products_fts.sql` is hand-written and absent from
    `meta/`; drizzle-kit cannot model FTS5 virtual tables or triggers, so
    `npm run db:generate` must never be allowed to renumber or regenerate it.
 3. Seed **categories only** (`database/seed/001-categories.sql`). `002-storefront.sql`

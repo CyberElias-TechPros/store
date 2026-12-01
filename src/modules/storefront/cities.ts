@@ -2,6 +2,7 @@ import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { products, stores } from "~/lib/db/schema";
 import { slugify } from "~/lib/domain/slug";
+import { PUBLISHED } from "./service";
 
 /**
  * City pages (plan M4: "only cities that contain products — no thin pages").
@@ -20,11 +21,8 @@ export type CitySummary = {
   productCount: number;
 };
 
-const PUBLISHED_WITH_PRODUCTS = and(
-  eq(products.status, "published"),
-  eq(stores.status, "published"),
-  isNotNull(stores.city),
-);
+/** Reachable rows that also have a city to be listed under. */
+const PUBLISHED_WITH_PRODUCTS = and(PUBLISHED, isNotNull(stores.city));
 
 /** Cities that have at least one published product, richest first. */
 export async function listCitiesWithProducts(db: Database): Promise<CitySummary[]> {

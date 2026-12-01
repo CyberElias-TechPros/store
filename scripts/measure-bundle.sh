@@ -44,6 +44,7 @@ CITY_SLUG=$(curl -s -A "$UA" "$BASE/sitemap-cities.xml" | grep -oE '/city/[^<]+'
 
 ROUTES=(
   "/"
+  "/how-it-works"
   "/login"
   "/search?q=tote"
   "/product/${PRODUCT_SLUG:-missing}"

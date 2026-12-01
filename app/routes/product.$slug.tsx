@@ -1,41 +1,36 @@
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  Container,
-  Divider,
-  Grid,
-  Link as MuiLink,
-  Stack,
-  Typography,
-} from "@mui/material";
 import { useState } from "react";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
+import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { listNavigation } from "~/modules/storefront/navigation";
+import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatMoney } from "~/lib/domain/money";
 import { variantUrl } from "~/modules/products/images";
-import {
-  buildStatusText,
-  buildStoreWhatsAppMessage,
-  buildWaMeUrl,
-  buildWhatsAppMessage,
-} from "~/modules/enquiries/message";
+import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
 import { shouldCountView } from "~/modules/storefront/analytics";
 import {
   bumpProductView,
+  countStoreProducts,
   getPublishedProductBySlug,
   listPublishedProducts,
 } from "~/modules/storefront/service";
-import { ProductCard } from "~/ui/components/ProductCard";
+import { cx } from "~/ui/cx";
+import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
+import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
+import {
+  ArrowRightIcon,
+  ImageIcon,
+  MapPinIcon,
+  ShieldIcon,
+  TruckIcon,
+} from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -75,25 +70,39 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const ogImage = product.image ? `${origin}${variantUrl(product.image, "medium")}` : null;
   const storeUrl = `${origin}/store/${product.storeSlug}`;
 
-  const related = await listPublishedProducts(db, {
-    storeId: product.storeId,
-    excludeProductId: product.id,
-    limit: 4,
-  });
+  const [related, storeItemCount] = await Promise.all([
+    listPublishedProducts(db, {
+      storeId: product.storeId,
+      excludeProductId: product.id,
+      limit: 4,
+    }),
+    countStoreProducts(db, product.storeId),
+  ]);
+
+  // The buyer is told exactly what the chat will open with, because "the message
+  // is already written" is the claim that removes the last doubt before the tap.
+  // Derived from the template, never typed twice: if the wording changes, this
+  // line changes with it.
+  const messagePreview =
+    buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl })
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)[0] ?? "";
 
   return {
     product,
     related,
+    storeItemCount,
+    messagePreview,
     priceLabel,
     canonical,
     ogImage,
     waHref,
+    navigation: await listNavigation(db),
+    origin,
+    storeUrl,
     /** False only when TOKEN_SIGNING_KEY is missing in production. */
     clickTracking: link.tracked,
-    storeWaUrl: buildWaMeUrl(
-      product.storeWhatsappE164,
-      buildStoreWhatsAppMessage({ storeTitle: product.storeTitle, storeUrl }),
-    ),
     statusText: buildStatusText({ storeTitle: product.name, storeUrl: canonical }),
   };
 }
@@ -104,7 +113,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData) {
     return [{ title: `Product not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
   }
-  const { product, priceLabel, canonical, ogImage } = loaderData;
+  const { product, priceLabel, canonical, ogImage, origin, storeUrl } = loaderData;
   const title = `${product.name} — ${priceLabel} | ${product.storeTitle}`;
   const description =
     product.description?.trim().slice(0, 155) ||
@@ -112,26 +121,33 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
       `${product.storeCity ? ` in ${product.storeCity}` : ""}. Message the seller on WhatsApp.`;
 
   return [
+    ...siteMeta({ origin, type: "product", image: ogImage, imageAlt: product.name }),
     { title },
     { name: "description", content: description },
     // RR8's links() receives no arguments, so the data-dependent canonical goes
     // through meta. The LCP image needs no manual preload: React 19 hoists one
     // automatically from the <img fetchPriority="high"> in the gallery.
     { tagName: "link", rel: "canonical", href: canonical },
-    { property: "og:type", content: "product" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },
-    ...(ogImage ? [{ property: "og:image", content: ogImage }] : []),
-    { name: "twitter:card", content: ogImage ? "summary_large_image" : "summary" },
     {
       "script:ld+json": {
         "@context": "https://schema.org",
         "@type": "Product",
         name: product.name,
+        // The platform's own identifier for the item: factual, and it gives
+        // price-comparison crawlers a stable key. No aggregateRating ever —
+        // the marketplace has no review system and fabricated ratings are a
+        // manual-action risk.
+        sku: product.id,
         description,
         ...(ogImage ? { image: ogImage } : {}),
         brand: { "@type": "Brand", name: product.storeTitle },
+        // Real data only: the seller is the store this product belongs to.
+        // No aggregateRating/reviews — the marketplace has no review system,
+        // and fabricating ratings in markup is a manual-action risk.
+        seller: { "@type": "Store", name: product.storeTitle, url: storeUrl },
         offers: {
           "@type": "Offer",
           url: canonical,
@@ -144,76 +160,73 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         },
       },
     },
+    {
+      "script:ld+json": breadcrumbJsonLd([
+        ["Home", `${origin}/`],
+        [product.storeTitle, storeUrl],
+        ...(product.categorySlug && product.categoryName
+          ? ([[product.categoryName, `${origin}/category/${product.categorySlug}`]] as Array<
+              [string, string]
+            >)
+          : []),
+        [product.name, canonical],
+      ]),
+    },
   ];
 };
 
 export default function ProductPage() {
   const data = useLoaderData<LoaderData>();
-  const { product, related, priceLabel, waHref, storeWaUrl, statusText, canonical } = data;
+  const {
+    product,
+    related,
+    priceLabel,
+    waHref,
+    statusText,
+    canonical,
+    messagePreview,
+    storeItemCount,
+  } = data;
   const [activeIndex, setActiveIndex] = useState(0);
   const images = product.images;
   const activeKey = images[activeIndex] ?? null;
   const inStock = product.stockStatus === "in_stock";
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: "background.default",
-      }}
-    >
-      <SiteHeader />
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader browse={data.navigation} />
 
-      <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: 3 }}>
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1, mb: 2 }}
-        >
-          <Typography
-            component={RouterLink}
-            to={`/store/${product.storeSlug}`}
-            variant="body2"
-            sx={{ color: "text.secondary" }}
-          >
-            {product.storeTitle}
-          </Typography>
-          {product.categorySlug ? (
-            <>
-              <Typography variant="body2" color="text.disabled">
-                ›
-              </Typography>
-              <Typography
-                component={RouterLink}
-                to={`/category/${product.categorySlug}`}
-                variant="body2"
-                sx={{ color: "text.secondary" }}
-              >
-                {product.categoryName}
-              </Typography>
-            </>
-          ) : null}
-        </Stack>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+      >
+        {/* Breadcrumbs: a shopper who landed here from Google needs a way up to
+            the shop and the category without using the back button. The visible
+            trail and the BreadcrumbList JSON-LD in meta() list the same items in
+            the same order — Google asks for markup that mirrors the page. */}
+        <Breadcrumbs
+          items={[
+            { label: "Home", to: "/" },
+            { label: product.storeTitle, to: `/store/${product.storeSlug}` },
+            ...(product.categorySlug && product.categoryName
+              ? [
+                  {
+                    label: product.categoryName,
+                    to: `/category/${product.categorySlug}`,
+                  },
+                ]
+              : []),
+            { label: product.name },
+          ]}
+        />
 
-        <Grid container spacing={3}>
-          {/* Gallery */}
-          <Grid size={{ xs: 12, md: 7 }}>
-            <Box
-              sx={{
-                bgcolor: "grey.100",
-                borderRadius: 2,
-                overflow: "hidden",
-                aspectRatio: "4 / 3",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
+        <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+          {/* ── Gallery ──────────────────────────────────────── */}
+          <div>
+            <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-card shadow-card">
               {activeKey ? (
-                <Box
-                  component="img"
+                <img
                   // The first image is the LCP element: eager + high priority.
                   src={variantUrl(activeKey, "medium")}
                   alt={product.name}
@@ -222,178 +235,215 @@ export default function ProductPage() {
                   loading="eager"
                   fetchPriority={activeIndex === 0 ? "high" : "auto"}
                   decoding="async"
-                  sx={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+                  className="size-full object-contain"
                 />
               ) : (
-                <Typography variant="h2" sx={{ color: "text.disabled" }} aria-hidden>
-                  📷
-                </Typography>
+                <span className="grid place-items-center text-ink-muted/35" aria-hidden="true">
+                  <ImageIcon className="size-16" />
+                </span>
               )}
-            </Box>
+            </div>
 
             {images.length > 1 ? (
-              <Stack direction="row" spacing={1} sx={{ mt: 1.5, overflowX: "auto", pb: 0.5 }}>
+              <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
                 {images.map((key, index) => (
-                  <Button
+                  <button
                     key={key}
+                    type="button"
                     onClick={() => setActiveIndex(index)}
-                    sx={{
-                      p: 0,
-                      minWidth: 64,
-                      borderRadius: 1.5,
-                      overflow: "hidden",
-                      border: 2,
-                      borderColor: index === activeIndex ? "primary.main" : "divider",
-                    }}
                     aria-label={`View photo ${index + 1}`}
                     aria-current={index === activeIndex}
+                    className={cx(
+                      "size-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors",
+                      index === activeIndex
+                        ? "border-green-deep"
+                        : "border-line hover:border-ink/25",
+                    )}
                   >
-                    <Box
-                      component="img"
+                    <img
                       src={variantUrl(key, "thumb")}
                       alt=""
                       loading="lazy"
                       decoding="async"
-                      sx={{ width: 64, height: 64, objectFit: "cover", display: "block" }}
+                      className="size-full object-cover"
                     />
-                  </Button>
+                  </button>
                 ))}
-              </Stack>
+              </div>
             ) : null}
-          </Grid>
+          </div>
 
-          {/* Buy box */}
-          <Grid size={{ xs: 12, md: 5 }}>
-            <Stack spacing={2}>
-              <Typography
-                component="h1"
-                variant="h4"
-                sx={{ fontWeight: 800, letterSpacing: -0.75 }}
-              >
-                {product.name}
-              </Typography>
+          {/* ── Buy box ──────────────────────────────────────── */}
+          <div>
+            <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight text-ink sm:text-4xl">
+              {product.name}
+            </h1>
 
-              <Stack
-                direction="row"
-                spacing={1.5}
-                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {/* The price is a sticker, not a row: amber means money and
+                  nothing else in this system, so the shopper learns it once. */}
+              <span className="sticker tabular px-3.5 py-1.5 font-display text-2xl font-extrabold sm:text-3xl">
+                {priceLabel}
+              </span>
+              <span
+                className={cx(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
+                  inStock
+                    ? "bg-green-soft text-green"
+                    : "border border-line bg-card text-ink-muted",
+                )}
               >
-                <Typography
-                  variant="h5"
-                  sx={{ fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
-                >
-                  {priceLabel}
-                </Typography>
-                <Chip
-                  size="small"
-                  label={inStock ? "In stock" : "Out of stock"}
-                  color={inStock ? "success" : "default"}
-                  variant={inStock ? "filled" : "outlined"}
+                <span
+                  className={cx("size-1.5 rounded-full", inStock ? "bg-green" : "bg-ink-muted/60")}
+                  aria-hidden="true"
                 />
-              </Stack>
+                {inStock ? "In stock" : "Out of stock"}
+              </span>
+              {product.categoryName && product.categorySlug ? (
+                <RouterLink
+                  to={`/category/${product.categorySlug}`}
+                  className="inline-flex items-center rounded-full border border-line bg-card px-3 py-1 text-xs font-bold text-ink-2 underline-offset-4 transition-colors hover:border-green/45 hover:text-green"
+                >
+                  {product.categoryName}
+                </RouterLink>
+              ) : null}
+            </div>
 
+            {/* Who is selling, before the button: a buyer messages a person, not
+                a product. The live item count answers the first question an
+                unfamiliar shop gets asked — how much is behind this link? */}
+            <div className="mt-6 rounded-card border border-line bg-card p-4 shadow-card">
+              <div className="flex flex-wrap items-center gap-3">
+                {product.storeLogoKey ? (
+                  <img
+                    src={`/media/${product.storeLogoKey}`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="size-12 shrink-0 rounded-2xl object-cover"
+                  />
+                ) : (
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink font-display text-base font-extrabold text-wa">
+                    {product.storeTitle.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-base font-bold text-ink">
+                    {product.storeTitle}
+                  </p>
+                  <p className="tabular mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
+                    <MapPinIcon className="size-3.5" aria-hidden="true" />
+                    {product.storeCity ?? "Nigeria"}
+                    <span aria-hidden="true">·</span>
+                    {storeItemCount} live {storeItemCount === 1 ? "item" : "items"}
+                  </p>
+                </div>
+                <RouterLink
+                  to={`/store/${product.storeSlug}`}
+                  className="press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-[13px] font-bold text-ink transition-colors hover:border-green/45 hover:text-green"
+                >
+                  Visit store
+                  <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+                </RouterLink>
+              </div>
+            </div>
+
+            {/* One primary action. The e2e contract is the accessible name
+                /order on whatsapp/i and a tracked `/go/whatsapp/` href; the
+                bubble shape and the reserved wa hue are the styling half of the
+                same promise. */}
+            <div className="mt-4">
               <WhatsAppButton href={waHref} fullWidth>
-                Order on WhatsApp
+                Order on WhatsApp — message pre-written
               </WhatsAppButton>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ mt: -1, display: "block" }}
-              >
-                Opens a chat with {product.storeTitle}, prefilled with this product.
-              </Typography>
+              {/* The tap hands the buyer to a stranger's chat; the sentence
+                  under the button is the platform's only chance to say what
+                  that means for their money. */}
+              <PaymentNotice className="mt-3" />
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
+              {messagePreview ? (
+                <>
+                  The chat opens with{" "}
+                  <span className="font-semibold text-ink-2">“{messagePreview}”</span> plus this
+                  item, its price and its link — you just press send.
+                </>
+              ) : (
+                <>Opens a chat with {product.storeTitle}, prefilled with this product.</>
+              )}{" "}
+              {BRAND_NAME} never handles the money.
+            </p>
 
+            <div className="mt-4">
               <ShareSheet url={canonical} statusText={statusText} title={product.name} />
+            </div>
 
-              <Divider />
-
-              <Card variant="outlined">
-                <CardContent>
-                  <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-                    {product.storeLogoKey ? (
-                      <Box
-                        component="img"
-                        src={`/media/${product.storeLogoKey}`}
-                        alt=""
-                        loading="lazy"
-                        sx={{ width: 48, height: 48, borderRadius: 2, objectFit: "cover" }}
-                      />
-                    ) : null}
-                    <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                      <Typography sx={{ fontWeight: 700 }} noWrap>
-                        {product.storeTitle}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {product.storeCity ?? "Nigeria"}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
-                    <Button
-                      component={RouterLink}
-                      to={`/store/${product.storeSlug}`}
-                      variant="outlined"
-                      size="small"
+            {/* The truth rows. Payment and buyer-safety facts belong on the page,
+                not behind a policy link: this is the moment a stranger decides
+                whether to message a stranger. */}
+            <dl className="mt-6 space-y-3.5 rounded-card border border-line bg-card p-4">
+              <div className="flex gap-3">
+                <TruckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                <div>
+                  <dt className="text-[13px] font-bold text-ink">Delivery &amp; payment</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                    Agreed in the chat: transfer, cash on delivery, or pickup — however the two of
+                    you already do it.
+                  </dd>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <ShieldIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                <div>
+                  <dt className="text-[13px] font-bold text-ink">Buyer safety</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                    {BRAND_NAME} never holds your money and takes no commission.{" "}
+                    <RouterLink
+                      to={`/report/${product.slug}`}
+                      className="font-bold text-clay-deep-deep underline-offset-4 hover:underline"
                     >
-                      Visit store
-                    </Button>
-                    {storeWaUrl ? (
-                      <Button
-                        href={storeWaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        size="small"
-                      >
-                        Message store
-                      </Button>
-                    ) : null}
-                  </Stack>
-                </CardContent>
-              </Card>
-            </Stack>
-          </Grid>
-        </Grid>
+                      Report this listing
+                    </RouterLink>{" "}
+                    if something is off — a person reviews it.
+                  </dd>
+                </div>
+              </div>
+            </dl>
+          </div>
+        </div>
 
         {product.description ? (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
-              Details
-            </Typography>
-            <Typography sx={{ whiteSpace: "pre-line", color: "text.secondary" }}>
+          <section className="mt-12 border-t border-line pt-8">
+            <h2 className="font-display text-xl font-extrabold">Details</h2>
+            <p className="mt-3 max-w-3xl leading-relaxed whitespace-pre-line text-ink-2">
               {product.description}
-            </Typography>
-          </>
+            </p>
+          </section>
         ) : null}
 
         {related.length > 0 ? (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
-              More from {product.storeTitle}
-            </Typography>
-            <Grid container spacing={2}>
+          <section className="mt-12 border-t border-line pt-8">
+            <div className="flex items-end justify-between gap-4">
+              <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+                More from {product.storeTitle}
+              </h2>
+              <RouterLink
+                to={`/store/${product.storeSlug}`}
+                className="shrink-0 text-sm font-semibold text-green underline-offset-4 hover:underline"
+              >
+                See all
+              </RouterLink>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {related.map((item) => (
-                <Grid key={item.id} size={{ xs: 6, sm: 3 }}>
-                  <ProductCard product={item} />
-                </Grid>
+                <ChatCard key={item.id} product={item} />
               ))}
-            </Grid>
-          </>
+            </div>
+          </section>
         ) : null}
+      </main>
 
-        <Box sx={{ mt: 4, pt: 2, borderTop: 1, borderColor: "divider" }}>
-          <Typography variant="caption">
-            Something wrong with this listing?{" "}
-            <MuiLink href={`/report/${product.slug}`} variant="caption" color="text.secondary">
-              Report it
-            </MuiLink>{" "}
-            and a person will review it.
-          </Typography>
-        </Box>
-      </Container>
-
-      <SiteFooter />
-    </Box>
+      <SiteFooter browse={data.navigation} />
+    </div>
   );
 }
