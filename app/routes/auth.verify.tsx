@@ -2,6 +2,7 @@ import { redirect } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { bootstrapAdminEmail } from "~/lib/config";
 import { consumeMagicLink, upsertUserByEmail } from "~/modules/auth/magic-link";
 import { createSession, serializeSessionCookie } from "~/modules/auth/session";
 
@@ -21,7 +22,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const result = await consumeMagicLink(db, token);
   if (!result.ok) return fail(result.reason.toLowerCase());
 
-  const user = await upsertUserByEmail(db, result.email);
+  const user = await upsertUserByEmail(db, result.email, {
+    bootstrapAdminEmail: bootstrapAdminEmail(env),
+  });
   if (!user) return fail("suspended");
 
   const { token: sessionToken } = await createSession(db, user.id);

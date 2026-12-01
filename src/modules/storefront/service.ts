@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, enquiries, merchants, productImages, products, stores } from "~/lib/db/schema";
-import { buildSearchPattern, normalizeCityFilter } from "./search";
+import { normalizeCityFilter } from "./search";
 
 /** Public storefront queries. Everything here filters to published rows only. */
 
@@ -146,6 +146,7 @@ export async function listPublishedProducts(
   opts: {
     storeId?: string;
     categorySlug?: string;
+    /** Case-insensitive substring filter within the listing. */
     q?: string | null;
     city?: string | null;
     limit?: number;
@@ -162,13 +163,18 @@ export async function listPublishedProducts(
   // merge "Lagos" with "lagos " onto one slug.
   if (city) conditions.push(sql`lower(trim(${stores.city})) = lower(trim(${city}))`);
 
-  const pattern = opts.q ? buildSearchPattern(opts.q) : null;
-  if (pattern) {
-    // ESCAPE is required so buildSearchPattern's backslashes are honoured.
+  const needle = opts.q?.trim().toLowerCase();
+  if (needle) {
+    // `instr()`, not `LIKE '%q%'`. D1 rejects LIKE patterns longer than ~60
+    // characters outright ("LIKE or GLOB pattern too complex") and this text is
+    // typed by shoppers, so a long paste used to be a 500. instr has no pattern
+    // to be too complex, and treats % and _ literally — nothing to escape.
+    // Site-wide *search* is the FTS5 engine's job (src/modules/search); this is
+    // only the narrow "filter this listing" box on a category page.
     conditions.push(
       or(
-        sql`${products.name} LIKE ${pattern} ESCAPE '\\'`,
-        sql`${products.description} LIKE ${pattern} ESCAPE '\\'`,
+        sql`instr(lower(${products.name}), ${needle}) > 0`,
+        sql`instr(lower(${products.description}), ${needle}) > 0`,
       ),
     );
   }

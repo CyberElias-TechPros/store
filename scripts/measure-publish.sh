@@ -50,3 +50,14 @@ echo "TOTAL (repeat vendor: photo→published): $((t5-t3)) ms"
 echo "TOTAL (cold: login→published)         : $((t6-t0)) ms"
 echo "published slug: $STATUS"
 rm -f "$JAR" /tmp/t-*.webp
+
+echo
+echo "== cleanup =="
+# This script creates a vendor, a store and a product to time them. Leaving them
+# behind grew the local corpus by one store per run, which quietly changes what
+# every other measurement (search, bundle, pagination) is measured against.
+source "$(dirname "$0")/lib/d1.sh"
+PURGE_JSON=$(mktemp)
+d1_purge_fixtures store-dev local "timing%" "timing-%" "$PURGE_JSON"
+python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('left behind:', {k: v for k, v in d.items() if v != 0} or 'nothing')" "$PURGE_JSON"
+rm -f "$PURGE_JSON"

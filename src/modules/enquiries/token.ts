@@ -67,3 +67,33 @@ export function getSigningKey(env: { TOKEN_SIGNING_KEY?: string }): string {
   }
   return "dev-only-insecure-signing-key";
 }
+
+export type TrackedLink = { tracked: true; href: string } | { tracked: false; reason: string };
+
+/**
+ * Mint a tracked deep link, or report that we cannot.
+ *
+ * `getSigningKey` stays strict — production must never count clicks with a
+ * guessable key. But a missing secret must not take the storefront down with
+ * it: throwing here 500s every product page, which means zero sales, and that
+ * is far worse than temporarily losing click attribution. So the caller gets a
+ * discriminated result and degrades to a direct `wa.me` link, loudly, while
+ * `/healthz` and the admin console report the misconfiguration.
+ */
+export async function mintTrackedLink(
+  env: { TOKEN_SIGNING_KEY?: string },
+  payload: EnquiryTokenPayload,
+): Promise<TrackedLink> {
+  try {
+    const token = await signEnquiryToken(payload, getSigningKey(env));
+    return { tracked: true, href: `/go/whatsapp/${token}` };
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "SIGNING_KEY_MISSING") {
+      console.error(
+        `[whatsapp] ${error.message} Serving an untracked link for product ${payload.productId}; clicks will not be attributed.`,
+      );
+      return { tracked: false, reason: error.message };
+    }
+    throw error;
+  }
+}

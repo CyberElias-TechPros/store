@@ -1,0 +1,57 @@
+import { sql } from "drizzle-orm";
+import type { LoaderFunctionArgs } from "react-router";
+import { cloudflareContext } from "../cloudflare";
+import { getDb } from "~/lib/db";
+import { auditConfig, hasCriticalIssue } from "~/lib/config";
+
+/** Can we reach D1 at all? A thrown binding error must not become a 500 here. */
+async function probeDatabase(db: ReturnType<typeof getDb>): Promise<boolean> {
+  try {
+    const rows = await db.all<{ ok: number }>(sql`SELECT 1 AS ok`);
+    return rows[0]?.ok === 1;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Liveness + configuration health for uptime checks and the pre-launch list.
+ *
+ * Deliberately thin on detail: which secrets are missing is not the public's
+ * business, so this reports booleans and a status word. `GET /api/v1/admin/health`
+ * returns the problems and the exact command to fix each one.
+ *
+ * A missing secret is `degraded`, not `down` — the storefront still serves and
+ * buyers can still reach vendors, which is the distinction an on-call person
+ * needs at 2am.
+ */
+export async function loader({ context }: LoaderFunctionArgs) {
+  const { env } = context.get(cloudflareContext);
+  const db = getDb(env);
+  const isProduction = import.meta.env.MODE === "production";
+  const issues = auditConfig(env, isProduction);
+
+  const database = await probeDatabase(db);
+
+  const missing = (key: string) => issues.some((issue) => issue.key === key);
+  const status = !database ? "down" : hasCriticalIssue(issues) ? "degraded" : "ok";
+
+  const body = {
+    status,
+    mode: import.meta.env.MODE,
+    checks: {
+      database,
+      whatsappTracking: !missing("TOKEN_SIGNING_KEY"),
+      emailDelivery: !missing("GMAIL_SMTP_*"),
+      botProtection: !missing("TURNSTILE_*"),
+    },
+  };
+
+  return new Response(JSON.stringify(body), {
+    status: database ? 200 : 503,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}

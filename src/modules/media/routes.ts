@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getDb } from "~/lib/db";
 import { ApiError, fail, ok } from "~/lib/http";
 import { requireUserFromRequest } from "~/modules/auth/guards";
+import { checkLimit } from "~/modules/security/rate-limit";
 import { uuidv7 } from "~/lib/domain/ids";
 
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB for M1 (logos); product pipeline arrives in M2
@@ -22,7 +23,18 @@ export const mediaRoutes = new Hono<{ Bindings: CloudflareEnvironment }>().post(
   "/uploads",
   async (c) => {
     const db = getDb(c.env);
-    await requireUserFromRequest(db, c.req.raw);
+    const user = await requireUserFromRequest(db, c.req.raw);
+
+    // An upload is the most expensive authenticated action in the app: a write
+    // to R2 plus three image encodes on the Worker's CPU budget.
+    const uploadLimit = checkLimit("uploadPerUser", user.id);
+    if (!uploadLimit.ok) {
+      throw new ApiError(
+        429,
+        "RATE_LIMITED",
+        `Too many uploads. Try again in ${uploadLimit.retryAfter}s.`,
+      );
+    }
 
     const form = await c.req.formData().catch(() => null);
     if (!form) throw new ApiError(400, "INVALID_FORM", "Expected multipart form data.");

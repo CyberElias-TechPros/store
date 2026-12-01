@@ -121,5 +121,6 @@ describe("buildRobotsTxt", () => {
     // /go/ mints a fresh token per render: an unbounded URL space that also
     // looks like engagement to a crawler.
     expect(txt).toContain("Disallow: /go/");
+    expect(txt).toContain("Disallow: /healthz");
   });
 });

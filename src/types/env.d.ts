@@ -10,4 +10,10 @@ interface Env {
   GMAIL_SMTP_FROM?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  /**
+   * Dev-only: this email is promoted to admin on first sign-in so the
+   * moderation console can be reached without editing the database by hand.
+   * Ignored entirely in production. See `bootstrapAdminEmail`.
+   */
+  ADMIN_EMAIL?: string;
 }

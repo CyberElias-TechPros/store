@@ -1,8 +1,8 @@
-import { asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { merchants, productImages, products, stores } from "~/lib/db/schema";
+import { categories, merchants, productImages, products, stores } from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
-import { dedupeSlug, slugify } from "~/lib/domain/slug";
+import { dedupeSlug, slugPrefixRange, slugify } from "~/lib/domain/slug";
 import { uuidv7 } from "~/lib/domain/ids";
 import { canAccessStore } from "~/modules/auth/guards";
 import type { CreateProductInput, PatchProductInput } from "./schema";
@@ -36,10 +36,15 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
  */
 export async function dedupeProductSlug(db: Database, name: string): Promise<string> {
   const base = slugify(name) || "product";
+  // Range scan, not LIKE: see slugPrefixRange. A long product name used to 500
+  // this query, and names are vendor-typed, so "long" is the normal case.
+  const range = slugPrefixRange(base);
   const rows = await db
     .select({ slug: products.slug })
     .from(products)
-    .where(or(eq(products.slug, base), sql`${products.slug} LIKE ${`${base}-%`} ESCAPE '\\'`));
+    .where(
+      or(eq(products.slug, base), and(gte(products.slug, range.gte), lt(products.slug, range.lt))),
+    );
   const taken = new Set(rows.map((r) => r.slug));
   try {
     return dedupeSlug(base, (candidate) => taken.has(candidate));
@@ -58,6 +63,29 @@ export async function getOwnedStoreIdForUser(db: Database, userId: string): Prom
   return rows[0]?.storeId ?? null;
 }
 
+/**
+ * Reject a categoryId that does not exist *before* the write.
+ *
+ * Without this the insert hits the foreign key and D1 throws, which the API
+ * turns into a 500 "Something went wrong" — the worst possible answer to a
+ * client that simply sent a stale or invented id. Found by the M5 input-fuzzing
+ * pass, which asserts that no hostile or merely-wrong input produces a 5xx.
+ */
+async function assertCategoryExists(
+  db: Database,
+  categoryId: string | null | undefined,
+): Promise<void> {
+  if (!categoryId) return;
+  const rows = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(eq(categories.id, categoryId))
+    .limit(1);
+  if (!rows[0]) {
+    throw new ApiError(400, "CATEGORY_NOT_FOUND", "That category does not exist.");
+  }
+}
+
 export async function createProduct(
   db: Database,
   userId: string,
@@ -67,6 +95,8 @@ export async function createProduct(
   if (!storeId) {
     throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
   }
+
+  await assertCategoryExists(db, input.categoryId);
 
   const slug = await dedupeProductSlug(db, input.name);
   const id = uuidv7();
@@ -199,6 +229,7 @@ export async function patchProduct(
   patch: PatchProductInput,
 ): Promise<void> {
   await requireOwnedProduct(db, userId, productId);
+  if (patch.categoryId !== undefined) await assertCategoryExists(db, patch.categoryId);
 
   const updates: Partial<ProductRow> = { updatedAt: new Date() };
   if (patch.name !== undefined) updates.name = patch.name;

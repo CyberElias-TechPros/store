@@ -172,6 +172,23 @@ contains "overview counts products" "$DASH" "Products"
 check "B edit page of A product → 404 page" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_B" "$BASE/dashboard/products/$PID")"
 check "no-auth products page → login" "302" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/dashboard/products")"
 
+
+echo
+echo "== cleanup =="
+# Every run used to leave its users, merchants and stores behind, so the local
+# corpus grew a few rows per run and the search/bundle measurements quietly
+# drifted. d1_purge_fixtures deletes in foreign-key order (merchants and
+# audit_logs reference users WITHOUT cascade, so a plain user delete fails) and
+# then proves the search index survived it.
+source "$(dirname "$0")/lib/d1.sh"
+PURGE_JSON=$(mktemp)
+d1_purge_fixtures store-dev local "smoke-m2-%" "smoke-m2-%" "$PURGE_JSON"
+purgev() { python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],-1))" "$PURGE_JSON" "$1"; }
+check "this run's accounts are gone"   "0" "$(purgev fixture_users)"
+check "no merchants left without an owner" "0" "$(purgev orphan_merchants)"
+check "no stores left without a merchant"  "0" "$(purgev orphan_stores)"
+rm -f "$PURGE_JSON"
+
 echo
 echo "==================== $pass passed, $fail failed ===================="
 rm -f "$JAR_A" "$JAR_B" /tmp/pix-*.webp

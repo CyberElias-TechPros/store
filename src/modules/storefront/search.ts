@@ -1,19 +1,17 @@
 /**
- * Search helpers (pure). M3 ships a simple substring filter; M4 adds ranking,
- * typo tolerance and city SEO — these stay the shared escaping layer.
+ * Storefront filter helpers (pure).
+ *
+ * There is deliberately no LIKE-pattern builder here any more. Two reasons:
+ *
+ * 1. Text search is the FTS5 engine's job (`src/modules/search`), which ranks
+ *    and uses an index; `LIKE '%q%'` scans the catalogue on every request.
+ * 2. D1 rejects long LIKE patterns outright — `LIKE or GLOB pattern too
+ *    complex` from ~50-60 characters — and query text is user input, so a
+ *    helper that invites building patterns from it is a 500 waiting to happen.
+ *
+ * The one place a slug prefix still needs matching (`dedupeProductSlug`) uses
+ * `slugPrefixRange` in `~/lib/domain/slug` instead: a `>=`/`<` pair.
  */
-
-/** Escape LIKE wildcards so user input cannot widen its own match. */
-export function escapeLikePattern(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
-
-/** Substring pattern for LIKE, or null when the query is blank. */
-export function buildSearchPattern(query: string): string | null {
-  const trimmed = query.trim();
-  if (trimmed.length === 0) return null;
-  return `%${escapeLikePattern(trimmed)}%`;
-}
 
 /** Normalise a city filter value (trimmed, or null when blank). */
 export function normalizeCityFilter(city: string | null | undefined): string | null {

@@ -13,3 +13,8 @@
 # Signs tracked WhatsApp deep links (/go/whatsapp/:token). Min 16 chars.
 # Dev falls back to a fixed key; production refuses to run without it.
 # TOKEN_SIGNING_KEY=change-me-to-a-long-random-string
+
+# Dev/CI only: this email is promoted to admin on first sign-in so the
+# moderation console is reachable without editing the database by hand.
+# Ignored entirely in production (see bootstrapAdminEmail in src/lib/config.ts).
+ADMIN_EMAIL=admin@store.test
