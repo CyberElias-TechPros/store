@@ -1,10 +1,21 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
 import { reactRouter } from "@react-router/dev/vite";
 import { defineConfig } from "vite";
 import type { UserConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
+
+/**
+ * Build target. The default is the Cloudflare Worker (`npm run build`,
+ * `npm run dev`, CI). The Vercel preview (`npm run build:vercel`, which sets
+ * STORE_TARGET, or any build Vercel itself runs, which sets VERCEL) drops the
+ * Cloudflare Vite plugin, points the server bundle at `server/app.ts` and
+ * aliases `cloudflare:sockets` to the Node stand-in. `react-router.config.ts`
+ * makes the same decision to add the Vercel preset.
+ */
+const isVercelTarget = process.env.STORE_TARGET === "vercel" || process.env.VERCEL !== undefined;
 
 async function getAvailablePort() {
   return new Promise<number>((resolve, reject) => {
@@ -32,11 +43,33 @@ export default defineConfig(async (): Promise<UserConfig> => ({
     strictPort: true,
     allowedHosts: true,
   },
+  ...(isVercelTarget
+    ? {
+        // Custom server entrypoint: the Hono API + React Router handler in
+        // server/app.ts replaces React Router's default server entry. React
+        // Router 8 reads it from the `ssr` environment (and copies it into each
+        // per-bundle `ssr_*` environment the Vercel preset creates).
+        environments: {
+          ssr: { build: { rollupOptions: { input: "./server/app.ts" } } },
+        },
+        resolve: {
+          alias: {
+            "cloudflare:sockets": fileURLToPath(
+              new URL("./server/shims/cloudflare-sockets.node.ts", import.meta.url),
+            ),
+          },
+        },
+      }
+    : {}),
   plugins: [
-    cloudflare({
-      inspectorPort: await getAvailablePort(),
-      viteEnvironment: { name: "ssr" },
-    }),
+    ...(isVercelTarget
+      ? []
+      : [
+          cloudflare({
+            inspectorPort: await getAvailablePort(),
+            viteEnvironment: { name: "ssr" },
+          }),
+        ]),
     reactRouter(),
     // Tailwind v4: the design system lives in app/app.css as `@theme` tokens, so
     // a colour or a font is changed in one place and every route follows. It also

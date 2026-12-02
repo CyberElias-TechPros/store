@@ -1,0 +1,146 @@
+/**
+ * An R2-shaped bucket backed by the filesystem, for the Vercel preview.
+ *
+ * `env.MEDIA` is an R2 binding on Cloudflare; on Vercel there is no binding, so
+ * uploads land under `/tmp` next to the preview database and share its
+ * lifetime: visible while the function instance is warm, gone on the next cold
+ * start. Only the calls the app makes are implemented (`get`, `put`, `head`,
+ * `delete`). Production media is R2 behind the Cloudflare Worker.
+ */
+
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, sep } from "node:path";
+import { Readable } from "node:stream";
+
+type PutValue = ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string | null;
+
+interface StoredMetadata {
+  contentType?: string;
+}
+
+class FsR2Object {
+  constructor(
+    readonly key: string,
+    readonly size: number,
+    readonly etag: string,
+    readonly uploaded: Date,
+    readonly httpMetadata: StoredMetadata | undefined,
+    private readonly path: string,
+  ) {}
+
+  get body(): ReadableStream {
+    return Readable.toWeb(createReadStream(this.path)) as unknown as ReadableStream;
+  }
+
+  async arrayBuffer(): Promise<ArrayBuffer> {
+    const bytes = readFileSync(this.path);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  }
+
+  async text(): Promise<string> {
+    return readFileSync(this.path, "utf8");
+  }
+
+  async blob(): Promise<Blob> {
+    return new Blob([await this.arrayBuffer()], { type: this.httpMetadata?.contentType });
+  }
+
+  async json(): Promise<unknown> {
+    return JSON.parse(await this.text());
+  }
+
+  writeHttpMetadata(headers: Headers): void {
+    for (const [name, value] of Object.entries(this.httpMetadata ?? {})) {
+      if (value !== undefined) headers.set(name, value);
+    }
+  }
+}
+
+async function toArrayBuffer(value: PutValue): Promise<ArrayBuffer> {
+  if (value === null) return new ArrayBuffer(0);
+  if (typeof value === "string") return new TextEncoder().encode(value).buffer as ArrayBuffer;
+  if (value instanceof ArrayBuffer) return value;
+  if (ArrayBuffer.isView(value)) {
+    return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer;
+  }
+  if (value instanceof Blob) return value.arrayBuffer();
+  return new Response(value).arrayBuffer();
+}
+
+const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+
+class FsBucket {
+  constructor(private readonly root: string) {}
+
+  private pathFor(key: string): string {
+    const target = join(this.root, key);
+    if (!target.startsWith(this.root + sep)) throw new Error(`Invalid object key: ${key}`);
+    return target;
+  }
+
+  private describe(key: string, path: string): FsR2Object | null {
+    if (!existsSync(path)) return null;
+    const stats = statSync(path);
+    let httpMetadata: StoredMetadata | undefined;
+    try {
+      httpMetadata = JSON.parse(readFileSync(`${path}.meta.json`, "utf8")) as StoredMetadata;
+    } catch {
+      httpMetadata = undefined;
+    }
+    return new FsR2Object(
+      key,
+      stats.size,
+      `"${stats.size.toString(16)}-${stats.mtimeMs}"`,
+      stats.mtime,
+      httpMetadata,
+      path,
+    );
+  }
+
+  async get(key: string): Promise<FsR2Object | null> {
+    return this.describe(key, this.pathFor(key));
+  }
+
+  async head(key: string): Promise<FsR2Object | null> {
+    return this.describe(key, this.pathFor(key));
+  }
+
+  async put(
+    key: string,
+    value: PutValue,
+    options: { httpMetadata?: StoredMetadata } = {},
+  ): Promise<FsR2Object | null> {
+    const path = this.pathFor(key);
+    const bytes = await toArrayBuffer(value);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, Buffer.from(bytes));
+    writeFileSync(
+      `${path}.meta.json`,
+      JSON.stringify({ contentType: options.httpMetadata?.contentType ?? DEFAULT_CONTENT_TYPE }),
+    );
+    return this.describe(key, path);
+  }
+
+  async delete(...keys: string[]): Promise<void> {
+    for (const key of keys) {
+      const path = this.pathFor(key);
+      for (const candidate of [path, `${path}.meta.json`]) {
+        if (existsSync(candidate)) unlinkSync(candidate);
+      }
+    }
+  }
+}
+
+/** The object to expose as `env.MEDIA`, rooted at `directory`. */
+export function openPreviewBucket(directory: string): unknown {
+  mkdirSync(directory, { recursive: true });
+  return new FsBucket(directory);
+}

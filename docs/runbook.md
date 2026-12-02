@@ -395,3 +395,11 @@ carries a placeholder `database_id`.
    submit `sitemap.xml` to Search Console.
 
 Then: `docs/launch-checklist.md`.
+
+## Vercel preview
+
+Separate from the deploy above: the same app can run on Vercel as a *preview*
+with an ephemeral, self-seeding database — useful for showing the product on a
+public URL before any Cloudflare resources exist. It is not staging and must
+not hold real data. Setup, env vars and the differences are in
+`docs/vercel-preview.md`; the short version is `npx vercel deploy --temporary`.

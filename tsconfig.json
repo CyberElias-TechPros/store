@@ -24,6 +24,7 @@
     "app/**/*",
     "src/**/*",
     "workers/**/*",
+    "server/**/*",
     "tests/**/*",
     "worker-configuration.d.ts",
     ".react-router/types/**/*",
