@@ -109,7 +109,10 @@ the unit tests, builds a debug APK and a release APK/AAB, and attaches them as
 the `bizz-android` artifact. Add the four `BIZZ_KEYSTORE_*` secrets to the
 repository (`BIZZ_KEYSTORE_BASE64` = `base64 -w0 bizz-release.jks`) and the
 release build is signed. The workflow prints the certificate fingerprint for
-`assetlinks.json`.
+`assetlinks.json`. When a build fails, the Kotlin/test errors are attached to
+the failed step as annotations (and, when the workflow token is allowed to, a
+PR comment), so `gh api repos/<owner>/<repo>/check-runs/<id>/annotations`
+shows them without downloading the raw logs.
 
 ## Installing / testing on a phone
 
