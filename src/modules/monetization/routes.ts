@@ -130,6 +130,30 @@ monetizationRoutes.post("/paystack/initialize", async (c) => {
   return c.json({ success: true, data: res });
 });
 
+monetizationRoutes.get("/paystack/verify", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const reference = c.req.query("reference")?.trim();
+  if (!reference) {
+    return c.json({ success: false, error: { code: "INVALID_INPUT", message: "reference is required" } }, 400);
+  }
+  const env = c.env as unknown as Record<string, string | undefined>;
+  const secretKey = env.PAYSTACK_SECRET_KEY;
+  if (!secretKey) {
+    return c.json({ success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } }, 503);
+  }
+  const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${secretKey}` },
+  });
+  const json = (await res.json().catch(() => null)) as { status?: boolean; data?: { status?: string } } | null;
+  if (!res.ok || !json?.status || json.data?.status !== "success") {
+    return c.json({ success: false, error: { code: "PAYMENT_NOT_VERIFIED", message: "Payment not completed" } }, 400);
+  }
+  const settled = await settlePaystackTransaction(c.env.DB, reference);
+  if (!settled.ok) return c.json({ success: false, error: { code: "SETTLE_ERROR", message: settled.error } }, 400);
+  return c.json({ success: true, data: settled });
+});
+
 monetizationRoutes.post("/paystack/webhook", async (c) => {
   const env = c.env as unknown as Record<string, string | undefined>;
   const secretKey = env.PAYSTACK_SECRET_KEY;

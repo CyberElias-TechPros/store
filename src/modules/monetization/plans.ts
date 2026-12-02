@@ -83,3 +83,40 @@ export const POINT_REWARDS = {
   REFERRAL_SIGNUP: 50,
   REFERRAL_STORE_OPENED: 100,
 } as const;
+
+export async function checkStorePlanLimits(
+  db: D1Database,
+  storeId: string,
+  opts: { addingProduct?: boolean; addingVideo?: boolean },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const store = await db
+    .prepare("SELECT plan, plan_expires_at FROM stores WHERE id = ?")
+    .bind(storeId)
+    .first<{ plan: string | null; plan_expires_at: string | null }>();
+  const rawPlan = (store?.plan ?? "free") as PlanId;
+  const expired = store?.plan_expires_at ? new Date(store.plan_expires_at).getTime() < Date.now() : false;
+  const plan = expired ? PLANS.free : (PLANS[rawPlan] ?? PLANS.free);
+
+  if (opts.addingProduct && plan.maxProducts !== null) {
+    const row = await db
+      .prepare("SELECT COUNT(*) as cnt FROM products WHERE store_id = ?")
+      .bind(storeId)
+      .first<{ cnt: number }>();
+    if ((row?.cnt ?? 0) >= plan.maxProducts) {
+      return { ok: false, error: `${plan.name} plan allows up to ${plan.maxProducts} products. Upgrade to add more.` };
+    }
+  }
+  if (opts.addingVideo) {
+    if (plan.maxVideos <= 0) {
+      return { ok: false, error: `${plan.name} plan does not include video ads. Upgrade to Pro or Business.` };
+    }
+    const row = await db
+      .prepare("SELECT COUNT(*) as cnt FROM products WHERE store_id = ? AND video_key IS NOT NULL")
+      .bind(storeId)
+      .first<{ cnt: number }>();
+    if ((row?.cnt ?? 0) >= plan.maxVideos) {
+      return { ok: false, error: `${plan.name} plan allows up to ${plan.maxVideos} video ads. Upgrade to add more.` };
+    }
+  }
+  return { ok: true };
+}
