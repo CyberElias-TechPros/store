@@ -96,7 +96,7 @@ fun VendorStorefrontScreen(
                     BizzTopBar("Storefront", onBack)
                     ErrorState("No store found", onRetry = onBack)
                 }
-                return@when
+                return
             }
             val storeUrl = "${container.baseUrl}/store/${store.slug}"
             val inStockCount = state.products.count { it.stockStatus == "in_stock" }

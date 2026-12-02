@@ -6,7 +6,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import ng.name.bizz.app.R
+import ng.name.bizz.R
 
 val RedHatText = FontFamily(
     Font(R.font.red_hat_text, FontWeight.Bold),
