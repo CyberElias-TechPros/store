@@ -137,7 +137,7 @@ fun AccountScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatTile("${data.totals.viewCount}", "Views", Modifier.weight(1f))
-                        StatTile("${data.totals.waClicks}", "WhatsApp clicks", Modifier.weight(1f))
+                        StatTile("${data.totals.waClicks}", "Chats", Modifier.weight(1f))
                         StatTile("${data.totals.publishedCount}/${data.totals.productCount}", "Published", Modifier.weight(1f))
                     }
 

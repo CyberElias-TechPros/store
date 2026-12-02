@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import ng.name.bizz.app.data.api.ProductCard
-import ng.name.bizz.app.ui.theme.BizzGreen
 
 /** Photo placeholder that is also what shows while the image loads or if there is none. */
 @Composable
@@ -104,7 +103,7 @@ fun ProductCard(
                 product.priceLabel,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = BizzGreen,
+                color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 listOfNotNull(product.store.title, product.store.city).joinToString(" · "),

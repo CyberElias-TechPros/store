@@ -114,7 +114,7 @@ fun BizzApp(
         when (val state = signInState) {
             SignInState.InProgress -> Surface(
                 modifier = Modifier.fillMaxSize().zIndex(10f),
-                color = Color.Black.copy(alpha = 0.5f),
+                color = Color.Black.copy(alpha = 0.6f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
