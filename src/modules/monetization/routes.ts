@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { verifyBearerSession } from "~/modules/auth/session";
+import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import { BOOST_SPECS, PLANS, POINT_PACKS, POINT_REWARDS, type BoostKind } from "./plans";
 import {
   applyReferralCode,
@@ -18,12 +18,12 @@ export const monetizationRoutes = new Hono<{ Bindings: CloudflareEnvironment }>(
 
 async function getAuthUser(c: { req: { header: (n: string) => string | undefined }; env: CloudflareEnvironment }) {
   const auth = c.req.header("Authorization");
-  if (auth?.startsWith("Bearer ")) {
-    const token = auth.slice(7).trim();
-    const session = await verifyBearerSession(c.env, token);
-    if (session) return session;
-  }
-  return null;
+  const bearer = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
+  const token = bearer ?? parseSessionCookie(c.req.header("Cookie"));
+  if (!token) return null;
+  const user = await getUserForSession(c.env.DB, token);
+  if (!user) return null;
+  return { userId: user.id, email: user.email };
 }
 
 monetizationRoutes.get("/plans", (c) => {
