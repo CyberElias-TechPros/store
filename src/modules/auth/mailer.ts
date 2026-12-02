@@ -38,18 +38,10 @@ export const consoleEmailSender: EmailSender = {
 
 /** Pick the sender based on available environment configuration. */
 export function createEmailSender(env: CloudflareEnvironment): EmailSender {
-  const e = env as unknown as Record<string, string | undefined>;
-  if (e.RESEND_API_KEY) {
+  if (env.RESEND_API_KEY) {
     return resendEmailSender({
-      apiKey: e.RESEND_API_KEY,
-      from: e.EMAIL_FROM ?? e.RESEND_FROM ?? e.GMAIL_SMTP_FROM ?? "Bizz <noreply@bizz.name.ng>",
-    });
-  }
-  if (env.GMAIL_SMTP_USER && env.GMAIL_SMTP_PASS) {
-    return gmailSmtpSender({
-      user: env.GMAIL_SMTP_USER,
-      pass: env.GMAIL_SMTP_PASS,
-      from: env.GMAIL_SMTP_FROM ?? env.GMAIL_SMTP_USER,
+      apiKey: env.RESEND_API_KEY,
+      from: env.EMAIL_FROM ?? env.RESEND_FROM ?? "Bizz <noreply@bizz.name.ng>",
     });
   }
   return consoleEmailSender;
