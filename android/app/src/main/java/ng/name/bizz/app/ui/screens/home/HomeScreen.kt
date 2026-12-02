@@ -152,6 +152,11 @@ fun HomeScreen(
                             })
                         }
                     },
+                    footer = {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            AdBanner(modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                    },
                 )
             }
         }
