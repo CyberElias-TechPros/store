@@ -12,7 +12,7 @@ import java.io.IOException
 
 /** Turn a failed call into the state the screens render: offline vs. server-said-no. */
 fun Throwable.toUiError(): UiState.Error = UiState.Error(
-    message = (this as? ApiException)?.message ?: message,
+    message = (this as? ApiException)?.message ?: message ?: "Request failed.",
     offline = this is IOException && this !is ApiException,
 )
 

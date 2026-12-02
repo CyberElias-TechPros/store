@@ -55,6 +55,14 @@ monetizationRoutes.post("/claim-daily", async (c) => {
 monetizationRoutes.post("/reward-ad", async (c) => {
   const user = await getAuthUser(c);
   if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const today = new Date().toISOString().slice(0, 10);
+  const countRow = await c.env.DB
+    .prepare("SELECT COUNT(*) as cnt FROM points_ledger WHERE user_id = ? AND reason = 'rewarded_ad' AND substr(created_at, 1, 10) = ?")
+    .bind(user.userId, today)
+    .first<{ cnt: number }>();
+  if ((countRow?.cnt ?? 0) >= 5) {
+    return c.json({ success: false, error: { code: "DAILY_CAP", message: "Daily rewarded ad limit reached (5/day)" } }, 429);
+  }
   const body = (await c.req.json().catch(() => ({}))) as { adUnitId?: string };
   const balance = await awardPoints(
     c.env.DB,
