@@ -4,6 +4,10 @@ name: Android
 # debug APK, and a release build — signed when the release keystore secrets are
 # present, unsigned (R8 only) otherwise, so the shrinking path is still proven
 # on every run. Artifacts are attached for manual install / Play upload.
+#
+# On failure, the compiler/test errors are also written into a check run
+# ("Android build errors") so they are readable through the REST API without
+# downloading the raw logs.
 
 on:
   push:
@@ -19,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   build:
@@ -31,19 +36,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
 
       - name: Unit tests + debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug 2>&1 | tee build-log.txt
 
       - name: Release build (signed when the keystore secrets exist)
         env:
@@ -55,28 +62,69 @@ jobs:
           if [ -n "$BIZZ_KEYSTORE_BASE64" ]; then
             echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"
             export BIZZ_KEYSTORE_PATH="$RUNNER_TEMP/bizz-release.jks"
-            ./gradlew --no-daemon assembleRelease bundleRelease
+            ./gradlew --no-daemon --console=plain assembleRelease bundleRelease 2>&1 | tee -a build-log.txt
+            exit "${PIPESTATUS[0]}"
           else
             echo "::notice::No BIZZ_KEYSTORE_BASE64 secret — building an unsigned release to exercise R8 only."
-            ./gradlew --no-daemon assembleRelease
+            ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee -a build-log.txt
+            exit "${PIPESTATUS[0]}"
           fi
 
       - name: Fingerprint the signing certificate (for /.well-known/assetlinks.json)
         if: ${{ env.BIZZ_KEYSTORE_BASE64 != '' }}
         env:
+          BIZZ_KEYSTORE_BASE64: ${{ secrets.BIZZ_KEYSTORE_BASE64 }}
           BIZZ_KEYSTORE_PASSWORD: ${{ secrets.BIZZ_KEYSTORE_PASSWORD }}
           BIZZ_KEY_ALIAS: ${{ secrets.BIZZ_KEY_ALIAS }}
         run: |
+          echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"
           keytool -list -v -keystore "$RUNNER_TEMP/bizz-release.jks" -alias "$BIZZ_KEY_ALIAS" -storepass "$BIZZ_KEYSTORE_PASSWORD" \
-            | grep -i "SHA256:" | head -n1 > "$RUNNER_TEMP/release-sha256.txt" || true
-          echo "Release certificate:"; cat "$RUNNER_TEMP/release-sha256.txt"
+            | grep -i "SHA256:" | head -n1 | tee release-sha256.txt
 
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: bizz-android
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
+            android/build-log.txt
+            android/release-sha256.txt
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Publish build errors as a check run (readable via the API)
+        if: failure()
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            let text = '';
+            const logPath = path.join(process.env.GITHUB_WORKSPACE, 'android', 'build-log.txt');
+            if (fs.existsSync(logPath)) {
+              const lines = fs.readFileSync(logPath, 'utf8').split('\n');
+              const interesting = lines.filter((l) => /^\s*e: |error:|What went wrong|Caused by:|FAILURE:|Unresolved|expected:|Type mismatch|> Task .* FAILED|tests completed|FAILED$/i.test(l));
+              text += interesting.join('\n') + '\n\n';
+            }
+            const resultsDir = path.join(process.env.GITHUB_WORKSPACE, 'android', 'app', 'build', 'test-results', 'testDebugUnitTest');
+            if (fs.existsSync(resultsDir)) {
+              for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('.xml'))) {
+                const xml = fs.readFileSync(path.join(resultsDir, file), 'utf8');
+                for (const m of xml.matchAll(/<(failure|error)[^>]*message="([^"]*)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+                  text += `TEST ${file}: ${m[2]}\n${m[3].split('\n').slice(0, 8).join('\n')}\n\n`;
+                }
+              }
+            }
+            if (!text.trim()) text = '(no errors captured — see the job log)';
+            text = text.slice(0, 60000);
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'Android build errors',
+              head_sha: context.sha,
+              status: 'completed',
+              conclusion: 'failure',
+              output: { title: 'Compile / test errors from the Gradle log', summary: 'Captured so they can be read without downloading logs.', text },
+            });
