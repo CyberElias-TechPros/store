@@ -23,7 +23,7 @@ on:
 
 permissions:
   contents: read
-  checks: write
+  issues: write
 
 jobs:
   build:
@@ -94,8 +94,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish build errors as a check run (readable via the API)
-        if: failure()
+      - name: Publish build errors as a PR comment (readable via the API)
+        if: failure() && github.event_name == 'pull_request'
         uses: actions/github-script@v8
         with:
           script: |
@@ -119,12 +119,13 @@ jobs:
             }
             if (!text.trim()) text = '(no errors captured — see the job log)';
             text = text.slice(0, 60000);
-            await github.rest.checks.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              name: 'Android build errors',
-              head_sha: context.sha,
-              status: 'completed',
-              conclusion: 'failure',
-              output: { title: 'Compile / test errors from the Gradle log', summary: 'Captured so they can be read without downloading logs.', text },
+            const marker = '<!-- android-build-errors -->';
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
+            for (const c of comments) {
+              if (c.body && c.body.includes(marker)) await github.rest.issues.deleteComment({ ...context.repo, comment_id: c.id });
+            }
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: `${marker}\n## Android build errors (${context.sha.slice(0, 7)})\n\`\`\`\n${text}\n\`\`\``,
             });
