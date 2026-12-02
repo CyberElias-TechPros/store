@@ -38,6 +38,13 @@ export const consoleEmailSender: EmailSender = {
 
 /** Pick the sender based on available environment configuration. */
 export function createEmailSender(env: CloudflareEnvironment): EmailSender {
+  const e = env as unknown as Record<string, string | undefined>;
+  if (e.RESEND_API_KEY) {
+    return resendEmailSender({
+      apiKey: e.RESEND_API_KEY,
+      from: e.EMAIL_FROM ?? e.RESEND_FROM ?? e.GMAIL_SMTP_FROM ?? "Bizz <noreply@bizz.name.ng>",
+    });
+  }
   if (env.GMAIL_SMTP_USER && env.GMAIL_SMTP_PASS) {
     return gmailSmtpSender({
       user: env.GMAIL_SMTP_USER,
@@ -46,6 +53,36 @@ export function createEmailSender(env: CloudflareEnvironment): EmailSender {
     });
   }
   return consoleEmailSender;
+}
+
+export function resendEmailSender(creds: { apiKey: string; from: string }): EmailSender {
+  return {
+    async send(message) {
+      try {
+        const res = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${creds.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: creds.from,
+            to: [message.to],
+            subject: message.subject,
+            text: message.text,
+          }),
+        });
+        if (!res.ok) {
+          console.error("Resend send failed:", res.status, await res.text().catch(() => ""));
+          return false;
+        }
+        return true;
+      } catch (err) {
+        console.error("Resend send failed:", err);
+        return false;
+      }
+    },
+  };
 }
 
 export function gmailSmtpSender(creds: { user: string; pass: string; from: string }): EmailSender {
