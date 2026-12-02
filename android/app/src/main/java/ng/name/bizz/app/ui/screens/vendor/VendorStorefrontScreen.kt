@@ -1,0 +1,284 @@
+package ng.name.bizz.app.ui.screens.vendor
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ui.components.ChipRow
+import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.ProductRow
+import ng.name.bizz.app.ui.components.StockBadge
+import ng.name.bizz.app.ui.components.UiState
+import ng.name.bizz.app.ui.screens.account.AccountViewModel
+import ng.name.bizz.app.ui.theme.BizzMonoSm
+import ng.name.bizz.app.ui.theme.BizzNavy
+import ng.name.bizz.app.ui.theme.BizzOrange
+import ng.name.bizz.app.ui.theme.WhatsAppGreen
+import ng.name.bizz.app.util.Links
+import ng.name.bizz.app.util.Money
+
+@Composable
+fun VendorStorefrontScreen(
+    container: AppContainer,
+    onBack: () -> Unit,
+    onAddProduct: () -> Unit,
+    onEditProduct: (String) -> Unit,
+) {
+    val viewModel: AccountViewModel = viewModel(
+        factory = viewModelFactory { initializer { AccountViewModel(container) } },
+    )
+    LaunchedEffect(Unit) { viewModel.load() }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var filter by remember { mutableStateOf<String?>(null) }
+
+    when (val me = state.me) {
+        UiState.Loading -> Column(Modifier.fillMaxSize()) { BizzTopBar("Storefront", onBack); LoadingState() }
+        is UiState.Error -> Column(Modifier.fillMaxSize()) {
+            BizzTopBar("Storefront", onBack)
+            ErrorState(me.message, me.offline, onRetry = { viewModel.load(force = true) })
+        }
+        is UiState.Success -> {
+            val data = me.data
+            val store = data.stores.firstOrNull()
+            if (store == null) {
+                Column(Modifier.fillMaxSize()) {
+                    BizzTopBar("Storefront", onBack)
+                    ErrorState("No store found", onRetry = onBack)
+                }
+                return
+            }
+            val storeUrl = "${container.baseUrl}/store/${store.slug}"
+            val inStockCount = state.products.count { it.stockStatus == "in_stock" }
+            val soldOutCount = state.products.count { it.stockStatus != "in_stock" }
+            val filtered = when (filter) {
+                "in_stock" -> state.products.filter { it.stockStatus == "in_stock" }
+                "sold_out" -> state.products.filter { it.stockStatus != "in_stock" }
+                else -> state.products
+            }
+
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                BizzTopBar(
+                    title = "Your storefront",
+                    onBack = onBack,
+                    actions = {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(WhatsAppGreen))
+                                Text("0% fee", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    },
+                )
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(2.dp, BizzNavy),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(store.title, style = MaterialTheme.typography.headlineSmall)
+                            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                                Text(
+                                    "Live",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = { Links.open(context, storeUrl) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    storeUrl.removePrefix("https://"),
+                                    style = BizzMonoSm,
+                                    color = BizzNavy,
+                                )
+                                Icon(Icons.Default.OpenInNew, contentDescription = "Open", tint = BizzNavy, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Bizz Store Link", storeUrl))
+                                },
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, BizzNavy),
+                                modifier = Modifier.weight(1f).height(44.dp),
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = BizzNavy)
+                                Spacer(Modifier.size(6.dp))
+                                Text("Copy link", color = BizzNavy)
+                            }
+                            Button(
+                                onClick = { Links.share(context, "${store.title} on Bizz\n$storeUrl") },
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = BizzOrange, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).height(44.dp),
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Share store")
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Items live", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${data.totals.publishedCount}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("$inStockCount in stock · $soldOutCount sold out", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Chats started", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${data.totals.waClicks}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = WhatsAppGreen)
+                            Text("${data.totals.viewCount} total views", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Your catalogue", style = MaterialTheme.typography.titleLarge)
+                    Button(
+                        onClick = onAddProduct,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = BizzOrange, contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text("Add item", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                ChipRow(
+                    items = listOf(
+                        "in_stock" to "In stock ($inStockCount)",
+                        "sold_out" to "Sold out ($soldOutCount)",
+                    ),
+                    selected = filter,
+                    onSelect = { filter = it },
+                    allLabel = "All (${state.products.size})",
+                )
+
+                for (product in filtered) {
+                    ProductRow(
+                        title = product.name,
+                        subtitle = Money.format(product.priceMinor, product.currency),
+                        imageUrl = viewModel.imageUrl(product),
+                        onClick = { onEditProduct(product.id) },
+                        trailing = { StockBadge(product.stockStatus == "in_stock") },
+                    )
+                }
+                Spacer(Modifier.height(32.dp))
+            }
+        }
+    }
+}

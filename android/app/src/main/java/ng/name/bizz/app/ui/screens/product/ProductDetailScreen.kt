@@ -121,11 +121,10 @@ fun ProductDetailScreen(
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         product.priceLabel,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.displaySmall.copy(fontFamily = ng.name.bizz.app.ui.theme.SourceCodePro),
+                        color = if (product.inStock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(product.name, style = MaterialTheme.typography.titleLarge)
+                    Text(product.name, style = MaterialTheme.typography.headlineSmall)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         StockBadge(product.inStock)
                         product.category?.let { category ->
@@ -143,7 +142,9 @@ fun ProductDetailScreen(
 
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onOpenStore(product.store.slug) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Row(
                             Modifier.padding(12.dp),
@@ -167,16 +168,32 @@ fun ProductDetailScreen(
                         Text(description, style = MaterialTheme.typography.bodyMedium)
                     }
 
-                    Button(
-                        onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
-                        enabled = product.whatsapp.url != null,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
-                    ) {
-                        Text(if (product.inStock) "Chat on WhatsApp" else "Ask about a restock", style = MaterialTheme.typography.titleMedium)
+                    if (product.inStock) {
+                        Button(
+                            onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
+                            enabled = product.whatsapp.url != null,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
+                        ) {
+                            Text("Order on WhatsApp · ${product.priceLabel}", style = MaterialTheme.typography.titleMedium)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
+                            enabled = product.whatsapp.url != null,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, ng.name.bizz.app.ui.theme.BizzNavy),
+                        ) {
+                            Text("Ask about restock on WhatsApp", style = MaterialTheme.typography.titleMedium, color = ng.name.bizz.app.ui.theme.BizzNavy)
+                        }
                     }
-                    OutlinedButton(onClick = { Links.open(context, product.webUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { Links.open(context, product.webUrl) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(50),
+                    ) {
                         Text("View on bizz.name.ng")
                     }
                 }

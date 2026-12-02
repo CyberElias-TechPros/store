@@ -92,21 +92,34 @@ fun BizzApp(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (showBottomBar) {
-                    NavigationBar {
-                        Tab.entries.forEach { tab ->
-                            NavigationBarItem(
-                                selected = tab.routeMatches(currentRoute),
-                                onClick = { navController.navigateTab(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
-                            )
+                    Column {
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ) {
+                            Tab.entries.forEach { tab ->
+                                val selected = tab.routeMatches(currentRoute)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navController.navigateTab(tab.route) },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label) },
+                                    colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                        selectedIconColor = ng.name.bizz.app.ui.theme.BizzOrange,
+                                        selectedTextColor = ng.name.bizz.app.ui.theme.BizzOrange,
+                                        indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                OfflineBanner(visible = !online)
+                if (!online) OfflineBanner()
                 BizzNavHost(navController = navController, container = container, modifier = Modifier.fillMaxSize())
             }
         }

@@ -71,6 +71,7 @@ fun AccountScreen(
     onAddProduct: () -> Unit,
     onEditProduct: (String) -> Unit,
     onOpenStoreForm: () -> Unit,
+    onOpenStorefront: () -> Unit = {},
 ) {
     val session by container.session.session.collectAsState(initial = container.session.current)
     val signedIn = session != null
@@ -100,9 +101,14 @@ fun AccountScreen(
                 contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                 floatingActionButton = {
                     if (data.stores.isNotEmpty()) {
-                        FloatingActionButton(onClick = onAddProduct, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                            Icon(Icons.Default.Add, contentDescription = "Add product")
-                        }
+                        androidx.compose.material3.ExtendedFloatingActionButton(
+                            onClick = onAddProduct,
+                            containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
+                            contentColor = androidx.compose.ui.graphics.Color.White,
+                            shape = RoundedCornerShape(50),
+                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                            text = { Text("Add product") },
+                        )
                     }
                 },
             ) { padding ->
@@ -130,7 +136,7 @@ fun AccountScreen(
                         return@Column
                     }
 
-                    StoreHeader(store.slug, store.title, store.city, container, onOpenStoreForm)
+                    StoreHeader(store.slug, store.title, store.city, container, onOpenStorefront)
 
                     Row(
                         Modifier.padding(16.dp),
@@ -264,7 +270,9 @@ private fun StoreHeader(slug: String, title: String, city: String?, container: A
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onEdit),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = androidx.compose.foundation.BorderStroke(2.dp, ng.name.bizz.app.ui.theme.BizzNavy),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {

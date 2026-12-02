@@ -1,17 +1,26 @@
 package ng.name.bizz.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,40 +29,82 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import ng.name.bizz.app.ui.theme.BizzOrange
 
-/** Loading / success / failure, the three states every screen is in. */
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
-    data class Error(val message: String? = null, val offline: Boolean = false) : UiState<Nothing>
+    data class Error(val message: String, val offline: Boolean = false) : UiState<Nothing>
 }
 
 @Composable
-fun LoadingState(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+fun LoadingState(modifier: Modifier = Modifier.fillMaxSize()) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = BizzOrange)
     }
 }
 
 @Composable
 fun EmptyState(
     title: String,
-    body: String? = null,
-    icon: ImageVector = Icons.Outlined.Storefront,
-    modifier: Modifier = Modifier,
+    body: String,
+    icon: ImageVector,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
-    StateFrame(modifier, icon) {
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (body != null) {
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                }
+                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                if (actionLabel != null && onAction != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = onAction,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = BizzOrange, contentColor = MaterialTheme.colorScheme.onPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    ) {
+                        Text(actionLabel)
+                    }
+                }
+            }
         }
     }
 }
@@ -63,75 +114,51 @@ fun ErrorState(
     message: String?,
     offline: Boolean = false,
     onRetry: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
-    StateFrame(modifier, if (offline) Icons.Default.CloudOff else Icons.Default.ErrorOutline) {
-        Text(
-            if (offline) "You appear to be offline." else (message ?: "Something went wrong."),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
-        if (onRetry != null) {
-            Button(onClick = onRetry) { Text("Retry") }
-        }
-    }
-}
-
-@Composable
-fun NoResultsState(query: String?, modifier: Modifier = Modifier) {
-    StateFrame(modifier, Icons.Default.SearchOff) {
-        Text("No products match", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Text(
-            if (query.isNullOrBlank()) "Try another category or city." else "Nothing found for “$query”. Check the spelling or clear a filter.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun StateFrame(modifier: Modifier, icon: ImageVector, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            content()
-        }
-    }
-}
-
-/** "12 views · 3 chats" — small, muted, skips blanks. */
-@Composable
-fun MetaText(vararg parts: String?) = MetaText(Modifier, *parts)
-
-@Composable
-fun MetaText(modifier: Modifier, vararg parts: String?) {
-    Text(
-        parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
+    EmptyState(
+        title = if (offline) "You're offline" else "Something went wrong",
+        body = message ?: if (offline) "Check your connection and try again." else "Please try again.",
+        icon = if (offline) Icons.Default.CloudOff else Icons.Default.ErrorOutline,
+        actionLabel = if (onRetry != null) "Try again" else null,
+        onAction = onRetry,
     )
 }
 
-/** "Out of stock" is the one badge a shopper must never miss. */
 @Composable
-fun StockBadge(inStock: Boolean, modifier: Modifier = Modifier) {
-    val (container, content) = if (inStock) {
-        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+fun NoResultsState(query: String?) {
+    EmptyState(
+        title = "Nothing matched",
+        body = if (query.isNullOrBlank()) "Try another category, city, or clear your filters."
+        else "No products matched \"$query\". Try a shorter word or clear your filters.",
+        icon = Icons.Default.SearchOff,
+    )
+}
+
+@Composable
+fun MetaText(vararg parts: String?) {
+    val text = parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+    if (text.isNotEmpty()) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
+}
+
+@Composable
+fun StockBadge(inStock: Boolean) {
+    val bg = if (inStock) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer
+    val fg = if (inStock) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onErrorContainer
     Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = container,
-        contentColor = content,
+        shape = RoundedCornerShape(50),
+        color = bg,
     ) {
         Text(
-            if (inStock) "In stock" else "Out of stock",
+            text = if (inStock) "In stock" else "Sold out",
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            color = fg,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }

@@ -175,11 +175,15 @@ fun StoreFormScreen(container: AppContainer, onBack: () -> Unit) {
             Button(
                 onClick = viewModel::submit,
                 enabled = state.valid,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(50),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
+                    contentColor = androidx.compose.ui.graphics.Color.White,
+                ),
             ) {
                 if (state.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                else Text("Create store")
+                else Text("Open store — free")
             }
         }
     }

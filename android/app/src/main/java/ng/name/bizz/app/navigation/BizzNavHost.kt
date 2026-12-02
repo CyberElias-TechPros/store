@@ -57,6 +57,7 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
                 onAddProduct = { navController.navigate(Routes.productForm(null)) },
                 onEditProduct = { id -> navController.navigate(Routes.productForm(id)) },
                 onOpenStoreForm = { navController.navigate(Routes.STORE_FORM) },
+                onOpenStorefront = { navController.navigate(Routes.VENDOR_STOREFRONT) },
             )
         }
         composable(Routes.PRODUCT, arguments = listOf(navArgument("slug") { type = NavType.StringType })) { entry ->
@@ -98,6 +99,14 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
         }
         composable(Routes.STORE_FORM) {
             StoreFormScreen(container = container, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.VENDOR_STOREFRONT) {
+            ng.name.bizz.app.ui.screens.vendor.VendorStorefrontScreen(
+                container = container,
+                onBack = { navController.popBackStack() },
+                onAddProduct = { navController.navigate(Routes.productForm(null)) },
+                onEditProduct = { id -> navController.navigate(Routes.productForm(id)) },
+            )
         }
     }
 }

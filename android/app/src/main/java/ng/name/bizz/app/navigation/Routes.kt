@@ -26,6 +26,7 @@ object Routes {
     fun productForm(productId: String?) = if (productId == null) "product-form" else "product-form?productId=$productId"
 
     const val STORE_FORM = "store-form"
+    const val VENDOR_STOREFRONT = "vendor-storefront"
 
     val topLevel = setOf(HOME, SEARCH, SAVED, ACCOUNT)
 }
