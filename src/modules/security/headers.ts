@@ -31,7 +31,7 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export function contentSecurityPolicy(): string {
   return [
     "default-src 'self'",
-    `script-src 'self' ${TURNSTILE_ORIGIN}`,
+    `script-src 'self' 'unsafe-inline' ${TURNSTILE_ORIGIN} https://static.cloudflareinsights.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
