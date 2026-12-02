@@ -1,0 +1,63 @@
+/**
+ * The Vercel preview's stand-in for the Cloudflare `env` bindings.
+ *
+ * On Cloudflare, `env` is injected by the runtime: secrets plus the `DB` (D1)
+ * and `MEDIA` (R2) bindings declared in wrangler.toml. A Vercel function gets
+ * `process.env` and nothing else, so this builds an object with the same shape
+ * once per function instance:
+ *
+ * - secrets come from the Vercel project's environment variables (none are set
+ *   for a temporary deployment — the app degrades exactly as `/healthz`
+ *   describes: untracked WhatsApp links, magic links in the function log);
+ * - `DB` and `MEDIA` are the `/tmp`-backed previews in `./shims/`, migrated
+ *   and seeded on first use and discarded on the next cold start.
+ *
+ * `TOKEN_SIGNING_KEY` is deliberately *not* defaulted: a per-instance random
+ * key would sign links one instance cannot verify, which is worse than the
+ * untracked fallback the app already handles.
+ */
+
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openPreviewDatabase } from "./shims/d1-sqlite";
+import { openPreviewBucket } from "./shims/r2-fs";
+
+let cached: Promise<CloudflareEnvironment> | undefined;
+
+function secret(name: keyof CloudflareEnvironment): string | undefined {
+  const value = process.env[name];
+  return value === undefined || value === "" ? undefined : value;
+}
+
+export function previewEnv(): Promise<CloudflareEnvironment> {
+  // Memoised as a promise, not a value: two first requests arriving together
+  // must not both run the migrations.
+  cached ??= open();
+  return cached;
+}
+
+async function open(): Promise<CloudflareEnvironment> {
+  const root = join(tmpdir(), "store-preview");
+  return {
+    TOKEN_SIGNING_KEY: secret("TOKEN_SIGNING_KEY"),
+    GMAIL_SMTP_USER: secret("GMAIL_SMTP_USER"),
+    GMAIL_SMTP_PASS: secret("GMAIL_SMTP_PASS"),
+    GMAIL_SMTP_FROM: secret("GMAIL_SMTP_FROM"),
+    TURNSTILE_SITE_KEY: secret("TURNSTILE_SITE_KEY"),
+    TURNSTILE_SECRET_KEY: secret("TURNSTILE_SECRET_KEY"),
+    SUPPORT_EMAIL: secret("SUPPORT_EMAIL"),
+    DB: await openPreviewDatabase(join(root, "store.db")),
+    MEDIA: openPreviewBucket(join(root, "media")),
+  } as unknown as CloudflareEnvironment;
+}
+
+/**
+ * The `ctx` the Worker receives. Nothing in the app calls `waitUntil` (the
+ * analytics rollup is a cron), so this only needs to satisfy the type.
+ */
+export const previewContext: ExecutionContext = {
+  waitUntil(promise: Promise<unknown>) {
+    void promise.catch(() => {});
+  },
+  passThroughOnException() {},
+} as unknown as ExecutionContext;
