@@ -142,11 +142,15 @@ fun ProductFormScreen(
                 Button(
                     onClick = viewModel::submit,
                     enabled = state.valid,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
+                        contentColor = Color.White,
+                    ),
                 ) {
                     if (state.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    else Text(if (productId == null) "Publish product" else "Save changes")
+                    else Text(if (productId == null) "Publish product" else "Save product")
                 }
                 Text(
                     "Buyers reach you on WhatsApp — the number on your store. Nothing is paid for in the app.",

@@ -1,5 +1,6 @@
 package ng.name.bizz.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,179 +10,241 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import ng.name.bizz.app.data.api.ProductCard
+import coil.request.ImageRequest
+import ng.name.bizz.app.data.api.ProductCard as ProductCardDto
+import ng.name.bizz.app.ui.theme.BizzMonoMd
+import ng.name.bizz.app.ui.theme.BizzOrange
+import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
 
-/** Photo placeholder that is also what shows while the image loads or if there is none. */
 @Composable
-fun ProductPhoto(url: String?, name: String, modifier: Modifier = Modifier) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+fun ProductPhoto(
+    url: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         if (url != null) {
             AsyncImage(
-                model = url,
-                contentDescription = name,
+                model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
+                contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-            )
-        } else {
-            Icon(
-                Icons.Default.Storefront,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
 
-/** A square product card with price, store and the heart. Tapping opens the product. */
 @Composable
 fun ProductCard(
-    product: ProductCard,
+    product: ProductCardDto,
     saved: Boolean,
-    onOpen: (ProductCard) -> Unit,
-    onToggleSave: (ProductCard) -> Unit,
+    onOpen: (ProductCardDto) -> Unit,
+    onToggleSave: (ProductCardDto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.clickable { onOpen(product) },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        onClick = { onOpen(product) },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Box {
-            ProductPhoto(product.image.thumb ?: product.image.medium, product.name, Modifier.fillMaxWidth())
-            if (!product.inStock) {
-                StockBadge(inStock = false, Modifier.align(Alignment.BottomStart).padding(8.dp))
-            }
-            IconButton(
-                onClick = { onToggleSave(product) },
-                modifier = Modifier.align(Alignment.TopEnd),
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
             ) {
-                Icon(
-                    if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (saved) "Remove from saved" else "Save",
-                    tint = if (saved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                ProductPhoto(
+                    url = product.image.medium ?: product.image.thumb,
+                    contentDescription = product.name,
+                    modifier = Modifier.fillMaxSize(),
                 )
+                Surface(
+                    onClick = { onToggleSave(product) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(32.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = if (saved) "Remove from saved" else "Save",
+                            tint = if (saved) BizzOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
-        }
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
             Text(
-                product.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
+                text = product.priceLabel,
+                style = BizzMonoMd,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
             Text(
-                product.priceLabel,
+                text = product.name,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                minLines = 2,
             )
+
+            val meta = listOfNotNull(product.store.title, product.store.city).joinToString(" · ")
             Text(
-                listOfNotNull(product.store.title, product.store.city).joinToString(" · "),
+                text = meta,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
+            Button(
+                onClick = { onOpen(product) },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = WhatsAppGreenDeep,
+                    contentColor = Color.White,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+            ) {
+                Icon(
+                    Icons.Default.ChatBubbleOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text("Chat to buy", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
 
-/** Two-column grid; the bottom bar's inset is handled by the parent Scaffold. */
 @Composable
 fun ProductGrid(
-    products: List<ProductCard>,
+    products: List<ProductCardDto>,
     savedIds: Set<String>,
-    onOpen: (ProductCard) -> Unit,
-    onToggleSave: (ProductCard) -> Unit,
+    onOpen: (ProductCardDto) -> Unit,
+    onToggleSave: (ProductCardDto) -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+    state: LazyGridState = rememberLazyGridState(),
+    contentPadding: PaddingValues = PaddingValues(bottom = 24.dp),
     header: (LazyGridScope.() -> Unit)? = null,
     footer: (LazyGridScope.() -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 160.dp),
-        modifier = modifier.fillMaxWidth(),
+        state = state,
+        modifier = modifier,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         header?.invoke(this)
         items(products, key = { it.id }) { product ->
-            ProductCard(product, product.id in savedIds, onOpen, onToggleSave)
+            ProductCard(
+                product = product,
+                saved = product.id in savedIds,
+                onOpen = onOpen,
+                onToggleSave = onToggleSave,
+                modifier = Modifier.padding(horizontal = 0.dp),
+            )
         }
         footer?.invoke(this)
     }
 }
 
-/** One-line product row for a store page or the dashboard. */
 @Composable
 fun ProductRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     imageUrl: String?,
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier
-                .width(56.dp)
-                .height(56.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (imageUrl != null) {
-                AsyncImage(model = imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-            } else {
-                Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        ProductPhoto(
+            url = imageUrl,
+            contentDescription = title,
+            modifier = Modifier.size(48.dp),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(0.dp))
-            trailing()
-        }
+        trailing?.invoke()
     }
 }

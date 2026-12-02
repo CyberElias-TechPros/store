@@ -106,8 +106,8 @@ fun StoreScreen(
                                 Button(
                                     onClick = { chatUrl?.let { Links.open(context, it) } },
                                     enabled = chatUrl != null,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                                    shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
                                 ) { Text("Chat with ${store.title}") }
                             }
