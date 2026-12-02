@@ -1,0 +1,121 @@
+package ng.name.bizz.app.ui.screens.browse
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import coil.compose.AsyncImage
+import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.data.api.ProductCard
+import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.MetaText
+import ng.name.bizz.app.ui.components.ProductGrid
+import ng.name.bizz.app.ui.components.SectionTitle
+import ng.name.bizz.app.ui.components.UiState
+import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
+import ng.name.bizz.app.util.Links
+import ng.name.bizz.app.util.whatsappStoreUrl
+
+/** Store page: header card (logo, title, city, terms), chat button, then the shelf. */
+@Composable
+fun StoreScreen(
+    container: AppContainer,
+    slug: String,
+    onBack: () -> Unit,
+    onOpenProduct: (ProductCard) -> Unit,
+) {
+    val viewModel: StoreViewModel = viewModel(factory = viewModelFactory { initializer { StoreViewModel(container, slug) } })
+    LaunchedEffect(slug) { viewModel.load() }
+    val state by viewModel.state.collectAsState()
+    val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
+    val savedIds = remember(favorites) { favorites.map { it.id }.toSet() }
+    val context = LocalContext.current
+
+    when (val data = state) {
+        UiState.Loading -> Column(Modifier.fillMaxSize()) { BizzTopBar("Store", onBack); LoadingState() }
+        is UiState.Error -> Column(Modifier.fillMaxSize()) {
+            BizzTopBar("Store", onBack)
+            ErrorState(data.message, data.offline, onRetry = { viewModel.load(force = true) })
+        }
+        is UiState.Success -> {
+            val store = data.data.store
+            val chatUrl = whatsappStoreUrl(store.whatsappE164, store.title, store.webUrl)
+            ProductGrid(
+                products = data.data.products,
+                savedIds = savedIds,
+                onOpen = onOpenProduct,
+                onToggleSave = viewModel::toggleSave,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                header = {
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Column {
+                            BizzTopBar(store.title, onBack)
+                            Row(
+                                Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                ) {
+                                    if (store.logoUrl != null) {
+                                        AsyncImage(model = store.logoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(store.title, style = MaterialTheme.typography.titleMedium)
+                                    MetaText(store.city, "${store.productCount} product${if (store.productCount == 1) "" else "s"}", store.createdAt.let { ng.name.bizz.app.util.Dates.timeAgo(it) }?.let { "on Bizz $it" })
+                                }
+                            }
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                store.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                store.deliveryTerms?.takeIf { it.isNotBlank() }?.let { Text("Delivery: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                store.paymentTerms?.takeIf { it.isNotBlank() }?.let { Text("Payment: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                Button(
+                                    onClick = { chatUrl?.let { Links.open(context, it) } },
+                                    enabled = chatUrl != null,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
+                                ) { Text("Chat with ${store.title}") }
+                            }
+                            SectionTitle("Products")
+                        }
+                    }
+                },
+            )
+        }
+    }
+}

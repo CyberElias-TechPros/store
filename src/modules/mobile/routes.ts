@@ -1,0 +1,316 @@
+import { Hono } from "hono";
+import { BRAND_DOMAIN, BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
+import { bootstrapAdminEmail } from "~/lib/config";
+import { sha256Hex } from "~/lib/crypto";
+import { getDb } from "~/lib/db";
+import { formatMoney } from "~/lib/domain/money";
+import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
+import { requireUserFromRequest, sessionTokenFromRequest } from "~/modules/auth/guards";
+import { createEmailSender } from "~/modules/auth/mailer";
+import {
+  APP_VERIFY_PATH,
+  consumeMagicLink,
+  requestMagicLink,
+  upsertUserByEmail,
+} from "~/modules/auth/magic-link";
+import { requestMagicLinkSchema, verifyMagicLinkSchema } from "~/modules/auth/schema";
+import { createSession, listStoresForUser, revokeSession } from "~/modules/auth/session";
+import { buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
+import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
+import { parseSearchFilters } from "~/modules/search/query";
+import { searchProducts } from "~/modules/search/service";
+import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
+import {
+  findCityBySlug,
+  listCitiesWithProducts,
+  listStoresInCity,
+} from "~/modules/storefront/cities";
+import {
+  bumpProductView,
+  bumpStoreView,
+  countStoreProducts,
+  getMarketplaceStats,
+  getPublishedProductById,
+  getPublishedProductBySlug,
+  getPublishedStoreBySlug,
+  getVendorTotals,
+  listCategoriesWithCounts,
+  listPublishedProducts,
+} from "~/modules/storefront/service";
+import {
+  absoluteUrl,
+  productWebUrl,
+  storeWebUrl,
+  toProductCard,
+  toProductDetail,
+  toProductPage,
+  toStoreDetail,
+  type ApiStoreCard,
+} from "./serialize";
+
+/**
+ * JSON for the native Android app (`android/`), mounted at `/api/v1/mobile`.
+ *
+ * Two things make this different from the web storefront routes:
+ *
+ * 1. **Self-contained payloads.** Every image and link is absolute
+ *    (`https://bizz.name.ng/...`), because the app has no server render to
+ *    resolve `/media/...` for it. See `./serialize.ts`.
+ *
+ * 2. **Bearer sessions.** The app cannot receive an HttpOnly cookie, so the
+ *    magic-link email lands on `/verify/app` (an App Link the app claims) and
+ *    the app exchanges the one-time token for a session token via
+ *    `POST /auth/exchange`, sent thereafter as `Authorization: Bearer …`.
+ *    `requireUserFromRequest` accepts both transports, which is why the
+ *    existing vendor endpoints (`/api/v1/products/*`, `/api/v1/stores/*`,
+ *    `/api/v1/media/*`) work from the app unchanged.
+ *
+ * Public reads are the same queries the web pages run — `searchProducts`,
+ * `listPublishedProducts`, `getPublishedProductBySlug` — so the app can never
+ * show a draft, a hidden item or a suspended store the website would not.
+ */
+
+const RATE_LIMITED_MESSAGE = "Too many attempts. Wait a few minutes and retry.";
+
+/** Same 429 shape as the web auth routes (envelope + Retry-After). */
+function rateLimited(retryAfter: number): Response {
+  return new Response(JSON.stringify(fail("RATE_LIMITED", RATE_LIMITED_MESSAGE)), {
+    status: 429,
+    headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter) },
+  });
+}
+
+export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
+  /**
+   * Everything the home screen needs in one round trip: categories with
+   * reachable product counts, cities with counts, and the marketplace totals.
+   */
+  .get("/bootstrap", async (c) => {
+    const db = getDb(c.env);
+    const [categories, cities, stats] = await Promise.all([
+      listCategoriesWithCounts(db),
+      listCitiesWithProducts(db),
+      getMarketplaceStats(db),
+    ]);
+    return c.json(
+      ok({
+        brand: { name: BRAND_NAME, domain: BRAND_DOMAIN },
+        supportEmail: c.env.SUPPORT_EMAIL ?? SUPPORT_EMAIL,
+        categories,
+        cities,
+        stats,
+      }),
+    );
+  })
+
+  /** Search + filters, same parser and FTS5 engine as `/search` on the web. */
+  .get("/products", async (c) => {
+    const db = getDb(c.env);
+    const url = new URL(c.req.url);
+    const page = await searchProducts(db, parseSearchFilters(url.searchParams));
+    return c.json(ok(toProductPage(url.origin, page)));
+  })
+
+  .get("/products/:slug", async (c) => {
+    const db = getDb(c.env);
+    const origin = new URL(c.req.url).origin;
+    const product = await getPublishedProductBySlug(db, c.req.param("slug"));
+    if (!product) throw notFound("Product not found.");
+
+    const store = await getPublishedStoreBySlug(db, product.storeSlug);
+    const [storeProductCount, related] = await Promise.all([
+      store ? countStoreProducts(db, store.id) : Promise.resolve(0),
+      listPublishedProducts(db, {
+        storeId: product.storeId,
+        excludeProductId: product.id,
+        limit: 8,
+      }),
+    ]);
+
+    // Same tracked click-to-chat link the product page mints; the app opens it
+    // in a Custom Tab, which 302s to WhatsApp and attributes the enquiry.
+    const webUrl = productWebUrl(origin, product.slug);
+    const tracked = await mintTrackedLink(c.env, { productId: product.id, nonce: mintNonce() });
+    const whatsappUrl = tracked.tracked
+      ? absoluteUrl(origin, tracked.href)
+      : buildWaMeUrl(
+          product.storeWhatsappE164,
+          buildWhatsAppMessage({
+            productName: product.name,
+            priceLabel: formatMoney(product.priceMinor, product.currency),
+            productUrl: webUrl,
+          }),
+        );
+
+    return c.json(
+      ok({
+        product: toProductDetail(origin, product, store, {
+          storeProductCount,
+          whatsappUrl,
+          whatsappTracked: tracked.tracked,
+        }),
+        related: related.map((item) => toProductCard(origin, item)),
+      }),
+    );
+  })
+
+  /** Count a product open from the app, as the product page loader does on the web. */
+  .post("/products/:id/view", async (c) => {
+    const db = getDb(c.env);
+    const product = await getPublishedProductById(db, c.req.param("id"));
+    if (!product) throw notFound("Product not found.");
+    await bumpProductView(db, product.productId);
+    await bumpStoreView(db, product.storeId);
+    return c.json(ok({ counted: true }));
+  })
+
+  .get("/stores/:slug", async (c) => {
+    const db = getDb(c.env);
+    const origin = new URL(c.req.url).origin;
+    const store = await getPublishedStoreBySlug(db, c.req.param("slug"));
+    if (!store) throw notFound("Store not found.");
+    const [products, productCount] = await Promise.all([
+      listPublishedProducts(db, { storeId: store.id, limit: 48 }),
+      countStoreProducts(db, store.id),
+    ]);
+    return c.json(
+      ok({
+        store: toStoreDetail(origin, store, productCount),
+        products: products.map((item) => toProductCard(origin, item)),
+      }),
+    );
+  })
+
+  .get("/cities/:slug", async (c) => {
+    const db = getDb(c.env);
+    const origin = new URL(c.req.url).origin;
+    const city = findCityBySlug(await listCitiesWithProducts(db), c.req.param("slug"));
+    if (!city) throw notFound("City not found.");
+    const [stores, products] = await Promise.all([
+      listStoresInCity(db, city.city),
+      listPublishedProducts(db, { city: city.city, limit: 24 }),
+    ]);
+    const storeCards: ApiStoreCard[] = stores.map((s) => ({
+      slug: s.slug,
+      title: s.title,
+      city: city.city,
+      logoUrl: absoluteUrl(origin, s.logoKey ? `/media/${s.logoKey}` : null),
+      productCount: s.productCount,
+      webUrl: storeWebUrl(origin, s.slug),
+    }));
+    return c.json(
+      ok({
+        city,
+        stores: storeCards,
+        products: products.map((item) => toProductCard(origin, item)),
+      }),
+    );
+  })
+
+  /**
+   * Request a sign-in email for the app. Deliberately no Turnstile: there is
+   * no Android widget for it, the login factor is the inbox itself, and the
+   * per-address limit (3/hour) is what actually stops mail-bombing. The per-IP
+   * limits bound SMTP cost exactly as on the web route.
+   */
+  .post("/auth/magic-link", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = requestMagicLinkSchema.safeParse(body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? "Invalid email.");
+
+    const email = parsed.data.email.trim().toLowerCase();
+    for (const decision of [
+      checkLimit("magicLinkPerEmail", email),
+      checkIpLimit("magicLinkPerIp", c.req.raw),
+      checkIpLimit("mobileAuthPerIp", c.req.raw),
+    ]) {
+      if (!decision.ok) return rateLimited(decision.retryAfter);
+    }
+
+    const db = getDb(c.env);
+    const result = await requestMagicLink(
+      db,
+      email,
+      new URL(c.req.url).origin,
+      createEmailSender(c.env),
+      {
+        exposeDevLink: import.meta.env.MODE !== "production",
+        verifyPath: APP_VERIFY_PATH,
+      },
+    );
+    if (!result.ok) {
+      throw new ApiError(502, "EMAIL_SEND_FAILED", "Could not send the email. Try again shortly.");
+    }
+    return c.json(
+      ok({
+        sent: true,
+        verifyPath: APP_VERIFY_PATH,
+        ...(result.devLink ? { devLink: result.devLink } : {}),
+      }),
+    );
+  })
+
+  /**
+   * Turn the emailed one-time token into a session token the app keeps.
+   * Equivalent of the web's `/auth/verify`, minus the cookie and the redirect.
+   */
+  .post("/auth/exchange", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = verifyMagicLinkSchema.safeParse(body);
+    if (!parsed.success) throw badRequest("Invalid sign-in token.");
+
+    const limit = checkIpLimit("mobileAuthPerIp", c.req.raw);
+    if (!limit.ok) return rateLimited(limit.retryAfter);
+
+    const db = getDb(c.env);
+    const result = await consumeMagicLink(db, parsed.data.token);
+    if (!result.ok) {
+      throw new ApiError(
+        400,
+        `LINK_${result.reason}`,
+        "This sign-in link is invalid, expired or already used. Request a new one.",
+      );
+    }
+
+    const user = await upsertUserByEmail(db, result.email, {
+      bootstrapAdminEmail: bootstrapAdminEmail(c.env),
+    });
+    if (!user) throw new ApiError(403, "SUSPENDED", "This account is suspended.");
+
+    const userAgent = c.req.header("User-Agent");
+    const session = await createSession(db, user.id, {
+      userAgentHash: userAgent ? await sha256Hex(userAgent) : undefined,
+    });
+    return c.json(
+      ok({
+        sessionToken: session.token,
+        expiresAt: session.expiresAt.toISOString(),
+        user,
+      }),
+    );
+  })
+
+  /** The vendor's own summary: profile, stores, dashboard totals. */
+  .get("/auth/me", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const [stores, totals] = await Promise.all([
+      listStoresForUser(db, user.id),
+      getVendorTotals(db, user.id),
+    ]);
+    return c.json(ok({ user, stores, totals }));
+  })
+
+  .post("/auth/logout", async (c) => {
+    const db = getDb(c.env);
+    await revokeSession(db, sessionTokenFromRequest(c.req.raw));
+    return c.json(ok({ loggedOut: true }));
+  })
+
+  .onError((err, c) => {
+    if (err instanceof ApiError) {
+      return c.json(fail(err.code, err.message), err.status as 400);
+    }
+    console.error("Mobile API error:", err);
+    return c.json(fail("INTERNAL", "Something went wrong."), 500);
+  });

@@ -1,0 +1,152 @@
+package ng.name.bizz.app.ui.screens.search
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.data.api.ProductCard
+import ng.name.bizz.app.data.api.Sort
+import ng.name.bizz.app.ui.components.ChipRow
+import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.NoResultsState
+import ng.name.bizz.app.ui.components.ProductGrid
+import ng.name.bizz.app.ui.components.SearchField
+
+/**
+ * Search: text (debounced), category / city / in-stock chips, sort, infinite
+ * scroll. Everything scrolls together in one grid with full-span headers.
+ */
+@Composable
+fun SearchScreen(
+    container: AppContainer,
+    category: String?,
+    city: String?,
+    onOpenProduct: (ProductCard) -> Unit,
+) {
+    val viewModel: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(container) } })
+    LaunchedEffect(category, city) { viewModel.applyRoute(category, city) }
+    val state by viewModel.state.collectAsState()
+    val favorites by viewModel.favorites.collectAsState(initial = emptyList())
+    val savedIds = remember(favorites) { favorites.map { it.id }.toSet() }
+    val gridState: LazyGridState = rememberLazyGridState()
+
+    // Infinite scroll: when the last visible item is within 4 of the end, fetch the next page.
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = gridState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            last >= info.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(nearEnd) { if (nearEnd) viewModel.loadMore() }
+
+    when {
+        state.loading && state.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+            Filters(state, viewModel)
+            LoadingState()
+        }
+        state.error != null && state.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+            Filters(state, viewModel)
+            ErrorState(state.error, state.offline, onRetry = viewModel::search)
+        }
+        state.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+            Filters(state, viewModel)
+            NoResultsState(state.filters.query.takeIf { it.isNotBlank() })
+        }
+        else -> ProductGrid(
+            products = state.items,
+            savedIds = savedIds,
+            onOpen = onOpenProduct,
+            onToggleSave = viewModel::toggleSave,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            header = {
+                item(span = { GridItemSpan(maxLineSpan) }) { Filters(state, viewModel) }
+            },
+            footer = {
+                if (state.loadingMore || state.loading) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Filters(state: SearchUiState, viewModel: SearchViewModel) {
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SearchField(
+            value = state.filters.query,
+            onValueChange = viewModel::onQueryChange,
+            onSearch = viewModel::submit,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (state.categories.isNotEmpty()) {
+            ChipRow(items = state.categories, selected = state.filters.category, onSelect = viewModel::setCategory)
+        }
+        if (state.cities.isNotEmpty()) {
+            ChipRow(
+                items = state.cities.map { it.city to it.city },
+                selected = state.filters.city,
+                onSelect = viewModel::setCity,
+                allLabel = "All cities",
+            )
+        }
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(selected = state.filters.inStockOnly, onClick = { viewModel.setInStockOnly(!state.filters.inStockOnly) }, label = { Text("In stock") })
+            Spacer(Modifier.width(4.dp))
+            for ((key, label) in listOf(Sort.NEWEST to "Newest", Sort.PRICE_ASC to "Price ↑", Sort.PRICE_DESC to "Price ↓")) {
+                FilterChip(selected = state.filters.sort == key, onClick = { viewModel.setSort(key) }, label = { Text(label) })
+            }
+        }
+        Text(
+            if (state.total > 0) "${state.total} product${if (state.total == 1) "" else "s"}" else "",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (state.filters.category != null || state.filters.city != null || state.filters.inStockOnly) {
+            TextButton(
+                onClick = viewModel::clearFilters,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) { Text("Clear filters") }
+        }
+    }
+}

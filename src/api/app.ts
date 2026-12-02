@@ -7,6 +7,7 @@ import { categoryRoutes } from "~/modules/categories/routes";
 import { mediaRoutes } from "~/modules/media/routes";
 import { opsRoutes } from "~/modules/ops/routes";
 import { productRoutes } from "~/modules/products/routes";
+import { mobileRoutes } from "~/modules/mobile/routes";
 
 /** REST API, versioned under /api/v1 (plan §7). */
 export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
@@ -15,6 +16,8 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   .route("/api/v1/categories", categoryRoutes)
   .route("/api/v1/media", mediaRoutes)
   .route("/api/v1/products", productRoutes)
+  // JSON for the native Android app (android/). Public reads + bearer sessions.
+  .route("/api/v1/mobile", mobileRoutes)
   .route("/api/v1/admin/analytics", analyticsRoutes)
   // `/api/v1/admin/health`: the private half of `/healthz` (see ops/routes.ts).
   .route("/api/v1/admin", opsRoutes);

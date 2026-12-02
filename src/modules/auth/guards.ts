@@ -6,6 +6,27 @@ import type { AuthUser } from "./session";
 import { getUserForSession, parseSessionCookie } from "./session";
 
 /**
+ * `Authorization: Bearer <token>` — the session token as the Android app sends
+ * it (it gets the token from `POST /api/v1/mobile/auth/exchange` and has no
+ * cookie jar). Same 30-day session row as the cookie; only the transport
+ * differs. Strictly `Bearer <token>` — anything else is "no credential".
+ */
+export function parseBearerToken(header: string | null | undefined): string | null {
+  const value = header?.trim();
+  if (!value) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(value);
+  return match ? match[1] : null;
+}
+
+/** Session token from the cookie first, then the bearer header. */
+export function sessionTokenFromRequest(request: Request): string | null {
+  return (
+    parseSessionCookie(request.headers.get("Cookie")) ??
+    parseBearerToken(request.headers.get("Authorization"))
+  );
+}
+
+/**
  * Tenant isolation (plan §6.4): a store row is accessible only to the user
  * who owns its merchant. Never trust client-supplied ids alone.
  */
@@ -32,10 +53,9 @@ export async function requireOwnedStore(db: Database, userId: string, storeId: s
   return rows[0];
 }
 
-/** Hono-style guard: resolve user from request cookies or throw 401. */
+/** Hono-style guard: resolve user from the session cookie or bearer token, or throw 401. */
 export async function requireUserFromRequest(db: Database, request: Request): Promise<AuthUser> {
-  const token = parseSessionCookie(request.headers.get("Cookie"));
-  const user = await getUserForSession(db, token);
+  const user = await getUserForSession(db, sessionTokenFromRequest(request));
   if (!user) throw unauthorized();
   return user;
 }

@@ -90,6 +90,14 @@ export const LIMITS = {
   uploadPerUser: { limit: 60, windowMs: 60 * 1000 },
   /** Per IP: the report form is unauthenticated, so it is the cheapest to spam. */
   reportPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
+  /**
+   * Per IP: the Android app's magic-link request and token exchange. The
+   * per-email limit above already protects a person from mail-bombing; this
+   * one bounds an IP-less-but-not-really client spraying exchanges at the
+   * endpoint to guess tokens (which are 256-bit, so it is cost control, not
+   * a security boundary — the same stance as `magicLinkPerIp`).
+   */
+  mobileAuthPerIp: { limit: 30, windowMs: 10 * 60 * 1000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

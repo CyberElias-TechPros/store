@@ -9,8 +9,12 @@
  * - secrets come from the Vercel project's environment variables (none are set
  *   for a temporary deployment — the app degrades exactly as `/healthz`
  *   describes: untracked WhatsApp links, magic links in the function log);
- * - `DB` and `MEDIA` are the `/tmp`-backed previews in `./shims/`, migrated
- *   and seeded on first use and discarded on the next cold start.
+ * - `DB` is Turso (libSQL) when `TURSO_DATABASE_URL` is set — the persistent
+ *   production option, migrated and category-seeded on first use — and
+ *   otherwise the `/tmp`-backed preview in `./shims/d1-sqlite.ts`, migrated
+ *   and seeded on first use and discarded on the next cold start;
+ * - `MEDIA` is the `/tmp`-backed preview bucket in `./shims/r2-fs.ts` (see the
+ *   runbook: persistent media storage is the remaining Vercel-side gap).
  *
  * `TOKEN_SIGNING_KEY` is deliberately *not* defaulted: a per-instance random
  * key would sign links one instance cannot verify, which is worse than the
@@ -19,6 +23,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openTursoDatabase } from "./shims/d1-libsql";
 import { openPreviewDatabase } from "./shims/d1-sqlite";
 import { openPreviewBucket } from "./shims/r2-fs";
 
@@ -38,6 +43,7 @@ export function previewEnv(): Promise<CloudflareEnvironment> {
 
 async function open(): Promise<CloudflareEnvironment> {
   const root = join(tmpdir(), "store-preview");
+  const tursoUrl = secret("TURSO_DATABASE_URL");
   return {
     TOKEN_SIGNING_KEY: secret("TOKEN_SIGNING_KEY"),
     GMAIL_SMTP_USER: secret("GMAIL_SMTP_USER"),
@@ -46,7 +52,11 @@ async function open(): Promise<CloudflareEnvironment> {
     TURNSTILE_SITE_KEY: secret("TURNSTILE_SITE_KEY"),
     TURNSTILE_SECRET_KEY: secret("TURNSTILE_SECRET_KEY"),
     SUPPORT_EMAIL: secret("SUPPORT_EMAIL"),
-    DB: await openPreviewDatabase(join(root, "store.db")),
+    ADMIN_EMAIL: secret("ADMIN_EMAIL"),
+    // Turso when configured (persistent), else the per-instance preview file.
+    DB: tursoUrl
+      ? await openTursoDatabase(tursoUrl, secret("TURSO_AUTH_TOKEN"))
+      : await openPreviewDatabase(join(root, "store.db")),
     MEDIA: openPreviewBucket(join(root, "media")),
   } as unknown as CloudflareEnvironment;
 }

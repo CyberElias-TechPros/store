@@ -20,7 +20,10 @@
     "db:migrate:local": "wrangler d1 migrations apply store-dev --local",
     "db:seed:local": "wrangler d1 execute store-dev --local --file=./database/seed/001-categories.sql && wrangler d1 execute store-dev --local --file=./database/seed/002-storefront.sql",
     "deploy": "wrangler deploy",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:migrate:turso": "node scripts/turso.mjs migrate",
+    "db:seed:turso": "node scripts/turso.mjs seed-categories",
+    "db:status:turso": "node scripts/turso.mjs status"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -28,6 +31,7 @@
     "@emotion/styled": "^11.14.1",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@libsql/client": "^0.18.0",
     "@mui/material": "^9.6.0",
     "@react-router/fs-routes": "^8.5.3",
     "drizzle-orm": "^0.45.4",

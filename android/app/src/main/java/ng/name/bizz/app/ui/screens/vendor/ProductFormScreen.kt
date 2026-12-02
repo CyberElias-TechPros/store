@@ -1,0 +1,205 @@
+package ng.name.bizz.app.ui.screens.vendor
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import coil.compose.AsyncImage
+import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ui.components.ChipRow
+import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.SectionTitle
+
+/**
+ * Add / edit a product. Same fields and limits as the web form: name, price,
+ * category, description, up to four photos (device-processed to the WebP
+ * variants), stock and published toggles.
+ */
+@Composable
+fun ProductFormScreen(
+    container: AppContainer,
+    productId: String?,
+    onBack: () -> Unit,
+) {
+    val viewModel: ProductFormViewModel =
+        viewModel(key = productId ?: "new", factory = viewModelFactory { initializer { ProductFormViewModel(container, productId) } })
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                VendorFormEvent.Saved -> onBack()
+                is VendorFormEvent.Failed -> Unit
+            }
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::addPhoto)
+    }
+
+    when {
+        state.loading -> Column(Modifier.fillMaxSize()) {
+            BizzTopBar(if (productId == null) "Add product" else "Edit product", onBack)
+            LoadingState()
+        }
+        state.error != null && state.categories.isEmpty() -> Column(Modifier.fillMaxSize()) {
+            BizzTopBar("Product", onBack)
+            ErrorState(state.error, onRetry = onBack)
+        }
+        else -> Column(Modifier.fillMaxSize()) {
+            BizzTopBar(
+                title = if (productId == null) "Add product" else "Edit product",
+                onBack = onBack,
+                actions = {
+                    if (productId != null) TextButton(onClick = viewModel::duplicate) { Text("Duplicate") }
+                    TextButton(onClick = viewModel::submit, enabled = state.valid) {
+                        Text(if (state.saving) "Saving…" else "Save")
+                    }
+                },
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Photos(state, viewModel, onPick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                OutlinedTextField(
+                    value = state.name,
+                    onValueChange = viewModel::setName,
+                    label = { Text("Product name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = state.priceText,
+                    onValueChange = viewModel::setPrice,
+                    label = { Text("Price (₦)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    supportingText = { Text(state.priceMinor?.let { "Buyers see ${ng.name.bizz.app.util.Money.format(it)}" } ?: "Enter a price, e.g. 35,000") },
+                )
+                SectionTitle("Category")
+                ChipRow(items = state.categories.map { it.id to it.name }, selected = state.categoryId, onSelect = viewModel::setCategory)
+                OutlinedTextField(
+                    value = state.description,
+                    onValueChange = viewModel::setDescription,
+                    label = { Text("Description") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ToggleRow("In stock", state.inStock, viewModel::setInStock)
+                ToggleRow("Published", state.published, viewModel::setPublished)
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                Button(
+                    onClick = viewModel::submit,
+                    enabled = state.valid,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    if (state.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    else Text(if (productId == null) "Publish product" else "Save changes")
+                }
+                Text(
+                    "Buyers reach you on WhatsApp — the number on your store. Nothing is paid for in the app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Photos(state: ProductFormState, viewModel: ProductFormViewModel, onPick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Photos (up to 4)", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.photoKeys.forEachIndexed { index, key ->
+                Box(
+                    Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    AsyncImage(
+                        model = viewModel.photoUrl(key),
+                        contentDescription = "Photo ${index + 1}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    IconButton(onClick = { viewModel.removePhoto(index) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            if (state.photoKeys.size < 4) {
+                Box(
+                    Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !state.uploading, onClick = onPick)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.uploading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Add, contentDescription = "Add photo", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (state.uploading) Text("Processing photo…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
