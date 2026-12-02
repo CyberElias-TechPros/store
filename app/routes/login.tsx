@@ -202,10 +202,10 @@ export default function Login() {
                     reserved hue may only ever mean "this opens a chat". */}
                 <button
                   type="submit"
-                  disabled={sending || email.trim().length < 3}
+                  disabled={sending}
                   className={cx(
                     "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
-                    sending || email.trim().length < 3
+                    sending
                       ? "cursor-not-allowed bg-line text-ink-muted"
                       : "bg-green text-paper shadow-card hover:bg-green-deep",
                   )}
