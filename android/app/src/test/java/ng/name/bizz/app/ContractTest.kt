@@ -37,7 +37,7 @@ class MoneyTest {
     @Test
     fun formatsOtherCurrenciesWithTheirDecimals() {
         assertEquals("USD 12.50", Money.format(1250, "USD"))
-        assertEquals("XOF 1250", Money.format(1250, "XOF"))
+        assertEquals("XOF 1,250", Money.format(1250, "XOF"))
     }
 
     @Test

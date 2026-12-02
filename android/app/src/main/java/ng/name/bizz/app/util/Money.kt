@@ -7,20 +7,33 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
- * Integer minor units only, never floats — the same rule as the server
- * (`src/lib/domain/money.ts`). `format(3_500_000)` → "₦35,000", matching the
- * `priceLabel` the server sends, so a cached card and a fresh one look alike.
+ * Integer minor units only, never floats — the same rules as the server's
+ * `src/lib/domain/money.ts`: a currency's *exponent* (how many minor units
+ * make one major unit) is separate from how many decimals it *displays*
+ * (NGN is 100 kobo to the naira but shown as ₦35,000, not ₦35,000.00).
+ *
+ * `format(3_500_000)` → "₦35,000", matching the `priceLabel` the server sends,
+ * so a cached card and a fresh one look alike.
  */
 object Money {
-    private val NO_DECIMALS = setOf("NGN", "XOF", "XAF", "JPY")
+    private val MINOR_UNITS = mapOf(
+        "NGN" to 2, "USD" to 2, "EUR" to 2, "GBP" to 2, "GHS" to 2, "KES" to 2, "ZAR" to 2,
+        "XOF" to 0, "XAF" to 0, "JPY" to 0,
+    )
 
-    fun minorUnits(currency: String): Int = if (currency.uppercase(Locale.US) in NO_DECIMALS) 0 else 2
+    /** Currencies conventionally shown without decimal places. */
+    private val NO_DECIMAL_DISPLAY = setOf("NGN", "XOF", "XAF", "JPY")
+
+    /** Minor units per major unit; unknown currencies are assumed to have two. */
+    fun minorUnits(currency: String): Int = MINOR_UNITS[currency.uppercase(Locale.US)] ?: 2
 
     fun format(minor: Long, currency: String = "NGN"): String {
         val code = currency.uppercase(Locale.US)
-        val decimals = if (minorUnits(code) == 0) 0 else 2
-        val pattern = if (decimals == 0) "#,##0" else "#,##0.00"
-        val grouped = DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)).format(BigDecimal(minor).movePointLeft(decimals))
+        val units = minorUnits(code)
+        val fractionDigits = if (code in NO_DECIMAL_DISPLAY) 0 else units
+        val pattern = if (fractionDigits == 0) "#,##0" else "#,##0." + "0".repeat(fractionDigits)
+        val format = DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)).apply { roundingMode = RoundingMode.HALF_UP }
+        val grouped = format.format(BigDecimal(minor).movePointLeft(units))
         return if (code == "NGN") "₦$grouped" else "$code $grouped"
     }
 
@@ -34,6 +47,7 @@ object Money {
         val value = cleaned.toBigDecimalOrNull() ?: return null
         if (value.signum() <= 0) return null
         val minor = value.movePointRight(minorUnits(currency)).setScale(0, RoundingMode.HALF_UP)
-        return minor.toLong().takeIf { it > 0 && minor <= BigDecimal.valueOf(Long.MAX_VALUE) }
+        if (minor > BigDecimal.valueOf(Long.MAX_VALUE)) return null
+        return minor.toLong().takeIf { it > 0 }
     }
 }
