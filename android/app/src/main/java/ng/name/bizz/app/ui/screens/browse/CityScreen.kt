@@ -25,7 +25,6 @@ import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.components.ProductRow
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.UiState
-import androidx.compose.foundation.lazy.grid.maxLineSpan
 
 /** City page: the stores there, then the newest products from the city. */
 @Composable

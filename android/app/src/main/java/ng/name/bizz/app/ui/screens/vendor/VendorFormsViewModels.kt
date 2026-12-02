@@ -72,7 +72,7 @@ class ProductFormViewModel(
                 val categories = container.api.categories()
                 _state.update { it.copy(categories = categories) }
                 if (productId != null) {
-                    val product = container.api.product(productId)
+                    val product = container.api.vendorProduct(productId)
                     _state.update {
                         it.copy(
                             name = product.name,

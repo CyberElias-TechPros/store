@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,7 +93,7 @@ fun SignInScreen(container: AppContainer) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val signInState by container.signIn.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var email by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
 
     Column(
         Modifier
@@ -129,7 +131,7 @@ fun SignInScreen(container: AppContainer) {
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { viewModel.requestLink(email) }),
+                    keyboardActions = KeyboardActions(onSend = { viewModel.requestLink(email) }),
                     isError = s is SignInUi.Error,
                     supportingText = (s as? SignInUi.Error)?.let { error -> { Text(if (error.offline) "You appear to be offline." else error.message) } },
                 )

@@ -187,7 +187,7 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun myProducts(): List<VendorProduct> =
         execute<VendorProductsResponse>(get("api/v1/products/mine")).products
 
-    suspend fun product(id: String): VendorProduct = execute<VendorProductResponse>(get("api/v1/products/$id")).product
+    suspend fun vendorProduct(id: String): VendorProduct = execute<VendorProductResponse>(get("api/v1/products/$id")).product
 
     suspend fun createProduct(input: ProductInput): IdSlug =
         execute<IdResponse>(post("api/v1/products", jsonBody(input))).product
@@ -217,9 +217,9 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun uploadProductImage(variants: ImageVariants): String {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart("thumb", "thumb.webp", variants.thumb.toRequestBody(webpType))
-            .addFormDataPart("medium", "medium.webp", variants.medium.toRequestBody(webpType))
-            .addFormDataPart("large", "large.webp", variants.large.toRequestBody(webpType))
+            .addFormDataPart("thumb", "thumb.webp", variants.thumb.bytes.toRequestBody(webpType))
+            .addFormDataPart("medium", "medium.webp", variants.medium.bytes.toRequestBody(webpType))
+            .addFormDataPart("large", "large.webp", variants.large.bytes.toRequestBody(webpType))
             .build()
         val result = execute<UploadResult>(post("api/v1/media/product-images", body))
         return result.baseKey ?: throw ApiException("BAD_RESPONSE", "Upload succeeded without a key.", 201)

@@ -3,7 +3,8 @@ package ng.name.bizz.app.ui.screens.saved
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.maxLineSpan
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,7 +30,7 @@ fun SavedScreen(container: AppContainer, onOpenProduct: (ProductCard) -> Unit) {
         EmptyState(
             title = "Nothing saved yet",
             body = "Tap the heart on a product to keep it here, even offline.",
-            icon = androidx.compose.material.icons.Icons.Filled.FavoriteBorder,
+            icon = Icons.Default.FavoriteBorder,
         )
         return
     }
