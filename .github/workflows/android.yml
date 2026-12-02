@@ -94,8 +94,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Publish build errors as a PR comment (readable via the API)
-        if: failure() && github.event_name == 'pull_request'
+      - name: Publish build errors (PR comment + step annotations)
+        if: failure()
         uses: actions/github-script@v8
         with:
           script: |
@@ -119,13 +119,32 @@ jobs:
             }
             if (!text.trim()) text = '(no errors captured — see the job log)';
             text = text.slice(0, 60000);
-            const marker = '<!-- android-build-errors -->';
-            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
-            for (const c of comments) {
-              if (c.body && c.body.includes(marker)) await github.rest.issues.deleteComment({ ...context.repo, comment_id: c.id });
+
+            // 1) Annotations: always works, readable through the check-runs API (10 per step).
+            const chunks = [];
+            let current = '';
+            for (const line of text.split('\n')) {
+              if ((current + line).length > 3500) { chunks.push(current); current = ''; }
+              current += line + '\n';
+              if (chunks.length === 10) break;
             }
-            await github.rest.issues.createComment({
-              ...context.repo,
-              issue_number: context.issue.number,
-              body: `${marker}\n## Android build errors (${context.sha.slice(0, 7)})\n\`\`\`\n${text}\n\`\`\``,
-            });
+            if (current && chunks.length < 10) chunks.push(current);
+            for (const chunk of chunks) core.error(chunk.trimEnd());
+
+            // 2) A PR comment with the full text, when possible.
+            if (context.eventName === 'pull_request') {
+              try {
+                const marker = '<!-- android-build-errors -->';
+                const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
+                for (const c of comments) {
+                  if (c.body && c.body.includes(marker)) await github.rest.issues.deleteComment({ ...context.repo, comment_id: c.id });
+                }
+                await github.rest.issues.createComment({
+                  ...context.repo,
+                  issue_number: context.issue.number,
+                  body: `${marker}\n## Android build errors (${context.sha.slice(0, 7)})\n\`\`\`\n${text}\n\`\`\``,
+                });
+              } catch (error) {
+                core.warning(`Could not post the PR comment: ${error && error.message ? error.message : error}`);
+              }
+            }
