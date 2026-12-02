@@ -79,6 +79,8 @@ export async function seedStorefront(opts: {
   const city = opts.city ?? "Lagos";
   const whatsappE164 = opts.whatsappE164 ?? "+2348012345678";
 
+  // The clickwrap is an authorisation boundary: a store cannot be minted
+  // without it, so the seed states assent the way the form does.
   const storeResponse = await vendor.post("/api/v1/stores", {
     data: {
       businessName: storeName,
@@ -86,6 +88,7 @@ export async function seedStorefront(opts: {
       whatsappE164,
       city,
       categoryId,
+      rulesAccepted: true,
     },
   });
   expect(storeResponse.ok(), await storeResponse.text()).toBeTruthy();

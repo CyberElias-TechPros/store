@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The brand palette from src/ui/theme.ts, so the app is the same Bizz. -->
+    <color name="ink">#FF0B241C</color>
+    <color name="ink_muted">#FF566D61</color>
+    <color name="paper">#FFF2EFE6</color>
+    <color name="green">#FF0E6B4A</color>
+    <color name="green_deep">#FF0B5C40</color>
+    <color name="card">#FFFFFFFF</color>
+    <color name="splash_background">#FF0E6B4A</color>
+    <color name="ic_launcher_background">#FF0E6B4A</color>
+</resources>

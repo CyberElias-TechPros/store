@@ -93,12 +93,21 @@ Then open `/`, `/search?q=handbag`, `/store/mary-fashion` and `/api/v1/categorie
 All of them read the seeded database; a 500 on any of them means the SQLite
 shim failed to migrate.
 
-## If the preview needs to persist
+## Persisting: the Turso database
 
-The D1 shim is the only thing standing between the Vercel build and a durable
-database: replace `openPreviewDatabase` in `server/env.ts` with a client for a
-database Vercel can reach over the network. The schema is SQLite, so a libSQL
-service (Turso) keeps `migrations/` as they are; Postgres would mean regenerating
-them with drizzle-kit. Media would follow the same way — R2's S3-compatible API
-is reachable from anywhere. Until then, the Cloudflare deployment is the one
-that keeps data.
+The preview's `/tmp` database vanishes on every cold start. For the real
+deployment on `bizz.name.ng`, set two more variables and the server opens a
+Turso (libSQL) database instead — same `migrations/`, same D1-shaped contract,
+implemented in `server/shims/d1-libsql.ts`:
+
+| Variable | Effect |
+| --- | --- |
+| `TURSO_DATABASE_URL` (`libsql://…`) | Persistent database; migrations run on first connect, categories are seeded |
+| `TURSO_AUTH_TOKEN` | Turso auth token paired with the URL |
+
+The runbook has the step-by-step (`docs/runbook.md` → "Vercel production").
+Media is still the `/tmp` preview bucket on Vercel: uploads survive only while
+the function instance is warm. Persistent images need an object store the
+function can reach over the network — R2's S3-compatible API is the natural
+one, and `server/shims/r2-fs.ts` is the seam to replace. Until then, the
+Cloudflare deployment is the one that keeps images.

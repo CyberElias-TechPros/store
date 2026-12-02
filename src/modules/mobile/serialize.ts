@@ -1,0 +1,218 @@
+import { formatMoney } from "~/lib/domain/money";
+import { variantUrl } from "~/modules/products/images";
+import type {
+  PublicProduct,
+  PublicProductSummary,
+  PublicStore,
+} from "~/modules/storefront/service";
+
+/**
+ * JSON shapes for the native Android app (`android/`) — `GET /api/v1/mobile/*`.
+ *
+ * The web storefront renders server-side and knows how to turn an R2 base key
+ * into a `/media/...` URL; a phone on a mobile network does not. So every
+ * payload here is *self-contained*: absolute `https://bizz.name.ng/...` URLs
+ * for images and links, pre-formatted prices, and no database keys the client
+ * would have to understand. The same functions are what the unit tests pin,
+ * which is why they are pure — no `env`, no clock, no I/O.
+ */
+
+/** The three WebP variants of one logical product image (see products/images.ts). */
+export type ApiImageUrls = { thumb: string | null; medium: string | null; large: string | null };
+
+export type ApiProductCard = {
+  id: string;
+  slug: string;
+  name: string;
+  /** Integer minor units — the app formats from these when it needs to. */
+  priceMinor: number;
+  currency: string;
+  /** Server-formatted price, e.g. "₦35,000", for direct display. */
+  priceLabel: string;
+  stockStatus: "in_stock" | "out_of_stock";
+  image: ApiImageUrls;
+  store: { slug: string; title: string; city: string | null };
+};
+
+export type ApiStoreCard = {
+  slug: string;
+  title: string;
+  city: string | null;
+  logoUrl: string | null;
+  productCount: number;
+  webUrl: string;
+};
+
+export type ApiStoreDetail = ApiStoreCard & {
+  id: string;
+  description: string | null;
+  country: string;
+  currency: string;
+  whatsappE164: string;
+  viewCount: number;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  createdAt: string;
+};
+
+export type ApiProductDetail = ApiProductCard & {
+  description: string | null;
+  category: { slug: string; name: string } | null;
+  images: ApiImageUrls[];
+  viewCount: number;
+  publishedAt: string | null;
+  store: ApiStoreDetail;
+  /** The same listing on the web — for sharing. */
+  webUrl: string;
+  /**
+   * Where "Chat on WhatsApp" should go. `tracked` is true for the server's
+   * `/go/whatsapp/<token>` redirect (which attributes the enquiry to the
+   * vendor) and false for a direct `wa.me` fallback when no signing key is
+   * configured — the app shows the link either way, as the website does.
+   */
+  whatsapp: { url: string | null; tracked: boolean };
+};
+
+export type ApiCategory = { id: string; slug: string; name: string; productCount: number };
+
+export type ApiCity = { slug: string; city: string; productCount: number; storeCount: number };
+
+export type ApiPage<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+  /** True when a full-text query was applied (so "no results" copy can say so). */
+  hasQuery: boolean;
+};
+
+/** Make a site-relative path absolute against the request origin. */
+export function absoluteUrl(origin: string, path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${origin.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+export function imageUrls(origin: string, baseKey: string | null | undefined): ApiImageUrls {
+  if (!baseKey) return { thumb: null, medium: null, large: null };
+  return {
+    thumb: absoluteUrl(origin, variantUrl(baseKey, "thumb")),
+    medium: absoluteUrl(origin, variantUrl(baseKey, "medium")),
+    large: absoluteUrl(origin, variantUrl(baseKey, "large")),
+  };
+}
+
+export function productWebUrl(origin: string, slug: string): string {
+  return `${origin}/product/${slug}`;
+}
+
+export function storeWebUrl(origin: string, slug: string): string {
+  return `${origin}/store/${slug}`;
+}
+
+export function toProductCard(origin: string, product: PublicProductSummary): ApiProductCard {
+  return {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    priceMinor: product.priceMinor,
+    currency: product.currency,
+    priceLabel: formatMoney(product.priceMinor, product.currency),
+    stockStatus: product.stockStatus,
+    image: imageUrls(origin, product.image),
+    store: { slug: product.storeSlug, title: product.storeTitle, city: product.storeCity },
+  };
+}
+
+export function toStoreDetail(
+  origin: string,
+  store: PublicStore,
+  productCount: number,
+): ApiStoreDetail {
+  return {
+    id: store.id,
+    slug: store.slug,
+    title: store.title,
+    description: store.description,
+    city: store.city,
+    country: store.country,
+    currency: store.currency,
+    whatsappE164: store.whatsappE164,
+    logoUrl: absoluteUrl(origin, store.logoKey ? `/media/${store.logoKey}` : null),
+    viewCount: store.viewCount,
+    deliveryTerms: store.deliveryTerms,
+    paymentTerms: store.paymentTerms,
+    createdAt: store.createdAt.toISOString(),
+    productCount,
+    webUrl: storeWebUrl(origin, store.slug),
+  };
+}
+
+export function toProductDetail(
+  origin: string,
+  product: PublicProduct,
+  store: PublicStore | null,
+  opts: { storeProductCount: number; whatsappUrl: string | null; whatsappTracked: boolean },
+): ApiProductDetail {
+  const card = toProductCard(origin, product);
+  const webUrl = productWebUrl(origin, product.slug);
+  const base: ApiProductDetail = {
+    ...card,
+    description: product.description,
+    category: product.categorySlug
+      ? { slug: product.categorySlug, name: product.categoryName ?? product.categorySlug }
+      : null,
+    images: product.images.map((key) => imageUrls(origin, key)),
+    viewCount: product.viewCount,
+    publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
+    store: store
+      ? toStoreDetail(origin, store, opts.storeProductCount)
+      : {
+          // A published product always has a published store (PUBLISHED joins
+          // on both), so this branch is a type-level completeness guard only.
+          id: product.storeId,
+          slug: product.storeSlug,
+          title: product.storeTitle,
+          description: null,
+          city: product.storeCity,
+          country: "NG",
+          currency: product.currency,
+          whatsappE164: product.storeWhatsappE164,
+          logoUrl: absoluteUrl(
+            origin,
+            product.storeLogoKey ? `/media/${product.storeLogoKey}` : null,
+          ),
+          viewCount: 0,
+          deliveryTerms: null,
+          paymentTerms: null,
+          createdAt: new Date(0).toISOString(),
+          productCount: opts.storeProductCount,
+          webUrl: storeWebUrl(origin, product.storeSlug),
+        },
+    webUrl,
+    whatsapp: { url: opts.whatsappUrl, tracked: opts.whatsappTracked },
+  };
+  return base;
+}
+
+export function toProductPage(
+  origin: string,
+  page: {
+    items: PublicProductSummary[];
+    total: number;
+    page: number;
+    pageSize: number;
+    pageCount: number;
+    hasQuery: boolean;
+  },
+): ApiPage<ApiProductCard> {
+  return {
+    items: page.items.map((item) => toProductCard(origin, item)),
+    total: page.total,
+    page: page.page,
+    pageSize: page.pageSize,
+    pageCount: page.pageCount,
+    hasQuery: page.hasQuery,
+  };
+}

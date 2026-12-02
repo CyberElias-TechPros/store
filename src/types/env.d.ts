@@ -18,4 +18,13 @@ interface Env {
    * Ignored entirely in production. See `bootstrapAdminEmail`.
    */
   ADMIN_EMAIL?: string;
+  /**
+   * Vercel-only (ignored on Cloudflare, where `DB` is the D1 binding): the
+   * Turso/libSQL database URL (`libsql://…`) that makes the Vercel deployment
+   * persistent. When unset, the server falls back to a per-instance preview
+   * database in `/tmp`. See docs/runbook.md and server/shims/d1-libsql.ts.
+   */
+  TURSO_DATABASE_URL?: string;
+  /** Turso auth token paired with `TURSO_DATABASE_URL`. */
+  TURSO_AUTH_TOKEN?: string;
 }

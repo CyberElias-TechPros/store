@@ -1,0 +1,12 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+local.properties
+.kotlin/
+
+# Release signing material — never commit. See android/README.md.
+keystore.properties
+*.jks
+*.keystore
+*.p12
+outputs/

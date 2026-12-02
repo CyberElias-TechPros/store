@@ -9,13 +9,17 @@ const MAGIC_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 export type MagicLinkResult = { ok: true; devLink?: string } | { ok: false; reason: "SEND_FAILED" };
 
+/** Where the emailed link lands: the web's `/auth/verify` or the app's `/verify/app`. */
+export const WEB_VERIFY_PATH = "/auth/verify";
+export const APP_VERIFY_PATH = "/verify/app";
+
 /** Create a single-use magic link and email it. */
 export async function requestMagicLink(
   db: Database,
   email: string,
   origin: string,
   mailer: EmailSender,
-  opts: { exposeDevLink?: boolean } = {},
+  opts: { exposeDevLink?: boolean; verifyPath?: string } = {},
 ): Promise<MagicLinkResult> {
   const normalized = email.trim().toLowerCase();
   const token = randomToken();
@@ -29,7 +33,10 @@ export async function requestMagicLink(
     expiresAt,
   });
 
-  const link = `${origin}/auth/verify?token=${token}`;
+  // The app's landing page (`/verify/app`) is an App Link the Android app
+  // claims, so on a phone with Bizz installed the tap opens the app; without
+  // it, the page offers the web flow over the same one-time token.
+  const link = `${origin}${opts.verifyPath ?? WEB_VERIFY_PATH}?token=${token}`;
   const sent = await mailer.send({
     to: normalized,
     subject: "Your sign-in link",

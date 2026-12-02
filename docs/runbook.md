@@ -403,3 +403,30 @@ with an ephemeral, self-seeding database — useful for showing the product on a
 public URL before any Cloudflare resources exist. It is not staging and must
 not hold real data. Setup, env vars and the differences are in
 `docs/vercel-preview.md`; the short version is `npx vercel deploy --temporary`.
+
+## Vercel production (bizz.name.ng)
+
+`bizz.name.ng` runs the Vercel build (`npm run build:vercel`) with a Turso
+database behind the D1 shim. Checklist, in order:
+
+1. **Database.** Create a Turso database, copy its `libsql://…` URL and an
+   auth token, and set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` on the
+   Vercel project (Production + Preview). Applying the migrations yourself
+   first avoids two cold-starting instances racing over `CREATE TABLE`:
+   `TURSO_DATABASE_URL=… TURSO_AUTH_TOKEN=… npm run db:migrate:turso`, then
+   `npm run db:seed:turso` (categories only — never `002-storefront.sql`) and
+   `npm run db:status:turso` to see row counts. The server also migrates on
+   first connect; both paths share the `d1_migrations` bookkeeping.
+2. **Redeploy.** Env vars apply to the *next* build: Vercel → Deployments →
+   ⋯ → Redeploy (or push a commit). Every env change ends with a redeploy.
+3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`
+   must stay `true` — then create a product on the site and reload after a
+   minute: it must still be there (that is the whole point of Turso).
+4. **Images.** Still ephemeral on Vercel (`docs/vercel-preview.md` →
+   "Persisting"). Until an object store is wired in, a vendor's photos
+   disappear on cold start. Do not launch on Vercel alone before fixing this.
+5. **Secrets.** `TOKEN_SIGNING_KEY`, `GMAIL_SMTP_*`, `TURNSTILE_*`,
+   `SUPPORT_EMAIL` — same names as the Worker. The first admin is made with
+   SQL against Turso: `UPDATE users SET role = 'admin' WHERE email = '…'`.
+6. **Android app.** The app talks to this deployment over
+   `/api/v1/mobile/*`; see `docs/android-app.md`.

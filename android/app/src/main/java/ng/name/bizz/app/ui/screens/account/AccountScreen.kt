@@ -1,0 +1,301 @@
+package ng.name.bizz.app.ui.screens.account
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.MetaText
+import ng.name.bizz.app.ui.components.ProductRow
+import ng.name.bizz.app.ui.components.SectionTitle
+import ng.name.bizz.app.ui.components.StatTile
+import ng.name.bizz.app.ui.components.StockBadge
+import ng.name.bizz.app.ui.components.UiState
+import ng.name.bizz.app.ui.theme.AmberSoft
+import ng.name.bizz.app.ui.theme.ClaySoft
+import ng.name.bizz.app.ui.theme.BizzGreenSoft
+import ng.name.bizz.app.util.Dates
+import ng.name.bizz.app.util.Links
+import ng.name.bizz.app.util.Money
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
+
+/**
+ * Account tab. Signed out → sign-in. Signed in → the vendor dashboard:
+ * totals, "do next", the product list with stock/publish toggles, recent chats,
+ * and the door to the product and store forms.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountScreen(
+    container: AppContainer,
+    onAddProduct: () -> Unit,
+    onEditProduct: (String) -> Unit,
+    onOpenStoreForm: () -> Unit,
+) {
+    val session by container.session.session.collectAsState(initial = container.session.current)
+    val signedIn = session != null
+
+    if (!signedIn) {
+        SignInScreen(container)
+        return
+    }
+
+    val viewModel: AccountViewModel = viewModel(
+        factory = viewModelFactory { initializer { AccountViewModel(container) } },
+    )
+    LaunchedEffect(session?.token) { viewModel.load() }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    when (val me = state.me) {
+        UiState.Loading -> Column(Modifier.fillMaxSize()) { BizzTopBar("Your store"); LoadingState() }
+        is UiState.Error -> Column(Modifier.fillMaxSize()) {
+            BizzTopBar("Your store")
+            ErrorState(me.message, me.offline, onRetry = { viewModel.load(force = true) })
+        }
+        is UiState.Success -> {
+            val data = me.data
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                floatingActionButton = {
+                    if (data.stores.isNotEmpty()) {
+                        FloatingActionButton(onClick = onAddProduct, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                            Icon(Icons.Default.Add, contentDescription = "Add product")
+                        }
+                    }
+                },
+            ) { padding ->
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    BizzTopBar(
+                        title = "Your store",
+                        actions = { TextButton(onClick = viewModel::signOut) { Text("Sign out") } },
+                    )
+
+                    Text(
+                        session?.email.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    val store = data.stores.firstOrNull()
+                    if (store == null) {
+                        NoStore(onOpenStoreForm)
+                        return@Column
+                    }
+
+                    StoreHeader(store.slug, store.title, store.city, container, onOpenStoreForm)
+
+                    Row(
+                        Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatTile("${data.totals.viewCount}", "Views", Modifier.weight(1f))
+                        StatTile("${data.totals.waClicks}", "Chats", Modifier.weight(1f))
+                        StatTile("${data.totals.publishedCount}/${data.totals.productCount}", "Published", Modifier.weight(1f))
+                    }
+
+                    if (data.totals.nextMoves.isNotEmpty()) {
+                        SectionTitle("Do next")
+                        for (move in data.totals.nextMoves) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .clickable { onEditProduct(move.id) },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = when (move.kind) {
+                                        "sold_out" -> ClaySoft
+                                        "draft" -> AmberSoft
+                                        else -> BizzGreenSoft
+                                    },
+                                ),
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(move.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                    Text(move.detail, style = MaterialTheme.typography.bodySmall)
+                                    Text(move.action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+
+                    SectionTitle(
+                        "Products",
+                        trailing = { TextButton(onClick = viewModel::refresh) { Text("Refresh") } },
+                    )
+                    if (state.products.isEmpty() && state.productsLoading) {
+                        LoadingState(Modifier.fillMaxWidth().height(120.dp))
+                    } else if (state.products.isEmpty()) {
+                        Text(
+                            state.productsError ?: "No products yet — add your first one.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                    for (product in state.products) {
+                        ProductRow(
+                            title = product.name,
+                            subtitle = Money.format(product.priceMinor, product.currency),
+                            imageUrl = viewModel.imageUrl(product),
+                            onClick = { onEditProduct(product.id) },
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            if (product.status == "published") "Published" else "Draft",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (product.status == "published") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        MetaText("${product.viewCount} views", "${product.waClicks} chats")
+                                        if (product.status == "published") {
+                                            StockToggle(
+                                                checked = product.stockStatus == "in_stock",
+                                                enabled = state.busyProductId != product.id,
+                                                onCheckedChange = { viewModel.setInStock(product, it) },
+                                            )
+                                        } else {
+                                            TextButton(onClick = { viewModel.setPublished(product, true) }, enabled = state.busyProductId != product.id) {
+                                                Text("Publish", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    if (data.totals.recentEnquiries.isNotEmpty()) {
+                        SectionTitle("Recent chats")
+                        for (enquiry in data.totals.recentEnquiries) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    enquiry.productName ?: "A product of yours",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                                MetaText(
+                                    Dates.timeAgo(enquiry.createdAt) ?: "recently",
+                                    enquiry.referrerHost?.let { "from $it" },
+                                )
+                            }
+                        }
+                    }
+
+                    SectionTitle("Bizz")
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { Links.open(context, "${container.baseUrl}/terms") }) { Text("Terms") }
+                        OutlinedButton(onClick = { Links.open(context, "${container.baseUrl}/privacy") }) { Text("Privacy") }
+                        OutlinedButton(onClick = { Links.open(context, "${container.baseUrl}/merchant-rules") }) { Text("Rules") }
+                    }
+                    Spacer(Modifier.height(96.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoStore(onOpenStoreForm: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("You do not have a store yet.", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Open one in a minute: business name, WhatsApp number, city. Your products go live the moment you publish them.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = onOpenStoreForm) { Text("Open a store") }
+    }
+}
+
+@Composable
+private fun StoreHeader(slug: String, title: String, city: String?, container: AppContainer, onEdit: () -> Unit) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable(onClick = onEdit),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(
+                    "${container.baseUrl.removePrefix("https://")}/store/$slug" + (city?.let { " · $it" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(
+                    "View shop",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .clickable { Links.open(context, "${container.baseUrl}/store/$slug") }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun StockToggle(checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StockBadge(checked)
+        Spacer(Modifier.width(6.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}

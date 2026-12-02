@@ -8,10 +8,10 @@ import {
   clearSessionCookie,
   createSession,
   getUserForSession,
-  parseSessionCookie,
   revokeSession,
   serializeSessionCookie,
 } from "./session";
+import { sessionTokenFromRequest } from "./guards";
 import { verifyTurnstile } from "./turnstile";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 
@@ -80,19 +80,17 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
     return c.json(ok({ sent: true, ...(result.devLink ? { devLink: result.devLink } : {}) }));
   })
 
-  /** Current session. */
+  /** Current session (cookie or bearer — the Android app uses the latter). */
   .get("/me", async (c) => {
     const db = getDb(c.env);
-    const token = parseSessionCookie(c.req.header("Cookie"));
-    const user = await getUserForSession(db, token);
+    const user = await getUserForSession(db, sessionTokenFromRequest(c.req.raw));
     return c.json(ok({ user }));
   })
 
   /** Logout (revokes the session and clears the cookie). */
   .post("/logout", async (c) => {
     const db = getDb(c.env);
-    const token = parseSessionCookie(c.req.header("Cookie"));
-    await revokeSession(db, token);
+    await revokeSession(db, sessionTokenFromRequest(c.req.raw));
     const secure = new URL(c.req.url).protocol === "https:";
     return c.json(ok({ loggedOut: true }), 200, {
       "Set-Cookie": clearSessionCookie({ secure }),

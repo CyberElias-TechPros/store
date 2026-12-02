@@ -1,0 +1,165 @@
+name: Android
+
+# Builds the Bizz Android app (android/) on every change to it: unit tests, a
+# debug APK, and a release build — signed when the release keystore secrets are
+# present, unsigned (R8 only) otherwise, so the shrinking path is still proven
+# on every run. Artifacts are attached for manual install / Play upload.
+#
+# On failure, the compiler/test errors are also attached to the failed step as
+# annotations (and, on pull requests, as a PR comment) so they are readable
+# through the REST API without downloading the raw logs.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  build:
+    name: Test, build, package
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+
+      - name: Unit tests + debug APK
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug 2>&1 | tee build-log.txt
+
+      - name: Release build (signed when the keystore secrets exist)
+        env:
+          BIZZ_KEYSTORE_BASE64: ${{ secrets.BIZZ_KEYSTORE_BASE64 }}
+          BIZZ_KEYSTORE_PASSWORD: ${{ secrets.BIZZ_KEYSTORE_PASSWORD }}
+          BIZZ_KEY_ALIAS: ${{ secrets.BIZZ_KEY_ALIAS }}
+          BIZZ_KEY_PASSWORD: ${{ secrets.BIZZ_KEY_PASSWORD }}
+        run: |
+          if [ -n "$BIZZ_KEYSTORE_BASE64" ]; then
+            echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"
+            export BIZZ_KEYSTORE_PATH="$RUNNER_TEMP/bizz-release.jks"
+            ./gradlew --no-daemon --console=plain assembleRelease bundleRelease 2>&1 | tee -a build-log.txt
+            exit "${PIPESTATUS[0]}"
+          else
+            echo "::notice::No BIZZ_KEYSTORE_BASE64 secret — building an unsigned release to exercise R8 only."
+            ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee -a build-log.txt
+            exit "${PIPESTATUS[0]}"
+          fi
+
+      - name: Fingerprint the signing certificate (for /.well-known/assetlinks.json)
+        if: ${{ env.BIZZ_KEYSTORE_BASE64 != '' }}
+        env:
+          BIZZ_KEYSTORE_BASE64: ${{ secrets.BIZZ_KEYSTORE_BASE64 }}
+          BIZZ_KEYSTORE_PASSWORD: ${{ secrets.BIZZ_KEYSTORE_PASSWORD }}
+          BIZZ_KEY_ALIAS: ${{ secrets.BIZZ_KEY_ALIAS }}
+        run: |
+          echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/bizz-release.jks" -alias "$BIZZ_KEY_ALIAS" -storepass "$BIZZ_KEYSTORE_PASSWORD" \
+            | grep -i "SHA256:" | head -n1 | tee release-sha256.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bizz-android
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+            android/build-log.txt
+            android/release-sha256.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish build errors (step annotations + PR comment)
+        if: failure()
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const root = process.env.GITHUB_WORKSPACE;
+            const compilerErrors = [];
+            const otherLines = [];
+            const logPath = path.join(root, 'android', 'build-log.txt');
+            if (fs.existsSync(logPath)) {
+              for (const line of fs.readFileSync(logPath, 'utf8').split('\n')) {
+                if (/^\s*e: /.test(line)) compilerErrors.push(line.replace(/file:\/\/\/[^ ]*\/android\/app\/src\//, ''));
+                else if (/What went wrong|Caused by:|FAILURE:|> Task .* FAILED|tests completed|There were failing tests|error:/i.test(line)) otherLines.push(line);
+              }
+            }
+            const testFailures = [];
+            const resultsDir = path.join(root, 'android', 'app', 'build', 'test-results', 'testDebugUnitTest');
+            if (fs.existsSync(resultsDir)) {
+              for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('.xml'))) {
+                const xml = fs.readFileSync(path.join(resultsDir, file), 'utf8');
+                for (const m of xml.matchAll(/<(failure|error)[^>]*message="([^"]*)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+                  testFailures.push(`TEST ${file}: ${m[2]}\n${m[3].split('\n').slice(0, 6).join('\n')}`);
+                }
+              }
+            }
+            const unique = (list) => [...new Set(list)];
+            const text = [
+              unique(compilerErrors).join('\n'),
+              unique(testFailures).join('\n'),
+              unique(otherLines).slice(0, 60).join('\n'),
+            ].filter((part) => part.trim()).join('\n\n') || '(no errors captured — see the job log)';
+
+            // Annotations are capped at 10 per level per step and ~4 KB each: 30 chunks of 3.5 KB.
+            const chunks = [];
+            let current = '';
+            for (const line of text.split('\n')) {
+              if ((current + line).length > 3500) { chunks.push(current); current = ''; }
+              current += line + '\n';
+            }
+            if (current.trim()) chunks.push(current);
+            const emit = (slice, level) => {
+              for (const [i, chunk] of slice.entries()) {
+                const more = i === slice.length - 1 && chunks.indexOf(chunk) === chunks.length - 1 && chunks.length > 30
+                  ? `\n… ${text.length} chars total; see the job log for the rest` : '';
+                core[level](chunk.trimEnd() + more);
+              }
+            };
+            emit(chunks.slice(0, 10), 'error');
+            emit(chunks.slice(10, 20), 'warning');
+            emit(chunks.slice(20, 30), 'notice');
+
+            if (context.eventName === 'pull_request') {
+              try {
+                const marker = '<!-- android-build-errors -->';
+                const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });
+                for (const c of comments) {
+                  if (c.body && c.body.includes(marker)) await github.rest.issues.deleteComment({ ...context.repo, comment_id: c.id });
+                }
+                await github.rest.issues.createComment({
+                  ...context.repo,
+                  issue_number: context.issue.number,
+                  body: `${marker}\n## Android build errors (${context.sha.slice(0, 7)})\n\`\`\`\n${text.slice(0, 60000)}\n\`\`\``,
+                });
+              } catch (error) {
+                core.warning(`Could not post the PR comment: ${error && error.message ? error.message : error}`);
+              }
+            }

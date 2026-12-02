@@ -1,0 +1,329 @@
+package ng.name.bizz.app.data.api
+
+import kotlinx.serialization.Serializable
+
+/**
+ * JSON shapes returned by `https://bizz.name.ng/api/v1/...` — the mobile module
+ * (`src/modules/mobile/serialize.ts`) on the server side is the source of
+ * truth; these mirror it field for field. `ignoreUnknownKeys` is on, so a new
+ * server field never breaks an older app.
+ */
+
+/** `{ success, data }` or `{ success, error: { code, message } }`. */
+@Serializable
+data class Envelope<T>(
+    val success: Boolean,
+    val data: T? = null,
+    val error: ErrorBody? = null,
+)
+
+@Serializable
+data class ErrorBody(val code: String = "ERROR", val message: String = "Request failed.")
+
+@Serializable
+data class ImageUrls(
+    val thumb: String? = null,
+    val medium: String? = null,
+    val large: String? = null,
+)
+
+@Serializable
+data class StoreRef(val slug: String, val title: String, val city: String? = null)
+
+@Serializable
+data class ProductCard(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val priceMinor: Long,
+    val currency: String = "NGN",
+    val priceLabel: String,
+    val stockStatus: String = "in_stock",
+    val image: ImageUrls = ImageUrls(),
+    val store: StoreRef,
+) {
+    val inStock: Boolean get() = stockStatus == "in_stock"
+}
+
+@Serializable
+data class Category(val id: String, val slug: String, val name: String, val productCount: Int = 0)
+
+@Serializable
+data class City(
+    val slug: String,
+    val city: String,
+    val productCount: Int = 0,
+    val storeCount: Int = 0,
+)
+
+@Serializable
+data class MarketplaceStats(
+    val publishedProducts: Int = 0,
+    val publishedStores: Int = 0,
+    val waClicks: Int = 0,
+)
+
+@Serializable
+data class Bootstrap(
+    val brand: Brand = Brand(),
+    val supportEmail: String? = null,
+    val categories: List<Category> = emptyList(),
+    val cities: List<City> = emptyList(),
+    val stats: MarketplaceStats = MarketplaceStats(),
+)
+
+@Serializable
+data class Brand(val name: String = "Bizz", val domain: String = "bizz.name.ng")
+
+@Serializable
+data class ProductPage(
+    val items: List<ProductCard> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val pageSize: Int = 24,
+    val pageCount: Int = 1,
+    val hasQuery: Boolean = false,
+)
+
+@Serializable
+data class CategoryRef(val slug: String, val name: String? = null)
+
+@Serializable
+data class StoreDetail(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val description: String? = null,
+    val city: String? = null,
+    val country: String = "NG",
+    val currency: String = "NGN",
+    val whatsappE164: String,
+    val logoUrl: String? = null,
+    val viewCount: Int = 0,
+    val deliveryTerms: String? = null,
+    val paymentTerms: String? = null,
+    val createdAt: String,
+    val productCount: Int = 0,
+    val webUrl: String,
+)
+
+@Serializable
+data class WhatsAppLink(val url: String? = null, val tracked: Boolean = false)
+
+@Serializable
+data class ProductDetail(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val priceMinor: Long,
+    val currency: String = "NGN",
+    val priceLabel: String,
+    val stockStatus: String = "in_stock",
+    val image: ImageUrls = ImageUrls(),
+    val description: String? = null,
+    val category: CategoryRef? = null,
+    val images: List<ImageUrls> = emptyList(),
+    val viewCount: Int = 0,
+    val publishedAt: String? = null,
+    val store: StoreDetail,
+    val webUrl: String,
+    val whatsapp: WhatsAppLink = WhatsAppLink(),
+) {
+    val inStock: Boolean get() = stockStatus == "in_stock"
+
+    /** All photo URLs, largest usable first (medium for detail, large for zoom). */
+    val photoUrls: List<String>
+        get() = (images.ifEmpty { listOf(image) }).mapNotNull { it.medium ?: it.large ?: it.thumb }
+}
+
+@Serializable
+data class ProductDetailResponse(
+    val product: ProductDetail,
+    val related: List<ProductCard> = emptyList(),
+)
+
+@Serializable
+data class StoreCard(
+    val slug: String,
+    val title: String,
+    val city: String? = null,
+    val logoUrl: String? = null,
+    val productCount: Int = 0,
+    val webUrl: String? = null,
+)
+
+@Serializable
+data class StoreResponse(val store: StoreDetail, val products: List<ProductCard> = emptyList())
+
+@Serializable
+data class CityResponse(
+    val city: City,
+    val stores: List<StoreCard> = emptyList(),
+    val products: List<ProductCard> = emptyList(),
+)
+
+// ---- Auth -------------------------------------------------------------------------------
+
+@Serializable
+data class MagicLinkRequest(val email: String)
+
+@Serializable
+data class MagicLinkResponse(
+    val sent: Boolean = false,
+    val verifyPath: String? = null,
+    val devLink: String? = null,
+)
+
+@Serializable
+data class ExchangeRequest(val token: String)
+
+@Serializable
+data class AuthUser(val id: String, val email: String, val role: String = "vendor")
+
+@Serializable
+data class SessionResponse(
+    val sessionToken: String,
+    val expiresAt: String,
+    val user: AuthUser,
+)
+
+// ---- Vendor (cookie-free bearer calls to the existing endpoints) ------------------------
+
+@Serializable
+data class VendorStore(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val city: String? = null,
+    val country: String = "NG",
+    val whatsappE164: String,
+    val currency: String = "NGN",
+    val status: String = "published",
+    val logoKey: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class NextMove(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val kind: String,
+    val detail: String = "",
+    val action: String = "",
+)
+
+@Serializable
+data class RecentEnquiry(
+    val id: String,
+    val productName: String? = null,
+    val productSlug: String? = null,
+    val referrerHost: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class VendorTotals(
+    val productCount: Int = 0,
+    val publishedCount: Int = 0,
+    val viewCount: Int = 0,
+    val waClicks: Int = 0,
+    val nextMoves: List<NextMove> = emptyList(),
+    val recentEnquiries: List<RecentEnquiry> = emptyList(),
+)
+
+@Serializable
+data class MeResponse(
+    val user: AuthUser,
+    val stores: List<VendorStore> = emptyList(),
+    val totals: VendorTotals = VendorTotals(),
+)
+
+/** `GET /api/v1/products/mine` / `GET /api/v1/products/:id` — image fields are R2 base keys. */
+@Serializable
+data class VendorProduct(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val priceMinor: Long,
+    val currency: String = "NGN",
+    val categoryId: String? = null,
+    val description: String? = null,
+    val stockStatus: String = "in_stock",
+    val status: String = "published",
+    val viewCount: Int = 0,
+    val waClicks: Int = 0,
+    val createdAt: String,
+    val images: List<String> = emptyList(),
+)
+
+@Serializable
+data class VendorProductsResponse(val products: List<VendorProduct> = emptyList())
+
+@Serializable
+data class VendorStoresResponse(val stores: List<VendorStore> = emptyList())
+
+@Serializable
+data class VendorProductResponse(val product: VendorProduct)
+
+/** Body of `POST /api/v1/products` — same schema the web form posts. */
+@Serializable
+data class ProductInput(
+    val name: String,
+    val priceMinor: Long,
+    val currency: String = "NGN",
+    val categoryId: String? = null,
+    val stockStatus: String = "in_stock",
+    val status: String = "published",
+    val description: String? = null,
+    val images: List<String> = emptyList(),
+)
+
+/** Body of `PATCH /api/v1/products/:id` — every field optional. */
+@Serializable
+data class ProductPatch(
+    val name: String? = null,
+    val priceMinor: Long? = null,
+    val categoryId: String? = null,
+    val stockStatus: String? = null,
+    val status: String? = null,
+    val description: String? = null,
+    val images: List<String>? = null,
+)
+
+@Serializable
+data class IdSlug(val id: String, val slug: String)
+
+@Serializable
+data class IdResponse(val product: IdSlug? = null, val store: IdSlug? = null)
+
+@Serializable
+data class CategoriesResponse(val categories: List<Category> = emptyList())
+
+@Serializable
+data class SlugRequest(val slug: String)
+
+@Serializable
+data class SlugCheck(val available: Boolean, val suggestion: String? = null)
+
+/** Body of `POST /api/v1/stores` — `rulesAccepted` must be the literal `true`. */
+@Serializable
+data class StoreInput(
+    val businessName: String,
+    val slug: String,
+    val city: String? = null,
+    val country: String = "NG",
+    val whatsappE164: String,
+    val categoryId: String? = null,
+    val description: String? = null,
+    val logoKey: String? = null,
+    val rulesAccepted: Boolean = true,
+    val deliveryTerms: String? = null,
+    val paymentTerms: String? = null,
+)
+
+@Serializable
+data class UploadResult(
+    val key: String? = null,
+    val baseKey: String? = null,
+)
