@@ -1,7 +1,7 @@
 package ng.name.bizz.app.navigation
 
 import android.net.Uri
-import ng.name.bizz.app.BuildConfig
+import ng.name.bizz.BuildConfig
 
 /**
  * The handful of URLs the app claims (see AndroidManifest.xml), as sealed

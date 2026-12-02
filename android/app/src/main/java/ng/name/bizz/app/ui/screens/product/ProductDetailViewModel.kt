@@ -35,7 +35,7 @@ class ProductDetailViewModel(
 
     /** Heart on the header: saves (or removes) the product being viewed. */
     fun toggleSaveCurrent() {
-        val detail = (state.value as? UiState.Success)?.data?.product ?: return
+        val detail = (state.value as? UiState.Success<ProductDetailResponse>)?.data?.product ?: return
         toggleSave(detail.toCard())
     }
 

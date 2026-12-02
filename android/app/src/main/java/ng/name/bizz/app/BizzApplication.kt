@@ -1,6 +1,7 @@
 package ng.name.bizz.app
 
 import android.app.Application
+import ng.name.bizz.BuildConfig
 import ng.name.bizz.app.data.api.BizzApi
 import ng.name.bizz.app.data.local.FavoritesStore
 import ng.name.bizz.app.data.session.SessionStore

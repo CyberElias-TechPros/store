@@ -109,7 +109,7 @@ object ProductImagePipeline {
 
     private fun scaleToFit(source: Bitmap, targetWidth: Int): Bitmap {
         val width = minOf(source.width, targetWidth)
-        val height = maxOf(1, Math.round(source.height * (width.toDouble() / source.width)))
+        val height = maxOf(1, Math.round(source.height * (width.toDouble() / source.width)).toInt())
         if (width == source.width && height == source.height) return source
         return Bitmap.createScaledBitmap(source, width, height, true)
     }

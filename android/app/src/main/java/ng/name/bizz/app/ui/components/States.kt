@@ -102,7 +102,10 @@ private fun StateFrame(modifier: Modifier, icon: ImageVector, content: @Composab
 
 /** "12 views · 3 chats" — small, muted, skips blanks. */
 @Composable
-fun MetaText(modifier: Modifier = Modifier, vararg parts: String?) {
+fun MetaText(vararg parts: String?) = MetaText(Modifier, *parts)
+
+@Composable
+fun MetaText(modifier: Modifier, vararg parts: String?) {
     Text(
         parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
         style = MaterialTheme.typography.labelMedium,

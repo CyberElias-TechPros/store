@@ -43,6 +43,7 @@ import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
 import ng.name.bizz.app.util.Links
 import ng.name.bizz.app.util.whatsappStoreUrl
+import androidx.compose.foundation.lazy.grid.maxLineSpan
 
 /** Store page: header card (logo, title, city, terms), chat button, then the shelf. */
 @Composable

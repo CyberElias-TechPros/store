@@ -54,6 +54,10 @@ import ng.name.bizz.app.ui.theme.BizzGreenSoft
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
 import ng.name.bizz.app.util.Money
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 
 /**
  * Account tab. Signed out → sign-in. Signed in → the vendor dashboard:
@@ -76,12 +80,11 @@ fun AccountScreen(
         return
     }
 
-    val viewModel: AccountViewModel =
-        androidx.lifecycle.viewmodel.compose.viewModel(factory = androidx.lifecycle.viewmodel.viewModelFactory {
-            androidx.lifecycle.viewmodel.initializer { AccountViewModel(container) }
-        })
+    val viewModel: AccountViewModel = viewModel(
+        factory = viewModelFactory { initializer { AccountViewModel(container) } },
+    )
     LaunchedEffect(session?.token) { viewModel.load() }
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     when (val me = state.me) {

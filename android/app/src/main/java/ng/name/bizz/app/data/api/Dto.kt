@@ -3,7 +3,7 @@ package ng.name.bizz.app.data.api
 import kotlinx.serialization.Serializable
 
 /**
- * JSON shapes returned by `https://bizz.name.ng/api/v1/*` — the mobile module
+ * JSON shapes returned by `https://bizz.name.ng/api/v1/...` — the mobile module
  * (`src/modules/mobile/serialize.ts`) on the server side is the source of
  * truth; these mirror it field for field. `ignoreUnknownKeys` is on, so a new
  * server field never breaks an older app.

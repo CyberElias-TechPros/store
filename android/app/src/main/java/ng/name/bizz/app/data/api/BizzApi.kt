@@ -7,7 +7,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import ng.name.bizz.app.BuildConfig
+import ng.name.bizz.BuildConfig
 import ng.name.bizz.app.data.session.SessionStore
 import ng.name.bizz.app.media.ImageVariants
 import okhttp3.HttpUrl
@@ -60,7 +60,7 @@ data class ProductQuery(
  *
  * Every request carries `Authorization: Bearer <session token>` when one is
  * stored, which is what makes the existing vendor endpoints
- * (`/api/v1/products/*`, `/api/v1/stores/*`, `/api/v1/media/*`) usable from
+ * (`/api/v1/products/...`, `/api/v1/stores/...`, `/api/v1/media/...`) usable from
  * the app. A 401 from the server clears the stored session, so the UI flips
  * back to signed-out on its own.
  */
