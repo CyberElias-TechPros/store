@@ -1,0 +1,140 @@
+import { Hono } from "hono";
+import { verifyBearerSession } from "~/modules/auth/session";
+import { BOOST_SPECS, PLANS, POINT_PACKS, POINT_REWARDS, type BoostKind } from "./plans";
+import {
+  applyReferralCode,
+  awardPoints,
+  boostProduct,
+  claimDailyCheckin,
+  getPointsSummary,
+} from "./points";
+import {
+  initializePaystackPayment,
+  settlePaystackTransaction,
+  verifyPaystackSignature,
+} from "./paystack";
+
+export const monetizationRoutes = new Hono<{ Bindings: CloudflareEnvironment }>();
+
+async function getAuthUser(c: { req: { header: (n: string) => string | undefined }; env: CloudflareEnvironment }) {
+  const auth = c.req.header("Authorization");
+  if (auth?.startsWith("Bearer ")) {
+    const token = auth.slice(7).trim();
+    const session = await verifyBearerSession(c.env, token);
+    if (session) return session;
+  }
+  return null;
+}
+
+monetizationRoutes.get("/plans", (c) => {
+  return c.json({
+    success: true,
+    data: {
+      plans: Object.values(PLANS),
+      pointPacks: POINT_PACKS,
+      boosts: Object.values(BOOST_SPECS),
+      rewards: POINT_REWARDS,
+    },
+  });
+});
+
+monetizationRoutes.get("/summary", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const summary = await getPointsSummary(c.env.DB, user.userId);
+  return c.json({ success: true, data: summary });
+});
+
+monetizationRoutes.post("/claim-daily", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const result = await claimDailyCheckin(c.env.DB, user.userId);
+  return c.json({ success: true, data: result });
+});
+
+monetizationRoutes.post("/reward-ad", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { adUnitId?: string };
+  const balance = await awardPoints(
+    c.env.DB,
+    user.userId,
+    POINT_REWARDS.REWARDED_AD,
+    "rewarded_ad",
+    body.adUnitId ?? null,
+  );
+  return c.json({ success: true, data: { awarded: POINT_REWARDS.REWARDED_AD, balance } });
+});
+
+monetizationRoutes.post("/referral", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { code?: string };
+  const res = await applyReferralCode(c.env.DB, user.userId, body.code ?? "");
+  if (!res.ok) return c.json({ success: false, error: { code: "REFERRAL_ERROR", message: res.error } }, 400);
+  return c.json({ success: true, data: res });
+});
+
+monetizationRoutes.post("/boost", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { productId?: string; kind?: BoostKind };
+  if (!body.productId || !body.kind) {
+    return c.json({ success: false, error: { code: "INVALID_INPUT", message: "productId and kind are required" } }, 400);
+  }
+  const res = await boostProduct(c.env.DB, user.userId, body.productId, body.kind);
+  if (!res.ok) return c.json({ success: false, error: { code: "BOOST_ERROR", message: res.error } }, 400);
+  return c.json({ success: true, data: res });
+});
+
+monetizationRoutes.post("/paystack/initialize", async (c) => {
+  const user = await getAuthUser(c);
+  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  const env = c.env as unknown as Record<string, string | undefined>;
+  const secretKey = env.PAYSTACK_SECRET_KEY;
+  if (!secretKey) {
+    return c.json({ success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } }, 503);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    kind?: "points" | "plan";
+    itemId?: string;
+    callbackUrl?: string;
+  };
+  if (!body.kind || !body.itemId) {
+    return c.json({ success: false, error: { code: "INVALID_INPUT", message: "kind and itemId are required" } }, 400);
+  }
+  const store = await c.env.DB
+    .prepare("SELECT id FROM stores WHERE user_id = ? LIMIT 1")
+    .bind(user.userId)
+    .first<{ id: string }>();
+
+  const res = await initializePaystackPayment({
+    secretKey,
+    db: c.env.DB,
+    userId: user.userId,
+    email: user.email,
+    storeId: store?.id ?? null,
+    kind: body.kind,
+    itemId: body.itemId,
+    callbackUrl: body.callbackUrl ?? "https://bizz.name.ng/dashboard",
+  });
+  if (!res.ok) return c.json({ success: false, error: { code: "PAYSTACK_ERROR", message: res.error } }, 400);
+  return c.json({ success: true, data: res });
+});
+
+monetizationRoutes.post("/paystack/webhook", async (c) => {
+  const env = c.env as unknown as Record<string, string | undefined>;
+  const secretKey = env.PAYSTACK_SECRET_KEY;
+  if (!secretKey) return c.text("Not configured", 503);
+
+  const rawBody = await c.req.text();
+  const sig = c.req.header("x-paystack-signature") ?? null;
+  const valid = await verifyPaystackSignature(secretKey, rawBody, sig);
+  if (!valid) return c.text("Invalid signature", 401);
+
+  const event = JSON.parse(rawBody) as { event?: string; data?: { reference?: string } };
+  if (event.event === "charge.success" && event.data?.reference) {
+    await settlePaystackTransaction(c.env.DB, event.data.reference);
+  }
+  return c.json({ received: true });
+});
