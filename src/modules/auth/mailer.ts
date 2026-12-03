@@ -7,7 +7,7 @@
  *   Gmail allows 500 mails/day — ample for magic-link traffic at MVP scale.
  */
 
-import { sendGmail } from "./smtp";
+
 
 export interface EmailMessage {
   to: string;
