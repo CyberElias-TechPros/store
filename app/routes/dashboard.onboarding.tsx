@@ -340,6 +340,17 @@ export default function Onboarding() {
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
                     helperText="One category now — it decides which shelf your items appear on."
+                    slotProps={{
+                      select: {
+                        MenuProps: {
+                          slotProps: {
+                            paper: {
+                              style: { maxHeight: 280 },
+                            },
+                          },
+                        },
+                      },
+                    }}
                   >
                     <MenuItem value="">
                       <em>Select a category</em>

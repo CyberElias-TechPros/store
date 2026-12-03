@@ -405,6 +405,17 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                   select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
+                  slotProps={{
+                    select: {
+                      MenuProps: {
+                        slotProps: {
+                          paper: {
+                            style: { maxHeight: 280 },
+                          },
+                        },
+                      },
+                    },
+                  }}
                 >
                   <MenuItem value="">
                     <em>Select…</em>

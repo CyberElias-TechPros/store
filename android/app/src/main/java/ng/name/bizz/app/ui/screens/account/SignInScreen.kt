@@ -46,7 +46,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import ng.name.bizz.app.AppContainer
+import ng.name.bizz.AppContainer
+import ng.name.bizz.R
 import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.util.Links
 
@@ -100,11 +101,19 @@ fun SignInScreen(container: AppContainer) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding()
             .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BizzTopBar("Sign in")
-        Text("Sell on Bizz", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+        val logoRes = if (isDark) R.drawable.bizz_logo_light else R.drawable.bizz_logo
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(logoRes),
+            contentDescription = "Bizz",
+            modifier = Modifier.height(36.dp),
+        )
         Text(
             "No password. Enter your email and we will send a link — open it on this phone and you are in. The same account works on bizz.name.ng.",
             style = MaterialTheme.typography.bodyMedium,
