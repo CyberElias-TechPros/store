@@ -19,6 +19,18 @@ import {
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { Readable } from "node:stream";
+import { r2Fetch, type R2S3Config } from "./r2-s3";
+
+function getR2Config(): R2S3Config | null {
+  const accountId = process.env.R2_ACCOUNT_ID;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  const bucketName = process.env.R2_BUCKET_NAME;
+  if (accountId && accessKeyId && secretAccessKey && bucketName) {
+    return { accountId, accessKeyId, secretAccessKey, bucketName };
+  }
+  return null;
+}
 
 type PutValue = ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string | null;
 
