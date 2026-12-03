@@ -456,8 +456,7 @@ export default function ProductList() {
 
                 <Stack
                   direction="row"
-                  spacing={1}
-                  sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}
+                  sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}
                 >
                   <Stack direction="row" sx={{ alignItems: "center" }}>
                     <Switch
@@ -478,6 +477,7 @@ export default function ProductList() {
                     size="small"
                     variant="outlined"
                     disabled={busy}
+                    sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
                     onClick={() =>
                       void patch(product, {
                         status: product.status === "published" ? "draft" : "published",
