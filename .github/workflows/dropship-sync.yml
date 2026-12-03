@@ -1,14 +1,33 @@
 name: Dropshipping Sync (Afkit -> Cyber Elias)
 
+# 1:00 AM and 1:00 PM Lagos time (WAT = UTC+1 -> 00:00 and 12:00 UTC).
+#
+# Two ways to reach the database, tried in order:
+#
+#   1. Via the deployment (`POST /api/v1/admin/cron/dropship-sync`), authenticated
+#      with a day-window HMAC token derived from `TOKEN_SIGNING_KEY`. This is the
+#      path that needs no database credentials on the GitHub side at all, because
+#      Vercel already holds both the signing key and the Turso URL/token.
+#   2. Directly against Turso with `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`,
+#      when those repository secrets are set (they are optional).
+#
+# Set `TOKEN_SIGNING_KEY` as a repository secret to use path 1 — it is the same
+# value the Vercel project already has. Set the Turso pair to use path 2. With
+# neither, the job fails loudly with instructions rather than a bare
+# "TURSO_DATABASE_URL is required".
+
 on:
   schedule:
-    # 1:00 AM and 1:00 PM Lagos time (WAT = UTC+1 -> 00:00 and 12:00 UTC)
     - cron: "0 0,12 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,8 +35,27 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - name: Run Afkit dropshipping sync
+
+      - name: Sync via the deployment (recommended)
+        if: ${{ secrets.TOKEN_SIGNING_KEY != '' }}
+        env:
+          TOKEN_SIGNING_KEY: ${{ secrets.TOKEN_SIGNING_KEY }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || 'https://bizz.name.ng' }}
+        run: npx tsx scripts/dropship-sync.ts --via-api
+
+      - name: Sync directly against Turso
+        if: ${{ secrets.TOKEN_SIGNING_KEY == '' && secrets.TURSO_DATABASE_URL != '' }}
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: npx tsx scripts/dropship-sync.ts
+
+      - name: Explain the missing configuration
+        if: ${{ secrets.TOKEN_SIGNING_KEY == '' && secrets.TURSO_DATABASE_URL == '' }}
+        run: |
+          echo "::error::No database path configured for the dropshipping sync."
+          echo "Add ONE of these under Settings -> Secrets and variables -> Actions:"
+          echo "  * TOKEN_SIGNING_KEY  (same value as the Vercel project) — sync calls"
+          echo "    https://bizz.name.ng/api/v1/admin/cron/dropship-sync; no DB credentials needed."
+          echo "  * TURSO_DATABASE_URL + TURSO_AUTH_TOKEN — sync runs directly against Turso."
+          exit 1

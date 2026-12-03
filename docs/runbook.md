@@ -430,3 +430,40 @@ database behind the D1 shim. Checklist, in order:
    SQL against Turso: `UPDATE users SET role = 'admin' WHERE email = '…'`.
 6. **Android app.** The app talks to this deployment over
    `/api/v1/mobile/*`; see `docs/android-app.md`.
+
+## The 12-hour dropshipping sync (GitHub Actions)
+
+`.github/workflows/dropship-sync.yml` runs at 00:00 and 12:00 UTC — 1:00 AM and
+1:00 PM Lagos time — and calls `POST /api/v1/admin/cron/dropship-sync`.
+
+**No Turso credentials go on the GitHub side.** The workflow presents a
+day-window HMAC token derived from `TOKEN_SIGNING_KEY` (the value the Vercel
+project already has), the deployment verifies it, and the deployment — which
+already holds `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` — does the work. A leaked
+token expires within a day, and rotating the signing key invalidates every old
+one. `npm run build` does not need it; `tests/unit/sync-token.test.ts` pins the
+acceptance window.
+
+### One-time setup
+
+1. Vercel → Project → Settings → Environment Variables → copy the value of
+   `TOKEN_SIGNING_KEY` (sensitive variables are write-only in the UI, so if you
+   no longer have it, set a fresh value in Vercel and redeploy first).
+2. GitHub → repo → Settings → Secrets and variables → Actions → **New
+   repository secret** → name `TOKEN_SIGNING_KEY`, paste the same value.
+3. Optional: add `vars.PUBLIC_URL` (e.g. `https://bizz.name.ng`) to override
+   the default base URL the job calls.
+4. Run it once by hand: Actions → **Dropshipping Sync (Afkit -> Cyber Elias)** →
+   Run workflow. A green run prints `N products synced.`
+
+The job also still understands the older direct path: set
+`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` instead and it will talk to libSQL
+itself. Prefer the signing-key path — it keeps the database token out of GitHub.
+
+### Why not the Turso CLI?
+
+Every alternative that copies the database URL/token into GitHub needs a human
+to paste a production credential into a repository setting, and a workflow
+cannot create its own repository secrets, so that paste is unavoidable there.
+The signing key is the one secret that already exists on both sides, which is
+why it is the one this uses.
