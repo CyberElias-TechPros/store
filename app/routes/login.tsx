@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { Link as RouterLink, useLoaderData } from "react-router";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { Form, Link as RouterLink, useActionData, useLoaderData } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { cx } from "~/ui/cx";
 import { useToast } from "~/ui/components/Toast";
 import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
+import { createEmailSender } from "~/modules/auth/mailer";
+import { requestMagicLink } from "~/modules/auth/magic-link";
+import { requestMagicLinkSchema } from "~/modules/auth/schema";
+import { getDb } from "~/db/client";
 
 export const meta: MetaFunction = () => [
   { title: `Sign in — ${BRAND_NAME}` },
@@ -18,21 +22,45 @@ export async function loader({ request }: LoaderFunctionArgs) {
   return { accountDeleted: new URL(request.url).searchParams.get("deleted") === "1" };
 }
 
+export async function action({ request, context }: ActionFunctionArgs) {
+  const formData = await request.formData();
+  const email = String(formData.get("email") ?? "").trim();
+  const parsed = requestMagicLinkSchema.safeParse({ email });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
+  }
+  const env = (context as unknown as { env: CloudflareEnvironment }).env;
+  const db = getDb(env.DB);
+  const url = new URL(request.url);
+  const mailer = createEmailSender(env);
+  const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {});
+  if (!result.ok) {
+    return { error: result.error };
+  }
+  return { sent: true, email: parsed.data.email, devLink: result.devLink ?? null };
+}
+
 type Config = { turnstileSiteKey: string | null; devLinks: boolean };
 
 export default function Login() {
   const { accountDeleted } = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
   const { show } = useToast();
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [devLink, setDevLink] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [sentState, setSentState] = useState(false);
+  const [devLinkState, setDevLinkState] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<string | null>(null);
+
+  const sent = sentState || Boolean(actionData && "sent" in actionData && actionData.sent);
+  const displayEmail = (actionData && "email" in actionData && actionData.email) || email;
+  const devLink = (actionData && "devLink" in actionData ? actionData.devLink : null) ?? devLinkState;
+  const error = (actionData && "error" in actionData ? actionData.error : null) ?? errorState;
 
   async function requestLink(event: React.FormEvent) {
     event.preventDefault();
     setSending(true);
-    setError(null);
+    setErrorState(null);
     try {
       const configRes = await fetch("/api/v1/auth/config");
       const config = (await configRes.json()) as { success: true; data: Config };
@@ -50,14 +78,14 @@ export default function Login() {
         | { success: true; data: { devLink?: string } }
         | { success: false; error: { message: string } };
       if (!body.success) {
-        setError(body.error.message ?? "Could not send the link.");
+        setErrorState(body.error.message ?? "Could not send the link.");
         return;
       }
-      setSent(true);
-      setDevLink(body.data.devLink ?? null);
+      setSentState(true);
+      setDevLinkState(body.data.devLink ?? null);
       show("Sign-in link sent");
     } catch {
-      setError("Network error — try again.");
+      setErrorState("Network error — try again.");
     } finally {
       setSending(false);
     }
@@ -129,7 +157,7 @@ export default function Login() {
                 <div className="flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
                   <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
                   <p className="text-sm leading-relaxed text-ink-2">
-                    Check <strong className="font-bold text-ink">{email}</strong> for your sign-in
+                    Check <strong className="font-bold text-ink">{displayEmail}</strong> for your sign-in
                     link. It expires in 30 minutes and works once.
                   </p>
                 </div>
@@ -152,14 +180,14 @@ export default function Login() {
 
                 <button
                   type="button"
-                  onClick={() => setSent(false)}
+                  onClick={() => setSentState(false)}
                   className="press text-sm font-bold text-ink-muted underline-offset-4 hover:text-ink hover:underline"
                 >
                   Use a different email
                 </button>
               </div>
             ) : (
-              <form onSubmit={requestLink} noValidate className="mt-6 space-y-4">
+              <Form method="post" noValidate className="mt-6 space-y-4">
                 {error ? (
                   <div
                     className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
@@ -183,6 +211,7 @@ export default function Login() {
                   </label>
                   <input
                     id="email"
+                    name="email"
                     type="email"
                     required
                     autoFocus
@@ -217,7 +246,7 @@ export default function Login() {
                   First time here? The same link creates your account — there is nothing else to
                   fill in.
                 </p>
-              </form>
+              </Form>
             )}
           </div>
         </div>
