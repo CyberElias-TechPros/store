@@ -19,7 +19,7 @@ import { users } from "~/lib/db/schema";
 import { listStoresForUser } from "~/modules/auth/session";
 import { listProductsForUser } from "~/modules/products/service";
 import { BOOST_SPECS, PLANS, POINT_PACKS, type BoostKind, type PlanId } from "~/modules/monetization/plans";
-import { requireDashboardUser } from "./guards";
+import { requireDashboardUser } from "../guards";
 
 export const meta: MetaFunction = () => [
   { title: `Points, Plans & Boosts — ${BRAND_NAME}` },
