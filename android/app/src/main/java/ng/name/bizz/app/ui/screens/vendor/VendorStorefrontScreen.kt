@@ -3,6 +3,7 @@ package ng.name.bizz.app.ui.screens.vendor
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +109,42 @@ fun VendorStorefrontScreen(
                 "in_stock" -> state.products.filter { it.stockStatus == "in_stock" }
                 "sold_out" -> state.products.filter { it.stockStatus != "in_stock" }
                 else -> state.products
+            }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var boostingProductId by remember { mutableStateOf<String?>(null) }
+            var boostResultMsg by remember { mutableStateOf<String?>(null) }
+
+            if (boostingProductId != null) {
+                AlertDialog(
+                    onDismissRequest = { boostingProductId = null },
+                    title = { Text("Boost Product 🚀") },
+                    text = { Text("Promote this product to float it to the top of Home and Search.\n\n• Featured (24h): 50 pts\n• City Pin (7 days): 200 pts") },
+                    confirmButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                val id = boostingProductId!!
+                                boostingProductId = null
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching { container.api.boostProduct(id, "featured") }
+                                        .onSuccess { res -> boostResultMsg = if (res.ok) "Boosted successfully! Balance: ${res.balance} pts" else "Boost failed" }
+                                        .onFailure { boostResultMsg = it.message ?: "Boost error" }
+                                }
+                            }) { Text("Feature (50 pts)") }
+                            TextButton(onClick = {
+                                val id = boostingProductId!!
+                                boostingProductId = null
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching { container.api.boostProduct(id, "city_pin") }
+                                        .onSuccess { res -> boostResultMsg = if (res.ok) "City Pinned successfully! Balance: ${res.balance} pts" else "Boost failed" }
+                                        .onFailure { boostResultMsg = it.message ?: "Boost error" }
+                                }
+                            }) { Text("City Pin (200 pts)") }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { boostingProductId = null }) { Text("Cancel") }
+                    },
+                )
             }
 
             Column(
@@ -268,13 +308,26 @@ fun VendorStorefrontScreen(
                     allLabel = "All (${state.products.size})",
                 )
 
+                boostResultMsg?.let { msg ->
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text(msg, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+
                 for (product in filtered) {
                     ProductRow(
                         title = product.name,
                         subtitle = Money.format(product.priceMinor, product.currency),
                         imageUrl = viewModel.imageUrl(product),
                         onClick = { onEditProduct(product.id) },
-                        trailing = { StockBadge(product.stockStatus == "in_stock") },
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { boostingProductId = product.id }) {
+                                    Text("🚀 Boost")
+                                }
+                                StockBadge(product.stockStatus == "in_stock")
+                            }
+                        },
                     )
                 }
                 Spacer(Modifier.height(32.dp))

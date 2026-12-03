@@ -343,3 +343,49 @@ data class UploadResult(
     val key: String? = null,
     val baseKey: String? = null,
 )
+
+@Serializable
+data class PointLedgerItem(
+    val id: String,
+    val delta: Int,
+    val reason: String,
+    val refId: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class PointsSummary(
+    val balance: Int = 0,
+    val referralCode: String? = null,
+    val hasReferrer: Boolean = false,
+    val history: List<PointLedgerItem> = emptyList(),
+)
+
+@Serializable
+data class ClaimDailyResponse(
+    val claimed: Boolean,
+    val balance: Int,
+    val awarded: Int,
+)
+
+@Serializable
+data class RewardAdResponse(
+    val awarded: Int,
+    val balance: Int,
+)
+
+@Serializable
+data class BoostRequest(
+    val productId: String,
+    val kind: String,
+)
+
+@Serializable
+data class BoostResponse(
+    val ok: Boolean,
+    val expiresAt: String? = null,
+    val balance: Int,
+)
+
+@Serializable
+data class ReferralRequest(val code: String)

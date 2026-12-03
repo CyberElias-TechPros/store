@@ -245,4 +245,19 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     /** Absolute URL for a raw object key (store logos). */
     fun mediaUrl(key: String?): String? = key?.let { "$baseUrl/media/$it" }
 
+    // ---- monetization & gamification -----------------------------------------------------
+
+    suspend fun pointsSummary(): PointsSummary = execute(get("api/v1/monetization/summary"))
+
+    suspend fun claimDailyCheckin(): ClaimDailyResponse = execute(post("api/v1/monetization/claim-daily", emptyBody))
+
+    suspend fun rewardAd(adUnitId: String? = null): RewardAdResponse =
+        execute(post("api/v1/monetization/reward-ad", jsonBody(mapOf("adUnitId" to adUnitId))))
+
+    suspend fun applyReferral(code: String): JsonElement =
+        execute(post("api/v1/monetization/referral", jsonBody(ReferralRequest(code))))
+
+    suspend fun boostProduct(productId: String, kind: String): BoostResponse =
+        execute(post("api/v1/monetization/boost", jsonBody(BoostRequest(productId, kind))))
+
 }
