@@ -118,10 +118,41 @@ class FsBucket {
   }
 
   async get(key: string): Promise<FsR2Object | null> {
+    const r2 = getR2Config();
+    if (r2) {
+      const res = await r2Fetch(r2, "GET", key);
+      if (!res.ok) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      const ct = res.headers.get("content-type") ?? undefined;
+      return new FsR2Object(key, buf.byteLength, res.headers.get("etag") ?? "r2", new Date(), { contentType: ct }, "") {
+        override get body() {
+          return new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array(buf));
+              controller.close();
+            },
+          });
+        }
+        override async arrayBuffer() {
+          return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+        }
+        override async text() {
+          return buf.toString("utf8");
+        }
+      };
+    }
     return this.describe(key, this.pathFor(key));
   }
 
   async head(key: string): Promise<FsR2Object | null> {
+    const r2 = getR2Config();
+    if (r2) {
+      const res = await r2Fetch(r2, "HEAD", key);
+      if (!res.ok) return null;
+      const size = Number(res.headers.get("content-length") ?? 0);
+      const ct = res.headers.get("content-type") ?? undefined;
+      return new FsR2Object(key, size, res.headers.get("etag") ?? "r2", new Date(), { contentType: ct }, "");
+    }
     return this.describe(key, this.pathFor(key));
   }
 
@@ -130,8 +161,17 @@ class FsBucket {
     value: PutValue,
     options: { httpMetadata?: StoredMetadata } = {},
   ): Promise<FsR2Object | null> {
-    const path = this.pathFor(key);
     const bytes = await toArrayBuffer(value);
+    const r2 = getR2Config();
+    if (r2) {
+      const buf = Buffer.from(bytes);
+      const res = await r2Fetch(r2, "PUT", key, buf, options.httpMetadata?.contentType);
+      if (!res.ok) {
+        throw new Error(`R2 PUT failed (${res.status}): ${await res.text().catch(() => "")}`);
+      }
+      return new FsR2Object(key, buf.byteLength, "r2", new Date(), options.httpMetadata, "");
+    }
+    const path = this.pathFor(key);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, Buffer.from(bytes));
     writeFileSync(
@@ -142,6 +182,13 @@ class FsBucket {
   }
 
   async delete(...keys: string[]): Promise<void> {
+    const r2 = getR2Config();
+    if (r2) {
+      for (const key of keys) {
+        await r2Fetch(r2, "DELETE", key).catch(() => {});
+      }
+      return;
+    }
     for (const key of keys) {
       const path = this.pathFor(key);
       for (const candidate of [path, `${path}.meta.json`]) {
