@@ -11,6 +11,7 @@ import {
   listReviewsForStore,
   readEnquiryCookie,
   setReviewStatus,
+  setVendorReply,
   submitReview,
   userOwnsStore,
 } from "./service";
@@ -144,6 +145,36 @@ export const reviewRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       note,
     });
     return c.json(ok({ updated: true }));
+  })
+
+  /**
+   * The vendor's public reply to a published review.
+   *
+   * `PUT` with `{ reply: "" }` clears it, so the editor has one control and no
+   * separate delete verb to get wrong.
+   */
+  .put("/reviews/:id/reply", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+
+    const rows = await db
+      .select({ storeId: productReviews.storeId })
+      .from(productReviews)
+      .where(eq(productReviews.id, c.req.param("id")))
+      .limit(1);
+    const found = rows[0];
+    if (!found) throw new ApiError(404, "REVIEW_NOT_FOUND", "That review no longer exists.");
+    if (!(await userOwnsStore(db, found.storeId, user.id))) {
+      throw new ApiError(403, "NOT_STORE_OWNER", "That store is not yours.");
+    }
+
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (typeof body?.reply !== "string") {
+      throw new ApiError(422, "REPLY_REQUIRED", "Send the reply as text.");
+    }
+
+    const result = await setVendorReply(db, c.req.param("id"), found.storeId, body.reply);
+    return c.json(ok(result));
   })
 
   .onError((err, c) => {

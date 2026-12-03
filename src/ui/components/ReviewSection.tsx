@@ -109,6 +109,20 @@ export function ReviewSection({
               {review.body ? (
                 <p className="mt-2 text-sm leading-relaxed text-ink-2">{review.body}</p>
               ) : null}
+
+              {/* The seller's public answer. Shown on every review, not only the
+                  negative ones: a reply that appears only on complaints reads as
+                  an admission, while a reply that appears wherever a seller chose
+                  to speak reads as a seller who speaks. */}
+              {review.vendorReply ? (
+                <div className="mt-3 border-l-2 border-green/35 pl-3">
+                  <p className="text-[11px] font-bold tracking-wide text-green uppercase">
+                    Seller replied
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-2">{review.vendorReply}</p>
+                </div>
+              ) : null}
+
               <p className="mt-2 text-xs font-medium text-ink-muted">
                 {review.authorName} ·{" "}
                 <time dateTime={new Date(review.createdAt).toISOString()}>

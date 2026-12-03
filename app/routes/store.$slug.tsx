@@ -2,6 +2,8 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { getStoreRating, listRecentPublishedReviews } from "~/modules/reviews/service";
+import { StarRating } from "~/ui/components/StarRating";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
@@ -50,6 +52,15 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const canonical = `${origin}/store/${store.slug}`;
   const products = await listPublishedProducts(db, { storeId: store.id, limit: 48 });
 
+  // The shop's own trust signals, read together: an average across every
+  // published review it has ever received, and the most recent ones. A store
+  // page that shows only its products asks a buyer to judge a seller by
+  // photography.
+  const [storeRating, recentReviews] = await Promise.all([
+    getStoreRating(db, store.id),
+    listRecentPublishedReviews(db, store.id, 6),
+  ]);
+
   // Every card on this page ends in a chat bubble, so every card gets its own
   // tracked link. That is not decoration: a buyer who taps "Chat to buy" on a
   // shelf is enquiring about *that* item, and counting it against the store
@@ -76,6 +87,8 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     store,
     products,
     chatLinks,
+    storeRating,
+    recentReviews,
     /** Month the shop joined, from its own row — the profile grammar a WhatsApp
      *  buyer already recognises ("on Bizz since November 2026"). */
     joinedLabel: store.createdAt.toLocaleDateString("en-NG", {
@@ -187,7 +200,17 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 export default function StorePage() {
   const data = useLoaderData<LoaderData>();
-  const { store, products, canonical, statusText, storeWaUrl, chatLinks, joinedLabel } = data;
+  const {
+    store,
+    products,
+    canonical,
+    statusText,
+    storeWaUrl,
+    chatLinks,
+    joinedLabel,
+    storeRating,
+    recentReviews,
+  } = data;
   const chatHref = new Map(chatLinks.map((link) => [link.id, link.href]));
   const initials = store.title
     .split(/\s+/)
@@ -248,6 +271,20 @@ export default function StorePage() {
                     {products.length} live {products.length === 1 ? "item" : "items"}
                   </span>
                 </p>
+
+                {/* The shop's own rating, not just its listings': a seller whose
+                    five items have one review each looks like five unknown
+                    products until the reviews are added up. */}
+                {storeRating.count > 0 ? (
+                  <div className="mt-3">
+                    <StarRating
+                      rating={storeRating.average}
+                      count={storeRating.count}
+                      hiddenCount={storeRating.hiddenCount}
+                      size={16}
+                    />
+                  </div>
+                ) : null}
 
                 {store.description ? (
                   <p className="mt-4 max-w-2xl text-sm leading-relaxed whitespace-pre-line text-ink-2">
@@ -346,6 +383,75 @@ export default function StorePage() {
             ))}
           </div>
         )}
+
+        {/* Recent reviews from across the shop, each linking back to what it is
+            about. A store page is where a buyer decides whether to trust the
+            seller, so it is the page that must show what other buyers said. */}
+        {recentReviews.length > 0 ? (
+          <section className="mt-12 border-t border-line pt-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-extrabold tracking-tight">
+                What buyers said
+              </h2>
+              <StarRating
+                rating={storeRating.average}
+                count={storeRating.count}
+                hiddenCount={storeRating.hiddenCount}
+                size={15}
+              />
+            </div>
+            <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+              {recentReviews.map((review) => (
+                <li
+                  key={review.id}
+                  className="rounded-card border border-line bg-card p-4 shadow-card"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StarRating rating={review.rating} count={1} showCount={false} size={13} />
+                    <RouterLink
+                      to={`/product/${review.productSlug}`}
+                      className="text-xs font-bold text-green underline-offset-4 hover:underline"
+                    >
+                      {review.productName}
+                    </RouterLink>
+                  </div>
+                  {review.title ? (
+                    <p className="mt-2 font-display text-sm font-extrabold text-ink">
+                      {review.title}
+                    </p>
+                  ) : null}
+                  {review.body ? (
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{review.body}</p>
+                  ) : null}
+
+                  {/* The vendor's answer, indented and quieter than the review:
+                      it should read as a reply, not compete with the buyer. */}
+                  {review.vendorReply ? (
+                    <div className="mt-3 border-l-2 border-green/35 pl-3">
+                      <p className="text-[11px] font-bold tracking-wide text-green uppercase">
+                        Seller replied
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed text-ink-2">
+                        {review.vendorReply}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <p className="mt-2 text-xs font-medium text-ink-muted">
+                    {review.authorName} ·{" "}
+                    <time dateTime={new Date(review.createdAt).toISOString()}>
+                      {new Date(review.createdAt).toLocaleDateString(undefined, {
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </time>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <p className="mt-10 border-t border-line pt-5 text-sm text-ink-muted">
           Shopping around?{" "}

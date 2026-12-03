@@ -323,6 +323,15 @@ export const productReviews = sqliteTable(
       onDelete: "set null",
     }),
     moderationNote: text("moderation_note"),
+    /**
+     * The vendor's public answer, and when they wrote it.
+     *
+     * One reply per review, stored on the row: a negative review with a calm
+     * answer reads as service, and the same review with no answer reads as a
+     * warning. Editable and clearable — a vendor may need to correct themselves.
+     */
+    vendorReply: text("vendor_reply"),
+    vendorRepliedAt: integer("vendor_replied_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -350,6 +359,23 @@ export const productRatingSummary = sqliteTable("product_rating_summary", {
   ratingCount: integer("rating_count").notNull().default(0),
   ratingSum: integer("rating_sum").notNull().default(0),
   /** Reviews a vendor hid after publication — shown on the storefront. */
+  hiddenCount: integer("hidden_count").notNull().default(0),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * A store's rating, rolled up from its published product reviews.
+ *
+ * Recomputed read-through, never incremented: see `productRatingSummary`. The
+ * denominator is every published review across the store's products, so a vendor
+ * cannot lift an average by adding listings.
+ */
+export const storeRatingSummary = sqliteTable("store_rating_summary", {
+  storeId: text("store_id")
+    .primaryKey()
+    .references(() => stores.id, { onDelete: "cascade" }),
+  ratingCount: integer("rating_count").notNull().default(0),
+  ratingSum: integer("rating_sum").notNull().default(0),
   hiddenCount: integer("hidden_count").notNull().default(0),
   updatedAt: updatedAt(),
 });

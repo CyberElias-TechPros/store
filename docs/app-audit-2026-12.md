@@ -198,11 +198,17 @@ Ordered by value against effort, not by how interesting they are.
 
 **Trust**
 
-5. **Reviews on the store page**, aggregated across its products. A shop's
-   trustworthiness is a property of the shop, and today the only rating visible
-   is per item.
-6. **A vendor reply to a review** — one field, and it converts a complaint into a
-   visible service standard.
+5. ~~**Reviews on the store page**, aggregated across its products.~~ **Shipped**
+   in `0008`: `store_rating_summary` rolls up every published review the store has
+   received, and `/store/:slug` now shows the shop's average plus its six most
+   recent reviews, each linking back to the item it is about. The denominator is
+   the whole shop, so a vendor cannot dilute a bad average by adding unreviewed
+   listings, and `hidden_count` is carried into the rollup so the suppression
+   disclosure is never lost in aggregation.
+6. ~~**A vendor reply to a review**~~ **Shipped** in `0008`: `vendor_reply` lives
+   on the review row (one reply, rendered with its review, no join needed) and is
+   editable and clearable from `/dashboard/reviews`. Only a published review can
+   be answered — replying to a pending one is answering a question nobody asked.
 7. **"Enquiry answered"** signal: the platform sees the hand-off but not the
    reply. A storefront note that the seller usually replies within a day would be
    the single most useful thing to show a cautious buyer, and the data is
@@ -219,6 +225,25 @@ Ordered by value against effort, not by how interesting they are.
 10. **Migration dry-run in CI**: apply the chain to an empty database and to a
     database at the previous revision. The duplicate `0004` migration numbers in
     this repo are a live demonstration of why the filename is load-bearing.
+
+**Variations, continued**
+
+12. ~~**`?variant=` deep links**~~ **Shipped.** Three forms resolve server-side:
+    the vendor's SKU (`?variant=AWD-XL-IND`), the generated slug
+    (`?variant=l-indigo`), and explicit options (`?opt_Size=L&opt_Colour=Indigo`).
+    Resolved in the *loader*, not in an effect after hydration — a deep link is
+    the case where the wrong price would otherwise render first and swap, on the
+    page most likely opened from a shared link. An unknown handle falls back to
+    the product rather than 404ing.
+13. ~~**The chat message should name the combination**~~ **Shipped.** The tracked
+    redirect accepts `?variant=` and re-validates it against the product's real
+    rows, so the vendor receives "Ankara Wrap Dress (XL, Indigo) / ₦42,000"
+    instead of a vague ₦35,000. The handle is deliberately *outside* the HMAC:
+    the token's job is to prove which product and that this server minted the
+    link; the client appends the variation as a shopper changes size.
+14. **Per-variation photos on the storefront.** The column (`image_id`) and the
+    swap logic exist and are wired, but the vendor editor has no image picker
+    yet — the storefront falls back to the product's first photo.
 
 **Accessibility and mobile**
 

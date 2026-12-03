@@ -23,7 +23,13 @@ import {
 } from "~/modules/reviews/service";
 import { getUserForSession } from "~/modules/auth/session";
 import { sessionTokenFromRequest } from "~/modules/auth/guards";
-import { parseOptionsJson } from "~/modules/products/variants";
+import {
+  findVariantByHandle,
+  matchVariant,
+  parseOptionsJson,
+  selectionFromSearch,
+  variantSlug,
+} from "~/modules/products/variants";
 import { StarRating } from "~/ui/components/StarRating";
 import { ReviewSection } from "~/ui/components/ReviewSection";
 import { VariantPicker } from "~/ui/components/VariantPicker";
@@ -111,6 +117,32 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     imageKey: row.imageKey,
   }));
 
+  // A shared link can name a combination: `?variant=AWD-XL-IND` (SKU or slug) or
+  // `?opt_Size=XL&opt_Colour=Indigo`. Resolved here rather than in the component
+  // so the server renders that combination — a swap after hydration would show
+  // the wrong price for a frame on the page a buyer is most likely to have opened
+  // from a chat.
+  const search = new URL(request.url).searchParams;
+  const requested = selectionFromSearch(search);
+  const requestedVariant =
+    findVariantByHandle(variants, requested.variant) ??
+    (Object.keys(requested.options).length > 0 ? matchVariant(variants, requested.options) : null);
+
+  // The resolved combination's own price and label, computed here rather than in
+  // the component: an effect only runs after hydration, so deriving it in React
+  // would render the *product's* price in the HTML and swap it a frame later, on
+  // the page a buyer most likely opened from a shared link.
+  const initialVariant = variants.find((variant) => variant.id === requestedVariant?.id) ?? null;
+  const initialSelection = {
+    priceMinor: initialVariant?.priceMinor ?? product.priceMinor,
+    priceLabel: formatMoney(initialVariant?.priceMinor ?? product.priceMinor, product.currency),
+    inStock:
+      product.stockStatus === "in_stock" &&
+      (initialVariant?.stockStatus ?? "in_stock") === "in_stock",
+    label: initialVariant ? initialVariant.options.map((option) => option.value).join(", ") : null,
+    handle: initialVariant ? variantSlug(initialVariant) : null,
+  };
+
   const viewer = await getUserForSession(db, sessionTokenFromRequest(request));
   const cookieProductIds = readEnquiryCookie(headers.get("cookie"));
 
@@ -148,6 +180,10 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     related,
     storeItemCount,
     variants,
+    /** The combination a shared link asked for, or null for the default. */
+    initialVariantId: requestedVariant?.id ?? null,
+    /** Its price, label and handle — already resolved, so SSR is correct. */
+    initialSelection,
     ratingSummary,
     reviews,
     reviewEligibility,
@@ -304,13 +340,14 @@ export default function ProductPage() {
   const {
     product,
     related,
-    priceLabel: listPriceLabel,
     waHref,
     statusText,
     canonical,
     messagePreview,
     storeItemCount,
     variants,
+    initialVariantId,
+    initialSelection,
     ratingSummary,
     reviews,
     reviewEligibility,
@@ -326,14 +363,26 @@ export default function ProductPage() {
     priceMinor: number;
     priceLabel: string;
     inStock: boolean;
+    label: string | null;
   }>({
-    priceMinor: product.priceMinor,
-    priceLabel: listPriceLabel,
-    inStock: product.stockStatus === "in_stock",
+    priceMinor: initialSelection.priceMinor,
+    priceLabel: initialSelection.priceLabel,
+    inStock: initialSelection.inStock,
+    label: initialSelection.label,
   });
+  /** What `?variant=` receives — the SKU or slug, never the display label. */
+  const [variantHandle, setVariantHandle] = useState<string | null>(initialSelection.handle);
 
   const priceLabel = selected.priceLabel;
   const inStock = selected.inStock;
+
+  // The tracked link is minted server-side (it carries an HMAC), so the variant
+  // rides on it as a query parameter the redirect validates against real rows.
+  // Rebuilt here rather than in the loader because the shopper can change their
+  // mind after the page has rendered.
+  const waHrefForSelection = variantHandle
+    ? `${waHref}${waHref.includes("?") ? "&" : "?"}variant=${encodeURIComponent(variantHandle)}`
+    : waHref;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -474,12 +523,15 @@ export default function ProductPage() {
               productPriceMinor={product.priceMinor}
               currency={product.currency}
               productImageKey={images[0] ?? null}
+              initialVariantId={initialVariantId}
               onChange={(next) => {
                 setSelected({
                   priceMinor: next.priceMinor,
                   priceLabel: next.priceLabel,
                   inStock: next.inStock,
+                  label: next.label,
                 });
+                setVariantHandle(next.handle);
                 if (next.imageKey) setActiveKey(next.imageKey);
               }}
             />
@@ -532,7 +584,7 @@ export default function ProductPage() {
                 bubble shape and the reserved wa hue are the styling half of the
                 same promise. */}
             <div className="mt-4">
-              <WhatsAppButton href={waHref} fullWidth>
+              <WhatsAppButton href={waHrefForSelection} fullWidth>
                 Order on WhatsApp — message pre-written
               </WhatsAppButton>
               {/* The tap hands the buyer to a stranger's chat; the sentence

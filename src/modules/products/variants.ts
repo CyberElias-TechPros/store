@@ -175,6 +175,86 @@ export function effectiveStock(
   return variant?.stockStatus ?? "in_stock";
 }
 
+/**
+ * Resolve a `?variant=` deep link back to a variant.
+ *
+ * This exists because of the marketplace's shape: buyers share links in
+ * WhatsApp, and "the indigo one in XL" is the sentence that comes with it. A
+ * shared link that opens on the default combination makes the recipient pick
+ * again from a list they cannot see in the preview.
+ *
+ * Accepts three forms, in order of preference:
+ *   1. the vendor's SKU (`AWD-XL-IND`),
+ *   2. the generated slug (`xl-indigo`),
+ *   3. an explicit `Size=XL&Colour=Indigo`-style query on `options`.
+ *
+ * Returns null for anything unrecognised. The page treats null as "show the
+ * product", never as an error: a link that has outlived its combination should
+ * still sell the product.
+ */
+export function findVariantByHandle<T extends { sku: string | null; options: VariantOption[] }>(
+  variants: T[],
+  handle: string | null | undefined,
+): T | null {
+  if (!handle) return null;
+  const needle = handle.trim().toLowerCase();
+  if (!needle) return null;
+
+  // 1 & 2: SKU first (a vendor's own code is unambiguous), then the generated
+  // slug. Compared case-insensitively because a link copied out of a chat app
+  // is very often re-typed or re-cased.
+  for (const variant of variants) {
+    if (variant.sku && variant.sku.toLowerCase() === needle) return variant;
+  }
+  for (const variant of variants) {
+    if (variantSlug(variant).toLowerCase() === needle) return variant;
+  }
+  return null;
+}
+
+/**
+ * Read `?variant=` and `?opt_<Name>=<Value>` off a URL.
+ *
+ * The explicit options form is what the picker writes into the address bar as a
+ * shopper clicks: it survives a link being shared mid-browse, and it stays
+ * readable (`?opt_Size=XL&opt_Colour=Indigo`) rather than being an opaque id.
+ */
+export function selectionFromSearch(search: URLSearchParams): {
+  variant: string | null;
+  options: Record<string, string>;
+} {
+  const options: Record<string, string> = {};
+  for (const [key, value] of search.entries()) {
+    if (!key.startsWith(OPTION_PREFIX) || !value) continue;
+    const name = key.slice(OPTION_PREFIX.length).trim();
+    if (name) options[name] = value;
+  }
+  return { variant: search.get("variant"), options };
+}
+
+/** Query prefix for an option axis, e.g. `opt_Size=XL`. */
+export const OPTION_PREFIX = "opt_";
+
+/** The query string for a chosen combination, for history.replaceState. */
+export function searchForSelection(
+  selection: Record<string, string>,
+  base?: URLSearchParams,
+): string {
+  const params = new URLSearchParams(base);
+  for (const key of [...params.keys()]) {
+    if (key.startsWith(OPTION_PREFIX)) params.delete(key);
+  }
+  params.delete("variant");
+  // Sorted so two shoppers choosing the same combination produce the same URL —
+  // which is what makes the link shareable in the first place.
+  for (const name of Object.keys(selection).sort()) {
+    const value = selection[name];
+    if (value) params.set(`${OPTION_PREFIX}${name}`, value);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
 /** A stable, readable handle for a variant, used in `?variant=` links. */
 export function variantSlug(variant: { sku: string | null; options: VariantOption[] }): string {
   if (variant.sku) return variant.sku;

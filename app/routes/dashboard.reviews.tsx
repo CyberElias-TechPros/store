@@ -8,6 +8,7 @@ import {
   Stack,
   Tab,
   Tabs,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
@@ -60,6 +61,9 @@ export default function DashboardReviews() {
   const [tab, setTab] = useState<"pending" | "published" | "all">("pending");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Which review's reply box is open, and what is typed in it. */
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState("");
 
   // After a moderation action the loader refreshes the list; if a second vendor
   // tab already changed the same review we would render a stale row, so the
@@ -92,6 +96,39 @@ export default function DashboardReviews() {
         setError(("error" in body && body.error.message) || "Could not update that review.");
         return;
       }
+      revalidator.revalidate();
+    } catch {
+      setError("Network error — try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /**
+   * Save (or clear) the public reply.
+   *
+   * An empty box clears it, because the most common correction is "I should not
+   * have written that" and asking a vendor to find a separate delete button for
+   * it is a worse experience than letting them empty the field.
+   */
+  async function saveReply(id: string) {
+    setBusy(id);
+    setError(null);
+    try {
+      const response = await fetch(`/api/v1/reviews/${id}/reply`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reply: replyDraft }),
+      });
+      const body = (await response.json()) as
+        | { success: true; data: { cleared: boolean } }
+        | { success: false; error: { message: string } };
+      if (!response.ok || !body.success) {
+        setError(("error" in body && body.error.message) || "Could not save that reply.");
+        return;
+      }
+      setReplyingTo(null);
+      setReplyDraft("");
       revalidator.revalidate();
     } catch {
       setError("Network error — try again.");
@@ -196,7 +233,72 @@ export default function DashboardReviews() {
                     — {review.authorName}
                   </Typography>
 
+                  {/* An existing reply, shown above the actions so it is
+                      always visible rather than hidden behind an edit state. */}
+                  {review.vendorReply ? (
+                    <Box sx={{ borderLeft: 3, borderColor: "success.light", pl: 1.5 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ fontWeight: 700, textTransform: "uppercase", color: "success.dark" }}
+                      >
+                        Your reply
+                      </Typography>
+                      <Typography variant="body2" sx={{ whiteSpace: "pre-line" }}>
+                        {review.vendorReply}
+                      </Typography>
+                    </Box>
+                  ) : null}
+
+                  {replyingTo === review.id ? (
+                    <Stack spacing={1}>
+                      <TextField
+                        multiline
+                        minRows={3}
+                        fullWidth
+                        size="small"
+                        label="Public reply"
+                        value={replyDraft}
+                        onChange={(event) => setReplyDraft(event.target.value.slice(0, 1000))}
+                        helperText="Shown under this review on your storefront. Leave empty to remove it."
+                      />
+                      <Stack direction="row" spacing={1}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          disabled={busy === review.id}
+                          onClick={() => saveReply(review.id)}
+                        >
+                          Save reply
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            setReplyingTo(null);
+                            setReplyDraft("");
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  ) : null}
+
                   <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+                    {/* Only a published review can be answered: a reply to a
+                        pending review is an answer to a question nobody asked. */}
+                    {review.status === "published" ? (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={busy === review.id}
+                        onClick={() => {
+                          setReplyingTo(review.id);
+                          setReplyDraft(review.vendorReply ?? "");
+                        }}
+                      >
+                        {review.vendorReply ? "Edit reply" : "Reply"}
+                      </Button>
+                    ) : null}
                     {review.status !== "published" ? (
                       <Button
                         size="small"

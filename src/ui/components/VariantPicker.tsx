@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { formatMoney } from "~/lib/domain/money";
 import {
   effectivePriceMinor,
   effectiveStock,
-  axesOf,
   matchVariant,
+  searchForSelection,
+  variantSlug,
   valuesByAxis,
   type VariantOption,
 } from "~/modules/products/variants";
@@ -30,6 +31,16 @@ type Selection = Record<string, string>;
  * in stock, falling back to the first one when everything is sold out — sold out
  * is information, and hiding it behind an unselected state is not.
  */
+function variantLabel(variant: StorefrontVariant | null): string | null {
+  if (!variant || variant.options.length === 0) return null;
+  return variant.options.map((option) => option.value).join(", ");
+}
+
+function variantHandle(variant: StorefrontVariant | null): string | null {
+  if (!variant) return null;
+  return variantSlug(variant);
+}
+
 function defaultSelection(variants: StorefrontVariant[]): Selection {
   const preferred = variants.find((variant) => variant.stockStatus === "in_stock") ?? variants[0];
   if (!preferred) return {};
@@ -54,12 +65,15 @@ export function VariantPicker({
   productPriceMinor,
   currency,
   productImageKey,
+  initialVariantId = null,
   onChange,
 }: {
   variants: StorefrontVariant[];
   productPriceMinor: number;
   currency: string;
   productImageKey: string | null;
+  /** From `?variant=` / `?opt_*=` — a shared link's chosen combination. */
+  initialVariantId?: string | null;
   /** Told which variant and price to show; the page owns the gallery state. */
   onChange: (state: {
     variant: StorefrontVariant | null;
@@ -67,40 +81,46 @@ export function VariantPicker({
     priceLabel: string;
     inStock: boolean;
     imageKey: string | null;
+    /** "M, Red" — goes into the WhatsApp message so the vendor knows which one. */
+    label: string | null;
+    /**
+     * The SKU (or generated slug) — what `?variant=` accepts. Kept separate from
+     * `label` because the label is for a human to read and the handle is for the
+     * server to resolve; deriving one from the other is how a "Size: XL" ends up
+     * in a URL.
+     */
+    handle: string | null;
   }) => void;
 }) {
-  const [selection, setSelection] = useState<Selection>(() => defaultSelection(variants));
+  const [selection, setSelection] = useState<Selection>(() => {
+    // A link wins over the default: the shopper's friend chose a combination and
+    // said so in the message.
+    const linked = initialVariantId
+      ? variants.find((variant) => variant.id === initialVariantId)
+      : undefined;
+    if (!linked) return defaultSelection(variants);
+    const fromLink: Selection = {};
+    for (const option of linked.options) fromLink[option.name] = option.value;
+    return fromLink;
+  });
 
+  // No mount effect: the loader already resolved a deep link's price, label and
+  // handle and the page seeds its state from that, so firing `onChange` on mount
+  // would only re-send what the server already rendered. The picker reports
+  // changes; the initial value is the server's job.
   const axes = useMemo(() => valuesByAxis(variants), [variants]);
-  const selectedVariant = useMemo(() => matchVariant(variants, selection), [variants, selection]);
-  const announcedInitial = useRef(false);
-
-  // Tell the page what the default selection costs, once, after mount. Without
-  // this the page would show the parent price beside a picker already showing
-  // "XL — ₦42,000", which is the kind of quiet mismatch that makes a shopper
-  // distrust the number.
-  useEffect(() => {
-    if (announcedInitial.current || !selectedVariant) return;
-    announcedInitial.current = true;
-    const initialPrice = effectivePriceMinor(productPriceMinor, selectedVariant);
-    onChange({
-      variant: selectedVariant,
-      priceMinor: initialPrice,
-      priceLabel: formatMoney(initialPrice, currency),
-      inStock: effectiveStock("in_stock", selectedVariant) === "in_stock",
-      imageKey: selectedVariant.imageKey ?? productImageKey,
-    });
-  }, [selectedVariant, productPriceMinor, currency, productImageKey, onChange]);
-
-  // The first axis is always the vendor's first, because `valuesByAxis` preserves
-  // the order the variations were authored in. `axesOf` is imported for callers
-  // that only need the names; keeping both on one module means they cannot drift.
-  void axesOf;
-
   function choose(axis: string, value: string) {
     const next = { ...selection, [axis]: value };
     const variant = matchVariant(variants, next);
     setSelection(next);
+    // Keep the address bar in step with the picker, so copying it mid-browse
+    // shares the combination rather than the default. `replaceState`, not
+    // `pushState`: a shopper flipping between sizes should not build a history
+    // they have to back out of.
+    if (typeof window !== "undefined") {
+      const query = searchForSelection(next, new URLSearchParams(window.location.search));
+      window.history.replaceState(null, "", `${window.location.pathname}${query}`);
+    }
     const nextPrice = effectivePriceMinor(productPriceMinor, variant);
     onChange({
       variant,
@@ -108,6 +128,8 @@ export function VariantPicker({
       priceLabel: formatMoney(nextPrice, currency),
       inStock: effectiveStock("in_stock", variant) === "in_stock",
       imageKey: variant?.imageKey ?? productImageKey,
+      label: variantLabel(variant),
+      handle: variantHandle(variant),
     });
   }
 

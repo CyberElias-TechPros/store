@@ -32,6 +32,7 @@ import {
   productRatingSummary,
   productReviews,
   products,
+  storeRatingSummary,
   stores,
 } from "~/lib/db/schema";
 import { ApiError } from "~/lib/http";
@@ -55,6 +56,9 @@ export type PublicReview = {
   createdAt: Date;
   /** True when the reviewer had opened this product's chat link. */
   verifiedEnquiry: boolean;
+  /** The vendor's public answer, when they wrote one. */
+  vendorReply: string | null;
+  vendorRepliedAt: Date | null;
 };
 
 export type RatingSummary = {
@@ -296,9 +300,9 @@ export async function setReviewStatus(
   reviewId: string,
   status: ReviewStatus,
   opts: { moderatedByUserId: string | null; note?: string | null },
-): Promise<{ productId: string }> {
+): Promise<{ productId: string; storeId: string }> {
   const rows = await db
-    .select({ productId: productReviews.productId })
+    .select({ productId: productReviews.productId, storeId: productReviews.storeId })
     .from(productReviews)
     .where(eq(productReviews.id, reviewId))
     .limit(1);
@@ -315,8 +319,14 @@ export async function setReviewStatus(
     })
     .where(eq(productReviews.id, reviewId));
 
-  await recomputeRatingSummary(db, found.productId);
-  return { productId: found.productId };
+  // Both rollups move together with the decision: the product page shows the
+  // item's rating and the store page shows the shop's, and one being stale is
+  // indistinguishable from the other being wrong.
+  await Promise.all([
+    recomputeRatingSummary(db, found.productId),
+    recomputeStoreRating(db, found.storeId),
+  ]);
+  return { productId: found.productId, storeId: found.storeId };
 }
 
 /**
@@ -327,7 +337,10 @@ export async function setReviewStatus(
  * and a drifted average is worse than a slow one. This runs on moderation, not
  * on page views, so the cost is paid once per decision.
  */
-export async function recomputeRatingSummary(db: Database, productId: string): Promise<RatingSummary> {
+export async function recomputeRatingSummary(
+  db: Database,
+  productId: string,
+): Promise<RatingSummary> {
   // One pass, three aggregates. `sum` must cover exactly the rows `count` covers,
   // or the average is computed over a different set of reviews than the number
   // printed beside it — the kind of bug that shows up as a plausible-looking 4.2.
@@ -402,6 +415,8 @@ export async function listPublishedReviews(
       body: productReviews.body,
       createdAt: productReviews.createdAt,
       enquiryId: productReviews.enquiryId,
+      vendorReply: productReviews.vendorReply,
+      vendorRepliedAt: productReviews.vendorRepliedAt,
     })
     .from(productReviews)
     .where(and(eq(productReviews.productId, productId), eq(productReviews.status, "published")))
@@ -416,6 +431,8 @@ export async function listPublishedReviews(
     body: row.body,
     createdAt: row.createdAt,
     verifiedEnquiry: row.enquiryId !== null,
+    vendorReply: row.vendorReply,
+    vendorRepliedAt: row.vendorRepliedAt,
   }));
 }
 
@@ -447,6 +464,7 @@ export async function listReviewsForStore(
       title: productReviews.title,
       body: productReviews.body,
       status: productReviews.status,
+      vendorReply: productReviews.vendorReply,
       createdAt: productReviews.createdAt,
     })
     .from(productReviews)
@@ -512,4 +530,170 @@ export async function userOwnsStore(
     .where(and(eq(stores.id, storeId), eq(merchants.ownerUserId, userId)))
     .limit(1);
   return rows.length > 0;
+}
+
+// ── Vendor replies ───────────────────────────────────────────────────────────
+
+export const VENDOR_REPLY_MAX = 1000;
+
+/**
+ * The vendor's public answer to a review.
+ *
+ * Only on a `published` review: replying to a pending one would let a vendor
+ * compose an answer before deciding whether the world ever sees the question,
+ * and replying to a hidden one puts words next to a review nobody can read.
+ *
+ * Clearing the reply is the same call with an empty string — a vendor who wrote
+ * something in anger should be able to take it back without asking anyone.
+ */
+export async function setVendorReply(
+  db: Database,
+  reviewId: string,
+  storeId: string,
+  reply: string,
+): Promise<{ cleared: boolean }> {
+  const trimmed = reply.trim();
+  if (trimmed.length > VENDOR_REPLY_MAX) {
+    throw new ApiError(
+      422,
+      "REPLY_TOO_LONG",
+      `Replies are limited to ${VENDOR_REPLY_MAX} characters.`,
+    );
+  }
+
+  const rows = await db
+    .select({ status: productReviews.status, storeId: productReviews.storeId })
+    .from(productReviews)
+    .where(eq(productReviews.id, reviewId))
+    .limit(1);
+  const found = rows[0];
+  // 404 for "not yours" as well as "does not exist": a vendor probing ids should
+  // not learn which reviews belong to other stores.
+  if (!found || found.storeId !== storeId) {
+    throw new ApiError(404, "REVIEW_NOT_FOUND", "That review no longer exists.");
+  }
+  if (found.status !== "published") {
+    throw new ApiError(
+      409,
+      "REVIEW_NOT_PUBLISHED",
+      "Publish the review first — a reply only means something beside a visible review.",
+    );
+  }
+
+  await db
+    .update(productReviews)
+    .set({
+      vendorReply: trimmed === "" ? null : trimmed,
+      vendorRepliedAt: trimmed === "" ? null : new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(productReviews.id, reviewId));
+
+  return { cleared: trimmed === "" };
+}
+
+// ── Store rating ─────────────────────────────────────────────────────────────
+
+/**
+ * Rebuild one store's rating from its published product reviews.
+ *
+ * Aggregating in the database rather than summing per product in JavaScript
+ * keeps this one query however many listings the store has, and — more
+ * importantly — makes the denominator unambiguous. A store is rated on every
+ * published review it has received, so a vendor cannot dilute a bad average by
+ * adding forty unreviewed listings.
+ */
+export async function recomputeStoreRating(db: Database, storeId: string): Promise<RatingSummary> {
+  const rows = await db
+    .select({
+      publishedCount: sql<number>`COALESCE(SUM(CASE WHEN ${productReviews.status} = 'published' THEN 1 ELSE 0 END), 0)`,
+      publishedSum: sql<number>`COALESCE(SUM(CASE WHEN ${productReviews.status} = 'published' THEN ${productReviews.rating} ELSE 0 END), 0)`,
+      hiddenCount: sql<number>`COALESCE(SUM(CASE WHEN ${productReviews.status} = 'hidden' THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(productReviews)
+    .where(
+      and(
+        eq(productReviews.storeId, storeId),
+        inArray(productReviews.status, ["published", "hidden"]),
+      ),
+    );
+
+  const count = Number(rows[0]?.publishedCount ?? 0);
+  const sum = Number(rows[0]?.publishedSum ?? 0);
+  const hiddenCount = Number(rows[0]?.hiddenCount ?? 0);
+
+  await db
+    .insert(storeRatingSummary)
+    .values({ storeId, ratingCount: count, ratingSum: sum, hiddenCount, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: storeRatingSummary.storeId,
+      set: { ratingCount: count, ratingSum: sum, hiddenCount, updatedAt: new Date() },
+    });
+
+  return { count, average: meanRating(count, sum), hiddenCount };
+}
+
+export async function getStoreRating(db: Database, storeId: string): Promise<RatingSummary> {
+  const rows = await db
+    .select({
+      count: storeRatingSummary.ratingCount,
+      sum: storeRatingSummary.ratingSum,
+      hidden: storeRatingSummary.hiddenCount,
+    })
+    .from(storeRatingSummary)
+    .where(eq(storeRatingSummary.storeId, storeId))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return { count: 0, average: null, hiddenCount: 0 };
+  return {
+    count: Number(row.count),
+    average: meanRating(Number(row.count), Number(row.sum)),
+    hiddenCount: Number(row.hidden),
+  };
+}
+
+/**
+ * Every published review for a store, newest first — the storefront's page.
+ *
+ * Joined to the product so each review can link back to what it is about: a
+ * review of "the indigo dress" is only useful if a reader can get to the dress.
+ */
+export async function listRecentPublishedReviews(
+  db: Database,
+  storeId: string,
+  limit = 20,
+): Promise<Array<PublicReview & { productName: string; productSlug: string; rating: number }>> {
+  const rows = await db
+    .select({
+      id: productReviews.id,
+      authorName: productReviews.authorName,
+      rating: productReviews.rating,
+      title: productReviews.title,
+      body: productReviews.body,
+      createdAt: productReviews.createdAt,
+      enquiryId: productReviews.enquiryId,
+      vendorReply: productReviews.vendorReply,
+      vendorRepliedAt: productReviews.vendorRepliedAt,
+      productName: products.name,
+      productSlug: products.slug,
+    })
+    .from(productReviews)
+    .innerJoin(products, eq(productReviews.productId, products.id))
+    .where(and(eq(productReviews.storeId, storeId), eq(productReviews.status, "published")))
+    .orderBy(desc(productReviews.createdAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    authorName: row.authorName,
+    rating: row.rating,
+    title: row.title,
+    body: row.body,
+    createdAt: row.createdAt,
+    verifiedEnquiry: row.enquiryId !== null,
+    vendorReply: row.vendorReply,
+    vendorRepliedAt: row.vendorRepliedAt,
+    productName: row.productName,
+    productSlug: row.productSlug,
+  }));
 }
