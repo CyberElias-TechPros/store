@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { categories, merchants, products, stores, users } from "~/lib/db/schema";
+import { categories, merchants, productImages, products, stores, users } from "~/lib/db/schema";
 import { uuidv7 } from "~/lib/domain/ids";
 
 const OWNER_EMAIL = "cyberelias.tk@gmail.com";
@@ -71,16 +71,27 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
     }
   }
 
+  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  const imageUrls: string[] = [];
+  while ((match = imgRegex.exec(html)) !== null) {
+    const src = match[1]?.trim();
+    if (src && !src.includes("logo") && !src.includes("icon") && (src.startsWith("http") || src.startsWith("/"))) {
+      imageUrls.push(src.startsWith("/") ? `https://afkit.ng${src}` : src);
+    }
+  }
+
   // Get default category fallback
   const defaultCat = await db.select({ id: categories.id }).from(categories).limit(1);
   const categoryId = defaultCat[0]?.id ?? null;
 
+  const seenSlugs: string[] = [];
   let syncedCount = 0;
   for (let i = 0; i < Math.min(titles.length, prices.length, 24); i++) {
     const rawName = titles[i]!;
     const basePriceMinor = prices[i]!;
     const markupPriceMinor = Math.round(basePriceMinor * PROFIT_MARKUP_FACTOR);
     const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50);
+    seenSlugs.push(slug);
 
     // Check if product already exists
     const existing = await db
@@ -89,16 +100,19 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
       .where(and(eq(products.storeId, storeId), eq(products.slug, slug)))
       .limit(1);
 
+    let productId: string;
     if (existing[0]) {
+      productId = existing[0].id;
       // Update price / stock
       await db
         .update(products)
         .set({ priceMinor: markupPriceMinor, stockStatus: "in_stock", status: "published" })
-        .where(eq(products.id, existing[0].id));
+        .where(eq(products.id, productId));
     } else {
       // Insert new dropshipped product
+      productId = uuidv7();
       await db.insert(products).values({
-        id: uuidv7(),
+        id: productId,
         storeId,
         name: rawName,
         slug,
@@ -110,8 +124,32 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
         status: "published",
         listingType: "goods",
       });
+
+      const imageUrl = imageUrls[i];
+      if (imageUrl) {
+        await db.insert(productImages).values({
+          id: uuidv7(),
+          productId,
+          r2Key: imageUrl,
+          sortOrder: 0,
+        });
+      }
     }
     syncedCount++;
+  }
+
+  // Mark dropshipped items no longer present on afkit.ng as out_of_stock
+  if (seenSlugs.length > 0) {
+    await db
+      .update(products)
+      .set({ stockStatus: "out_of_stock" })
+      .where(
+        and(
+          eq(products.storeId, storeId),
+          eq(products.description, "Imported verified dropshipping item. Fast delivery guaranteed."),
+          notInArray(products.slug, seenSlugs),
+        ),
+      );
   }
 
   return { synced: syncedCount };
