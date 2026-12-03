@@ -42,6 +42,7 @@ export type PublicProductSummary = {
   priceMinor: number;
   currency: string;
   stockStatus: "in_stock" | "out_of_stock";
+  listingType: "goods" | "service" | "job";
   storeSlug: string;
   storeTitle: string;
   storeCity: string | null;
@@ -70,6 +71,7 @@ const SUMMARY_COLUMNS = {
   priceMinor: products.priceMinor,
   currency: products.currency,
   stockStatus: products.stockStatus,
+  listingType: products.listingType,
   storeSlug: stores.slug,
   storeTitle: stores.title,
   storeCity: stores.city,
@@ -227,6 +229,7 @@ export async function listPublishedProducts(
     priceMinor: r.priceMinor,
     currency: r.currency,
     stockStatus: r.stockStatus,
+    listingType: r.listingType,
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,
     storeCity: r.storeCity,

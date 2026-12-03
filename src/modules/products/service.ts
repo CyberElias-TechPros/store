@@ -122,6 +122,7 @@ export async function createProduct(
     categoryId: input.categoryId ?? null,
     stockStatus: input.stockStatus,
     status: input.status,
+    listingType: input.listingType,
     publishedAt: input.status === "published" ? now : null,
   });
 
@@ -330,6 +331,7 @@ export async function duplicateProduct(
     categoryId: source.categoryId ?? undefined,
     stockStatus: source.stockStatus,
     status: "draft",
+    listingType: source.listingType,
     description: source.description ?? undefined,
     images,
   });

@@ -30,6 +30,7 @@ export type ApiProductCard = {
   /** Server-formatted price, e.g. "₦35,000", for direct display. */
   priceLabel: string;
   stockStatus: "in_stock" | "out_of_stock";
+  listingType: "goods" | "service" | "job";
   image: ApiImageUrls;
   store: {
     slug: string;
@@ -129,6 +130,7 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     currency: product.currency,
     priceLabel: formatMoney(product.priceMinor, product.currency),
     stockStatus: product.stockStatus,
+    listingType: product.listingType,
     image: imageUrls(origin, product.image),
     store: {
       slug: product.storeSlug,

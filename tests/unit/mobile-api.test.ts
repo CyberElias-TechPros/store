@@ -20,6 +20,7 @@ const summary: PublicProductSummary = {
   priceMinor: 3500000,
   currency: "NGN",
   stockStatus: "in_stock",
+  listingType: "goods",
   storeSlug: "mary-fashion",
   storeTitle: "Mary Fashion",
   storeCity: "Lagos",

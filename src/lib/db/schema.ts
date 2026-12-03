@@ -203,6 +203,9 @@ export const products = sqliteTable(
     status: text("status", { enum: ["draft", "published", "hidden"] })
       .notNull()
       .default("draft"),
+    listingType: text("listing_type", { enum: ["goods", "service", "job"] })
+      .notNull()
+      .default("goods"),
     viewCount: integer("view_count").notNull().default(0),
     waClicks: integer("wa_clicks").notNull().default(0),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),

@@ -37,6 +37,7 @@ type SearchRow = {
   price_minor: number;
   currency: string;
   stock_status: "in_stock" | "out_of_stock";
+  listing_type: "goods" | "service" | "job";
   store_slug: string;
   store_title: string;
   store_city: string | null;
@@ -128,7 +129,7 @@ function buildFromWhere(filters: SearchFilters): SQL {
 }
 
 const SELECT_COLUMNS = sql`
-  p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status,
+  p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status, p.listing_type,
   s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
   s.state AS store_state, s.country AS store_country,
   (
@@ -163,6 +164,7 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
       priceMinor: row.price_minor,
       currency: row.currency,
       stockStatus: row.stock_status,
+      listingType: row.listing_type,
       storeSlug: row.store_slug,
       storeTitle: row.store_title,
       storeCity: row.store_city,

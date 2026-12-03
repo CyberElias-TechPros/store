@@ -45,6 +45,7 @@ data class ProductCard(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    val listingType: String = "goods",
     val image: ImageUrls = ImageUrls(),
     val store: StoreRef,
 ) {
@@ -287,6 +288,7 @@ data class ProductInput(
     val categoryId: String? = null,
     val stockStatus: String = "in_stock",
     val status: String = "published",
+    val listingType: String = "goods",
     val description: String? = null,
     val images: List<String> = emptyList(),
 )

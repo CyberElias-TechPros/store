@@ -7,6 +7,7 @@ export const imageBaseKeySchema = z
 
 export const stockStatusSchema = z.enum(["in_stock", "out_of_stock"]);
 export const productStatusSchema = z.enum(["draft", "published", "hidden"]);
+export const listingTypeSchema = z.enum(["goods", "service", "job"]);
 
 export const createProductSchema = z.object({
   name: z.string().trim().min(2).max(200),
@@ -15,6 +16,7 @@ export const createProductSchema = z.object({
   categoryId: z.string().min(1).max(64).optional(),
   stockStatus: stockStatusSchema.default("in_stock"),
   status: productStatusSchema.extract(["draft", "published"]).default("published"),
+  listingType: listingTypeSchema.default("goods"),
   description: z.string().trim().max(4000).optional(),
   images: z.array(imageBaseKeySchema).max(4).default([]),
 });
@@ -27,6 +29,7 @@ export const patchProductSchema = z
     stockStatus: stockStatusSchema,
     // Vendors may publish/unpublish only — "hidden" is moderation-reserved.
     status: productStatusSchema.extract(["draft", "published"]),
+    listingType: listingTypeSchema,
     description: z.string().trim().max(4000).nullable(),
     images: z.array(imageBaseKeySchema).max(4),
   })
