@@ -143,17 +143,86 @@ export function buildSitemapIndex(
  * every render, so crawling them would create an unbounded URL space that also
  * looks like engagement.
  */
+/**
+ * The paths no crawler has business in. `*` gets them, and so does every named
+ * AI agent below — the point of naming an agent is to grant it access to the
+ * catalogue, not to hand it the moderation queue.
+ */
+const PRIVATE_PATHS = ["/dashboard", "/login", "/go/", "/api/", "/healthz"];
+
+/**
+ * Agents that should be allowed to read the marketplace.
+ *
+ * A vendor's entire reason for listing here is to be *found*, and an increasing
+ * share of "is there anywhere I can buy X" is answered by an assistant rather
+ * than a result page. Blocking those agents would hide the catalogue from the
+ * surface that is replacing the search box. The distinction that matters is
+ * **grounding versus training**: reading a product page to answer a shopper is
+ * the same act as a search crawler indexing it; using the catalogue as training
+ * data is a different decision, and the deployed robots.txt already settles that
+ * one — see TRAINING_ONLY_AGENTS.
+ *
+ * Named groups repeat the private paths rather than relying on `*`: a crawler
+ * that matches a user-agent group uses *only* that group, so an agent named here
+ * would otherwise lose every Disallow line and be free to crawl /dashboard.
+ */
+const SEARCH_AND_ANSWER_AGENTS = [
+  "Google-Extended",
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "PerplexityBot",
+  "Perplexity-User",
+  "Claude-User",
+  "Claude-SearchBot",
+  "Applebot-Extended",
+  "DuckAssistBot",
+  "Amazonbot",
+  "cohere-ai",
+];
+
+/**
+ * Training-only agents, deliberately **not** blocked in this file.
+ *
+ * The deployed robots.txt is also edited by Cloudflare's managed robots
+ * (AI Crawl Control), which prepends its own `Disallow: /` blocks for exactly
+ * these agents. Those blocks come *first*, and a crawler obeys the most specific
+ * matching group — so nothing written here can loosen Cloudflare's policy, and
+ * duplicating it would only make the file contradict itself. This list documents
+ * the standing decision: if the Cloudflare toggle is ever turned off, adding
+ * these to a disallowed group is the one change needed to keep training out.
+ */
+export const TRAINING_ONLY_AGENTS = [
+  "GPTBot",
+  "CCBot",
+  "Bytespider",
+  "anthropic-ai",
+  "ClaudeBot",
+  "Meta-ExternalAgent",
+  "MistralAI-Training",
+] as const;
+
+/**
+ * robots.txt.
+ *
+ * `/go/` is blocked deliberately: those URLs mint a fresh token on every render,
+ * so crawling them would create an unbounded URL space that also looks like
+ * engagement. `/api/` and `/dashboard` are blocked because nothing there is a
+ * page: an API response indexed as content is a duplicate of the page that
+ * renders it, only worse.
+ */
 export function buildRobotsTxt(origin: string, sitemapPaths: string[]): string {
+  const privateLines = PRIVATE_PATHS.map((path) => `Disallow: ${path}`);
+  const group = (agent: string) => [`User-agent: ${agent}`, "Allow: /", ...privateLines, ""];
+
   const lines = [
-    "User-agent: *",
-    "Allow: /",
-    "Disallow: /dashboard",
-    "Disallow: /login",
-    "Disallow: /go/",
-    "Disallow: /api/",
-    "Disallow: /healthz",
-    "",
+    ...group("*"),
+    ...group("Googlebot"),
+    ...SEARCH_AND_ANSWER_AGENTS.flatMap(group),
     ...sitemapPaths.map((path) => `Sitemap: ${absoluteUrl(origin, path)}`),
+    "",
+    // Not standard robots.txt, but the convention llms.txt proposes and the
+    // place an agent looks first. Harmless to crawlers that ignore it.
+    `# LLM summary: ${absoluteUrl(origin, "/llms.txt")}`,
     "",
   ];
   return lines.join("\n");

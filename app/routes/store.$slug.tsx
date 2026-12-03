@@ -99,7 +99,7 @@ type LoaderData = Awaited<ReturnType<typeof loader>>;
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData)
     return [{ title: `Store not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
-  const { store, canonical, ogImage } = loaderData;
+  const { store, canonical, ogImage, products } = loaderData;
   const origin = new URL(canonical).origin;
   const title = `${store.title}${store.city ? ` — ${store.city}` : ""} | ${BRAND_NAME}`;
   const description =
@@ -131,6 +131,49 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
           addressCountry: store.country,
           ...(store.postalCode ? { postalCode: store.postalCode } : {}),
         },
+        // Deliberately `priceRange: "₦₦"` rather than a currency range: the
+        // catalogue's own prices are on the product pages, and a fabricated
+        // "₦5,000–₦50,000" would go stale with the vendor's next edit.
+        priceRange: "₦₦",
+        // A WhatsApp shop answers when the vendor does; there are no opening
+        // hours to publish, and inventing 9–5 would be a claim the platform
+        // cannot honour. `contactPoint` is the honest way to say "message them".
+        contactPoint: {
+          "@type": "ContactPoint",
+          contactType: "sales",
+          telephone: store.whatsappE164,
+          availableLanguage: "en",
+        },
+        // The vendor sells through this platform, not independently of it.
+        parentOrganization: { "@type": "Organization", name: BRAND_NAME, url: origin },
+      },
+    },
+    {
+      // The listing grid is a collection: Google reads this for the
+      // "shop by category" style treatment, and it tells an assistant that the
+      // page's items belong to this store rather than the whole marketplace.
+      "script:ld+json": {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+        isPartOf: { "@type": "WebSite", name: BRAND_NAME, url: origin },
+        about: { "@type": "Store", name: store.title, url: canonical },
+        ...(products.length > 0
+          ? {
+              mainEntity: {
+                "@type": "ItemList",
+                numberOfItems: products.length,
+                itemListElement: products.slice(0, 10).map((item, index) => ({
+                  "@type": "ListItem",
+                  position: index + 1,
+                  name: item.name,
+                  url: `${origin}/product/${item.slug}`,
+                })),
+              },
+            }
+          : {}),
       },
     },
     {

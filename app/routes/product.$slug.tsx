@@ -4,7 +4,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
-import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
+import { breadcrumbJsonLd, siteMeta, speakableJsonLd } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatLocation } from "~/lib/location/countries";
@@ -98,6 +98,9 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     priceLabel,
     canonical,
     ogImage,
+    /** Every gallery photo, absolutised — schema.org `Product.image` accepts a
+     *  set, and a rich result with one image is a worse carousel than with four. */
+    imageUrls: product.images.map((key) => `${origin}${variantUrl(key, "medium")}`),
     waHref,
     navigation: await listNavigation(db),
     origin,
@@ -114,7 +117,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData) {
     return [{ title: `Product not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
   }
-  const { product, priceLabel, canonical, ogImage, origin, storeUrl } = loaderData;
+  const { product, priceLabel, canonical, ogImage, imageUrls, origin, storeUrl } = loaderData;
   const title = `${product.name} — ${priceLabel} | ${product.storeTitle}`;
   const description =
     product.description?.trim().slice(0, 155) ||
@@ -143,23 +146,45 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         // manual-action risk.
         sku: product.id,
         description,
-        ...(ogImage ? { image: ogImage } : {}),
+        ...(imageUrls.length > 0 ? { image: imageUrls } : {}),
         brand: { "@type": "Brand", name: product.storeTitle },
         // Real data only: the seller is the store this product belongs to.
         // No aggregateRating/reviews — the marketplace has no review system,
         // and fabricating ratings in markup is a manual-action risk.
         seller: { "@type": "Store", name: product.storeTitle, url: storeUrl },
+        ...(product.categoryName ? { category: product.categoryName } : {}),
         offers: {
           "@type": "Offer",
           url: canonical,
           price: (product.priceMinor / 100).toFixed(2),
           priceCurrency: product.currency,
+          // New goods, for goods listings only: a service or a job is not an
+          // item with a condition, and claiming NewCondition for one is a
+          // misdescription in structured data.
+          ...(product.listingType === "goods"
+            ? { itemCondition: "https://schema.org/NewCondition" }
+            : {}),
           availability:
             product.stockStatus === "in_stock"
               ? "https://schema.org/InStock"
               : "https://schema.org/OutOfStock",
+          // No `priceValidUntil`: prices here have no expiry, and Google treats
+          // a date that passes as a stale-offer signal. Better to omit it than
+          // to invent one and have the rich result drop a live listing.
+          seller: { "@type": "Organization", name: product.storeTitle, url: storeUrl },
         },
       },
+    },
+    {
+      // The heading and the description, read aloud: "Barakuda, eight thousand
+      // seven hundred naira, in stock, from Overfresh seafoodz in Port-Harcourt."
+      // The selectors must match markup that actually exists on the page, or a
+      // voice assistant reads nothing — hence h1 + the details paragraph.
+      "script:ld+json": speakableJsonLd({
+        url: canonical,
+        name: product.name,
+        cssSelectors: ["h1", "[data-speakable]"],
+      }),
     },
     {
       "script:ld+json": breadcrumbJsonLd([
@@ -276,7 +301,14 @@ export default function ProductPage() {
 
           {/* ── Buy box ──────────────────────────────────────── */}
           <div>
-            <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight text-ink sm:text-4xl">
+            {/* `data-speakable` is the selector the JSON-LD references. A
+                speakable block pointing at markup that does not exist reads as
+                silence — the failure is invisible in a browser and total in a
+                voice assistant. */}
+            <h1
+              data-speakable
+              className="font-display text-3xl leading-tight font-extrabold tracking-tight text-ink sm:text-4xl"
+            >
               {product.name}
             </h1>
 
@@ -334,7 +366,11 @@ export default function ProductPage() {
                   </p>
                   <p className="tabular mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
                     <MapPinIcon className="size-3.5" aria-hidden="true" />
-                    {formatLocation({ city: product.storeCity, state: product.storeState, country: product.storeCountry })}
+                    {formatLocation({
+                      city: product.storeCity,
+                      state: product.storeState,
+                      country: product.storeCountry,
+                    })}
                     <span aria-hidden="true">·</span>
                     {storeItemCount} live {storeItemCount === 1 ? "item" : "items"}
                   </p>
