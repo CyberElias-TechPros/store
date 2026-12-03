@@ -34,10 +34,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import android.app.Activity
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import ng.name.bizz.app.ads.AdMobManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.data.api.ProductCard
+import ng.name.bizz.app.data.api.ProductDetailResponse
 import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
@@ -83,14 +86,32 @@ fun ProductDetailScreen(
     val viewModel: ProductDetailViewModel =
         viewModel(factory = viewModelFactory { initializer { ProductDetailViewModel(container, slug) } })
     val context = LocalContext.current
-    LaunchedEffect(slug) {
-        viewModel.load()
-        (context as? Activity)?.let { AdMobManager.maybeShowInterstitial(it) }
-    }
-    val state by viewModel.state.collectAsState()
-    val saved by viewModel.saved.collectAsState()
+    LaunchedEffect(slug) { viewModel.load() }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val saved by viewModel.saved.collectAsStateWithLifecycle()
     val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
     val savedIds = favorites.map { it.id }.toSet()
+
+    /**
+     * The interstitial fires when the shopper *leaves* a product they actually
+     * saw, not while it is still loading.
+     *
+     * It used to be the other way round: the `LaunchedEffect` above kicked off
+     * the load and immediately asked for an interstitial, so one in four product
+     * opens put an ad over a page that had not drawn yet. Google's interstitial
+     * policy names that pattern specifically — do not show an interstitial in
+     * place of content the user requested before the content is displayed — and
+     * it is also the worst moment for the shopper: an ad instead of the thing
+     * they tapped.
+     */
+    val loadedSlug = (state as? UiState.Success<ProductDetailResponse>)?.data?.product?.slug
+    DisposableEffect(loadedSlug) {
+        onDispose {
+            if (loadedSlug != null) {
+                (context as? Activity)?.let { AdMobManager.maybeShowInterstitial(it) }
+            }
+        }
+    }
 
     when (val detail = state) {
         UiState.Loading -> Column(Modifier.fillMaxSize()) {

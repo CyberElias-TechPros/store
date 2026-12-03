@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,7 @@ fun SearchScreen(
 ) {
     val viewModel: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(container) } })
     LaunchedEffect(category, city) { viewModel.applyRoute(category, city) }
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsState(initial = emptyList())
     val savedIds = remember(favorites) { favorites.map { it.id }.toSet() }
     val gridState: LazyGridState = rememberLazyGridState()

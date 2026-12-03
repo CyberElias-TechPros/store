@@ -22,6 +22,14 @@ data class HomeData(
 data class HomeUiState(
     val data: UiState<HomeData> = UiState.Loading,
     val refreshing: Boolean = false,
+    /**
+     * A refresh that failed while content stayed on screen.
+     *
+     * Same reasoning as `LoadViewModel.refreshError`: replacing a readable feed
+     * with an error screen because a pull-to-refresh lost the network is worse
+     * than showing the feed with a line saying it could not be updated.
+     */
+    val refreshError: String? = null,
 )
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
@@ -37,7 +45,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun load(force: Boolean = false) {
         if (!force && loaded) return
         viewModelScope.launch {
-            if (force) _state.update { it.copy(refreshing = true) }
+            val hadContent = _state.value.data is UiState.Success
+            if (force && hadContent) _state.update { it.copy(refreshing = true, refreshError = null) }
             try {
                 val bootstrap = container.api.bootstrap()
                 val latest = container.api.products(ProductQuery(sort = ng.name.bizz.app.data.api.Sort.NEWEST))
@@ -53,7 +62,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     ),
                 )
             } catch (error: Exception) {
-                _state.update { it.copy(data = error.toUiError()) }
+                val uiError = error.toUiError()
+                _state.update {
+                    if (hadContent) it.copy(refreshError = uiError.message)
+                    else it.copy(data = uiError)
+                }
             } finally {
                 _state.update { it.copy(refreshing = false) }
             }
