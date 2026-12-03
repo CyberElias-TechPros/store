@@ -359,7 +359,6 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                         hidden
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         onChange={(e) => {
                           void handleFiles(e.target.files);
                           e.target.value = "";

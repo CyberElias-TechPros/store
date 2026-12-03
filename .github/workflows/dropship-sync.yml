@@ -1,0 +1,23 @@
+name: Dropshipping Sync (Afkit -> Cyber Elias)
+
+on:
+  schedule:
+    # 1:00 AM and 1:00 PM Lagos time (WAT = UTC+1 -> 00:00 and 12:00 UTC)
+    - cron: "0 0,12 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Run Afkit dropshipping sync
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: npx tsx scripts/dropship-sync.ts
