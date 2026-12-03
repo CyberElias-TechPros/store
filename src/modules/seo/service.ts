@@ -44,12 +44,23 @@ export async function listProductEntries(db: Database): Promise<SitemapEntry[]> 
   const rows = await db
     .select({
       slug: products.slug,
-      lastmod: sql<unknown>`coalesce(${products.publishedAt}, ${products.updatedAt})`,
+      // `max`, not `coalesce`: `published_at` is written once, on first
+      // publish, and never again. A vendor who re-prices an item an hour later
+      // bumps `updated_at` only — so coalescing the two (the previous
+      // behaviour) froze every product's `lastmod` at its first publish and
+      // told Google a busy catalogue had not changed.
+      //
+      // `coalesce` inside `max`: SQLite's scalar max() returns NULL when *any*
+      // argument is NULL, and a published row can legitimately have a null
+      // published_at (imported rows predating the column). Those are precisely
+      // the rows with no other freshness signal, so they are the last ones that
+      // should lose their lastmod.
+      lastmod: sql<unknown>`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`,
     })
     .from(products)
     .innerJoin(stores, eq(products.storeId, stores.id))
     .where(sql`${products.status} = 'published' AND ${stores.status} = 'published'`)
-    .orderBy(desc(products.publishedAt))
+    .orderBy(desc(sql`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`))
     .limit(MAX_URLS_PER_SITEMAP);
 
   return rows.map((row) => ({ loc: `/product/${row.slug}`, lastmod: toDate(row.lastmod) }));
@@ -75,7 +86,14 @@ export async function listCityEntries(db: Database): Promise<SitemapEntry[]> {
   }));
 }
 
-/** Newest published timestamp — the sitemap index's own `lastmod`. */
+/**
+ * Newest published product timestamp.
+ *
+ * Kept for callers that only want "when did the catalogue last change"; the
+ * sitemap index uses the per-section dates from `sectionLastModified` instead,
+ * because stamping all four children with the product date told Google that
+ * `/sitemap-stores.xml` had changed every time a vendor edited a price.
+ */
 export async function newestPublishedAt(db: Database): Promise<Date | null> {
   const rows = await db
     .select({ latest: sql<unknown>`max(${products.publishedAt})` })
@@ -83,6 +101,50 @@ export async function newestPublishedAt(db: Database): Promise<Date | null> {
     .where(sql`${products.status} = 'published'`)
     .limit(1);
   return toDate(rows[0]?.latest);
+}
+
+/**
+ * One `lastmod` per child sitemap, from the table behind that child.
+ *
+ * A sitemap index is a claim about *four different files*: Google re-fetches
+ * only the children whose `lastmod` moved. Using one global "newest product"
+ * date for all of them (the previous behaviour) meant every product edit
+ * announced that the cities and stores files had changed too — wasted crawl
+ * budget on the two smallest sections, and no signal at all for a vendor that
+ * edited their store description without touching a product.
+ *
+ * The buckets are read in one round trip; each is a cheap `MAX()` over an
+ * indexed column.
+ */
+export type SitemapSectionDates = {
+  pages: Date | null;
+  products: Date | null;
+  stores: Date | null;
+  cities: Date | null;
+};
+
+export async function sectionLastModified(db: Database): Promise<SitemapSectionDates> {
+  // `pages` carries the homepage, the categories and the policy pages; of those
+  // only the categories move, and only when a product is added to one — so the
+  // newest published product dates that section too.
+  const rows = await db.all<{ products: unknown; stores: unknown }>(sql`SELECT
+      (SELECT max(max(coalesce(published_at, 0), updated_at)) FROM products WHERE status = 'published') AS products,
+      (SELECT max(updated_at) FROM stores WHERE status = 'published') AS stores`);
+  const row = rows[0];
+
+  const productsDate = toDate(row?.products);
+
+  // Cities have no stored timestamp (they are derived from `stores.city`), so
+  // the section's date is the newest store edit — the only write that can add
+  // or remove a city page.
+  const storesDate = toDate(row?.stores);
+
+  return {
+    pages: productsDate,
+    products: productsDate,
+    stores: storesDate,
+    cities: storesDate,
+  };
 }
 
 export function xmlResponse(body: string): Response {
