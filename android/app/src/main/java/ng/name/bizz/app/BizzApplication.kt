@@ -1,8 +1,12 @@
 package ng.name.bizz.app
 
 import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import ng.name.bizz.BuildConfig
 import ng.name.bizz.app.data.api.BizzApi
+import ng.name.bizz.app.data.config.RemoteConfigStore
 import ng.name.bizz.app.data.local.FavoritesStore
 import ng.name.bizz.app.data.session.SessionStore
 import ng.name.bizz.app.data.session.SignInCoordinator
@@ -26,6 +30,16 @@ class AppContainer(private val app: Application) {
     val api by lazy { BizzApi(baseUrl, session) }
     val signIn by lazy { SignInCoordinator(api, session) }
     val network by lazy { NetworkMonitor(app) }
+
+    /**
+     * Process-lifetime scope for work that must outlive a screen: the config
+     * refresh. SupervisorJob so one failure does not cancel the rest; `Main` is
+     * safe because every call inside is a suspend function that switches its own
+     * dispatcher via the API client.
+     */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val remoteConfig by lazy { RemoteConfigStore(app, api, appScope) }
 }
 
 class BizzApplication : Application() {
@@ -37,5 +51,8 @@ class BizzApplication : Application() {
         container = AppContainer(this)
         // Warm the session token so the very first API call already carries it.
         container.session.loadAsync()
+        // Read the cached config, then refresh in the background. Never blocks
+        // the first frame — the UI starts on the values in `RemoteDefaults`.
+        container.remoteConfig.start()
     }
 }

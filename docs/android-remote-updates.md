@@ -12,8 +12,19 @@ get an app removed.
 
 ## The rule that decides everything
 
-**Play policy (Device and Network Abuse):** an app may not update itself by any
-means other than the Play Store. Downloading executable code — a DEX file, a
+**Galaxy Store App Distribution Guide, rule 1.1.8:** *"Apps must not initiate or
+support automatic updates."* Rule 1.2.8 adds that apps offering a download from
+inside the app are not allowed, and 3.2.2 forbids downloading another app by a
+direct method. This is **stricter than Google Play**, not looser — so moving to
+Galaxy Store does not widen what can be pushed remotely, it narrows it.
+
+Worth knowing before planning around it: Galaxy Store enforces this at review,
+with a pre-review of roughly one business day plus a device test of two to four,
+and it reserves the right to suspend an app that later stops complying. There is
+no equivalent of Play's staged-rollout safety net for a rule breach.
+
+**Play policy (Device and Network Abuse), for reference:** an app may not update
+itself by any means other than the Play Store. Downloading executable code — a DEX file, a
 native library, a JS/WebView bundle that drives the UI, a Lua/DSL-interpreted
 screen — and running it to change app behaviour is **prohibited**, with one
 narrow exception: code that runs inside a **WebView**.
@@ -40,14 +51,43 @@ So the honest map of what you can push without a new binary:
 | Legal text (terms, privacy, rules) | **Yes** — and should already be |
 | A whole new screen you just wrote in Compose | **No.** New UI = new binary. |
 | New logic, new API calls, new permissions | **No.** |
+| Self-updating the APK outside the store | **No — explicitly banned (1.1.8).** |
 
 If you want genuinely new *screens* to appear without a release, the only
 compliant route is to render them **server-side and show them in a WebView** —
+and even that must not become a way to download code or replace the app —
 which is exactly what your `product.$slug`, `store.$slug` and legal pages
 already are. That is the honest version of "update pages without rebuilding":
 build the page on the web, have the app open it.
 
 ---
+
+## What is already built (implementation notes)
+
+The recommended option is in the codebase, not just on this page:
+
+- **Server:** `src/modules/config/mobile.ts` builds the document;
+  `src/modules/config/routes.ts` serves it at `GET /api/v1/mobile/config` with
+  `Cache-Control: public, max-age=300, stale-while-revalidate=3600`.
+  `tests/unit/mobile-config.test.ts` covers the shape.
+- **Client:** `data/config/MobileConfig.kt` (DTOs, every field defaulted, plus
+  `RemoteDefaults` = the values baked into the APK), `data/config/RemoteConfigStore.kt`
+  (disk cache via DataStore, background refresh, never blocks first paint),
+  `navigation/RemoteRoute.kt` (closed vocabulary — a config can only pick a
+  destination the app already has), `ui/components/AnnouncementBanner.kt`,
+  `ui/components/UpdateRequired.kt`.
+- **Wiring:** `BizzApplication.onCreate` starts the cache read + refresh;
+  `BizzApp` reads the gate before rendering anything and shows the banner above
+  the nav host.
+- **Configuring it:** set `APP_ANNOUNCEMENT_TEXT` (and optionally
+  `APP_ANNOUNCEMENT_ID`, `APP_ANNOUNCEMENT_ACTION_LABEL`,
+  `APP_ANNOUNCEMENT_ACTION_ROUTE`) or `MIN_APP_VERSION_CODE` /
+  `APP_STORE_URL` as plain vars in `wrangler.toml` or Vercel. Nothing is a
+  secret — the document is public and carries no user data.
+- **`versionCode` is no longer hard-coded:** `-PbizzVersionCode=42
+  -PbizzVersionName=1.4.2`, and `BuildConfig.VERSION_CODE` is exposed for the
+  gate. Previously it was a literal `1`, which would have failed the second
+  Galaxy Store upload.
 
 ## What is hardcoded in the app today
 

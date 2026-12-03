@@ -36,4 +36,20 @@ interface Env {
   TURSO_DATABASE_URL?: string;
   /** Turso auth token paired with `TURSO_DATABASE_URL`. */
   TURSO_AUTH_TOKEN?: string;
+  // --- Remote config (`/api/v1/mobile/config`) -------------------------
+  // All optional. With none set the app uses the copy baked into its
+  // strings.xml and the force-update gate stays disabled (0). These are plain
+  // vars, not secrets — the document is public and carries no user data.
+
+  /** Releases below this versionCode are told to update. 0/unset disables the gate. */
+  MIN_APP_VERSION_CODE?: string;
+  /** A banner across the app. Text is required; the rest is optional. */
+  APP_ANNOUNCEMENT_TEXT?: string;
+  /** Stable id so "dismissed" survives a copy edit. Change it to re-show the banner. */
+  APP_ANNOUNCEMENT_ID?: string;
+  APP_ANNOUNCEMENT_ACTION_LABEL?: string;
+  /** One of: points, search, saved, account, open-store:<slug>. Anything else is dropped. */
+  APP_ANNOUNCEMENT_ACTION_ROUTE?: string;
+  /** Where "update" sends the user. Galaxy Store link. */
+  APP_STORE_URL?: string;
 }

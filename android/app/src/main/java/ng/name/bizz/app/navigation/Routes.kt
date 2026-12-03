@@ -10,6 +10,7 @@ object Routes {
 
     /** The search tab doubles as a category / city listing via optional query args. */
     const val SEARCH = "search?category={category}&city={city}"
+
     fun search(category: String? = null, city: String? = null): String =
         "search?category=${category ?: ""}&city=${city?.let(Uri::encode) ?: ""}"
 
