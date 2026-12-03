@@ -89,6 +89,35 @@ async function toArrayBuffer(value: PutValue): Promise<ArrayBuffer> {
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 
+class R2BufferObject extends FsR2Object {
+  constructor(
+    key: string,
+    private readonly buf: Buffer,
+    etag: string,
+    contentType: string | undefined,
+  ) {
+    super(key, buf.byteLength, etag, new Date(), { contentType }, "");
+  }
+
+  override get body(): ReadableStream {
+    const buf = this.buf;
+    return new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(buf));
+        controller.close();
+      },
+    });
+  }
+
+  override async arrayBuffer(): Promise<ArrayBuffer> {
+    return this.buf.buffer.slice(this.buf.byteOffset, this.buf.byteOffset + this.buf.byteLength);
+  }
+
+  override async text(): Promise<string> {
+    return this.buf.toString("utf8");
+  }
+}
+
 class FsBucket {
   constructor(private readonly root: string) {}
 
