@@ -66,7 +66,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (stores.length > 0) return redirect("/dashboard");
   // Suggestions, not a whitelist: a vendor in a city nobody sells in yet has to
   // be able to type it, and that city page is created by their store existing.
-  return { userId: user.id, cities: (await listCities(db)).map((c) => c.city) };
+  const catRes = await env.DB
+    .prepare("SELECT id, slug, name FROM categories ORDER BY name ASC")
+    .all<Category>();
+  return {
+    userId: user.id,
+    cities: (await listCities(db)).map((c) => c.city),
+    categories: catRes.results ?? [],
+  };
 }
 
 type ApiBody<T> =
@@ -89,12 +96,12 @@ async function postJson<T>(url: string, payload: unknown): Promise<ApiBody<T>> {
 }
 
 export default function Onboarding() {
-  const { cities } = useLoaderData<typeof loader>();
+  const { cities, categories: initialCategories } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const { show } = useToast();
 
   const [step, setStep] = useState(0);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
 
   const [businessName, setBusinessName] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -308,6 +315,7 @@ export default function Onboarding() {
                     required
                     fullWidth
                     autoFocus
+                    slotProps={{ inputLabel: { shrink: true } }}
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     helperText="This is the name buyers see in the chat message, and the one on your shop card. You can change it later; the link follows you."
