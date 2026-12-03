@@ -1,6 +1,6 @@
 import { Form, Link as RouterLink, useLocation } from "react-router";
 import type { Navigation } from "~/modules/storefront/navigation";
-import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
+import { BRAND_NAME } from "~/lib/brand";
 import { POLICY_INDEX } from "~/modules/content/policy-index";
 import { cx } from "~/ui/cx";
 import { TrademarkNotice } from "./SafetyNotice";
@@ -368,12 +368,6 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
             >
               Open your store
             </RouterLink>
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
-            >
-              {SUPPORT_EMAIL}
-            </a>
           </nav>
 
           {/* A marketplace asking strangers to message each other has to be able
