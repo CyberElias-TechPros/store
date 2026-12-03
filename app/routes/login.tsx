@@ -9,7 +9,7 @@ import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
 import { createEmailSender } from "~/modules/auth/mailer";
 import { requestMagicLink } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
-import { getDb } from "~/db/client";
+import { getDb } from "~/lib/db";
 
 export const meta: MetaFunction = () => [
   { title: `Sign in — ${BRAND_NAME}` },
@@ -30,7 +30,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
     return { error: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
   }
   const env = (context as unknown as { env: CloudflareEnvironment }).env;
-  const db = getDb(env.DB);
+  const db = getDb(env);
   const url = new URL(request.url);
   const mailer = createEmailSender(env);
   const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {});
