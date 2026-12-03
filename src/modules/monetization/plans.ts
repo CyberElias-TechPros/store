@@ -19,7 +19,7 @@ export const PLANS: Record<PlanId, PlanSpec> = {
     id: "free",
     name: "Starter",
     priceMonthlyNgnMinor: 0,
-    maxProducts: 7,
+    maxProducts: 15,
     maxVideos: 0,
     verifiedBadge: false,
     prioritySearch: false,

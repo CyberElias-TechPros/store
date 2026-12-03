@@ -4,7 +4,7 @@ import { verifyPaystackSignature } from "~/modules/monetization/paystack";
 
 describe("monetization plans & rewards", () => {
   it("defines free, pro, and business plans with increasing limits", () => {
-    expect(PLANS.free.maxProducts).toBe(7);
+    expect(PLANS.free.maxProducts).toBe(15);
     expect(PLANS.free.maxVideos).toBe(0);
     expect(PLANS.pro.maxProducts).toBe(100);
     expect(PLANS.pro.maxVideos).toBe(2);
