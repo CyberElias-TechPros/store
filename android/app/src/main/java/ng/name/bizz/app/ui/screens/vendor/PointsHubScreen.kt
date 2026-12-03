@@ -109,6 +109,21 @@ class PointsHubViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
+    fun watchBonusAd(activity: android.app.Activity, onAwarded: (Int) -> Unit) {
+        AdMobManager.showRewardedInterstitial(
+            activity,
+            onRewarded = {
+                viewModelScope.launch {
+                    runCatching { container.api.rewardAd(AdMobIds.REWARDED_INTERSTITIAL) }
+                        .onSuccess { res ->
+                            onAwarded(res.awarded)
+                            load()
+                        }
+                }
+            },
+        )
+    }
+
     fun setReferralInput(s: String) {
         _referralInput.value = s
     }

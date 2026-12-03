@@ -455,31 +455,33 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
               {/* Three exits, each labelled with its consequence: a form whose
               buttons all look alike is a form somebody will click twice. */}
               <Stack
-                direction="row"
-                spacing={1.5}
-                sx={{ justifyContent: "flex-end", alignItems: "center" }}
+                direction={{ xs: "column", sm: "row" }}
+                sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", sm: "center" }, gap: 1.5 }}
               >
-                <Typography variant="caption" color="text.secondary" sx={{ mr: "auto" }}>
+                <Typography variant="caption" color="text.secondary">
                   {mode === "create"
                     ? "Publishing is instant and can be undone — you can hide it again any time."
                     : "Changes go live on your public page immediately."}
                 </Typography>
-                {onCancel ? (
-                  <Button variant="text" onClick={onCancel} disabled={submitting}>
-                    Cancel
+                <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end", flexShrink: 0 }}>
+                  {onCancel ? (
+                    <Button variant="text" onClick={onCancel} disabled={submitting} sx={{ whiteSpace: "nowrap" }}>
+                      Cancel
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="contained"
+                    size="large"
+                    disabled={!valid || submitting}
+                    onClick={submit}
+                    sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                    startIcon={
+                      submitting ? <CircularProgress size={16} color="inherit" /> : undefined
+                    }
+                  >
+                    {submitting ? "Saving…" : mode === "create" ? "Publish now" : "Save changes"}
                   </Button>
-                ) : null}
-                <Button
-                  variant="contained"
-                  size="large"
-                  disabled={!valid || submitting}
-                  onClick={submit}
-                  startIcon={
-                    submitting ? <CircularProgress size={16} color="inherit" /> : undefined
-                  }
-                >
-                  {submitting ? "Saving…" : mode === "create" ? "Publish now" : "Save changes"}
-                </Button>
+                </Stack>
               </Stack>
             </Stack>
           </CardContent>

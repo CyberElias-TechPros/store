@@ -33,7 +33,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.app.Activity
 import androidx.compose.runtime.LaunchedEffect
+import ng.name.bizz.app.ads.AdMobManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -80,12 +82,15 @@ fun ProductDetailScreen(
 ) {
     val viewModel: ProductDetailViewModel =
         viewModel(factory = viewModelFactory { initializer { ProductDetailViewModel(container, slug) } })
-    LaunchedEffect(slug) { viewModel.load() }
+    val context = LocalContext.current
+    LaunchedEffect(slug) {
+        viewModel.load()
+        (context as? Activity)?.let { AdMobManager.maybeShowInterstitial(it) }
+    }
     val state by viewModel.state.collectAsState()
     val saved by viewModel.saved.collectAsState()
     val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
     val savedIds = favorites.map { it.id }.toSet()
-    val context = LocalContext.current
 
     when (val detail = state) {
         UiState.Loading -> Column(Modifier.fillMaxSize()) {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.flow.MutableStateFlow
+import ng.name.bizz.app.ads.AdMobManager
 import ng.name.bizz.app.navigation.DeepLink
 
 /**
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AdMobManager.showAppOpen(this)
         handleIntent(intent)
         setContent {
             val deepLink by pendingDeepLink.collectAsState()
