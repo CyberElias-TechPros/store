@@ -1,3 +1,7 @@
+import { count, eq } from "drizzle-orm";
+import type { Database } from "~/lib/db";
+import { products, stores } from "~/lib/db/schema";
+
 export type PlanId = "free" | "pro" | "business";
 
 export interface PlanSpec {
@@ -15,7 +19,7 @@ export const PLANS: Record<PlanId, PlanSpec> = {
     id: "free",
     name: "Starter",
     priceMonthlyNgnMinor: 0,
-    maxProducts: 15,
+    maxProducts: 7,
     maxVideos: 0,
     verifiedBadge: false,
     prioritySearch: false,
@@ -85,37 +89,28 @@ export const POINT_REWARDS = {
 } as const;
 
 export async function checkStorePlanLimits(
-  db: D1Database,
+  db: Database,
   storeId: string,
   opts: { addingProduct?: boolean; addingVideo?: boolean },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const store = await db
-    .prepare("SELECT plan, plan_expires_at FROM stores WHERE id = ?")
-    .bind(storeId)
-    .first<{ plan: string | null; plan_expires_at: string | null }>();
-  const rawPlan = (store?.plan ?? "free") as PlanId;
-  const expired = store?.plan_expires_at ? new Date(store.plan_expires_at).getTime() < Date.now() : false;
+  const storeRow = await db
+    .select({ plan: stores.plan, planExpiresAt: stores.planExpiresAt })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1);
+  const rawPlan = (storeRow[0]?.plan ?? "free") as PlanId;
+  const expired = storeRow[0]?.planExpiresAt
+    ? new Date(storeRow[0].planExpiresAt).getTime() < Date.now()
+    : false;
   const plan = expired ? PLANS.free : (PLANS[rawPlan] ?? PLANS.free);
 
   if (opts.addingProduct && plan.maxProducts !== null) {
-    const row = await db
-      .prepare("SELECT COUNT(*) as cnt FROM products WHERE store_id = ?")
-      .bind(storeId)
-      .first<{ cnt: number }>();
-    if ((row?.cnt ?? 0) >= plan.maxProducts) {
+    const [cnt] = await db
+      .select({ value: count() })
+      .from(products)
+      .where(eq(products.storeId, storeId));
+    if ((cnt?.value ?? 0) >= plan.maxProducts) {
       return { ok: false, error: `${plan.name} plan allows up to ${plan.maxProducts} products. Upgrade to add more.` };
-    }
-  }
-  if (opts.addingVideo) {
-    if (plan.maxVideos <= 0) {
-      return { ok: false, error: `${plan.name} plan does not include video ads. Upgrade to Pro or Business.` };
-    }
-    const row = await db
-      .prepare("SELECT COUNT(*) as cnt FROM products WHERE store_id = ? AND video_key IS NOT NULL")
-      .bind(storeId)
-      .first<{ cnt: number }>();
-    if ((row?.cnt ?? 0) >= plan.maxVideos) {
-      return { ok: false, error: `${plan.name} plan allows up to ${plan.maxVideos} video ads. Upgrade to add more.` };
     }
   }
   return { ok: true };

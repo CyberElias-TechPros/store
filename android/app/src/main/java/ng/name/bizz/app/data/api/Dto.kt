@@ -28,7 +28,13 @@ data class ImageUrls(
 )
 
 @Serializable
-data class StoreRef(val slug: String, val title: String, val city: String? = null)
+data class StoreRef(
+    val slug: String,
+    val title: String,
+    val city: String? = null,
+    val state: String? = null,
+    val country: String? = null,
+)
 
 @Serializable
 data class ProductCard(
@@ -94,8 +100,11 @@ data class StoreDetail(
     val slug: String,
     val title: String,
     val description: String? = null,
+    val address: String? = null,
     val city: String? = null,
+    val state: String? = null,
     val country: String = "NG",
+    val postalCode: String? = null,
     val currency: String = "NGN",
     val whatsappE164: String,
     val logoUrl: String? = null,
@@ -194,8 +203,11 @@ data class VendorStore(
     val id: String,
     val slug: String,
     val title: String,
+    val address: String? = null,
     val city: String? = null,
+    val state: String? = null,
     val country: String = "NG",
+    val postalCode: String? = null,
     val whatsappE164: String,
     val currency: String = "NGN",
     val status: String = "published",
@@ -311,8 +323,12 @@ data class SlugCheck(val available: Boolean, val suggestion: String? = null)
 data class StoreInput(
     val businessName: String,
     val slug: String,
+    val address: String? = null,
     val city: String? = null,
+    val state: String? = null,
     val country: String = "NG",
+    val postalCode: String? = null,
+    val currency: String = "NGN",
     val whatsappE164: String,
     val categoryId: String? = null,
     val description: String? = null,

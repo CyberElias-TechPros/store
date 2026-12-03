@@ -33,10 +33,20 @@ export const users = sqliteTable(
     status: text("status", { enum: ["active", "suspended"] })
       .notNull()
       .default("active"),
+    /** Gamification balance (points). Earned via check-ins, rewarded ads and
+     *  referrals; spent on boosts. See `monetization/points.ts`. */
+    pointsBalance: integer("points_balance").notNull().default(0),
+    /** The user's own shareable referral code (generated on demand). */
+    referralCode: text("referral_code").unique(),
+    /** Set when the user signed up through someone else's code. */
+    referredBy: text("referred_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("users_email_idx").on(t.email)],
+  (t) => [
+    index("users_email_idx").on(t.email),
+    uniqueIndex("idx_users_referral_code").on(t.referralCode),
+  ],
 );
 
 export const userSessions = sqliteTable(
@@ -91,8 +101,11 @@ export const stores = sqliteTable(
     slug: text("slug").notNull().unique(),
     title: text("title").notNull(),
     description: text("description"),
+    address: text("address"),
     city: text("city"),
+    state: text("state"),
     country: text("country").notNull().default("NG"),
+    postalCode: text("postal_code"),
     whatsappE164: text("whatsapp_e164").notNull(),
     logoKey: text("logo_key"),
     currency: text("currency").notNull().default("NGN"),
@@ -116,6 +129,13 @@ export const stores = sqliteTable(
     /** How this store expects to be paid — the sentence the advance-payment
      *  warning tells buyers to compare the chat against. */
     paymentTerms: text("payment_terms"),
+    /** Paid plan tier (`0004_monetization_gamification.sql`). Defaults to the
+     *  free "Starter" tier; see `monetization/plans.ts` for what each allows. */
+    plan: text("plan", { enum: ["free", "pro", "business"] }).notNull().default("free"),
+    /** ISO-8601 UTC. A plan with a past expiry behaves as `free`. */
+    planExpiresAt: text("plan_expires_at"),
+    /** Whether the store shows the verified badge (set on paid plans). */
+    verified: integer("verified", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -303,6 +323,74 @@ export const statsCursors = sqliteTable("stats_cursors", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * A time-boxed paid promotion on a product (featured / city-pin). Written by
+ * `monetization/points.boostProduct` and read by the search ranker, so a
+ * boosted product floats to the top of Home & Search while it is active.
+ * Timestamps are ISO-8601 UTC strings, matching the monetization module.
+ */
+export const productBoosts = sqliteTable(
+  "product_boosts",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    storeId: text("store_id").notNull(),
+    kind: text("kind", { enum: ["featured", "city_pin"] }).notNull().default("featured"),
+    pointsSpent: integer("points_spent").notNull(),
+    startsAt: text("starts_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("idx_product_boosts_active").on(t.productId, t.expiresAt)],
+);
+
+/**
+ * Append-only ledger of every points movement (positive = earned, negative =
+ * spent). The `users.points_balance` column is the running total; this table is
+ * the auditable history.
+ */
+export const pointsLedger = sqliteTable(
+  "points_ledger",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    delta: integer("delta").notNull(),
+    reason: text("reason").notNull(),
+    refId: text("ref_id"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("idx_points_ledger_user").on(t.userId)],
+);
+
+/**
+ * A Paystack-backed purchase (a plan upgrade or a point pack). Created as
+ * `pending`, settled to `succeeded` on verified payment. `metaJson` carries the
+ * pack size / plan tier so settlement knows what to grant.
+ */
+export const paymentTransactions = sqliteTable(
+  "payment_transactions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    storeId: text("store_id"),
+    reference: text("reference").notNull().unique(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull().default("NGN"),
+    kind: text("kind").notNull(),
+    metaJson: text("meta_json").notNull().default("{}"),
+    status: text("status", { enum: ["pending", "succeeded", "failed"] })
+      .notNull()
+      .default("pending"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [index("idx_payment_tx_user").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Merchant = typeof merchants.$inferSelect;
 export type Store = typeof stores.$inferSelect;
@@ -311,3 +399,6 @@ export type Appeal = typeof appeals.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type DailyStat = typeof dailyStats.$inferSelect;
 export type StatsCursor = typeof statsCursors.$inferSelect;
+export type ProductBoost = typeof productBoosts.$inferSelect;
+export type PointsLedger = typeof pointsLedger.$inferSelect;
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;

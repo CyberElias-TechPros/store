@@ -6,6 +6,7 @@ import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
+import { formatLocation } from "~/lib/location/countries";
 import { formatMoney } from "~/lib/domain/money";
 import {
   buildRestockMessage,
@@ -116,20 +117,20 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     {
       "script:ld+json": {
         "@context": "https://schema.org",
-        "@type": "Store",
+        "@type": "LocalBusiness",
         name: store.title,
         description,
         url: canonical,
-        ...(ogImage ? { image: ogImage } : {}),
-        ...(store.city
-          ? {
-              address: {
-                "@type": "PostalAddress",
-                addressLocality: store.city,
-                addressCountry: store.country,
-              },
-            }
-          : {}),
+        telephone: store.whatsappE164,
+        ...(ogImage ? { image: ogImage, logo: ogImage } : {}),
+        address: {
+          "@type": "PostalAddress",
+          ...(store.address ? { streetAddress: store.address } : {}),
+          addressLocality: store.city ?? undefined,
+          addressRegion: store.state ?? undefined,
+          addressCountry: store.country,
+          ...(store.postalCode ? { postalCode: store.postalCode } : {}),
+        },
       },
     },
     {
@@ -188,7 +189,7 @@ export default function StorePage() {
                 <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-ink-2">
                   <span className="inline-flex items-center gap-1.5">
                     <MapPinIcon className="size-3.5 text-green" aria-hidden="true" />
-                    {store.city ?? "Nigeria"}
+                    {formatLocation(store)}
                   </span>
                   <span aria-hidden="true" className="text-line">
                     ·

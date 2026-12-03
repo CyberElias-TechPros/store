@@ -5,7 +5,6 @@ import {
   Outlet,
   redirect,
   useLoaderData,
-  useNavigate,
 } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -90,13 +89,12 @@ const ADMIN_NAV = [
  */
 export default function DashboardLayout() {
   const { user, stores } = useLoaderData<typeof loader>();
-  const navigate = useNavigate();
   const hasStore = stores.length > 0;
   const store = stores[0];
 
   async function logout() {
     await fetch("/api/v1/auth/logout", { method: "POST" });
-    navigate("/login", { replace: true });
+    window.location.href = "/login";
   }
 
   const items = user.role === "admin" ? [...NAV, ...ADMIN_NAV] : hasStore ? NAV : [];

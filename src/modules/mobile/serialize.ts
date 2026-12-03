@@ -31,13 +31,23 @@ export type ApiProductCard = {
   priceLabel: string;
   stockStatus: "in_stock" | "out_of_stock";
   image: ApiImageUrls;
-  store: { slug: string; title: string; city: string | null };
+  store: {
+    slug: string;
+    title: string;
+    city: string | null;
+    state: string | null;
+    country: string;
+  };
 };
 
 export type ApiStoreCard = {
   slug: string;
   title: string;
+  address: string | null;
   city: string | null;
+  state: string | null;
+  country: string;
+  postalCode: string | null;
   logoUrl: string | null;
   productCount: number;
   webUrl: string;
@@ -46,7 +56,6 @@ export type ApiStoreCard = {
 export type ApiStoreDetail = ApiStoreCard & {
   id: string;
   description: string | null;
-  country: string;
   currency: string;
   whatsappE164: string;
   viewCount: number;
@@ -121,7 +130,13 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     priceLabel: formatMoney(product.priceMinor, product.currency),
     stockStatus: product.stockStatus,
     image: imageUrls(origin, product.image),
-    store: { slug: product.storeSlug, title: product.storeTitle, city: product.storeCity },
+    store: {
+      slug: product.storeSlug,
+      title: product.storeTitle,
+      city: product.storeCity,
+      state: product.storeState,
+      country: product.storeCountry,
+    },
   };
 }
 
@@ -135,8 +150,11 @@ export function toStoreDetail(
     slug: store.slug,
     title: store.title,
     description: store.description,
+    address: store.address,
     city: store.city,
+    state: store.state,
     country: store.country,
+    postalCode: store.postalCode,
     currency: store.currency,
     whatsappE164: store.whatsappE164,
     logoUrl: absoluteUrl(origin, store.logoKey ? `/media/${store.logoKey}` : null),
@@ -175,8 +193,11 @@ export function toProductDetail(
           slug: product.storeSlug,
           title: product.storeTitle,
           description: null,
+          address: null,
           city: product.storeCity,
+          state: null,
           country: "NG",
+          postalCode: null,
           currency: product.currency,
           whatsappE164: product.storeWhatsappE164,
           logoUrl: absoluteUrl(

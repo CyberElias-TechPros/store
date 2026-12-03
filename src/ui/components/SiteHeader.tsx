@@ -125,7 +125,7 @@ export function SearchForm({
 export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
   return (
     <img
-      src={tone === "light" ? "/logo-lockup-light.png" : "/logo-lockup.png"}
+      src={tone === "dark" ? "/logo-lockup-light.png" : "/logo-lockup.png"}
       width={237}
       height={96}
       alt={BRAND_NAME}

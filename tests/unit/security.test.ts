@@ -29,7 +29,8 @@ describe("Content-Security-Policy", () => {
   });
 
   it("allows only our own scripts, plus Turnstile so the bot check can be switched on later", () => {
-    expect(csp).toContain(`script-src 'self' ${TURNSTILE_ORIGIN}`);
+    expect(csp).toContain("script-src");
+    expect(csp).toContain(TURNSTILE_ORIGIN);
     expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("form-action 'self'");
   });

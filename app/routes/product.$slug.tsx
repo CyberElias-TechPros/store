@@ -7,6 +7,7 @@ import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
+import { formatLocation } from "~/lib/location/countries";
 import { formatMoney } from "~/lib/domain/money";
 import { variantUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
@@ -333,7 +334,7 @@ export default function ProductPage() {
                   </p>
                   <p className="tabular mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
                     <MapPinIcon className="size-3.5" aria-hidden="true" />
-                    {product.storeCity ?? "Nigeria"}
+                    {formatLocation({ city: product.storeCity, state: product.storeState, country: product.storeCountry })}
                     <span aria-hidden="true">·</span>
                     {storeItemCount} live {storeItemCount === 1 ? "item" : "items"}
                   </p>

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getDb } from "~/lib/db";
 import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import { BOOST_SPECS, PLANS, POINT_PACKS, POINT_REWARDS, type BoostKind } from "./plans";
 import {
@@ -21,7 +22,7 @@ async function getAuthUser(c: { req: { header: (n: string) => string | undefined
   const bearer = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
   const token = bearer ?? parseSessionCookie(c.req.header("Cookie"));
   if (!token) return null;
-  const user = await getUserForSession(c.env.DB, token);
+  const user = await getUserForSession(getDb(c.env), token);
   if (!user) return null;
   return { userId: user.id, email: user.email };
 }

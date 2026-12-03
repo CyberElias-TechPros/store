@@ -77,23 +77,4 @@ export function resendEmailSender(creds: { apiKey: string; from: string }): Emai
   };
 }
 
-export function gmailSmtpSender(creds: { user: string; pass: string; from: string }): EmailSender {
-  return {
-    async send(message) {
-      try {
-        await sendGmail({
-          user: creds.user,
-          pass: creds.pass,
-          from: creds.from,
-          to: message.to,
-          subject: message.subject,
-          text: message.text,
-        });
-        return true;
-      } catch (err) {
-        console.error("Gmail SMTP send failed:", err);
-        return false;
-      }
-    },
-  };
-}
+

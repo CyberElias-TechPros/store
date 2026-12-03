@@ -23,6 +23,8 @@ const summary: PublicProductSummary = {
   storeSlug: "mary-fashion",
   storeTitle: "Mary Fashion",
   storeCity: "Lagos",
+  storeState: "Lagos",
+  storeCountry: "NG",
   image: "products/0199b000-0000-7000-8000-000000000001",
 };
 
@@ -67,7 +69,13 @@ describe("toProductCard", () => {
     expect(card.image.thumb).toBe(
       "https://bizz.name.ng/media/products/0199b000-0000-7000-8000-000000000001-thumb.webp",
     );
-    expect(card.store).toEqual({ slug: "mary-fashion", title: "Mary Fashion", city: "Lagos" });
+    expect(card.store).toEqual({
+      slug: "mary-fashion",
+      title: "Mary Fashion",
+      city: "Lagos",
+      state: "Lagos",
+      country: "NG",
+    });
     expect(card.stockStatus).toBe("in_stock");
   });
 
@@ -94,8 +102,11 @@ describe("toStoreDetail", () => {
       slug: "mary-fashion",
       title: "Mary Fashion",
       description: null,
+      address: null,
       city: "Lagos",
+      state: "Lagos",
       country: "NG",
+      postalCode: null,
       currency: "NGN",
       whatsappE164: "+2348012345678",
       logoKey: "logos/abc.jpg",

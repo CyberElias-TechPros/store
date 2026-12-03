@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -92,7 +95,7 @@ fun BizzApp(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (showBottomBar) {
-                    Column {
+                    Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
                         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -118,7 +121,12 @@ fun BizzApp(
                 }
             },
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(padding),
+            ) {
                 if (!online) OfflineBanner()
                 BizzNavHost(navController = navController, container = container, modifier = Modifier.fillMaxSize())
             }

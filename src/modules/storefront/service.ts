@@ -21,8 +21,11 @@ export type PublicStore = {
   slug: string;
   title: string;
   description: string | null;
+  address: string | null;
   city: string | null;
+  state: string | null;
   country: string;
+  postalCode: string | null;
   currency: string;
   whatsappE164: string;
   logoKey: string | null;
@@ -42,6 +45,8 @@ export type PublicProductSummary = {
   storeSlug: string;
   storeTitle: string;
   storeCity: string | null;
+  storeState: string | null;
+  storeCountry: string;
   image: string | null; // first image base key
 };
 
@@ -68,6 +73,8 @@ const SUMMARY_COLUMNS = {
   storeSlug: stores.slug,
   storeTitle: stores.title,
   storeCity: stores.city,
+  storeState: stores.state,
+  storeCountry: stores.country,
 };
 
 export async function getPublishedStoreBySlug(
@@ -86,8 +93,11 @@ export async function getPublishedStoreBySlug(
     slug: row.slug,
     title: row.title,
     description: row.description,
+    address: row.address,
     city: row.city,
+    state: row.state,
     country: row.country,
+    postalCode: row.postalCode,
     currency: row.currency,
     whatsappE164: row.whatsappE164,
     logoKey: row.logoKey,
@@ -220,6 +230,8 @@ export async function listPublishedProducts(
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,
     storeCity: r.storeCity,
+    storeState: r.storeState,
+    storeCountry: r.storeCountry,
     image: r.firstImage ?? null,
   }));
 }

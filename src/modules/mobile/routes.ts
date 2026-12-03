@@ -193,7 +193,11 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const storeCards: ApiStoreCard[] = stores.map((s) => ({
       slug: s.slug,
       title: s.title,
+      address: null,
       city: city.city,
+      state: null,
+      country: "NG",
+      postalCode: null,
       logoUrl: absoluteUrl(origin, s.logoKey ? `/media/${s.logoKey}` : null),
       productCount: s.productCount,
       webUrl: storeWebUrl(origin, s.slug),

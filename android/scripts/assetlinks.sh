@@ -17,15 +17,27 @@ PACKAGE="ng.name.bizz"
 keystore="${1:-}"
 alias="${2:-}"
 
-if [ -z "$keystore" ] || [ -z "$alias" ]; then
+# Emits the exact format Android's verifier expects (a JSON array of statements).
+emit() {
   cat <<EOF
-{
-  "connection": [],
-  "comment": "Replace SHA256_WITH_COLONS with the release certificate's SHA-256 fingerprint (android/scripts/assetlinks.sh <keystore> <alias>)",
-  "relation": { "delegate_permission/common.handle_all_urls": true },
-  "target": { "namespace": "android_app", "package_name": "${PACKAGE}", "sha256_cert_fingerprints": ["SHA256_WITH_COLONS"] }
-}
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "${PACKAGE}",
+      "sha256_cert_fingerprints": [
+        "$1"
+      ]
+    }
+  }
+]
 EOF
+}
+
+if [ -z "$keystore" ] || [ -z "$alias" ]; then
+  echo "usage: $0 <release-keystore> <alias>   (template below)" >&2
+  emit "SHA256_WITH_COLONS"
   exit 0
 fi
 
@@ -35,11 +47,5 @@ if [ -z "$fingerprint" ]; then
   exit 1
 fi
 
-cat <<EOF
-{
-  "connection": [],
-  "relation": { "delegate_permission/common.handle_all_urls": true },
-  "target": { "namespace": "android_app", "package_name": "${PACKAGE}", "sha256_cert_fingerprints": ["${fingerprint}"] }
-}
-EOF
+emit "$fingerprint"
 echo "Serve this at https://${HOST}/.well-known/assetlinks.json (public/.well-known/assetlinks.json)" >&2

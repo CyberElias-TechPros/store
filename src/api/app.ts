@@ -9,12 +9,14 @@ import { opsRoutes } from "~/modules/ops/routes";
 import { productRoutes } from "~/modules/products/routes";
 import { mobileRoutes } from "~/modules/mobile/routes";
 import { monetizationRoutes } from "~/modules/monetization/routes";
+import { locationsRoutes } from "~/modules/locations/routes";
 
 /** REST API, versioned under /api/v1 (plan §7). */
 export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   .route("/api/v1/auth", authRoutes)
   .route("/api/v1/stores", storeRoutes)
   .route("/api/v1/categories", categoryRoutes)
+  .route("/api/v1/locations", locationsRoutes)
   .route("/api/v1/media", mediaRoutes)
   .route("/api/v1/products", productRoutes)
   // JSON for the native Android app (android/). Public reads + bearer sessions.

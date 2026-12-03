@@ -119,6 +119,8 @@ describe("parseSearchFilters", () => {
       fts: '"ankara"*',
       category: "bags",
       city: "Lagos",
+      state: null,
+      country: null,
       inStockOnly: true,
       minPriceMinor: 100000,
       maxPriceMinor: 5000000,

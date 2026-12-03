@@ -5,6 +5,7 @@ import { ApiError, notFound } from "~/lib/http";
 import { dedupeSlug, slugPrefixRange, slugify } from "~/lib/domain/slug";
 import { uuidv7 } from "~/lib/domain/ids";
 import { canAccessStore } from "~/modules/auth/guards";
+import { checkStorePlanLimits } from "~/modules/monetization/plans";
 import type { CreateProductInput, PatchProductInput } from "./schema";
 
 export type ProductRow = typeof products.$inferSelect;
@@ -94,6 +95,14 @@ export async function createProduct(
   const storeId = await getOwnedStoreIdForUser(db, userId);
   if (!storeId) {
     throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
+  }
+
+  // Enforce the store's paid-plan product cap (free = 7). The limit check is
+  // the single choke point for product creation, so `duplicateProduct` is
+  // covered by the same guard.
+  const limit = await checkStorePlanLimits(db, storeId, { addingProduct: true });
+  if (!limit.ok) {
+    throw new ApiError(409, "PLAN_LIMIT_REACHED", limit.error);
   }
 
   await assertCategoryExists(db, input.categoryId);

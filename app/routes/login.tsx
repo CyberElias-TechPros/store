@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Form, Link as RouterLink, useActionData, useLoaderData } from "react-router";
+import { Form, Link as RouterLink, useActionData, useLoaderData, useNavigation } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { cx } from "~/ui/cx";
-import { useToast } from "~/ui/components/Toast";
 import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
 import { createEmailSender } from "~/modules/auth/mailer";
@@ -36,61 +35,23 @@ export async function action({ request, context }: ActionFunctionArgs) {
   const mailer = createEmailSender(env);
   const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {});
   if (!result.ok) {
-    return { error: result.error };
+    return { error: result.reason === "SEND_FAILED" ? "Failed to send email." : "Sign-in failed." };
   }
   return { sent: true, email: parsed.data.email, devLink: result.devLink ?? null };
 }
 
-type Config = { turnstileSiteKey: string | null; devLinks: boolean };
-
 export default function Login() {
   const { accountDeleted } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
-  const { show } = useToast();
+  const navigation = useNavigation();
+  const sending = navigation.state === "submitting";
   const [email, setEmail] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sentState, setSentState] = useState(false);
-  const [devLinkState, setDevLinkState] = useState<string | null>(null);
-  const [errorState, setErrorState] = useState<string | null>(null);
+  const [retry, setRetry] = useState(false);
 
-  const sent = sentState || Boolean(actionData && "sent" in actionData && actionData.sent);
+  const sent = Boolean(actionData && "sent" in actionData && actionData.sent) && !retry;
   const displayEmail = (actionData && "email" in actionData && actionData.email) || email;
-  const devLink = (actionData && "devLink" in actionData ? actionData.devLink : null) ?? devLinkState;
-  const error = (actionData && "error" in actionData ? actionData.error : null) ?? errorState;
-
-  async function requestLink(event: React.FormEvent) {
-    event.preventDefault();
-    setSending(true);
-    setErrorState(null);
-    try {
-      const configRes = await fetch("/api/v1/auth/config");
-      const config = (await configRes.json()) as { success: true; data: Config };
-      const payload: Record<string, unknown> = { email };
-      // Turnstile widget wiring arrives when the site key is configured (M5).
-      if (config.data.turnstileSiteKey && window.turnstile) {
-        payload.turnstileToken = window.turnstile.getResponse();
-      }
-      const res = await fetch("/api/v1/auth/magic-link", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = (await res.json()) as
-        | { success: true; data: { devLink?: string } }
-        | { success: false; error: { message: string } };
-      if (!body.success) {
-        setErrorState(body.error.message ?? "Could not send the link.");
-        return;
-      }
-      setSentState(true);
-      setDevLinkState(body.data.devLink ?? null);
-      show("Sign-in link sent");
-    } catch {
-      setErrorState("Network error — try again.");
-    } finally {
-      setSending(false);
-    }
-  }
+  const devLink = actionData && "devLink" in actionData ? actionData.devLink : null;
+  const error = actionData && "error" in actionData ? actionData.error : null;
 
   const field =
     "w-full rounded-2xl border border-line bg-card px-4 py-3 text-sm text-ink outline-none " +
@@ -181,7 +142,7 @@ export default function Login() {
 
                 <button
                   type="button"
-                  onClick={() => setSentState(false)}
+                  onClick={() => setRetry(true)}
                   className="press text-sm font-bold text-ink-muted underline-offset-4 hover:text-ink hover:underline"
                 >
                   Use a different email

@@ -19,6 +19,9 @@ import { Link as RouterLink, redirect, useLoaderData, useNavigate } from "react-
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { categories } from "~/lib/db/schema";
+import { asc } from "drizzle-orm";
+import { COUNTRIES } from "~/lib/location/countries";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
 import { slugify } from "~/lib/domain/slug";
@@ -66,13 +69,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (stores.length > 0) return redirect("/dashboard");
   // Suggestions, not a whitelist: a vendor in a city nobody sells in yet has to
   // be able to type it, and that city page is created by their store existing.
-  const catRes = await env.DB
-    .prepare("SELECT id, slug, name FROM categories ORDER BY name ASC")
-    .all<Category>();
+  const categoryRows = await db
+    .select({ id: categories.id, slug: categories.slug, name: categories.name })
+    .from(categories)
+    .orderBy(asc(categories.sortOrder));
   return {
     userId: user.id,
     cities: (await listCities(db)).map((c) => c.city),
-    categories: catRes.results ?? [],
+    categories: categoryRows,
   };
 }
 
@@ -105,7 +109,11 @@ export default function Onboarding() {
 
   const [businessName, setBusinessName] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [country, setCountry] = useState("NG");
+  const [state, setState] = useState("");
   const [city, setCity] = useState("");
+  const [address, setAddress] = useState("");
+  const [postalCode, setPostalCode] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [customSlug, setCustomSlug] = useState<string | null>(null);
   const [slugState, setSlugState] = useState<"idle" | "checking" | "ok" | "taken" | "invalid">(
@@ -220,7 +228,11 @@ export default function Onboarding() {
       const body = await postJson<{ store: { id: string; slug: string } }>("/api/v1/stores", {
         businessName: businessName.trim(),
         slug,
+        country,
+        state: state.trim() || undefined,
         city: city.trim(),
+        address: address.trim() || undefined,
+        postalCode: postalCode.trim() || undefined,
         whatsappE164,
         categoryId,
         ...(logoKey ? { logoKey } : {}),
@@ -352,19 +364,28 @@ export default function Onboarding() {
               ) : (
                 <Stack spacing={2.5}>
                   <TextField
-                    label="WhatsApp number"
+                    select
+                    label="Country"
                     required
                     fullWidth
-                    autoFocus
-                    value={whatsapp}
-                    onChange={(e) => setWhatsapp(e.target.value)}
-                    placeholder="8012345678"
-                    helperText={
-                      whatsappValid
-                        ? `Buyers' chats will open ${whatsappE164} with the item and price already typed.`
-                        : "Nigerian numbers may start with 0 — we convert to international format."
-                    }
-                    error={whatsapp.length > 0 && !whatsappValid}
+                    value={country}
+                    onChange={(e) => {
+                      setCountry(e.target.value);
+                      setState("");
+                    }}
+                  >
+                    {COUNTRIES.map((c) => (
+                      <MenuItem key={c.code} value={c.code}>
+                        {c.flag} {c.name} ({c.currency})
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    label="State / Province"
+                    fullWidth
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                    placeholder="e.g. Lagos, California, Greater London"
                   />
                   <TextField
                     label="City"
@@ -383,6 +404,34 @@ export default function Onboarding() {
                       <option key={c} value={c} />
                     ))}
                   </datalist>
+                  <TextField
+                    label="Street Address (optional)"
+                    fullWidth
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="15 Commerce Street"
+                  />
+                  <TextField
+                    label="Postal Code (optional)"
+                    fullWidth
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
+                    placeholder="100001"
+                  />
+                  <TextField
+                    label="WhatsApp number"
+                    required
+                    fullWidth
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="8012345678"
+                    helperText={
+                      whatsappValid
+                        ? `Buyers' chats will open ${whatsappE164} with the item and price already typed.`
+                        : "Include country code or national number."
+                    }
+                    error={whatsapp.length > 0 && !whatsappValid}
+                  />
                   <TextField
                     label="Your store address"
                     required

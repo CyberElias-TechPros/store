@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.ads.AdBanner
 import ng.name.bizz.R
 import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.ui.components.ChipRow

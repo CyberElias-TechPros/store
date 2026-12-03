@@ -58,6 +58,16 @@ export function parseCityFilter(value: string | null): string | null {
   return city.length > 0 && city.length <= 80 ? city : null;
 }
 
+export function parseStateFilter(value: string | null): string | null {
+  const state = value?.trim() ?? "";
+  return state.length > 0 && state.length <= 80 ? state : null;
+}
+
+export function parseCountryFilter(value: string | null): string | null {
+  const code = value?.trim().toUpperCase() ?? "";
+  return /^[A-Z]{2}$/.test(code) ? code : null;
+}
+
 /** Price bounds arrive in major units (`?min=1000` = ₦1,000) and leave in minor. */
 export function parsePriceBound(value: string | null): number | null {
   const raw = value?.trim() ?? "";
@@ -101,6 +111,8 @@ export type SearchFilters = {
   fts: string | null;
   category: string | null;
   city: string | null;
+  state: string | null;
+  country: string | null;
   inStockOnly: boolean;
   minPriceMinor: number | null;
   maxPriceMinor: number | null;
@@ -125,6 +137,8 @@ export function parseSearchFilters(params: URLSearchParams): SearchFilters {
     fts,
     category: parseCategoryFilter(params.get("category")),
     city: parseCityFilter(params.get("city")),
+    state: parseStateFilter(params.get("state")),
+    country: parseCountryFilter(params.get("country")),
     inStockOnly: inStockRaw === "1" || inStockRaw === "true" || inStockRaw === "on",
     minPriceMinor,
     maxPriceMinor,

@@ -131,9 +131,17 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
               "@type": "WebSite",
               name: BRAND_NAME,
               url: `${loaderData?.origin ?? ""}/`,
-              inLanguage: "en-NG",
-              description: "A permanent, searchable online store for WhatsApp vendors in Nigeria.",
+              inLanguage: "en",
+              description: "Direct-to-vendor global commerce network — search products and connect directly with local vendors via WhatsApp.",
               publisher: { "@type": "Organization", name: BRAND_NAME },
+              potentialAction: {
+                "@type": "SearchAction",
+                target: {
+                  "@type": "EntryPoint",
+                  urlTemplate: `${loaderData?.origin ?? ""}/search?q={search_term_string}`,
+                },
+                "query-input": "required name=search_term_string",
+              },
             },
           },
         ]

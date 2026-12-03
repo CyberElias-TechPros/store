@@ -21,9 +21,13 @@ export type ConfigEnv = {
   TOKEN_SIGNING_KEY?: string;
   /** Public contact address; falls back to the constant in `src/lib/brand.ts`. */
   SUPPORT_EMAIL?: string;
+  GMAIL_SMTP_USER?: string;
+  GMAIL_SMTP_PASS?: string;
+  GMAIL_SMTP_FROM?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   RESEND_FROM?: string;
+  PAYSTACK_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
 };

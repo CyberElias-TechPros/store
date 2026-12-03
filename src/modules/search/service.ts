@@ -40,6 +40,8 @@ type SearchRow = {
   store_slug: string;
   store_title: string;
   store_city: string | null;
+  store_state: string | null;
+  store_country: string;
   image: string | null;
 };
 
@@ -55,6 +57,28 @@ const SORT_SQL: Record<Exclude<SortKey, "relevance">, SQL> = {
  * not ordered arbitrarily between requests. */
 const RELEVANCE_SQL = sql`bm25(products_fts) ASC, p.wa_clicks DESC, p.published_at DESC`;
 
+/**
+ * Active-promotion rank — the *leading* order key so paid boosts and priority
+ * plans float to the top of every sort. A product currently under an active
+ * `product_boosts` row ranks above one that is not; an active boost in a paid
+ * (verified pro/business) store ranks above an active boost in a free store;
+ * everything else sits below. The subquery is bounded (`product_boosts` is
+ * small, and it only runs against the matched rows) so the cost is negligible.
+ * Comparison uses ISO-8601 strings, matching how boosts are written.
+ */
+const BOOST_RANK_SQL = sql`
+  (
+    CASE WHEN EXISTS (
+      SELECT 1 FROM product_boosts AS pb
+      WHERE pb.product_id = p.id
+        AND pb.starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        AND pb.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    ) THEN 1 ELSE 0 END
+  ) * 10 +
+  (
+    CASE WHEN s.plan IN ('pro', 'business') AND s.verified = 1 THEN 1 ELSE 0 END
+  )`;
+
 /** Relevance needs a MATCH to rank against; fall back when there is none. */
 export function effectiveSort(filters: SearchFilters): SortKey {
   if (filters.fts) return filters.sort;
@@ -63,7 +87,9 @@ export function effectiveSort(filters: SearchFilters): SortKey {
 
 function orderClause(filters: SearchFilters): SQL {
   const sort = effectiveSort(filters);
-  return sort === "relevance" ? RELEVANCE_SQL : SORT_SQL[sort];
+  // Boost/priority rank leads every sort; within the same rank the chosen
+  // ordering (relevance/newest/price) decides the tiebreak.
+  return sql`${BOOST_RANK_SQL} ASC, ${sort === "relevance" ? RELEVANCE_SQL : SORT_SQL[sort]}`;
 }
 
 /** Structured filters — identical on both paths, applied to the real columns. */
@@ -72,6 +98,8 @@ function buildConditions(filters: SearchFilters): SQL {
 
   if (filters.category) conditions.push(sql`c.slug = ${filters.category}`);
   if (filters.city) conditions.push(sql`s.city = ${filters.city}`);
+  if (filters.state) conditions.push(sql`s.state = ${filters.state}`);
+  if (filters.country) conditions.push(sql`s.country = ${filters.country}`);
   if (filters.inStockOnly) conditions.push(sql`p.stock_status = 'in_stock'`);
   if (filters.minPriceMinor != null)
     conditions.push(sql`p.price_minor >= ${filters.minPriceMinor}`);
@@ -102,6 +130,7 @@ function buildFromWhere(filters: SearchFilters): SQL {
 const SELECT_COLUMNS = sql`
   p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status,
   s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
+  s.state AS store_state, s.country AS store_country,
   (
     SELECT pi.r2_key FROM product_images AS pi
     WHERE pi.product_id = p.id
@@ -137,6 +166,8 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
       storeSlug: row.store_slug,
       storeTitle: row.store_title,
       storeCity: row.store_city,
+      storeState: row.store_state,
+      storeCountry: row.store_country,
       image: row.image,
     })),
     total,

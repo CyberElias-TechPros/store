@@ -5,9 +5,18 @@
 interface Env {
   /** Signs tracked WhatsApp deep links. Required in production. */
   TOKEN_SIGNING_KEY?: string;
+  GMAIL_SMTP_USER?: string;
+  GMAIL_SMTP_PASS?: string;
+  GMAIL_SMTP_FROM?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   RESEND_FROM?: string;
+  PAYSTACK_SECRET_KEY?: string;
+  R2_ACCOUNT_ID?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  R2_BUCKET_NAME?: string;
+  R2_PUBLIC_URL?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   /** Overrides the public contact address printed on the policy pages. */

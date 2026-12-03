@@ -52,7 +52,12 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    (env.DB as any)?.close?.();
+  } catch {}
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {}
 });
 
 describe("GET /api/v1/mobile/bootstrap", () => {

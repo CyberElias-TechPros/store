@@ -17,8 +17,12 @@ export const slugSchema = z
 export const createStoreSchema = z.object({
   businessName: z.string().trim().min(2).max(100),
   slug: slugSchema,
+  address: z.string().trim().max(300).optional(),
   city: z.string().trim().min(2).max(80).optional(),
+  state: z.string().trim().max(80).optional(),
   country: z.string().trim().length(2).default("NG"),
+  postalCode: z.string().trim().max(20).optional(),
+  currency: z.string().trim().length(3).default("NGN"),
   whatsappE164: e164Schema,
   categoryId: z.string().min(1).max(64).optional(),
   description: z.string().trim().max(1000).optional(),
