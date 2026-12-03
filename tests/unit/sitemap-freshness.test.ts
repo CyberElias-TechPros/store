@@ -1,7 +1,6 @@
 import { createClient } from "@libsql/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { listProductEntries, sectionLastModified } from "~/modules/seo/service";
-import type { Database } from "~/lib/db";
 
 /**
  * These cover the freshness claim a sitemap makes, which is the part Google
@@ -20,21 +19,6 @@ function memoryClient(): ReturnType<typeof createClient> {
 afterEach(() => {
   while (clients.length) clients.pop()?.close();
 });
-
-/** The seo helpers only use `db.select` / `db.all`; the shim provides both. */
-function dbFor(client: ReturnType<typeof createClient>): Database {
-  return {
-    select: () => {
-      throw new Error("unused");
-    },
-    all: async (query: { queryChunks?: unknown[] } & { toString(): string }) => {
-      // Drizzle's `sql` template carries bound params; for these tests the SQL
-      // has no placeholders, so the flattened text is the whole query.
-      void query;
-      return [];
-    },
-  } as unknown as Database;
-}
 
 async function seed(client: ReturnType<typeof createClient>): Promise<void> {
   await client.executeMultiple(`
@@ -64,7 +48,6 @@ describe("product sitemap lastmod", () => {
   it("advances when a vendor re-prices an already-published product", async () => {
     const client = memoryClient();
     await seed(client);
-    expect(dbFor(client)).toBeDefined();
     // The regression: `coalesce(published_at, updated_at)` returned 1000 here,
     // so the date never moved after the first publish.
     const row = await client.execute(
@@ -130,5 +113,18 @@ describe("exports stay usable", () => {
   it("exposes the section mapper the index route relies on", async () => {
     expect(typeof listProductEntries).toBe("function");
     expect(typeof sectionLastModified).toBe("function");
+  });
+});
+
+describe("empty sections", () => {
+  it("answers 404 rather than an empty urlset, which Search Console rejects", async () => {
+    const { emptySitemapResponse } = await import("~/modules/seo/service");
+    const res = emptySitemapResponse();
+    // A 200 with a bare <urlset> is the failure mode Google reports as
+    // "1 error / 0 discovered URLs". 404 says "nothing here yet" in a way that
+    // is re-fetched instead of lingering as an error.
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(res.headers.get("cache-control")).toBe("no-store");
   });
 });

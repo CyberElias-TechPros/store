@@ -83,10 +83,16 @@ describe("buildUrlSet", () => {
     );
   });
 
-  it("handles an empty catalogue without producing a malformed document", () => {
+  it("produces a well-formed but invalid document for an empty catalogue", () => {
+    // Well-formed XML, but *not* a valid sitemap: the schema requires at least
+    // one <url>, and Search Console reports an empty <urlset> as "1 error,
+    // 0 discovered URLs" rather than as an empty success. That is why the
+    // routes answer 404 (see emptySitemapResponse) instead of calling this with
+    // no entries — the assertion documents the reason, not a desired outcome.
     const xml = buildUrlSet(ORIGIN, []);
     expect(xml).toContain("<urlset");
     expect(xml).toContain("</urlset>");
+    expect(xml).not.toContain("<url>");
   });
 });
 

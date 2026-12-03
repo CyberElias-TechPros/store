@@ -147,6 +147,32 @@ export async function sectionLastModified(db: Database): Promise<SitemapSectionD
   };
 }
 
+/**
+ * A `<urlset>` with no `<url>` children is *invalid* under the sitemap schema,
+ * and Search Console reports it as an error with zero discovered URLs — not as
+ * an empty-but-fine sitemap. That is what happened here: on the first read of
+ * this deployment `sitemap-pages.xml` had static URLs and reported success,
+ * while products, stores and cities were empty and each reported the same one
+ * error.
+ *
+ * Empty sections will happen again — a fresh database, every listing hidden
+ * during a moderation sweep, a new market before its first vendor. Rather than
+ * emit a document that is guaranteed to fail, answer 404 so the crawler is told
+ * plainly "there is nothing here yet" and leaves the error state behind. The
+ * index deliberately keeps listing the child: a 404 child is re-fetched, and
+ * the section starts contributing the moment it has a row.
+ */
+export function emptySitemapResponse(): Response {
+  return new Response("This sitemap has no URLs yet.\n", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      // Never cached: the whole point is that the next crawl sees the change.
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 export function xmlResponse(body: string): Response {
   return new Response(body, {
     headers: {
