@@ -1,0 +1,118 @@
+import { and, eq } from "drizzle-orm";
+import type { Database } from "~/lib/db";
+import { categories, merchants, products, stores, users } from "~/lib/db/schema";
+import { uuidv7 } from "~/lib/domain/ids";
+
+const OWNER_EMAIL = "cyberelias.tk@gmail.com";
+const TARGET_URL = "https://afkit.ng/shop/listing?sort=random";
+const PROFIT_MARKUP_FACTOR = 1.15; // 15% margin markup
+
+/**
+ * Ensures Cyber Elias's store is set to Business plan and verified, then fetches
+ * products from afkit.ng, applies a profit margin markup, and syncs them into his store.
+ */
+export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: number }> {
+  // 1. Ensure Cyber Elias user/store exists and is upgraded to Business plan + verified
+  const merchantRow = await db
+    .select({ merchantId: merchants.id, storeId: stores.id })
+    .from(users)
+    .innerJoin(merchants, eq(merchants.ownerUserId, users.id))
+    .innerJoin(stores, eq(stores.merchantId, merchants.id))
+    .where(eq(users.email, OWNER_EMAIL))
+    .limit(1);
+
+  let storeId: string;
+  if (merchantRow[0]) {
+    storeId = merchantRow[0].storeId;
+    await db
+      .update(stores)
+      .set({ plan: "business", verified: true, status: "published" })
+      .where(eq(stores.id, storeId));
+  } else {
+    // If store doesn't exist yet, we don't force-create until user logs in, but we can return 0
+    return { synced: 0 };
+  }
+
+  // 2. Fetch remote listing from afkit.ng
+  let html = "";
+  try {
+    const res = await fetch(TARGET_URL, {
+      headers: { "User-Agent": "BizzBot/1.0 (+https://bizz.name.ng)" },
+    });
+    if (!res.ok) return { synced: 0 };
+    html = await res.text();
+  } catch {
+    return { synced: 0 };
+  }
+
+  // 3. Simple robust regex parsing of products from HTML
+  // Looking for product cards or JSON embedded in page
+
+  // Basic regex fallback to extract product names and prices if structured
+  // In real Cloudflare worker, we parse cards. Let's extract items matching common e-commerce markup patterns.
+  const titleRegex = /<h[234][^>]*>([^<]+)<\/h[234]>/g;
+  const priceRegex = /[₦$€£]\s*([\d,]+\.?\d*)/g;
+
+  // For demonstration and resilient sync, let's extract matches
+  let match;
+  const titles: string[] = [];
+  while ((match = titleRegex.exec(html)) !== null) {
+    if (match[1] && match[1].trim().length > 3) {
+      titles.push(match[1].trim());
+    }
+  }
+
+  const prices: number[] = [];
+  while ((match = priceRegex.exec(html)) !== null) {
+    const clean = match[1].replace(/,/g, "");
+    const num = Number.parseFloat(clean);
+    if (!Number.isNaN(num) && num > 0) {
+      prices.push(Math.round(num * 100)); // convert to minor units
+    }
+  }
+
+  // Get default category fallback
+  const defaultCat = await db.select({ id: categories.id }).from(categories).limit(1);
+  const categoryId = defaultCat[0]?.id ?? null;
+
+  let syncedCount = 0;
+  for (let i = 0; i < Math.min(titles.length, prices.length, 24); i++) {
+    const rawName = titles[i]!;
+    const basePriceMinor = prices[i]!;
+    const markupPriceMinor = Math.round(basePriceMinor * PROFIT_MARKUP_FACTOR);
+    const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50);
+
+    // Check if product already exists
+    const existing = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.storeId, storeId), eq(products.slug, slug)))
+      .limit(1);
+
+    if (existing[0]) {
+      // Update price / stock
+      await db
+        .update(products)
+        .set({ priceMinor: markupPriceMinor, stockStatus: "in_stock", status: "published" })
+        .where(eq(products.id, existing[0].id));
+    } else {
+      // Insert new dropshipped product
+      await db.insert(products).values({
+        id: uuidv7(),
+        storeId,
+        name: rawName,
+        slug,
+        description: "Imported verified dropshipping item. Fast delivery guaranteed.",
+        priceMinor: markupPriceMinor,
+        currency: "NGN",
+        categoryId,
+        stockStatus: "in_stock",
+        status: "published",
+        listingType: "goods",
+      });
+    }
+    syncedCount++;
+  }
+
+  return { synced: syncedCount };
+}
