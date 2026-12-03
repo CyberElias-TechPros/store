@@ -7,12 +7,30 @@
  * in it.
  */
 
+/**
+ * An image as the sitemaps image extension describes it.
+ *
+ * `loc` must be the image file itself, not the page that shows it — a crawler
+ * that has to guess which `<img>` a title belongs to drops the entry. `title`
+ * and `caption` are what Image Search actually displays under the thumbnail, so
+ * they are the vendor-written product name and description, not a filename.
+ */
+export type SitemapImage = {
+  loc: string;
+  title?: string | null;
+  caption?: string | null;
+  /** Absolute or root-relative; both are turned into absolute URLs. */
+  license?: string | null;
+};
+
 export type SitemapUrl = {
   loc: string;
   /** Rendered as `YYYY-MM-DD`; time-of-day is noise for crawlers. */
   lastmod?: Date | string | number | null;
   changefreq?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
   priority?: number;
+  /** Emitted inside the `image:image` extension (an image sitemap). */
+  images?: SitemapImage[];
 };
 
 const XML_ESCAPES: Record<string, string> = {
@@ -40,12 +58,51 @@ export function sitemapDay(value: Date | string | number | null | undefined): st
 
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>';
 
-/** Absolute https URLs only — a relative `<loc>` is ignored by crawlers. */
+/**
+ * The image extension's own namespace. Declared on `<urlset>` only when at least
+ * one entry has images: an unused namespace declaration is harmless but it makes
+ * a hand-checked file noisier than it needs to be.
+ */
+const IMAGE_NAMESPACE = "http://www.google.com/schemas/sitemap-image/1.1";
+
+/**
+ * Absolute https URLs only — a relative `<loc>` is ignored by crawlers.
+ *
+ * An already-absolute URL is passed through untouched. That matters for images
+ * specifically: a dropshipped listing stores the supplier's own CDN URL, and
+ * prefixing it with our origin (`https://bizz.name.ng/https://supplier/…`)
+ * produces a URL that 404s, which is worse than omitting the entry — it teaches
+ * the crawler that this sitemap's images are broken.
+ */
 function absoluteUrl(origin: string, path: string): string {
-  return `${origin.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = origin.replace(/\/$/, "");
+  // Protocol-relative (`//cdn/…`) keeps its host; only the path form needs the
+  // leading slash added.
+  if (path.startsWith("//")) return `${new URL(origin).protocol}${path}`;
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+function buildImage(image: SitemapImage, origin: string): string {
+  const lines = [`      <image:loc>${escapeXml(absoluteUrl(origin, image.loc))}</image:loc>`];
+  // Title and caption are optional in the schema but they are the whole point of
+  // the extension for a marketplace: they are what the Image Search result shows.
+  if (image.title?.trim()) {
+    lines.push(`      <image:title>${escapeXml(image.title.trim())}</image:title>`);
+  }
+  if (image.caption?.trim()) {
+    lines.push(`      <image:caption>${escapeXml(image.caption.trim())}</image:caption>`);
+  }
+  if (image.license?.trim()) {
+    lines.push(
+      `      <image:license>${escapeXml(absoluteUrl(origin, image.license))}</image:license>`,
+    );
+  }
+  return `    <image:image>\n${lines.join("\n")}\n    </image:image>`;
 }
 
 export function buildUrlSet(origin: string, urls: SitemapUrl[]): string {
+  const hasImages = urls.some((url) => url.images && url.images.length > 0);
   const body = urls
     .map((url) => {
       const lines = [`    <loc>${escapeXml(absoluteUrl(origin, url.loc))}</loc>`];
@@ -53,11 +110,16 @@ export function buildUrlSet(origin: string, urls: SitemapUrl[]): string {
       if (lastmod) lines.push(`    <lastmod>${lastmod}</lastmod>`);
       if (url.changefreq) lines.push(`    <changefreq>${url.changefreq}</changefreq>`);
       if (url.priority != null) lines.push(`    <priority>${url.priority.toFixed(1)}</priority>`);
+      for (const image of url.images ?? []) lines.push(buildImage(image, origin));
       return `  <url>\n${lines.join("\n")}\n  </url>`;
     })
     .join("\n");
 
-  return `${XML_DECLARATION}\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
+  const xmlns = hasImages
+    ? `xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="${IMAGE_NAMESPACE}"`
+    : `xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"`;
+
+  return `${XML_DECLARATION}\n<urlset ${xmlns}>\n${body}\n</urlset>\n`;
 }
 
 export function buildSitemapIndex(

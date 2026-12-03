@@ -1,7 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { categories, products, stores } from "~/lib/db/schema";
+import { categories, productImages, products, stores } from "~/lib/db/schema";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
+import { variantUrl } from "~/modules/products/images";
 import { buildRobotsTxt } from "./sitemap";
 
 /**
@@ -20,12 +21,24 @@ export const CHILD_SITEMAPS = [
   "/sitemap-products.xml",
   "/sitemap-stores.xml",
   "/sitemap-cities.xml",
+  // Image Search needs its own document: Google does not infer image entries
+  // from a plain URL sitemap, so without this file the product photography on a
+  // marketplace is invisible to image search even when the pages rank.
+  "/sitemap-images.xml",
 ] as const;
 
 export const SITEMAP_PATHS: string[] = [SITEMAP_INDEX_PATH, ...CHILD_SITEMAPS];
 
 /** Protocol limit is 50,000 URLs; leave headroom for the XML overhead. */
 export const MAX_URLS_PER_SITEMAP = 45_000;
+
+/**
+ * The image sitemap caps *rows*, not images: one left-joined row is one image,
+ * and a vendor may upload four per product. 50,000 images in one file is inside
+ * the protocol limit; the smaller constant keeps the file a sane download for
+ * a crawler on a metered link.
+ */
+export const MAX_IMAGE_ROWS = 40_000;
 
 export type SitemapEntry = { loc: string; lastmod: Date | null };
 
@@ -64,6 +77,86 @@ export async function listProductEntries(db: Database): Promise<SitemapEntry[]> 
     .limit(MAX_URLS_PER_SITEMAP);
 
   return rows.map((row) => ({ loc: `/product/${row.slug}`, lastmod: toDate(row.lastmod) }));
+}
+
+/** A product page plus the images shown on it. */
+export type ProductImageEntry = SitemapEntry & {
+  name: string;
+  description: string | null;
+  images: Array<{ loc: string; title: string; caption: string }>;
+};
+
+/**
+ * Product pages with their image sets, for the image sitemap.
+ *
+ * The `medium` variant is the one advertised, not `large`: Image Search
+ * renders a thumbnail and Google's guidance is to list a URL that is
+ * representative, not maximal — sending 1400w files for a 300px result is
+ * bandwidth the vendor pays for and nobody sees. `thumb` is too small for the
+ * "view image" click-through.
+ *
+ * One round trip for both tables. Two queries (products, then images filtered
+ * by the collected ids) would be the obvious shape, but `db.batch` is not
+ * available on every driver here and a per-product query inside the map is the
+ * N+1 the Turso shim's own comment warns about — this is a full-table scan of
+ * a page of 45k rows either way, so a single LEFT JOIN is both simpler and
+ * cheaper on a remote libSQL connection.
+ */
+export async function listProductImageEntries(db: Database): Promise<ProductImageEntry[]> {
+  const rows = await db
+    .select({
+      slug: products.slug,
+      name: products.name,
+      description: products.description,
+      lastmod: sql<unknown>`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`,
+      imageKey: productImages.r2Key,
+      sortOrder: productImages.sortOrder,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .leftJoin(productImages, eq(productImages.productId, products.id))
+    .where(sql`${products.status} = 'published' AND ${stores.status} = 'published'`)
+    .groupBy(products.id, productImages.r2Key, productImages.sortOrder)
+    .orderBy(desc(sql`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`))
+    .limit(MAX_IMAGE_ROWS);
+
+  // Collapse the join back into one entry per product, keeping image order.
+  const byProduct = new Map<string, ProductImageEntry>();
+  for (const row of rows) {
+    let entry = byProduct.get(row.slug);
+    if (!entry) {
+      entry = {
+        loc: `/product/${row.slug}`,
+        lastmod: toDate(row.lastmod),
+        name: row.name,
+        description: row.description,
+        images: [],
+      };
+      byProduct.set(row.slug, entry);
+    }
+    if (!row.imageKey) continue;
+
+    // A `products/...` key is a base key with three variants (see
+    // modules/products/images.ts); a dropshipped row stores a full remote URL
+    // instead. Both are legitimate `<image:loc>` values — the extension allows
+    // any crawlable URL — so only local keys get the variant suffix.
+    const loc = row.imageKey.startsWith("http") ? row.imageKey : variantUrl(row.imageKey, "medium");
+
+    entry.images.push({
+      loc,
+      title: row.name,
+      caption: imageCaption(row.name, row.description),
+    });
+  }
+
+  return [...byProduct.values()];
+}
+
+/** Google truncates around 2,048 characters; a readable sentence beats a dump. */
+function imageCaption(name: string, description: string | null): string {
+  const detail = description?.replace(/\s+/g, " ").trim();
+  if (!detail) return `${name} — available on Bizz`;
+  return detail.length > 300 ? `${detail.slice(0, 297).trimEnd()}…` : detail;
 }
 
 export async function listStoreEntries(db: Database): Promise<SitemapEntry[]> {
@@ -121,15 +214,18 @@ export type SitemapSectionDates = {
   products: Date | null;
   stores: Date | null;
   cities: Date | null;
+  images: Date | null;
 };
 
 export async function sectionLastModified(db: Database): Promise<SitemapSectionDates> {
   // `pages` carries the homepage, the categories and the policy pages; of those
   // only the categories move, and only when a product is added to one — so the
   // newest published product dates that section too.
-  const rows = await db.all<{ products: unknown; stores: unknown }>(sql`SELECT
+  const rows = await db.all<{ products: unknown; stores: unknown; images: unknown }>(sql`SELECT
       (SELECT max(max(coalesce(published_at, 0), updated_at)) FROM products WHERE status = 'published') AS products,
-      (SELECT max(updated_at) FROM stores WHERE status = 'published') AS stores`);
+      (SELECT max(updated_at) FROM stores WHERE status = 'published') AS stores,
+      (SELECT max(pi.created_at) FROM product_images pi
+        INNER JOIN products p ON p.id = pi.product_id AND p.status = 'published') AS images`);
   const row = rows[0];
 
   const productsDate = toDate(row?.products);
@@ -144,6 +240,10 @@ export async function sectionLastModified(db: Database): Promise<SitemapSectionD
     products: productsDate,
     stores: storesDate,
     cities: storesDate,
+    // A new photo is the only write that changes this file's contents, so its
+    // own upload timestamp is the honest date — not the product's edit date,
+    // which moves for price and stock changes that add no image.
+    images: toDate(row?.images),
   };
 }
 

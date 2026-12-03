@@ -25,13 +25,18 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
         loc,
         // Child file names are fixed, so switch on the file rather than on
         // order — reordering CHILD_SITEMAPS must not silently mislabel a date.
-        lastmod: loc.includes("products")
-          ? dates.products
-          : loc.includes("stores")
-            ? dates.stores
-            : loc.includes("cities")
-              ? dates.cities
-              : dates.pages,
+        // `images` is tested before `products` because both appear in
+        // "/sitemap-images.xml" vs "/sitemap-products.xml" — neither contains
+        // the other's name, but keeping the image check first documents that.
+        lastmod: loc.includes("images")
+          ? dates.images
+          : loc.includes("products")
+            ? dates.products
+            : loc.includes("stores")
+              ? dates.stores
+              : loc.includes("cities")
+                ? dates.cities
+                : dates.pages,
       })),
     ),
   );
