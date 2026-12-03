@@ -315,6 +315,7 @@ export default function Onboarding() {
                     required
                     fullWidth
                     autoFocus
+                    slotProps={{ inputLabel: { shrink: true } }}
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     helperText="This is the name buyers see in the chat message, and the one on your shop card. You can change it later; the link follows you."
