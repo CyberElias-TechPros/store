@@ -131,7 +131,9 @@ export const stores = sqliteTable(
     paymentTerms: text("payment_terms"),
     /** Paid plan tier (`0004_monetization_gamification.sql`). Defaults to the
      *  free "Starter" tier; see `monetization/plans.ts` for what each allows. */
-    plan: text("plan", { enum: ["free", "pro", "business"] }).notNull().default("free"),
+    plan: text("plan", { enum: ["free", "pro", "business"] })
+      .notNull()
+      .default("free"),
     /** ISO-8601 UTC. A plan with a past expiry behaves as `free`. */
     planExpiresAt: text("plan_expires_at"),
     /** Whether the store shows the verified badge (set on paid plans). */
@@ -237,6 +239,43 @@ export const productImages = sqliteTable(
   (t) => [index("product_images_product_idx").on(t.productId)],
 );
 
+/**
+ * A variation of a product: one purchasable combination of its option axes.
+ *
+ * See `migrations/0007_variants_and_reviews.sql` for why this is a row under a
+ * product rather than forty near-duplicate products. `options` is ordered —
+ * `[{name:"Size",value:"XL"},{name:"Colour",value:"Indigo"}]` — because the
+ * order is what the shopper reads back.
+ */
+export type VariantOption = { name: string; value: string };
+
+export const productVariants = sqliteTable(
+  "product_variants",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    /** Vendor's own handle for the combination; unique within the product. */
+    sku: text("sku"),
+    /** JSON array of `VariantOption`. Parsed by `modules/products/variants.ts`. */
+    optionsJson: text("options_json").notNull().default("[]"),
+    /** Null means "the parent product's price" — the common colour-only case. */
+    priceMinor: integer("price_minor"),
+    stockStatus: text("stock_status", { enum: ["in_stock", "out_of_stock"] })
+      .notNull()
+      .default("in_stock"),
+    imageId: text("image_id").references(() => productImages.id, { onDelete: "set null" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("product_variants_product_idx").on(t.productId, t.sortOrder),
+    uniqueIndex("product_variants_product_sku_uq").on(t.productId, t.sku),
+  ],
+);
+
 export const enquiries = sqliteTable(
   "enquiries",
   {
@@ -252,6 +291,68 @@ export const enquiries = sqliteTable(
     index("enquiries_store_idx").on(t.storeId),
   ],
 );
+
+/**
+ * A buyer's review of a product.
+ *
+ * `status` starts `pending`: nothing a stranger writes reaches a storefront
+ * until someone approves it. `enquiryId` is the optional proof that this person
+ * really opened the chat for this item — the strongest evidence the platform can
+ * have without holding the money, which it deliberately does not.
+ */
+export const productReviews = sqliteTable(
+  "product_reviews",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    enquiryId: text("enquiry_id").references(() => enquiries.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    rating: integer("rating").notNull(),
+    title: text("title"),
+    body: text("body"),
+    status: text("status", { enum: ["pending", "published", "rejected", "hidden"] })
+      .notNull()
+      .default("pending"),
+    moderatedByUserId: text("moderated_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    moderationNote: text("moderation_note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("product_reviews_product_idx").on(t.productId, t.status),
+    index("product_reviews_store_idx").on(t.storeId, t.status),
+    index("product_reviews_status_idx").on(t.status, t.createdAt),
+  ],
+);
+
+/**
+ * Denormalised rating per product, recomputed on every moderation decision.
+ *
+ * `rating_sum` rather than only an average, because rounding an average and then
+ * averaging again is how a "4.5" becomes a "4.4". The storefront divides when it
+ * renders; nothing mutates this except `recomputeRatingSummary`.
+ *
+ * A product with no row here has no published reviews — callers render no stars
+ * rather than five empty ones.
+ */
+export const productRatingSummary = sqliteTable("product_rating_summary", {
+  productId: text("product_id")
+    .primaryKey()
+    .references(() => products.id, { onDelete: "cascade" }),
+  ratingCount: integer("rating_count").notNull().default(0),
+  ratingSum: integer("rating_sum").notNull().default(0),
+  /** Reviews a vendor hid after publication — shown on the storefront. */
+  hiddenCount: integer("hidden_count").notNull().default(0),
+  updatedAt: updatedAt(),
+});
 
 export const reports = sqliteTable(
   "reports",
@@ -340,7 +441,9 @@ export const productBoosts = sqliteTable(
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
     storeId: text("store_id").notNull(),
-    kind: text("kind", { enum: ["featured", "city_pin"] }).notNull().default("featured"),
+    kind: text("kind", { enum: ["featured", "city_pin"] })
+      .notNull()
+      .default("featured"),
     pointsSpent: integer("points_spent").notNull(),
     startsAt: text("starts_at").notNull(),
     expiresAt: text("expires_at").notNull(),

@@ -1,5 +1,6 @@
 import { PLANS, POINT_PACKS, type PlanId } from "./plans";
 import { awardPoints } from "./points";
+import { timingSafeEqualHex } from "~/lib/crypto";
 
 function randomId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -126,5 +127,8 @@ export async function verifyPaystackSignature(
   const hex = Array.from(new Uint8Array(sigBuf))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-  return hex === signature.toLowerCase();
+  // Constant-effort comparison: webhook signatures are attacker-supplied, and a
+  // short-circuiting `===` leaks, character by character, how much of a guess
+  // was correct. See `timingSafeEqualHex`.
+  return timingSafeEqualHex(hex, signature.toLowerCase());
 }

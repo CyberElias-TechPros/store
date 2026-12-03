@@ -1,0 +1,243 @@
+# App audit — December 2026
+
+A full read of the codebase against the lenses in the agent-skill collections the
+user supplied (vibe-coding review checklists, security and correctness skills),
+plus new features shipped from the findings. Everything marked **Fixed** is in
+this branch; everything marked **Needs you** is an account-level or policy action
+that cannot be done from the repository.
+
+The audit looked at eight areas: money paths, concurrency, authorization,
+input/output safety, the storefront's public surface, SEO/AI-readiness,
+accessibility and the mobile shell. Findings are ordered by how much they would
+have cost if left alone.
+
+---
+
+## Critical — fixed here
+
+### 1. Every product boost threw a database error — boosts have never worked
+
+`boostProduct` joined `stores` on `s.user_id`. There is no such column: store
+ownership is `stores.merchant_id → merchants.owner_user_id`. Every call to the
+boost endpoint failed with `SQLITE_ERROR: no such column: s.user_id`, which means
+the paid boost feature could not have succeeded once since it was built.
+
+Reproduced against a real SQLite database before the fix, and the corrected join
+is exercised after it.
+
+**Fixed.** Join now goes through `merchants.owner_user_id`, matching
+`listStoresForUser` and every other ownership check in the codebase.
+
+```ts
+// before — throws on every call
+.innerJoin(stores, eq(products.storeId, stores.id))
+.where(and(eq(stores.userId, userId), ...))
+```
+
+### 2. Daily check-in paid 10 points per concurrent tap
+
+`claimDailyCheckin` read the ledger, decided the user had not claimed today, then
+wrote. Three taps in parallel — or one impatient double-tap on a slow connection
+— produced three ledger rows and 30 points against a 10-point reward.
+
+Proven with three concurrent claims against a real database before the fix, and
+with four after it: one winner, three blocked, ten points.
+
+**Fixed three ways, because one was not enough:**
+
+1. The award is now gated on the write (`INSERT … WHERE NOT EXISTS`), not on a
+   prior read.
+2. Migration `0007` adds a partial unique index
+   `points_ledger(user_id, ref_id) WHERE reason = 'daily_checkin'`, which is the
+   durable guarantee — it holds even if two requests are served by different
+   isolates that never see each other's inserts.
+3. The insert is `INSERT OR IGNORE`, so losing that race returns "already
+   claimed" instead of surfacing a constraint violation as a 500.
+
+### 3. Referral codes could be applied twice
+
+Same shape as the check-in: read `users.referred_by`, decide it was empty, credit
+the referrer. A repeated request credited the referrer again. Now a
+compare-and-set — `UPDATE … WHERE referred_by IS NULL` — and the credit happens
+only when that update reported a changed row.
+
+---
+
+## High — fixed here
+
+### 4. Review suppression was silent (new feature, designed against it)
+
+This surfaced while building reviews: a vendor can hide a published review, and a
+vendor who can hide reviews silently can hide every one-star review and display a
+clean five. That is precisely the manipulation the review system exists to
+prevent.
+
+**Fixed.** `product_rating_summary.hidden_count` is shown on the storefront
+beside the average: "4.7 from 3 reviews · 1 hidden by the seller". The ability to
+hide stays — a refund, an abusive review and a review of the wrong product all
+need it — but it leaves a visible trace. Hiding is also never deletion: the row
+and the moderation note stay for a moderator.
+
+### 5. Paystack webhook signature compared with `===`
+
+`hex === signature.toLowerCase()` short-circuits on the first differing
+character, which leaks how much of a guess was correct to anyone who can measure
+the response time of a forged webhook.
+
+**Fixed.** Uses the existing `timingSafeEqualHex`, and the test now covers a
+correct-length nearly-correct signature and case-insensitivity.
+
+---
+
+## Medium — needs you, or accepted
+
+### 6. `/reward-ad` trusts the client — **needs you**
+
+The rewarded-ad endpoint grants points because the app says an ad was watched.
+There is no AdMob server-side verification (SSV), so a modified client can mint
+points. The only ceiling is a 5-per-day cap.
+
+Two honest options:
+
+- **Switch on AdMob SSV** and verify Google's signed callback before crediting.
+  This is the right fix; it needs an AdMob console setting and a public callback
+  URL, so it is a **Needs you** item.
+- **Accept it.** At 5 points a day and the current reward sizes, the exposure is
+  a few naira of boost credit per day per tampered install. Worth stating in the
+  terms rather than pretending it does not exist.
+
+Not changed, because either real fix is a product decision rather than a bug fix.
+
+### 7. Rate limiting is per-isolate — **needs you**
+
+`security/rate-limit.ts` keeps counters in a module-level `Map`. On Cloudflare
+Workers each isolate has its own, so a client spread across isolates gets N times
+the nominal limit. This is documented in the file, and the limiter is a backstop
+rather than the only defence.
+
+The fix is a Cloudflare WAF rate-limiting rule on `/api/v1/auth/*` (and the
+report form) — account-level configuration, **needs you**.
+
+### 8. `isEmailAllowed` returns `true` unconditionally — accepted
+
+An allowlist placeholder that never rejects. Sign-in is still gated by the magic
+link itself; this hook exists so an allowlist can be added without touching the
+call sites. Harmless today, but worth deleting or implementing rather than
+leaving a function whose name promises a check it does not perform.
+
+### 9. `db.transaction()` does not work on D1 — convention to keep
+
+D1 rejects `BEGIN TRANSACTION` and routes it to Durable Object storage. Anything
+that needs multi-statement atomicity must use `db.batch()`, which is what
+`account/service.ts`, `moderation/*` and `analytics/rollup.ts` already do.
+
+The variation save in this branch hit this the hard way: written with
+`db.transaction()`, it 500'd on the first live call and was rewritten to a
+batch. The note is recorded here so the next multi-write does not repeat it.
+
+---
+
+## What shipped alongside the audit
+
+### Product variations
+
+A product can vary on up to three options (Size, Colour, Length), each
+combination carrying its own SKU, price and stock. **A variation is a row under
+one product, not a product of its own** — forty near-duplicate product pages for
+forty (colour, length) combinations is exactly the thin-content problem the
+sitemap work already guards against, and forty links for a vendor to keep in
+sync.
+
+- `price_minor` NULL means "the product's price", so a colour-only variation does
+  not require retyping the price.
+- The storefront renders option rows rather than `<select>`s, swaps the price and
+  the photo when a combination with an image is chosen, and dims only values with
+  no in-stock combination.
+- Google's documented `hasVariant` markup exposes per-variation prices on the one
+  canonical page.
+- A product with no variation rows behaves exactly as before — the migration is
+  additive and the picker renders nothing.
+
+### Ratings and reviews
+
+- Only a buyer who opened the WhatsApp chat for the product can review it. The
+  `/go/whatsapp/:token` redirect, which is where an enquiry row is created, drops
+  a signed cookie naming the products this browser enquired about.
+- Every review starts `pending`. Only `published` rows feed the rating, so an
+  unpublished review can never move a number a crawler reads.
+- `aggregateRating` in structured data is emitted **only** when at least one
+  review is published — this is the one piece of markup where inventing a number
+  is both a Google manual-action risk and a lie to the shopper.
+- Vendors moderate from `/dashboard/reviews`; hiding is reversible and leaves a
+  trace.
+- One review per buyer per product, enforced by a unique index on
+  `coalesce(user_id, enquiry_id)` — SQLite treats NULLs as distinct, so
+  `(product_id, user_id)` alone would not stop an anonymous reviewer posting
+  repeatedly.
+
+**The honest limit, stated plainly:** this is not a proof of purchase. The money
+never passes through the platform, so an enquiry is the strongest evidence
+available. A vendor can open their own chat link and review their own product.
+Moderation, and the visibility of the moderation, is what keeps that honest.
+
+---
+
+## Suggested improvements and features — next
+
+Ordered by value against effort, not by how interesting they are.
+
+**Money and growth**
+
+1. **AdMob SSV for rewarded points** — closes finding 6.
+2. **Cloudflare WAF rate limit** on auth and the report form — closes finding 7.
+3. **Pin a boost for a specific search term**, not just the category: the search
+   index already ranks boosts, and "top for *ankara*" is a product a vendor will
+   pay more for than "top for *fabric*".
+4. **Points as a listing discount** rather than only as boost credit — one
+   redeem path, a visible reward, and it makes the daily check-in feel like money.
+
+**Trust**
+
+5. **Reviews on the store page**, aggregated across its products. A shop's
+   trustworthiness is a property of the shop, and today the only rating visible
+   is per item.
+6. **A vendor reply to a review** — one field, and it converts a complaint into a
+   visible service standard.
+7. **"Enquiry answered"** signal: the platform sees the hand-off but not the
+   reply. A storefront note that the seller usually replies within a day would be
+   the single most useful thing to show a cautious buyer, and the data is
+   approximable from enquiry-to-listing-activity timing.
+
+**Operations**
+
+8. **Structured logs** (`console.log` of a JSON object) so a Worker log query can
+   answer "how many boosts failed in the last hour" without a redeploy. Finding 1
+   would have been caught on day one by one dashboard tile.
+9. **A smoke test that hits every authenticated write path once** against a
+   scratch database. Both critical findings here were write paths that had never
+   executed successfully — a ten-line smoke test would have caught both.
+10. **Migration dry-run in CI**: apply the chain to an empty database and to a
+    database at the previous revision. The duplicate `0004` migration numbers in
+    this repo are a live demonstration of why the filename is load-bearing.
+
+**Accessibility and mobile**
+
+11. **Audit the star controls with a screen reader** — they are built from radios
+    and labelled, but "labelled in the source" and "usable in VoiceOver" are
+    different claims.
+12. **A native variation picker in the Android shell**, matching the web rows, so
+    a shopper who arrives from the app sees the same combinations and prices.
+
+---
+
+## Method
+
+- Every finding above was reproduced before being fixed, against a real SQLite
+  database rather than by reading the code alone. The two critical ones were
+  reproduced *concurrently*, which is how the check-in race showed itself.
+- The new features were exercised end to end on a running server: submit a review
+  → confirm it is pending → confirm the rating does not move → publish it →
+  confirm the rating and the JSON-LD move → hide it → confirm the average rises
+  *and* the hidden count is disclosed.
+- Migrations were applied to a local D1 to prove the SQL runs, not just that it
+  parses.

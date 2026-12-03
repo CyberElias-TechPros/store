@@ -3,6 +3,8 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { asc, eq } from "drizzle-orm";
+import { productImages, productVariants } from "~/lib/db/schema";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta, speakableJsonLd } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
@@ -13,6 +15,18 @@ import { variantUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
 import { shouldCountView } from "~/modules/storefront/analytics";
+import {
+  getReviewEligibility,
+  getRatingSummary,
+  listPublishedReviews,
+  readEnquiryCookie,
+} from "~/modules/reviews/service";
+import { getUserForSession } from "~/modules/auth/session";
+import { sessionTokenFromRequest } from "~/modules/auth/guards";
+import { parseOptionsJson } from "~/modules/products/variants";
+import { StarRating } from "~/ui/components/StarRating";
+import { ReviewSection } from "~/ui/components/ReviewSection";
+import { VariantPicker } from "~/ui/components/VariantPicker";
 import {
   bumpProductView,
   countStoreProducts,
@@ -71,13 +85,52 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const ogImage = product.image ? `${origin}${variantUrl(product.image, "medium")}` : null;
   const storeUrl = `${origin}/store/${product.storeSlug}`;
 
-  const [related, storeItemCount] = await Promise.all([
+  // One round trip for everything the page reads *about* the product. The
+  // variation rows carry their image's storage key through a left join so the
+  // gallery can swap photos without a second query when a shopper picks a colour.
+  const variantRows = await db
+    .select({
+      id: productVariants.id,
+      sku: productVariants.sku,
+      optionsJson: productVariants.optionsJson,
+      priceMinor: productVariants.priceMinor,
+      stockStatus: productVariants.stockStatus,
+      imageKey: productImages.r2Key,
+    })
+    .from(productVariants)
+    .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
+    .where(eq(productVariants.productId, product.id))
+    .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt));
+
+  const variants = variantRows.map((row) => ({
+    id: row.id,
+    sku: row.sku,
+    options: parseOptionsJson(row.optionsJson),
+    priceMinor: row.priceMinor,
+    stockStatus: row.stockStatus as "in_stock" | "out_of_stock",
+    imageKey: row.imageKey,
+  }));
+
+  const viewer = await getUserForSession(db, sessionTokenFromRequest(request));
+  const cookieProductIds = readEnquiryCookie(headers.get("cookie"));
+
+  const [related, storeItemCount, ratingSummary, reviews, reviewEligibility] = await Promise.all([
     listPublishedProducts(db, {
       storeId: product.storeId,
       excludeProductId: product.id,
       limit: 4,
     }),
     countStoreProducts(db, product.storeId),
+    getRatingSummary(db, product.id),
+    listPublishedReviews(db, product.id, 10),
+    // Only worth asking when the viewer could plausibly review: an anonymous
+    // visitor with no enquiry cookie gets "no_enquiry" without a query.
+    cookieProductIds.includes(product.id) || viewer
+      ? getReviewEligibility(db, product.id, {
+          userId: viewer?.id ?? null,
+          cookieProductIds,
+        })
+      : Promise.resolve({ eligible: false, reason: "no_enquiry" as const }),
   ]);
 
   // The buyer is told exactly what the chat will open with, because "the message
@@ -94,6 +147,10 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     product,
     related,
     storeItemCount,
+    variants,
+    ratingSummary,
+    reviews,
+    reviewEligibility,
     messagePreview,
     priceLabel,
     canonical,
@@ -118,6 +175,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     return [{ title: `Product not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
   }
   const { product, priceLabel, canonical, ogImage, imageUrls, origin, storeUrl } = loaderData;
+  const { ratingSummary, variants } = loaderData;
   const title = `${product.name} — ${priceLabel} | ${product.storeTitle}`;
   const description =
     product.description?.trim().slice(0, 155) ||
@@ -141,17 +199,28 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         "@type": "Product",
         name: product.name,
         // The platform's own identifier for the item: factual, and it gives
-        // price-comparison crawlers a stable key. No aggregateRating ever —
-        // the marketplace has no review system and fabricated ratings are a
-        // manual-action risk.
+        // price-comparison crawlers a stable key.
         sku: product.id,
         description,
         ...(imageUrls.length > 0 ? { image: imageUrls } : {}),
         brand: { "@type": "Brand", name: product.storeTitle },
         // Real data only: the seller is the store this product belongs to.
-        // No aggregateRating/reviews — the marketplace has no review system,
-        // and fabricating ratings in markup is a manual-action risk.
         seller: { "@type": "Store", name: product.storeTitle, url: storeUrl },
+        // `aggregateRating` appears only when a human has published a review.
+        // This is the one piece of markup where inventing a number is both a
+        // Google manual-action risk and a lie to the shopper, so it is derived
+        // from `product_rating_summary`, which only counts published rows.
+        ...(ratingSummary.count > 0 && ratingSummary.average !== null
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: ratingSummary.average.toFixed(1),
+                reviewCount: ratingSummary.count,
+                bestRating: 5,
+                worstRating: 1,
+              },
+            }
+          : {}),
         ...(product.categoryName ? { category: product.categoryName } : {}),
         offers: {
           "@type": "Offer",
@@ -173,6 +242,35 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
           // to invent one and have the rich result drop a live listing.
           seller: { "@type": "Organization", name: product.storeTitle, url: storeUrl },
         },
+        // One `Offer` per variation, which is how Google documents a product
+        // whose sizes differ in price or availability. The parent `offers` above
+        // stays as the "from" price so the page is valid even if a parser only
+        // reads the first offer.
+        ...(variants.length > 0
+          ? {
+              hasVariant: variants
+                .filter((variant) => variant.options.length > 0)
+                .slice(0, 200)
+                .map((variant) => ({
+                  "@type": "Product",
+                  name: `${product.name} — ${variant.options.map((o: { value: string }) => o.value).join(", ")}`,
+                  sku: variant.sku ?? variant.id,
+                  ...(variant.imageKey
+                    ? { image: `${origin}${variantUrl(variant.imageKey, "medium")}` }
+                    : {}),
+                  offers: {
+                    "@type": "Offer",
+                    url: canonical,
+                    price: ((variant.priceMinor ?? product.priceMinor) / 100).toFixed(2),
+                    priceCurrency: product.currency,
+                    availability:
+                      variant.stockStatus === "in_stock"
+                        ? "https://schema.org/InStock"
+                        : "https://schema.org/OutOfStock",
+                  },
+                })),
+            }
+          : {}),
       },
     },
     {
@@ -206,17 +304,36 @@ export default function ProductPage() {
   const {
     product,
     related,
-    priceLabel,
+    priceLabel: listPriceLabel,
     waHref,
     statusText,
     canonical,
     messagePreview,
     storeItemCount,
+    variants,
+    ratingSummary,
+    reviews,
+    reviewEligibility,
   } = data;
   const [activeIndex, setActiveIndex] = useState(0);
   const images = product.images;
-  const activeKey = images[activeIndex] ?? null;
-  const inStock = product.stockStatus === "in_stock";
+  const [activeKey, setActiveKey] = useState<string | null>(images[0] ?? null);
+
+  // What the picker last told us. Until a shopper touches an option — and for
+  // every product without variations — these are the product's own values, so
+  // the page is identical to what it was before variations existed.
+  const [selected, setSelected] = useState<{
+    priceMinor: number;
+    priceLabel: string;
+    inStock: boolean;
+  }>({
+    priceMinor: product.priceMinor,
+    priceLabel: listPriceLabel,
+    inStock: product.stockStatus === "in_stock",
+  });
+
+  const priceLabel = selected.priceLabel;
+  const inStock = selected.inStock;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -276,7 +393,10 @@ export default function ProductPage() {
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setActiveIndex(index)}
+                    onClick={() => {
+                      setActiveIndex(index);
+                      setActiveKey(key);
+                    }}
                     aria-label={`View photo ${index + 1}`}
                     aria-current={index === activeIndex}
                     className={cx(
@@ -332,6 +452,10 @@ export default function ProductPage() {
                 />
                 {inStock ? "In stock" : "Out of stock"}
               </span>
+              {/* The average, next to the price, where a shopper compares it.
+                  Absent until a review is published: a "0.0" badge would make a
+                  new product look badly rated rather than unrated. */}
+              <StarRating rating={ratingSummary.average} count={ratingSummary.count} size={15} />
               {product.categoryName && product.categorySlug ? (
                 <RouterLink
                   to={`/category/${product.categorySlug}`}
@@ -341,6 +465,24 @@ export default function ProductPage() {
                 </RouterLink>
               ) : null}
             </div>
+
+            {/* Variations sit between "what it costs" and "who sells it",
+                because choosing a size to see its price is the decision the page
+                exists to support. Renders nothing for a simple product. */}
+            <VariantPicker
+              variants={variants}
+              productPriceMinor={product.priceMinor}
+              currency={product.currency}
+              productImageKey={images[0] ?? null}
+              onChange={(next) => {
+                setSelected({
+                  priceMinor: next.priceMinor,
+                  priceLabel: next.priceLabel,
+                  inStock: next.inStock,
+                });
+                if (next.imageKey) setActiveKey(next.imageKey);
+              }}
+            />
 
             {/* Who is selling, before the button: a buyer messages a person, not
                 a product. The live item count answers the first question an
@@ -457,6 +599,13 @@ export default function ProductPage() {
             </p>
           </section>
         ) : null}
+
+        <ReviewSection
+          productSlug={product.slug}
+          summary={ratingSummary}
+          reviews={reviews}
+          eligibility={reviewEligibility}
+        />
 
         {related.length > 0 ? (
           <section className="mt-12 border-t border-line pt-8">

@@ -73,3 +73,103 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     console.error("Products API error:", err);
     return c.json(fail("INTERNAL", "Something went wrong."), 500);
   });
+
+// ── Variations ───────────────────────────────────────────────────────────────
+//
+// Mounted under the product router because a variation has no meaning without
+// its product, and because every route here needs the same ownership check the
+// product routes already do. `PUT` rather than `POST/PATCH/DELETE` per row: the
+// vendor's editor submits the whole set, and replacing a small ordered list
+// wholesale is the only way to keep `sort_order` unambiguous when rows are
+// reordered, added and removed in one save.
+
+import { productVariants } from "~/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { validateVariants, serializeOptions } from "./variants";
+import { uuidv7 } from "~/lib/domain/ids";
+
+export const variantRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
+  .put("/:id/variants", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    // Ownership is proven by loading the product as this user; a variation is
+    // only ever written underneath a product the caller can already see.
+    const product = await getProductForUser(db, user.id, c.req.param("id"));
+
+    const body = (await c.req.json().catch(() => null)) as { variants?: unknown } | null;
+    const parsed = validateVariants(body?.variants);
+    if (!parsed.ok) {
+      const first = parsed.errors[0];
+      throw new ApiError(
+        422,
+        "INVALID_VARIANTS",
+        first?.message ?? "Those variations are not valid.",
+      );
+    }
+
+    // Replace-then-insert atomically. `db.transaction()` is *not* the tool here:
+    // D1 refuses `BEGIN TRANSACTION` (the runtime routes it to Durable Object
+    // storage), which is why every multi-write in this codebase goes through
+    // `db.batch()`. A batch is all-or-nothing, so a failed insert cannot leave
+    // the product advertising combinations that were just deleted.
+    const statements = [
+      db.delete(productVariants).where(eq(productVariants.productId, product.id)),
+      ...(parsed.variants.length > 0
+        ? [
+            db.insert(productVariants).values(
+              parsed.variants.map((variant) => ({
+                id: uuidv7(),
+                productId: product.id,
+                sku: variant.sku,
+                optionsJson: serializeOptions(variant.options),
+                priceMinor: variant.priceMinor,
+                stockStatus: variant.stockStatus,
+                imageId: variant.imageId,
+                sortOrder: variant.sortOrder,
+              })),
+            ),
+          ]
+        : []),
+    ];
+    await db.batch(statements as unknown as Parameters<typeof db.batch>[0]);
+
+    return c.json(ok({ count: parsed.variants.length }));
+  })
+
+  .get("/:id/variants", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const product = await getProductForUser(db, user.id, c.req.param("id"));
+    const rows = await db
+      .select()
+      .from(productVariants)
+      .where(eq(productVariants.productId, product.id))
+      .orderBy(productVariants.sortOrder);
+    return c.json(
+      ok({
+        variants: rows.map((row) => ({
+          id: row.id,
+          sku: row.sku,
+          options: JSON.parse(row.optionsJson) as unknown,
+          priceMinor: row.priceMinor,
+          stockStatus: row.stockStatus,
+          imageId: row.imageId,
+          sortOrder: row.sortOrder,
+        })),
+      }),
+    );
+  })
+
+  .onError((err, c) => {
+    if (err instanceof ApiError) return c.json(fail(err.code, err.message), err.status as 400);
+    // The unique SKU index is the last line of defence behind validation; if it
+    // fires it means two saves raced, which the vendor should simply retry.
+    if (String(err).includes("UNIQUE constraint failed: product_variants")) {
+      return c.json(
+        fail("DUPLICATE_SKU", "Two variations use the same SKU. Change one and save again."),
+        409,
+      );
+    }
+    console.error("Variants API error:", err);
+    return c.json(fail("INTERNAL", "Something went wrong."), 500);
+  });
