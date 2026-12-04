@@ -269,6 +269,13 @@ Two iPhone rules that are easy to undo by accident:
   `src/ui/components/accept.ts` holds the list and the reasoning; unit tests fail
   if either rule is broken. (iOS transcodes a Photos pick to JPEG natively, and
   camera capture always produces `image.jpg`.)
+- **A HEIC that no browser can decode is decoded by our own wasm build.** On
+  iOS 16 (no WebKit HEIC decoder) and in any Chromium/Firefox, the pipeline falls
+  back to the bundled `libheif` (`src/ui/heic-decoder.ts`) — a separate chunk
+  fetched only when needed, and the reason `script-src` carries
+  `'wasm-unsafe-eval'`. If HEIC uploads fail while everything else works, check
+  that `libheif-bundle-*.js` loads and that the CSP still has that keyword.
+  Licence obligations (LGPL-3.0) are in `docs/image-pipeline.md`.
 - **Orientation is baked in by the pipeline.** A portrait photo is stored as
   landscape pixels plus an EXIF tag, and a canvas re-encode drops the tag. The
   pipeline reads tag 0x0112 (`src/ui/exif-orientation.ts`), rotates once — and

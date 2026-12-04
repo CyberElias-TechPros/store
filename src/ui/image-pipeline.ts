@@ -26,6 +26,8 @@
 
 import { MEDIUM_MAX_BYTES, VARIANT_WIDTHS } from "~/modules/products/images";
 import { orientationPlan, readExifOrientation } from "./exif-orientation";
+import { hasHeicSignature, looksLikeHeic } from "./heic-detect";
+import { decodeHeic } from "./heic-decoder";
 
 /** Hard ceiling for the large/detail variant (full-screen zoom on the PDP). */
 export const LARGE_MAX_BYTES = 400_000;
@@ -111,7 +113,7 @@ export type Variants = {
  * sideways. `image-orientation: none` pins the decode to stored pixels and the
  * orientation is applied once, below.
  */
-type Decoded = {
+export type Decoded = {
   source: CanvasImageSource;
   width: number;
   height: number;
@@ -161,9 +163,16 @@ async function decodeWithImgElement(file: File): Promise<Decoded> {
 }
 
 /**
- * Decode the picked file. `createImageBitmap` is faster; a `<img>` is the
- * fallback for files it refuses (HEIC in anything but Safari 17+, and HEIC
- * never in Chromium/Firefox).
+ * Decode the picked file, in three stages:
+ *
+ *  1. `createImageBitmap` — fastest, and the spec-correct path.
+ *  2. an `<img>` element — for files the bitmap decoder refuses but the
+ *     browser's own image loader can paint.
+ *  3. the bundled wasm HEIC decoder — only when the file really is HEIC and
+ *     neither of the above could open it (iOS 16, any Chromium/Firefox).
+ *
+ * Stage 3 is what makes an iPhone photo work regardless of browser or iOS
+ * version; it is loaded on demand, so JPEG uploads never fetch it.
  */
 async function decode(file: File): Promise<Decoded> {
   if (typeof createImageBitmap === "function") {
@@ -173,7 +182,31 @@ async function decode(file: File): Promise<Decoded> {
       // fall through — the browser may still be able to paint it
     }
   }
-  return decodeWithImgElement(file);
+  try {
+    return await decodeWithImgElement(file);
+  } catch (error) {
+    if (looksLikeHeic(file) && (await isHevcImage(file))) {
+      // Decoding HEIC needs WebAssembly; the CSP allows it (see
+      // src/modules/security/headers.ts). A browser with wasm disabled throws
+      // here, and the caller turns that into the "switch camera format" message.
+      return decodeHeic(file);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Distinguish a real HEVC-coded HEIF from an AVIF that merely describes itself
+ * as HEIF (`mif1` is used by both). Only HEVC needs the wasm decoder; AVIF is
+ * painted by every current browser already.
+ */
+async function isHevcImage(file: File): Promise<boolean> {
+  try {
+    const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+    return hasHeicSignature(head);
+  } catch {
+    return false;
+  }
 }
 
 /**

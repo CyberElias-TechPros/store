@@ -13,6 +13,11 @@
  *   practical exposure is small — there is no user-supplied CSS and no HTML from
  *   the database is rendered unescaped (React escapes it) — but it is a real
  *   gap and it is written down here rather than hidden.
+ * - `script-src 'wasm-unsafe-eval'`: the HEIC fallback (`src/ui/heic-decoder.ts`)
+ *   compiles the bundled libheif WebAssembly only when a browser cannot decode
+ *   an iPhone photo itself. `wasm-unsafe-eval` permits WebAssembly compilation
+ *   and nothing else — it does not enable `eval()` or `new Function()`, and
+ *   `unsafe-eval` is still absent. This is a deliberate, narrow widening.
  * - `upgrade-insecure-requests` and HSTS are only sent over HTTPS. Sending HSTS
  *   from an http:// origin is ignored by browsers, and upgrade-insecure-requests
  *   on a local dev server breaks every request by rewriting it to a port nobody
@@ -31,7 +36,7 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export function contentSecurityPolicy(): string {
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline' ${TURNSTILE_ORIGIN} https://static.cloudflareinsights.com`,
+    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' ${TURNSTILE_ORIGIN} https://static.cloudflareinsights.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
