@@ -269,7 +269,8 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                         }
                     }
 
-                    message?.let { msg ->
+                    if (message != null) {
+                        val msg = message!!
                         item {
                             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text(msg, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -302,7 +303,8 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                         }
                     }
 
-                    data.referralCode?.let { code ->
+                    if (data.referralCode != null) {
+                        val code = data.referralCode
                         item {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

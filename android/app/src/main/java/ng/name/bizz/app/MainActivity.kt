@@ -3,7 +3,6 @@ package ng.name.bizz.app
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +18,7 @@ import ng.name.bizz.app.navigation.DeepLink
  * the manifest claims (sign-in verification, product and store URLs); they
  * are parsed once and handed to [BizzApp], which routes them.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val container: AppContainer get() = (application as BizzApplication).container
     private val pendingDeepLink = MutableStateFlow<DeepLink?>(null)
 
