@@ -49,6 +49,24 @@ page()   { curl -s -A "$UA" "$1" | sed 's/<!-- -->//g'; }
 d1()     { npx wrangler d1 execute store-dev --local --json --command "$1" 2>/dev/null; }
 d1v()    { d1 "$1" | jqv "[0]['results'][0]['$2']"; }
 
+# Fail with a clear message when a server is not up, rather than letting every
+# assertion below fail on "connection refused" and blaming the application.
+# This exact confusion cost a CI run: the gates job ran this script without
+# starting either server, and the first symptom was "login A failed" with an
+# empty body — which reads like an auth bug, not a missing server.
+require_server() {
+  local label="$1" url="$2"
+  if ! curl -fsS -o /dev/null -m 5 "${url%/}/healthz" 2>/dev/null \
+     && ! curl -fsS -o /dev/null -m 5 "$url" 2>/dev/null; then
+    echo "FAIL  $label is not reachable at $url"
+    echo "      Start it first: see the header of this script (dev :5173, preview :5199)."
+    exit 1
+  fi
+}
+
+require_server "production preview" "$BASE"
+require_server "dev server" "$AUTH_BASE"
+
 echo "== setup: two vendors, one store each =="
 login "$EMAIL_A" "$JAR_A" || { echo "login A failed"; exit 1; }
 login "$EMAIL_B" "$JAR_B" || { echo "login B failed"; exit 1; }

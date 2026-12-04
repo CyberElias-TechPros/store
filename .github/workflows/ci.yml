@@ -45,6 +45,49 @@ jobs:
         run: npm run db:migrate:local && npm run db:seed:local
       - name: Build (the preview serves build/)
         run: npm run build
+      # Without a signing key, product pages deliberately fall back to *untracked*
+      # wa.me links (see auditConfig in src/lib/config.ts), so the tracked-link
+      # section of the security pass fails on a missing key rather than a missing
+      # feature — and 4 of its assertions fail.
+      #
+      # It has to be build/server/.dev.vars, not an env var and not the repo-root
+      # .dev.vars: `vite preview` runs the built worker from build/server/, and
+      # that is the directory it looks in. Verified by starting a preview and
+      # reading /healthz: with the file there it logs "Using secrets defined in
+      # build/server/.dev.vars" and reports whatsappTracking: true, which is what
+      # turns those 4 failures into passes (140/140 locally). Placed after the
+      # build because the build output directory is wiped by it.
+      - name: Provide a signing key to the preview
+        run: |
+          mkdir -p build/server
+          printf 'TOKEN_SIGNING_KEY=%s\n' "${{ github.run_id }}-ci-signing-key-not-a-secret" > build/server/.dev.vars
+      # The gates below drive a *real* server over HTTP. They used to be run
+      # without one, so every curl hit a closed port and the job failed on a
+      # misleading "login failed" — the script's own header says it requires
+      # both a dev server and a preview. Start them here and wait for each to
+      # answer before asserting anything.
+      - name: Start dev server (:5173) and production preview (:5199)
+        run: |
+          set -euo pipefail
+          npm run dev -- --port 5173 --host 127.0.0.1 >"$RUNNER_TEMP/dev.log" 2>&1 &
+          # The documented preview command (docs/milestone-5.md): vite serves the
+          # build/ output. Not `wrangler dev` — that serves the worker, not the
+          # production bundle these gates assert against.
+          npx vite preview --port 5199 --host 127.0.0.1 --strictPort >"$RUNNER_TEMP/preview.log" 2>&1 &
+          for port in 5173 5199; do
+            for i in $(seq 1 90); do
+              if curl -fsS -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null; then
+                echo "  :$port up after ${i}s"
+                break
+              fi
+              if [ "$i" = 90 ]; then
+                echo "  :$port did not come up in 90s"
+                tail -40 "$RUNNER_TEMP/dev.log" "$RUNNER_TEMP/preview.log" 2>/dev/null || true
+                exit 1
+              fi
+              sleep 1
+            done
+          done
       - name: Security pass
         run: bash scripts/security-pass.sh
       - name: Launch gate
