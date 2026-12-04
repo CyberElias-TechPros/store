@@ -17,12 +17,19 @@ import { ImageIcon, MapPinIcon } from "./icons";
  *
  *   1. The whole card is one link — `a[href="/product/:slug"]`. The e2e spec
  *      grabs that selector, and a shopper tapping the photo must not get a
- *      different result from tapping the title.
- *   2. The bubble inside it is a real second anchor to the same URL with
- *      `tabIndex={-1}` and `aria-hidden`, so it reads as "this card opens a
- *      chat" without adding a second keyboard stop or a second accessible name
- *      for the same destination. A card grid where every item needs two tabs to
- *      pass is a keyboard trap in everything but name.
+ *      different result from tapping the title. The anchor wraps the photo and
+ *      the text and is stretched over the rest of the card with an `::after`
+ *      pseudo-element, so the card's wrapper can stay a plain box.
+ *   2. The bubble is a *sibling* of that anchor, never a child: HTML forbids an
+ *      `<a>` inside an `<a>`, and the browser's parser enforces it by closing
+ *      the outer one early — the server-rendered bubble would land outside the
+ *      card as its own grid cell, and React would then throw the whole page
+ *      away and re-render it on the client (a hydration error, a visible jump,
+ *      and a broken shelf for anyone whose JavaScript is still downloading).
+ *      It carries `tabIndex={-1}` and `aria-hidden`, so it reads as "this card
+ *      opens a chat" without adding a second keyboard stop or a second
+ *      accessible name for the same destination. A card grid where every item
+ *      needs two tabs to pass is a keyboard trap in everything but name.
  *
  * The image box keeps a 4:3 ratio whether or not a photo exists, so a grid of
  * mixed listings never shifts as images arrive (CLS).
@@ -44,69 +51,78 @@ export function ChatCard({
   const out = product.stockStatus === "out_of_stock";
 
   return (
-    <a
-      href={`/product/${product.slug}`}
-      className="card-hover group flex h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-card shadow-card"
+    <div
+      className={cx(
+        "card-hover group relative flex h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-card shadow-card",
+        // The link's own focus ring would be clipped by `overflow-hidden`, so
+        // the wrapper draws it around the whole card instead.
+        "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-green",
+      )}
     >
-      <div className="relative aspect-4/3 bg-paper-dim">
-        {product.image ? (
-          <img
-            src={variantUrl(product.image, "thumb")}
-            alt={product.name}
-            loading="lazy"
-            decoding="async"
-            className={cx("size-full object-cover", out && "opacity-60 saturate-50")}
-          />
-        ) : (
-          <span className="grid size-full place-items-center text-ink-muted/45">
-            <ImageIcon className="size-9" />
-          </span>
-        )}
-
-        {/* The sticker. Amber is money and nothing else in this system, so a
-            shopper learns once that the yellow thing on a photo is the price. */}
-        <span
-          className={cx(
-            "sticker tabular absolute right-3 bottom-3 px-2.5 py-1 font-display text-sm font-extrabold",
-            // Sold out: recessed surface, but the caption still has to be read.
-            // `ink-muted` on `paper-dim` is 4.32:1 — under AA — so the sold-out
-            // state uses `ink-2` (6.16:1). Fading a card out must not fade the
-            // words explaining why.
-            out && "bg-paper-dim text-ink-2 shadow-none",
+      <a
+        href={`/product/${product.slug}`}
+        className="flex min-w-0 flex-1 flex-col focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
+      >
+        <div className="relative aspect-4/3 bg-paper-dim">
+          {product.image ? (
+            <img
+              src={variantUrl(product.image, "thumb")}
+              alt={product.name}
+              loading="lazy"
+              decoding="async"
+              className={cx("size-full object-cover", out && "opacity-60 saturate-50")}
+            />
+          ) : (
+            <span className="grid size-full place-items-center text-ink-muted/45">
+              <ImageIcon className="size-9" />
+            </span>
           )}
-        >
-          {formatMoney(product.priceMinor, product.currency)}
-        </span>
 
-        {out ? (
-          <span className="absolute top-3 left-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">
-            Sold out
+          {/* The sticker. Amber is money and nothing else in this system, so a
+            shopper learns once that the yellow thing on a photo is the price. */}
+          <span
+            className={cx(
+              "sticker tabular absolute right-3 bottom-3 px-2.5 py-1 font-display text-sm font-extrabold",
+              // Sold out: recessed surface, but the caption still has to be read.
+              // `ink-muted` on `paper-dim` is 4.32:1 — under AA — so the sold-out
+              // state uses `ink-2` (6.16:1). Fading a card out must not fade the
+              // words explaining why.
+              out && "bg-paper-dim text-ink-2 shadow-none",
+            )}
+          >
+            {formatMoney(product.priceMinor, product.currency)}
           </span>
-        ) : null}
-      </div>
 
-      <div className="flex flex-1 flex-col gap-1.5 p-3.5">
-        {/* `group` on the anchor makes the whole card one hover target: lifting
+          {out ? (
+            <span className="absolute top-3 left-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">
+              Sold out
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex flex-1 flex-col gap-1.5 p-3.5">
+          {/* `group` on the anchor makes the whole card one hover target: lifting
             the card and greening the title have to read as one event, or the
             lift looks like a layout glitch. */}
-        <h3 className="line-clamp-2 text-[14.5px] leading-snug font-bold text-ink transition-colors group-hover:text-green">
-          {product.name}
-        </h3>
-        <p className="flex items-center gap-1 truncate text-xs text-ink-muted">
-          <MapPinIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            {product.storeTitle}
-            {product.storeCity ? ` · ${product.storeCity}` : ""}
-          </span>
-        </p>
-      </div>
+          <h3 className="line-clamp-2 text-[14.5px] leading-snug font-bold text-ink transition-colors group-hover:text-green">
+            {product.name}
+          </h3>
+          <p className="flex items-center gap-1 truncate text-xs text-ink-muted">
+            <MapPinIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {product.storeTitle}
+              {product.storeCity ? ` · ${product.storeCity}` : ""}
+            </span>
+          </p>
+        </div>
+      </a>
 
       <BubbleCta
         out={out}
         href={waHref}
         label={out ? (restockLabel ?? "Ask about restock") : "Chat to buy"}
       />
-    </a>
+    </div>
   );
 }
 
@@ -142,11 +158,12 @@ export function BubbleCta({
     />
   );
 
-  // A nested anchor is invalid HTML, so when a tracked chat link exists the
-  // bubble *is* that link and the card's own anchor still owns every other
-  // click on the card. `tabIndex={-1}` + `aria-hidden` keep it out of the tab
-  // order and out of the accessibility tree: one destination, one stop, and the
-  // card grid stays navigable in a sane number of keypresses.
+  // When a tracked chat link exists the bubble is that link — a sibling of the
+  // card's anchor, raised above the anchor's stretched hit area so a tap on the
+  // bubble opens the chat and a tap anywhere else opens the product. `tabIndex`
+  // `-1` + `aria-hidden` keep it out of the tab order and out of the
+  // accessibility tree: one destination, one stop, and the card grid stays
+  // navigable in a sane number of keypresses.
   return href ? (
     <a
       href={href}
@@ -154,7 +171,7 @@ export function BubbleCta({
       rel="noopener noreferrer"
       aria-hidden="true"
       tabIndex={-1}
-      className={classes}
+      className={cx("relative z-10", classes)}
     >
       {dot}
       {label}
