@@ -110,7 +110,10 @@ class R2BufferObject extends FsR2Object {
   }
 
   override async arrayBuffer(): Promise<ArrayBuffer> {
-    return this.buf.buffer.slice(this.buf.byteOffset, this.buf.byteOffset + this.buf.byteLength) as ArrayBuffer;
+    return this.buf.buffer.slice(
+      this.buf.byteOffset,
+      this.buf.byteOffset + this.buf.byteLength,
+    ) as ArrayBuffer;
   }
 
   override async text(): Promise<string> {
@@ -165,7 +168,14 @@ class FsBucket {
       if (!res.ok) return null;
       const size = Number(res.headers.get("content-length") ?? 0);
       const ct = res.headers.get("content-type") ?? undefined;
-      return new FsR2Object(key, size, res.headers.get("etag") ?? "r2", new Date(), { contentType: ct }, "");
+      return new FsR2Object(
+        key,
+        size,
+        res.headers.get("etag") ?? "r2",
+        new Date(),
+        { contentType: ct },
+        "",
+      );
     }
     return this.describe(key, this.pathFor(key));
   }

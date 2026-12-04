@@ -51,3 +51,31 @@ describe("toggleStock", () => {
     expect(toggleStock("out_of_stock")).toBe("in_stock");
   });
 });
+
+describe("image references from browsers without WebP", () => {
+  const valid = {
+    name: "Ladies Leather Handbag",
+    priceMinor: 3500000,
+    categoryId: "0199b000000000000000000000000001",
+    stockStatus: "in_stock",
+    status: "published",
+  };
+
+  it("accepts a JPEG base key written by the Safari/iOS fallback", () => {
+    const parsed = createProductSchema.safeParse({
+      ...valid,
+      images: ["products/0199b000-0000-7000-8000-000000000001.jpg"],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("still rejects keys that are not product images", () => {
+    for (const bad of [
+      "https://evil.example/x.jpg",
+      "products/0199b000-0000-7000-8000-000000000001.gif",
+      "products/../etc/passwd",
+    ]) {
+      expect(createProductSchema.safeParse({ ...valid, images: [bad] }).success).toBe(false);
+    }
+  });
+});

@@ -27,6 +27,7 @@ import {
   revokeSession,
 } from "~/modules/auth/session";
 import { CopyButton } from "~/ui/components/CopyButton";
+import { LOGO_FILE_ACCEPT } from "~/ui/components/accept";
 import { useToast } from "~/ui/components/Toast";
 
 export const meta: MetaFunction = () => [
@@ -320,7 +321,7 @@ export default function Settings() {
                 <input
                   hidden
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  accept={LOGO_FILE_ACCEPT}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) void uploadLogo(file);

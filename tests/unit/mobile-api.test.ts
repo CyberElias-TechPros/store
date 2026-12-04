@@ -59,6 +59,19 @@ describe("imageUrls", () => {
   it("returns nulls when a product has no photo", () => {
     expect(imageUrls(ORIGIN, null)).toEqual({ thumb: null, medium: null, large: null });
   });
+
+  it("serves JPEG variants for photos uploaded from a browser without WebP", () => {
+    expect(imageUrls(ORIGIN, "products/abc.jpg")).toEqual({
+      thumb: "https://bizz.name.ng/media/products/abc-thumb.jpg",
+      medium: "https://bizz.name.ng/media/products/abc-medium.jpg",
+      large: "https://bizz.name.ng/media/products/abc-large.jpg",
+    });
+  });
+
+  it("resolves a synced absolute image URL without mangling it", () => {
+    const one = "https://afkit.ng/img/tea.jpg";
+    expect(imageUrls(ORIGIN, one)).toEqual({ thumb: one, medium: one, large: one });
+  });
 });
 
 describe("toProductCard", () => {

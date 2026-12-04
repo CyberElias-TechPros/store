@@ -1,9 +1,14 @@
 import { z } from "zod";
+import { isImageBaseKey } from "./images";
 
-/** Base key for a logical product image: products/<uuid> (variants suffixed). */
-export const imageBaseKeySchema = z
-  .string()
-  .regex(/^products\/[0-9a-f-]{16,}$/, "Invalid image reference");
+/**
+ * Base key for a logical product image: `products/<uuid>`, optionally with the
+ * encoding suffix the upload route writes (`products/<uuid>.jpg` when the
+ * vendor's browser cannot encode WebP). Both shapes are valid references to the
+ * same three size variants, and the check lives beside `variantUrl` so a key
+ * that passes here is one that resolves there.
+ */
+export const imageBaseKeySchema = z.string().refine(isImageBaseKey, "Invalid image reference");
 
 export const stockStatusSchema = z.enum(["in_stock", "out_of_stock"]);
 export const productStatusSchema = z.enum(["draft", "published", "hidden"]);

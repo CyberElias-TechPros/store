@@ -236,11 +236,52 @@ and deleting an account both do.
 
 ## 8. Images look wrong
 
-Uploads go to R2 under `products/<uuidv7>` and are written as three WebP variants —
-`-thumb.webp` (320w), `-medium.webp` (800w), `-large.webp` (1400w) — through a
-four-step quality ladder (`0.82, 0.7, 0.58, 0.46`) until each fits its budget
-(medium ≤ 80 KB, large ≤ 400 KB). Upload cap is 2 MB; `scope=logos` is the only other
-accepted scope.
+Uploads go to R2 under `products/<uuidv7>` and are written as three variants —
+`-thumb` (320w), `-medium` (800w), `-large` (1400w) — through a four-step quality
+ladder (`0.82, 0.7, 0.58, 0.46`) until each fits its budget (medium ≤ 80 KB, large
+≤ 400 KB). Upload cap is 2 MB; `scope=logos` is the only other accepted scope.
+
+**The extension is not always `.webp`.** WebP is what the browser-side pipeline asks
+`canvas.toBlob()` for, but a browser that cannot encode WebP does not fail — the spec
+says it silently returns PNG. Safari, and every browser on iOS because they are all
+WebKit, cannot encode WebP. Those uploads are re-encoded as JPEG, so the base key is
+`products/<uuid>.jpg` and the three objects are `-thumb.jpg`, `-medium.jpg`,
+`-large.jpg`. The extension rides on the base key stored in
+`product_images.r2_key`, which is why variant URLs are built with `variantUrl()` from
+`src/modules/products/images.ts` and never by appending `.webp` by hand. Keys written
+before this existed carry no extension and still resolve to WebP.
+
+If a vendor reports an upload failing with 415: the message names the format the
+variant arrived as. HEIC/HEIF (an iPhone camera original that no browser decoded) is
+the one case worth a reply — tell them to set Camera → Formats → **Most Compatible**.
+
+Two iPhone rules that are easy to undo by accident:
+
+- **The picker's `accept` is a conversion switch, not just a filter.** WebKit only
+  transcodes an iOS photo-library pick when `accept` *restricts* the image types
+  (WebKit bug 267277, March 2024); a bare `image/*` hands over the original HEIC.
+  So the list is concrete types plus extensions, and it must:
+  - **never include `image/heic`/`.heif`** — naming HEIC is read as "original is
+    fine" and stops transcoding for *every* pick, including JPEGs; Chrome and
+    Firefox on other platforms have no HEVC decoder, so those uploads die;
+  - **not be a bare `image/*`** — that is the unrestricted case above.
+
+  `src/ui/components/accept.ts` holds the list and the reasoning; unit tests fail
+  if either rule is broken. (iOS transcodes a Photos pick to JPEG natively, and
+  camera capture always produces `image.jpg`.)
+- **A HEIC that no browser can decode is decoded by our own wasm build.** On
+  iOS 16 (no WebKit HEIC decoder) and in any Chromium/Firefox, the pipeline falls
+  back to the bundled `libheif` (`src/ui/heic-decoder.ts`) — a separate chunk
+  fetched only when needed, and the reason `script-src` carries
+  `'wasm-unsafe-eval'`. If HEIC uploads fail while everything else works, check
+  that `libheif-bundle-*.js` loads and that the CSP still has that keyword.
+  Licence obligations (LGPL-3.0) are in `docs/image-pipeline.md`.
+- **Orientation is baked in by the pipeline.** A portrait photo is stored as
+  landscape pixels plus an EXIF tag, and a canvas re-encode drops the tag. The
+  pipeline reads tag 0x0112 (`src/ui/exif-orientation.ts`), rotates once — and
+  skips the rotation when the decoded dimensions show the browser already applied
+  it. Symptoms of a regression: portrait photos appear sideways on the storefront,
+  or (the double-rotation bug) sideways *and* taller than they should be.
 
 Served through `/media/*`, which sets `immutable` cache headers. A 404 there means the
 object is missing, not that the route is broken: check the three variant keys, because

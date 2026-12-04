@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { Form, Link as RouterLink, useActionData, useLoaderData, useNavigation } from "react-router";
+import {
+  Form,
+  Link as RouterLink,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+} from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { cx } from "~/ui/cx";
@@ -119,8 +125,8 @@ export default function Login() {
                 <div className="flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
                   <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
                   <p className="text-sm leading-relaxed text-ink-2">
-                    Check <strong className="font-bold text-ink">{displayEmail}</strong> for your sign-in
-                    link. It expires in 30 minutes and works once.
+                    Check <strong className="font-bold text-ink">{displayEmail}</strong> for your
+                    sign-in link. It expires in 30 minutes and works once.
                   </p>
                 </div>
 

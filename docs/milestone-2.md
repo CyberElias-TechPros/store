@@ -25,9 +25,25 @@ exercises the same pattern via `requireOwnedStore`.
 `products/<uuid>`. The server only stores what the client sends — no server-side transcoding.
 
 **Client pipeline** (`src/ui/image-pipeline.ts`): `createImageBitmap(file, {imageOrientation:
-"from-image"})` → canvas → WebP at 320 / 800 / 1400 px, never upscaling (`pickTargetWidth`).
+"from-image"})` → canvas → 320 / 800 / 1400 px, never upscaling (`pickTargetWidth`).
 Medium and large walk a quality ladder (0.82 → 0.70 → 0.58 → 0.46) until they fit their byte
 budget (medium 80 KB, large 400 KB).
+
+**Orientation.** A phone stores a portrait photo as landscape pixels plus an EXIF
+Orientation tag, and the canvas re-encode drops the tag — so the pipeline reads tag
+0x0112 (`src/ui/exif-orientation.ts`), rotates the pixels upright once, and scales
+from the *displayed* size (a 320w thumb of a 3:4 portrait is 320×427). It also
+detects when the browser already applied the tag (WebKit does) and skips a second
+rotation, which would store the photo on its side.
+
+**WebP is preferred, not required (fixed after launch feedback).** `canvas.toBlob(type)`
+returns PNG for any type the browser cannot encode instead of throwing, so asking for WebP
+is a request, not a guarantee — Safari and every iOS browser answer with PNG. The pipeline
+now probes the encoder once, falls back to JPEG where WebP is unavailable, and reports the
+encoding it actually produced; the upload is named from that (`.webp`, `.jpg` or `.png`), and
+`POST /api/v1/media/product-images` accepts all three. Previously every iPhone upload was
+converted to PNG bytes under a `.webp` filename and then rejected with "must be WebP", and
+`accept="image/webp"` on the picker hid the whole camera roll on iOS.
 
 **Pages.** `dashboard.products.tsx` (section layout + `<Outlet/>`), `.​_index` (list with stock
 switch, publish/unpublish, duplicate, edit), `.new` (the 30-second form), `.$id` (edit),

@@ -17,7 +17,10 @@ import {
 
 export const monetizationRoutes = new Hono<{ Bindings: CloudflareEnvironment }>();
 
-async function getAuthUser(c: { req: { header: (n: string) => string | undefined }; env: CloudflareEnvironment }) {
+async function getAuthUser(c: {
+  req: { header: (n: string) => string | undefined };
+  env: CloudflareEnvironment;
+}) {
   const auth = c.req.header("Authorization");
   const bearer = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
   const token = bearer ?? parseSessionCookie(c.req.header("Cookie"));
@@ -41,28 +44,47 @@ monetizationRoutes.get("/plans", (c) => {
 
 monetizationRoutes.get("/summary", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const summary = await getPointsSummary(c.env.DB, user.userId);
   return c.json({ success: true, data: summary });
 });
 
 monetizationRoutes.post("/claim-daily", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const result = await claimDailyCheckin(c.env.DB, user.userId);
   return c.json({ success: true, data: result });
 });
 
 monetizationRoutes.post("/reward-ad", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const today = new Date().toISOString().slice(0, 10);
-  const countRow = await c.env.DB
-    .prepare("SELECT COUNT(*) as cnt FROM points_ledger WHERE user_id = ? AND reason = 'rewarded_ad' AND substr(created_at, 1, 10) = ?")
+  const countRow = await c.env.DB.prepare(
+    "SELECT COUNT(*) as cnt FROM points_ledger WHERE user_id = ? AND reason = 'rewarded_ad' AND substr(created_at, 1, 10) = ?",
+  )
     .bind(user.userId, today)
     .first<{ cnt: number }>();
   if ((countRow?.cnt ?? 0) >= 5) {
-    return c.json({ success: false, error: { code: "DAILY_CAP", message: "Daily rewarded ad limit reached (5/day)" } }, 429);
+    return c.json(
+      {
+        success: false,
+        error: { code: "DAILY_CAP", message: "Daily rewarded ad limit reached (5/day)" },
+      },
+      429,
+    );
   }
   const body = (await c.req.json().catch(() => ({}))) as { adUnitId?: string };
   const balance = await awardPoints(
@@ -77,32 +99,55 @@ monetizationRoutes.post("/reward-ad", async (c) => {
 
 monetizationRoutes.post("/referral", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const body = (await c.req.json().catch(() => ({}))) as { code?: string };
   const res = await applyReferralCode(c.env.DB, user.userId, body.code ?? "");
-  if (!res.ok) return c.json({ success: false, error: { code: "REFERRAL_ERROR", message: res.error } }, 400);
+  if (!res.ok)
+    return c.json({ success: false, error: { code: "REFERRAL_ERROR", message: res.error } }, 400);
   return c.json({ success: true, data: res });
 });
 
 monetizationRoutes.post("/boost", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const body = (await c.req.json().catch(() => ({}))) as { productId?: string; kind?: BoostKind };
   if (!body.productId || !body.kind) {
-    return c.json({ success: false, error: { code: "INVALID_INPUT", message: "productId and kind are required" } }, 400);
+    return c.json(
+      {
+        success: false,
+        error: { code: "INVALID_INPUT", message: "productId and kind are required" },
+      },
+      400,
+    );
   }
   const res = await boostProduct(c.env.DB, user.userId, body.productId, body.kind);
-  if (!res.ok) return c.json({ success: false, error: { code: "BOOST_ERROR", message: res.error } }, 400);
+  if (!res.ok)
+    return c.json({ success: false, error: { code: "BOOST_ERROR", message: res.error } }, 400);
   return c.json({ success: true, data: res });
 });
 
 monetizationRoutes.post("/paystack/initialize", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const env = c.env as unknown as Record<string, string | undefined>;
   const secretKey = env.PAYSTACK_SECRET_KEY;
   if (!secretKey) {
-    return c.json({ success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } }, 503);
+    return c.json(
+      { success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } },
+      503,
+    );
   }
   const body = (await c.req.json().catch(() => ({}))) as {
     kind?: "points" | "plan";
@@ -110,10 +155,12 @@ monetizationRoutes.post("/paystack/initialize", async (c) => {
     callbackUrl?: string;
   };
   if (!body.kind || !body.itemId) {
-    return c.json({ success: false, error: { code: "INVALID_INPUT", message: "kind and itemId are required" } }, 400);
+    return c.json(
+      { success: false, error: { code: "INVALID_INPUT", message: "kind and itemId are required" } },
+      400,
+    );
   }
-  const store = await c.env.DB
-    .prepare("SELECT id FROM stores WHERE user_id = ? LIMIT 1")
+  const store = await c.env.DB.prepare("SELECT id FROM stores WHERE user_id = ? LIMIT 1")
     .bind(user.userId)
     .first<{ id: string }>();
 
@@ -127,31 +174,52 @@ monetizationRoutes.post("/paystack/initialize", async (c) => {
     itemId: body.itemId,
     callbackUrl: body.callbackUrl ?? "https://bizz.name.ng/dashboard",
   });
-  if (!res.ok) return c.json({ success: false, error: { code: "PAYSTACK_ERROR", message: res.error } }, 400);
+  if (!res.ok)
+    return c.json({ success: false, error: { code: "PAYSTACK_ERROR", message: res.error } }, 400);
   return c.json({ success: true, data: res });
 });
 
 monetizationRoutes.get("/paystack/verify", async (c) => {
   const user = await getAuthUser(c);
-  if (!user) return c.json({ success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } }, 401);
+  if (!user)
+    return c.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
+      401,
+    );
   const reference = c.req.query("reference")?.trim();
   if (!reference) {
-    return c.json({ success: false, error: { code: "INVALID_INPUT", message: "reference is required" } }, 400);
+    return c.json(
+      { success: false, error: { code: "INVALID_INPUT", message: "reference is required" } },
+      400,
+    );
   }
   const env = c.env as unknown as Record<string, string | undefined>;
   const secretKey = env.PAYSTACK_SECRET_KEY;
   if (!secretKey) {
-    return c.json({ success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } }, 503);
+    return c.json(
+      { success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } },
+      503,
+    );
   }
-  const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-    headers: { Authorization: `Bearer ${secretKey}` },
-  });
-  const json = (await res.json().catch(() => null)) as { status?: boolean; data?: { status?: string } } | null;
+  const res = await fetch(
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+    {
+      headers: { Authorization: `Bearer ${secretKey}` },
+    },
+  );
+  const json = (await res.json().catch(() => null)) as {
+    status?: boolean;
+    data?: { status?: string };
+  } | null;
   if (!res.ok || !json?.status || json.data?.status !== "success") {
-    return c.json({ success: false, error: { code: "PAYMENT_NOT_VERIFIED", message: "Payment not completed" } }, 400);
+    return c.json(
+      { success: false, error: { code: "PAYMENT_NOT_VERIFIED", message: "Payment not completed" } },
+      400,
+    );
   }
   const settled = await settlePaystackTransaction(c.env.DB, reference);
-  if (!settled.ok) return c.json({ success: false, error: { code: "SETTLE_ERROR", message: settled.error } }, 400);
+  if (!settled.ok)
+    return c.json({ success: false, error: { code: "SETTLE_ERROR", message: settled.error } }, 400);
   return c.json({ success: true, data: settled });
 });
 

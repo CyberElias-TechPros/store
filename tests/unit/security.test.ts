@@ -35,6 +35,14 @@ describe("Content-Security-Policy", () => {
     expect(csp).toContain("form-action 'self'");
   });
 
+  it("permits WebAssembly for the HEIC fallback, but not eval", () => {
+    // wasm-unsafe-eval compiles the bundled libheif decoder and nothing else:
+    // a vendor's iPhone photo must not be refused because of the CSP.
+    expect(csp).toContain("'wasm-unsafe-eval'");
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).not.toContain("wasm-eval");
+  });
+
   it("documents the one real gap: inline styles, forced by Emotion/MUI", () => {
     // If this ever fails because the gap was closed, delete the assertion and
     // the comment in headers.ts — that is an improvement, not a regression.

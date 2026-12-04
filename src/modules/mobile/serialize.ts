@@ -1,5 +1,5 @@
 import { formatMoney } from "~/lib/domain/money";
-import { variantUrl } from "~/modules/products/images";
+import { isVariantKey, variantUrl } from "~/modules/products/images";
 import type {
   PublicProduct,
   PublicProductSummary,
@@ -106,6 +106,14 @@ export function absoluteUrl(origin: string, path: string | null | undefined): st
 
 export function imageUrls(origin: string, baseKey: string | null | undefined): ApiImageUrls {
   if (!baseKey) return { thumb: null, medium: null, large: null };
+  // A key synced from another catalogue is an absolute HTML-sourced URL, and a
+  // key that already names one size must not be expanded again — rebuilding
+  // either through `variantKey` would return `…-medium.webp-thumb.webp`. Both
+  // resolve to the same picture for all three slots.
+  if (/^https?:\/\//i.test(baseKey) || isVariantKey(baseKey)) {
+    const one = absoluteUrl(origin, /^https?:\/\//i.test(baseKey) ? baseKey : `/media/${baseKey}`);
+    return { thumb: one, medium: one, large: one };
+  }
   return {
     thumb: absoluteUrl(origin, variantUrl(baseKey, "thumb")),
     medium: absoluteUrl(origin, variantUrl(baseKey, "medium")),

@@ -46,6 +46,12 @@ describe("ownedObjectKeys", () => {
     expect(keys).toEqual(IMAGE_VARIANTS.map((v) => `products/01j-${v}.webp`));
   });
 
+  it("follows the encoding of the key, so JPEG uploads are cleaned up too", () => {
+    expect(ownedObjectKeys({ imageBaseKeys: ["products/01j.jpg"], logoKeys: [] })).toEqual(
+      IMAGE_VARIANTS.map((v) => `products/01j-${v}.jpg`),
+    );
+  });
+
   it("includes store logos and skips the ones a vendor never uploaded", () => {
     expect(
       ownedObjectKeys({ imageBaseKeys: [], logoKeys: ["logos/a.webp", null, undefined, ""] }),

@@ -11,7 +11,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
@@ -65,14 +65,18 @@ export default function DashboardReviews() {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
 
+  const reviews: ReviewRow[] = data.reviews;
+
   // After a moderation action the loader refreshes the list; if a second vendor
   // tab already changed the same review we would render a stale row, so the
-  // action response is not trusted to be the new truth.
-  useEffect(() => {
+  // action response is not trusted to be the new truth. Clearing the message
+  // during render (rather than in an effect) avoids the extra commit React
+  // would otherwise make on every refresh.
+  const [seenData, setSeenData] = useState(data);
+  if (seenData !== data) {
+    setSeenData(data);
     setError(null);
-  }, [data]);
-
-  const reviews: ReviewRow[] = data.reviews;
+  }
   const pendingCount = reviews.filter((review) => review.status === "pending").length;
 
   const visible = reviews.filter((review) => {

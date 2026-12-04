@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { slugify } from "~/lib/domain/slug";
 import { formatMoney, toMinorUnits } from "~/lib/domain/money";
 import { createProductImageVariants } from "~/ui/image-pipeline";
+import { HEIC_DECODE_MESSAGE, IMAGE_FILE_ACCEPT, isHeicLike } from "./accept";
 import { variantUrl } from "~/modules/products/images";
 import { useToast } from "./Toast";
 
@@ -107,6 +108,18 @@ function clearDraft() {
 }
 
 /**
+ * Did the pipeline fail while reading the pixels?
+ *
+ * `createProductImageVariants` throws plainly when it cannot decode, and a
+ * network/Storage failure reaches us as a `TypeError` instead — so anything that
+ * is not a `TypeError` is treated as "this browser could not read the file".
+ * The distinction only decides which sentence the vendor sees.
+ */
+function isDecodeFailure(error: unknown): boolean {
+  return !(error instanceof TypeError);
+}
+
+/**
  * The 30-second posting form (plan §8):
  * name → photo (processed in background while you type) → price → category →
  * stock (defaults ON) → Publish. Drafts persist to localStorage.
@@ -183,11 +196,28 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     for (const file of files) {
       const startedAt = performance.now();
       try {
-        const variants = await createProductImageVariants(file);
+        let variants: Awaited<ReturnType<typeof createProductImageVariants>>;
+        try {
+          variants = await createProductImageVariants(file);
+        } catch (error) {
+          // Decoding can fail for a reason the vendor can act on — a HEIC in a
+          // browser with no HEVC decoder is the common one on Android — so say
+          // that instead of blaming the photo.
+          const reason = isHeicLike(file) && isDecodeFailure(error) ? HEIC_DECODE_MESSAGE : null;
+          show(reason ?? "Could not read that photo on this device — try a JPG or PNG.", "error");
+          continue;
+        }
+        // Name the parts after the encoding the device actually produced. Asking
+        // for WebP is a preference, not a guarantee (Safari answers with PNG),
+        // and a `.webp` filename over JPEG bytes is how this used to reach the
+        // server as "must be WebP".
         const form = new FormData();
-        form.append("thumb", variants.thumb, "thumb.webp");
-        form.append("medium", variants.medium, "medium.webp");
-        form.append("large", variants.large, "large.webp");
+        const { extension, mimeType } = variants;
+        for (const variant of ["thumb", "medium", "large"] as const) {
+          const blob = variants[variant];
+          const typed = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType });
+          form.append(variant, typed, `${variant}.${extension}`);
+        }
         const res = await fetch("/api/v1/media/product-images", {
           method: "POST",
           body: form,
@@ -201,7 +231,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
         }
         setImages((prev) => [...prev, body.data.baseKey]);
       } catch {
-        show("Could not process that photo — try a smaller one", "error");
+        show("Could not upload that photo — check your connection and try again.", "error");
       } finally {
         setMediaMs((ms) => ms + Math.round(performance.now() - startedAt));
         setUploading((n) => n - 1);
@@ -358,7 +388,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                       <input
                         hidden
                         type="file"
-                        accept="image/*"
+                        accept={IMAGE_FILE_ACCEPT}
                         onChange={(e) => {
                           void handleFiles(e.target.files);
                           e.target.value = "";
@@ -456,16 +486,29 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
               buttons all look alike is a form somebody will click twice. */}
               <Stack
                 direction={{ xs: "column", sm: "row" }}
-                sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", sm: "center" }, gap: 1.5 }}
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: { xs: "stretch", sm: "center" },
+                  gap: 1.5,
+                }}
               >
                 <Typography variant="caption" color="text.secondary">
                   {mode === "create"
                     ? "Publishing is instant and can be undone — you can hide it again any time."
                     : "Changes go live on your public page immediately."}
                 </Typography>
-                <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end", flexShrink: 0 }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ justifyContent: "flex-end", flexShrink: 0 }}
+                >
                   {onCancel ? (
-                    <Button variant="text" onClick={onCancel} disabled={submitting} sx={{ whiteSpace: "nowrap" }}>
+                    <Button
+                      variant="text"
+                      onClick={onCancel}
+                      disabled={submitting}
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
                       Cancel
                     </Button>
                   ) : null}

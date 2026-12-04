@@ -1,11 +1,5 @@
 import { Box, Button, Container, Typography } from "@mui/material";
-import {
-  Link as RouterLink,
-  NavLink,
-  Outlet,
-  redirect,
-  useLoaderData,
-} from "react-router";
+import { Link as RouterLink, NavLink, Outlet, redirect, useLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";

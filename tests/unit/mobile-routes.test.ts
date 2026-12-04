@@ -52,12 +52,10 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  try {
-    (env.DB as any)?.close?.();
-  } catch {}
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  } catch {}
+  // The preview D1 shim exposes a synchronous close; nothing else needs it.
+  const db = env.DB as unknown as { close?: () => void };
+  db.close?.();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 });
 
 describe("GET /api/v1/mobile/bootstrap", () => {
