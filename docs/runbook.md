@@ -257,12 +257,18 @@ the one case worth a reply — tell them to set Camera → Formats → **Most Co
 
 Two iPhone rules that are easy to undo by accident:
 
-- **Never add `image/heic`/`.heic` to the picker's `accept`.** Naming HEIC makes
-  Safari 17+ stop transcoding and hand over the original HEIC for *every* pick,
-  including JPEGs and PNGs — and Chrome/Firefox have no HEVC decoder, so those
-  uploads then fail to decode. iOS transcodes a Photos pick to JPEG on its own.
-  `src/ui/components/accept.ts` holds the list and the reasoning; a unit test
-  fails if HEIC reappears in it.
+- **The picker's `accept` is a conversion switch, not just a filter.** WebKit only
+  transcodes an iOS photo-library pick when `accept` *restricts* the image types
+  (WebKit bug 267277, March 2024); a bare `image/*` hands over the original HEIC.
+  So the list is concrete types plus extensions, and it must:
+  - **never include `image/heic`/`.heif`** — naming HEIC is read as "original is
+    fine" and stops transcoding for *every* pick, including JPEGs; Chrome and
+    Firefox on other platforms have no HEVC decoder, so those uploads die;
+  - **not be a bare `image/*`** — that is the unrestricted case above.
+
+  `src/ui/components/accept.ts` holds the list and the reasoning; unit tests fail
+  if either rule is broken. (iOS transcodes a Photos pick to JPEG natively, and
+  camera capture always produces `image.jpg`.)
 - **Orientation is baked in by the pipeline.** A portrait photo is stored as
   landscape pixels plus an EXIF tag, and a canvas re-encode drops the tag. The
   pipeline reads tag 0x0112 (`src/ui/exif-orientation.ts`), rotates once — and

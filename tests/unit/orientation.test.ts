@@ -170,9 +170,18 @@ describe("HEIC classification (only used to explain a failure)", () => {
     const { IMAGE_FILE_ACCEPT, LOGO_FILE_ACCEPT } = await import("~/ui/components/accept");
     for (const accept of [IMAGE_FILE_ACCEPT, LOGO_FILE_ACCEPT]) {
       expect(accept).not.toMatch(/heic|heif/i);
-      // But the picker must still be able to reach a phone's photo library.
-      expect(accept).toContain("image/*");
+      // Concrete types, not a bare wildcard: WebKit only transcodes a photo
+      // library pick when `accept` restricts the image types (bug 267277), so a
+      // bare `image/*` hands over the original HEIC instead of a JPEG.
+      expect(accept).not.toContain("image/*");
+      expect(accept).toContain("image/jpeg");
+      // Extensions too — some Android pickers match only those.
       expect(accept).toContain(".jpg");
     }
+  });
+
+  it("offers the same list to the logo picker, which stores bytes as-is", async () => {
+    const { IMAGE_FILE_ACCEPT, LOGO_FILE_ACCEPT } = await import("~/ui/components/accept");
+    expect(LOGO_FILE_ACCEPT).toBe(IMAGE_FILE_ACCEPT);
   });
 });
