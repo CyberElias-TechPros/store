@@ -255,6 +255,21 @@ If a vendor reports an upload failing with 415: the message names the format the
 variant arrived as. HEIC/HEIF (an iPhone camera original that no browser decoded) is
 the one case worth a reply — tell them to set Camera → Formats → **Most Compatible**.
 
+Two iPhone rules that are easy to undo by accident:
+
+- **Never add `image/heic`/`.heic` to the picker's `accept`.** Naming HEIC makes
+  Safari 17+ stop transcoding and hand over the original HEIC for *every* pick,
+  including JPEGs and PNGs — and Chrome/Firefox have no HEVC decoder, so those
+  uploads then fail to decode. iOS transcodes a Photos pick to JPEG on its own.
+  `src/ui/components/accept.ts` holds the list and the reasoning; a unit test
+  fails if HEIC reappears in it.
+- **Orientation is baked in by the pipeline.** A portrait photo is stored as
+  landscape pixels plus an EXIF tag, and a canvas re-encode drops the tag. The
+  pipeline reads tag 0x0112 (`src/ui/exif-orientation.ts`), rotates once — and
+  skips the rotation when the decoded dimensions show the browser already applied
+  it. Symptoms of a regression: portrait photos appear sideways on the storefront,
+  or (the double-rotation bug) sideways *and* taller than they should be.
+
 Served through `/media/*`, which sets `immutable` cache headers. A 404 there means the
 object is missing, not that the route is broken: check the three variant keys, because
 a partial upload leaves a product referencing an object that was never written.

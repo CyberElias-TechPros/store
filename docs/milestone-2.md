@@ -29,6 +29,13 @@ exercises the same pattern via `requireOwnedStore`.
 Medium and large walk a quality ladder (0.82 → 0.70 → 0.58 → 0.46) until they fit their byte
 budget (medium 80 KB, large 400 KB).
 
+**Orientation.** A phone stores a portrait photo as landscape pixels plus an EXIF
+Orientation tag, and the canvas re-encode drops the tag — so the pipeline reads tag
+0x0112 (`src/ui/exif-orientation.ts`), rotates the pixels upright once, and scales
+from the *displayed* size (a 320w thumb of a 3:4 portrait is 320×427). It also
+detects when the browser already applied the tag (WebKit does) and skips a second
+rotation, which would store the photo on its side.
+
 **WebP is preferred, not required (fixed after launch feedback).** `canvas.toBlob(type)`
 returns PNG for any type the browser cannot encode instead of throwing, so asking for WebP
 is a request, not a guarantee — Safari and every iOS browser answer with PNG. The pipeline

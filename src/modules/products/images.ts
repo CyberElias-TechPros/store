@@ -17,6 +17,16 @@
 export const VARIANTS = ["thumb", "medium", "large"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
+/**
+ * Target width *of the displayed image* for each variant (a portrait photo is
+ * 320 wide by ~427 tall, not 320 tall — the target is the width, and the height
+ * follows the aspect ratio).
+ *
+ * This is applied to the upright image. A phone stores a portrait photo as
+ * landscape pixels plus an EXIF rotation tag, so the pipeline decodes, turns it
+ * upright, and only then scales — otherwise a portrait photo would be sized by
+ * its stored width and the height would run away.
+ */
 export const VARIANT_WIDTHS: Record<Variant, number> = {
   thumb: 320,
   medium: 800,

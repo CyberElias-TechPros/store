@@ -25,6 +25,7 @@
  */
 
 import { MEDIUM_MAX_BYTES, VARIANT_WIDTHS } from "~/modules/products/images";
+import { orientationPlan, readExifOrientation } from "./exif-orientation";
 
 /** Hard ceiling for the large/detail variant (full-screen zoom on the PDP). */
 export const LARGE_MAX_BYTES = 400_000;
@@ -98,20 +99,39 @@ export type Variants = {
   extension: string;
 };
 
-/** Whatever we managed to decode the photo into, plus how to release it. */
+/**
+ * Whatever we managed to decode the photo into, plus how to release it.
+ *
+ * `orientationBaked` records whether the decoded pixels are already upright.
+ * WebKit applies EXIF orientation when decoding but *does not* tell
+ * `createImageBitmap` to do it (`imageOrientation: "from-image"` is ignored),
+ * and it can disagree with what `drawImage` then does — so the only reliable
+ * answer comes from the file itself: a phone photo whose pixels are landscape
+ * but whose EXIF tag says "rotate 90°" is exactly the case that comes out
+ * sideways. `image-orientation: none` pins the decode to stored pixels and the
+ * orientation is applied once, below.
+ */
 type Decoded = {
   source: CanvasImageSource;
   width: number;
   height: number;
+  orientationBaked: boolean;
   close: () => void;
 };
 
+/**
+ * Decode with the pixels in storage order, so orientation is applied exactly
+ * once and by us. `image-orientation: none` is honoured by every engine that
+ * applies orientation at decode time; where it is ignored, `bakeOrientation`
+ * detects the already-rotated dimensions and leaves the pixels alone.
+ */
 async function decodeWithImageBitmap(file: File): Promise<Decoded> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   return {
     source: bitmap,
     width: bitmap.width,
     height: bitmap.height,
+    orientationBaked: false,
     close: () => bitmap.close(),
   };
 }
@@ -121,6 +141,7 @@ async function decodeWithImgElement(file: File): Promise<Decoded> {
   try {
     const img = new Image();
     img.decoding = "async";
+    img.style.imageOrientation = "none";
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error("Image could not be decoded"));
@@ -130,6 +151,7 @@ async function decodeWithImgElement(file: File): Promise<Decoded> {
       source: img,
       width: img.naturalWidth,
       height: img.naturalHeight,
+      orientationBaked: false,
       close: () => URL.revokeObjectURL(url),
     };
   } catch (error) {
@@ -139,9 +161,9 @@ async function decodeWithImgElement(file: File): Promise<Decoded> {
 }
 
 /**
- * Decode the picked file. `createImageBitmap` is faster and applies EXIF
- * orientation explicitly; a `<img>` is the fallback for formats it refuses
- * (HEIC on iOS) and for engines with a partial implementation.
+ * Decode the picked file. `createImageBitmap` is faster; a `<img>` is the
+ * fallback for files it refuses (HEIC in anything but Safari 17+, and HEIC
+ * never in Chromium/Firefox).
  */
 async function decode(file: File): Promise<Decoded> {
   if (typeof createImageBitmap === "function") {
@@ -154,22 +176,86 @@ async function decode(file: File): Promise<Decoded> {
   return decodeWithImgElement(file);
 }
 
+/**
+ * Draw the photo upright, at the target size, applying the EXIF orientation
+ * exactly once.
+ *
+ * The plan is computed from the bytes and the decoded dimensions (see
+ * `exif-orientation.ts`); this function is only the canvas half — a rotation
+ * about the canvas centre, plus a mirror for the four orientations that are
+ * mirrored rather than merely rotated.
+ */
+function drawOriented(
+  ctx: CanvasRenderingContext2D,
+  image: Decoded,
+  width: number,
+  height: number,
+  orientation: number,
+): void {
+  const plan = orientationPlan({
+    orientation,
+    width: image.width,
+    height: image.height,
+    alreadyUpright: image.orientationBaked,
+  });
+  const rotates = plan.rotation === 90 || plan.rotation === 270;
+  // After a 90°/270° turn the drawing surface is the other way round, so draw
+  // at the swapped size and let the transform put it back.
+  const drawWidth = rotates ? height : width;
+  const drawHeight = rotates ? width : height;
+
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  if (plan.rotation) ctx.rotate((plan.rotation * Math.PI) / 180);
+  if (plan.mirror) ctx.scale(-1, 1);
+  ctx.drawImage(image.source, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+  ctx.restore();
+}
+
+/**
+ * The photo's EXIF orientation, or 0 when it has none we can act on.
+ *
+ * Reading is best-effort and must never block an upload: a malformed header, a
+ * file the browser handed over with no bytes readable, or a format whose
+ * orientation lives outside EXIF all mean "no tag", and the dimension check in
+ * `orientationPlan` still catches a rotated decode.
+ */
+async function readOrientation(file: File): Promise<number> {
+  try {
+    // The Exif block sits at the front of a JPEG; 64 KB is far more than any
+    // camera writes and keeps a pathological file from being read whole.
+    const head = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
+    return readExifOrientation(head);
+  } catch {
+    return 0;
+  }
+}
+
 async function encodeAt(
   image: Decoded,
   width: number,
   quality: number,
   type: string,
+  orientation: number,
 ): Promise<Blob> {
-  const scale = width / image.width;
-  const w = Math.max(1, Math.round(image.width * scale));
-  const h = Math.max(1, Math.round(image.height * scale));
+  const plan = orientationPlan({
+    orientation,
+    width: image.width,
+    height: image.height,
+    alreadyUpright: image.orientationBaked,
+  });
+  // Scale the *displayed* image (so a portrait photo gets 320px on its long
+  // edge, not 320px of stored landscape).
+  const scale = width / plan.displayWidth;
+  const w = Math.max(1, Math.round(plan.displayWidth * scale));
+  const h = Math.max(1, Math.round(plan.displayHeight * scale));
 
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
-  ctx.drawImage(image.source, 0, 0, w, h);
+  drawOriented(ctx, image, w, h, orientation);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   if (!blob) throw new Error("Image encoding failed");
@@ -185,13 +271,14 @@ async function encodeAt(
  * the format that works instead of paying for a failed attempt each time —
  * which matters on the mid-range phone this form is built for.
  */
-async function probeEncoding(image: Decoded): Promise<string> {
+async function probeEncoding(image: Decoded, orientation: number): Promise<string> {
   try {
     const probe = await encodeAt(
       image,
-      Math.min(32, image.width),
+      Math.min(32, Math.max(image.width, image.height)),
       QUALITY_START,
       PREFERRED_ENCODING,
+      orientation,
     );
     return normaliseEncoding(probe.type) === PREFERRED_ENCODING
       ? PREFERRED_ENCODING
@@ -209,8 +296,9 @@ async function encodeVariant(
   width: number,
   quality: number,
   encoding: string,
+  orientation: number,
 ): Promise<Blob> {
-  return encodeAt(image, width, quality, encoding);
+  return encodeAt(image, width, quality, encoding, orientation);
 }
 
 /** Walk the quality ladder, keeping the last attempt even if still over budget. */
@@ -219,39 +307,47 @@ async function encodeWithinBudget(
   width: number,
   maxBytes: number,
   encoding: string,
+  orientation: number,
 ): Promise<Blob> {
   const ladder = qualityLadder();
-  let blob = await encodeVariant(image, width, ladder[0], encoding);
+  let blob = await encodeVariant(image, width, ladder[0], encoding, orientation);
   for (const quality of ladder.slice(1)) {
     if (blob.size <= maxBytes) break;
-    blob = await encodeVariant(image, width, quality, encoding);
+    blob = await encodeVariant(image, width, quality, encoding, orientation);
   }
   return blob;
 }
 
 export async function createProductImageVariants(file: File): Promise<Variants> {
+  // Read the tag before decoding: the decoder may drop the metadata (a canvas
+  // re-encode certainly does), and it is the only record of how the stored
+  // pixels are meant to be turned.
+  const orientation = await readOrientation(file);
   const image = await decode(file);
   try {
-    const encoding = await probeEncoding(image);
+    const encoding = await probeEncoding(image, orientation);
     const [thumb, medium, large] = await Promise.all([
       // Thumbnails are tiny by construction; a single pass is enough.
       encodeVariant(
         image,
-        pickTargetWidth(image.width, [VARIANT_WIDTHS.thumb]),
+        pickTargetWidth(Math.max(image.width, image.height), [VARIANT_WIDTHS.thumb]),
         QUALITY_START,
         encoding,
+        orientation,
       ),
       encodeWithinBudget(
         image,
-        pickTargetWidth(image.width, [VARIANT_WIDTHS.medium]),
+        pickTargetWidth(Math.max(image.width, image.height), [VARIANT_WIDTHS.medium]),
         MEDIUM_MAX_BYTES,
         encoding,
+        orientation,
       ),
       encodeWithinBudget(
         image,
-        pickTargetWidth(image.width, [VARIANT_WIDTHS.large]),
+        pickTargetWidth(Math.max(image.width, image.height), [VARIANT_WIDTHS.large]),
         LARGE_MAX_BYTES,
         encoding,
+        orientation,
       ),
     ]);
     // All three went through the same encoder on the same browser, so the large
