@@ -18,3 +18,14 @@
 # moderation console is reachable without editing the database by hand.
 # Ignored entirely in production (see bootstrapAdminEmail in src/lib/config.ts).
 ADMIN_EMAIL=admin@store.test
+
+# --- Remote config (GET /api/v1/mobile/config) -----------------------------
+# Plain vars, not secrets. Omit any and the app uses the values compiled into
+# the APK. See docs/android-remote-updates.md.
+# APP_STORE_URL=https://galaxystore.samsung.com/detail/ng.name.bizz
+# 0 = gate disabled. Raise only once a newer build is live in the store.
+# MIN_APP_VERSION_CODE=0
+# APP_ANNOUNCEMENT_TEXT=Points are doubled this week.
+# APP_ANNOUNCEMENT_ID=dec-2026
+# APP_ANNOUNCEMENT_ACTION_LABEL=See points
+# APP_ANNOUNCEMENT_ACTION_ROUTE=points

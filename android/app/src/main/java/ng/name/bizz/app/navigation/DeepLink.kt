@@ -18,7 +18,37 @@ sealed interface DeepLink {
     data class Product(val slug: String) : DeepLink
     data class Store(val slug: String) : DeepLink
 
+    /**
+     * A string form that survives `onSaveInstanceState`.
+     *
+     * Keeping the pending link across a config change is what stops a rotation
+     * from re-verifying an already-consumed magic-link token. A URI is not
+     * `Parcelable` in a Bundle without extra work, so the state is the same
+     * primitive shape [parseForState] reads back.
+     */
+    fun toStateString(): String = when (this) {
+        is VerifyToken -> "verify:$token"
+        is Product -> "product:$slug"
+        is Store -> "store:$slug"
+    }
+
     companion object {
+        /** Reverse of [toStateString]; null for anything unrecognised. */
+        fun parseForState(state: String?): DeepLink? {
+            val raw = state?.trim().orEmpty()
+            val separator = raw.indexOf(':')
+            if (separator <= 0) return null
+            val kind = raw.substring(0, separator)
+            val value = raw.substring(separator + 1)
+            if (value.isBlank()) return null
+            return when (kind) {
+                "verify" -> VerifyToken(value)
+                "product" -> Product(value)
+                "store" -> Store(value)
+                else -> null
+            }
+        }
+
         fun parse(uri: Uri?): DeepLink? {
             if (uri == null) return null
             return parse(

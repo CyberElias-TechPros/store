@@ -12,6 +12,16 @@ export type ProductMessageInput = {
   /** Absolute product URL. */
   productUrl: string;
   brand?: string;
+  /**
+   * The chosen variation, already formatted for a person — "M, Red".
+   *
+   * Included because of what the vendor receives otherwise: a chat that says
+   * "Ankara Wrap Dress, ₦35,000 — is it still available?" from a shopper who
+   * picked XL in Indigo, which the vendor then has to ask about. One line in the
+   * template removes a whole round trip, and the price shown is that
+   * combination's price, so the two never disagree.
+   */
+  variantLabel?: string | null;
 };
 
 export function buildWhatsAppMessage({
@@ -19,11 +29,12 @@ export function buildWhatsAppMessage({
   priceLabel,
   productUrl,
   brand = BRAND_NAME,
+  variantLabel,
 }: ProductMessageInput): string {
   return [
     `Hello! I found this on ${brand}:`,
     "",
-    productName,
+    variantLabel ? `${productName} (${variantLabel})` : productName,
     priceLabel,
     productUrl,
     "",

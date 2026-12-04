@@ -97,6 +97,40 @@ class DeepLinkTest {
         assertNull(DeepLink.parse("https", host, "/verify/app", null, host))
         assertNull(DeepLink.parse(null, host, "/verify/app", "t", host))
     }
+
+    /**
+     * The pending link is written to `onSaveInstanceState` so a rotation does not
+     * re-verify an already-consumed magic-link token. A round trip that loses
+     * fidelity here would silently reintroduce that bug.
+     */
+    @Test
+    fun roundTripsThroughSavedState() {
+        val links = listOf(
+            DeepLink.VerifyToken("abc123"),
+            DeepLink.Product("leather-handbag"),
+            DeepLink.Store("mary-fashion"),
+        )
+        for (link in links) {
+            assertEquals(link, DeepLink.parseForState(link.toStateString()))
+        }
+    }
+
+    @Test
+    fun rejectsMalformedSavedState() {
+        assertNull(DeepLink.parseForState(null))
+        assertNull(DeepLink.parseForState(""))
+        assertNull(DeepLink.parseForState("verify"))
+        assertNull(DeepLink.parseForState("verify:"))
+        assertNull(DeepLink.parseForState(":abc"))
+        assertNull(DeepLink.parseForState("unknown:value"))
+    }
+
+    @Test
+    fun keepsColonsInsideAToken() {
+        // Magic-link tokens are hex, but splitting on the *first* colon only means
+        // a token containing one cannot truncate.
+        assertEquals(DeepLink.VerifyToken("a:b:c"), DeepLink.parseForState("verify:a:b:c"))
+    }
 }
 
 class WhatsAppTest {

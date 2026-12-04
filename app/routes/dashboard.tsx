@@ -61,6 +61,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
 const NAV = [
   { to: "/dashboard", label: "Overview", end: true },
   { to: "/dashboard/products", label: "Products", end: false },
+  { to: "/dashboard/reviews", label: "Reviews", end: false },
   { to: "/dashboard/settings", label: "Settings", end: false },
 ];
 

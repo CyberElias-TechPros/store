@@ -37,5 +37,14 @@ describe("monetization plans & rewards", () => {
     expect(await verifyPaystackSignature(secret, body, sig)).toBe(true);
     expect(await verifyPaystackSignature(secret, body, "0000")).toBe(false);
     expect(await verifyPaystackSignature(secret, body, null)).toBe(false);
+
+    // A correct-length signature that differs in the last character must fail.
+    // `===` would also reject it, but this pins the constant-effort path that
+    // replaced `===` — a short-circuiting compare leaks a prefix.
+    const nearly = sig.slice(0, -1) + (sig.endsWith("0") ? "1" : "0");
+    expect(await verifyPaystackSignature(secret, body, nearly)).toBe(false);
+
+    // Uppercase is the same signature: Paystack is not consistent about case.
+    expect(await verifyPaystackSignature(secret, body, sig.toUpperCase())).toBe(true);
   });
 });

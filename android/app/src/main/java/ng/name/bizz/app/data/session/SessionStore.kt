@@ -8,12 +8,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicReference
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "bizz_session")
 
@@ -35,16 +38,47 @@ class SessionStore(private val context: Context) {
     var current: SessionInfo? = null
         private set
 
+    /**
+     * Guard so only one disk read is ever in flight.
+     *
+     * `tokenBlocking()` runs on an OkHttp worker thread, and several requests
+     * (bootstrap, products, favourites) start at once on first launch. Without
+     * this, each of them would `runBlocking` its own DataStore read.
+     */
+    private val warmJob = AtomicReference<Job?>(null)
+
     /** Signed-in state for Compose — emits on every sign-in/out. */
     val session: Flow<SessionInfo?> = context.sessionDataStore.data.map { prefs -> read(prefs) }
 
     fun loadAsync() {
-        scope.launch { current = context.sessionDataStore.data.first().let(::read) }
+        val job = scope.launch { current = context.sessionDataStore.data.first().let(::read) }
+        warmJob.set(job)
     }
 
-    /** Synchronous read for the network interceptor; falls back to disk once if not warmed. */
-    fun tokenBlocking(): String? = current?.token ?: runBlocking {
-        context.sessionDataStore.data.first().let(::read)?.also { current = it }?.token
+    /**
+     * Read the token for the OkHttp interceptor.
+     *
+     * The usual path is the in-memory mirror, which is set before any screen can
+     * issue a request and costs nothing. The disk fallback exists only for the
+     * cold-start race where a request beats `loadAsync()`, and it *waits on that
+     * same job* rather than starting a second `runBlocking` read — the previous
+     * version blocked a network thread on DataStore every time the token was not
+     * yet warm, which is the first frame of a cold launch.
+     *
+     * If the warm-up job has not been started (unit tests, or a caller that never
+     * touched the Application), this returns null and the request goes out
+     * unauthenticated — which the server answers with a 401 and the UI treats as
+     * signed out. Failing open here is deliberate: a network call must never hang
+     * waiting for a token that may not exist.
+     */
+    fun tokenBlocking(): String? {
+        current?.let { return it.token }
+        val job = warmJob.get() ?: return null
+        if (!job.isCompleted) {
+            // Bounded: a slow disk must not hold a request open indefinitely.
+            runBlocking { withTimeoutOrNull(WARM_WAIT_MS) { job.join() } }
+        }
+        return current?.token
     }
 
     suspend fun save(info: SessionInfo) {
@@ -73,6 +107,9 @@ class SessionStore(private val context: Context) {
     }
 
     private companion object {
+        /** How long a cold-start request may wait for the token before going out unauthenticated. */
+        const val WARM_WAIT_MS = 750L
+
         val KEY_TOKEN = stringPreferencesKey("session_token_enc")
         val KEY_EMAIL = stringPreferencesKey("email")
         val KEY_EXPIRES = stringPreferencesKey("expires_at")

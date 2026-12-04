@@ -1,12 +1,13 @@
 import { sql, eq } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { enquiries, products, stores } from "~/lib/db/schema";
+import { enquiries, productVariants, products, stores } from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
 import { uuidv7 } from "~/lib/domain/ids";
 import { formatMoney } from "~/lib/domain/money";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildWaMeUrl, buildWhatsAppMessage } from "./message";
 import { verifyEnquiryToken } from "./token";
+import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
 
 export type WhatsAppRedirect = {
   url: string;
@@ -24,6 +25,17 @@ export type ClickContext = {
   referrerHost: string | null;
   /** False for bots/previews — the redirect still happens, the count does not. */
   count: boolean;
+  /**
+   * The variation the shopper picked, as `?variant=` on the tracked link.
+   *
+   * Deliberately *not* inside the HMAC. The token's job is to prove which
+   * product was asked about and that this server minted the link; the variation
+   * is cosmetic to that proof and is re-validated against the product's real
+   * rows below. Folding it into the signature would mean the client could not
+   * append it — which is exactly what the picker does as a shopper changes
+   * size.
+   */
+  variantHandle?: string | null;
 };
 
 /**
@@ -34,6 +46,32 @@ export type ClickContext = {
  * The UNIQUE token means a replayed link still redirects (good for a visitor
  * who taps back) but is only ever counted once (good for merchant analytics).
  */
+/**
+ * Look up a variation by SKU or generated slug, for the chat message.
+ *
+ * Reads the product's own rows rather than trusting the query string, so a
+ * tampered `?variant=` can at most name a different real combination of the same
+ * product — it can never inject text into the message or change the price to
+ * something the vendor did not set.
+ */
+async function findVariantForProduct(
+  db: Database,
+  productId: string,
+  handle: string,
+): Promise<{ priceMinor: number | null; options: Array<{ name: string; value: string }> } | null> {
+  const rows = await db
+    .select({
+      sku: productVariants.sku,
+      optionsJson: productVariants.optionsJson,
+      priceMinor: productVariants.priceMinor,
+    })
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId));
+
+  const variants = rows.map((row) => ({ ...row, options: parseOptionsJson(row.optionsJson) }));
+  return findVariantByHandle(variants, handle);
+}
+
 export async function resolveWhatsAppRedirect(
   db: Database,
   ctx: ClickContext,
@@ -44,11 +82,19 @@ export async function resolveWhatsAppRedirect(
     throw notFound("This product is no longer available.");
   }
 
+  // A handle that no longer matches any row is ignored rather than rejected: a
+  // shared link can outlive the combination it named, and the right answer then
+  // is "here is the product", not a dead end.
+  const variant = ctx.variantHandle
+    ? await findVariantForProduct(db, product.productId, ctx.variantHandle)
+    : null;
+
   const productUrl = `${ctx.origin}/product/${product.productSlug}`;
   const message = buildWhatsAppMessage({
     productName: product.productName,
-    priceLabel: formatMoney(product.priceMinor, product.currency),
+    priceLabel: formatMoney(variant?.priceMinor ?? product.priceMinor, product.currency),
     productUrl,
+    variantLabel: variant ? variant.options.map((option) => option.value).join(", ") : null,
   });
   const url = buildWaMeUrl(product.whatsappE164, message);
   if (!url) {

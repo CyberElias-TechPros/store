@@ -5,6 +5,11 @@ import { getDb } from "~/lib/db";
 import { ApiError } from "~/lib/http";
 import { resolveWhatsAppRedirect } from "~/modules/enquiries/service";
 import { getSigningKey } from "~/modules/enquiries/token";
+import {
+  readEnquiryCookie,
+  serializeEnquiryCookie,
+  withEnquiredProduct,
+} from "~/modules/reviews/service";
 import { isBot, referrerHost } from "~/modules/storefront/analytics";
 
 /**
@@ -15,6 +20,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
   const headers = request.headers;
+  const { protocol } = new URL(request.url);
 
   try {
     const result = await resolveWhatsAppRedirect(db, {
@@ -23,8 +29,33 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
       origin: new URL(request.url).origin,
       referrerHost: referrerHost(headers.get("Referer")),
       count: !isBot(headers.get("User-Agent")),
+      // The picker appends `?variant=` to this link as a shopper changes size,
+      // so the message the vendor receives names the combination. Validated
+      // against the product's real rows inside the service.
+      variantHandle: new URL(request.url).searchParams.get("variant"),
     });
-    return redirect(result.url, 302);
+
+    // This redirect is the only proof the platform has that a real person
+    // opened the chat about this product — the `enquiries` row is written
+    // moments before. Leaving a note in the browser here is what lets the
+    // review form ask a buyer who actually enquired, and nobody else.
+    //
+    // Only on a counted click: a bot's link preview is not a buyer, and giving
+    // it the cookie would hand review rights to a crawler's cookie jar.
+    const responseHeaders = new Headers();
+    if (result.counted) {
+      const existing = readEnquiryCookie(headers.get("cookie"));
+      const next = withEnquiredProduct(existing, result.productId);
+      // Only rewrite when the list actually changed: a repeat tap should not
+      // refresh a 90-day cookie into a 180-day one.
+      if (next.length !== existing.length || !existing.includes(result.productId)) {
+        responseHeaders.append(
+          "Set-Cookie",
+          serializeEnquiryCookie(next, { secure: protocol === "https:" }),
+        );
+      }
+    }
+    return redirect(result.url, { status: 302, headers: responseHeaders });
   } catch (err) {
     if (err instanceof ApiError) {
       throw new Response(err.message, { status: err.status, statusText: err.code });

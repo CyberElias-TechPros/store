@@ -15,10 +15,16 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData, useRevalidator } from "react-router";
 import { eq } from "drizzle-orm";
 import { BRAND_NAME } from "~/lib/brand";
-import { users } from "~/lib/db/schema";
+import { stores as stores_, users } from "~/lib/db/schema";
 import { listStoresForUser } from "~/modules/auth/session";
 import { listProductsForUser } from "~/modules/products/service";
-import { BOOST_SPECS, PLANS, POINT_PACKS, type BoostKind, type PlanId } from "~/modules/monetization/plans";
+import {
+  BOOST_SPECS,
+  PLANS,
+  POINT_PACKS,
+  type BoostKind,
+  type PlanId,
+} from "~/modules/monetization/plans";
 import { requireDashboardUser } from "../guards";
 
 export const meta: MetaFunction = () => [
@@ -39,11 +45,23 @@ export async function loader(args: LoaderFunctionArgs) {
 
   const stores = await listStoresForUser(db, user.id);
   const products = await listProductsForUser(db, user.id);
+  const primary = stores[0] ?? null;
+
+  // `listStoresForUser` deliberately selects the public storefront columns, so
+  // the plan is read separately rather than widening a query five other routes
+  // depend on.
+  const [planRow] = primary
+    ? await db
+        .select({ plan: stores_.plan, planExpiresAt: stores_.planExpiresAt })
+        .from(stores_)
+        .where(eq(stores_.id, primary.id))
+        .limit(1)
+    : [];
 
   return {
     pointsBalance: userRow?.pointsBalance ?? 0,
     referralCode: userRow?.referralCode ?? "",
-    store: stores[0] ?? null,
+    store: primary ? { ...primary, plan: planRow?.plan ?? "free" } : null,
     products: products.filter((p) => p.status === "published"),
   };
 }
@@ -67,7 +85,10 @@ export default function DashboardPoints() {
       if (!res.ok) {
         setMessage({ type: "error", text: data.error ?? "Check-in failed" });
       } else {
-        setMessage({ type: "success", text: `Checked in! +${data.pointsAwarded ?? 10} pts added.` });
+        setMessage({
+          type: "success",
+          text: `Checked in! +${data.pointsAwarded ?? 10} pts added.`,
+        });
         revalidator.revalidate();
       }
     } catch {
@@ -131,7 +152,7 @@ export default function DashboardPoints() {
   return (
     <Stack spacing={3} sx={{ maxWidth: 900, mx: "auto", py: 3, px: 2 }}>
       <Box>
-        <Typography variant="h4" fontWeight={700}>
+        <Typography variant="h4" sx={{ fontWeight: 700 }}>
           Points, Plans &amp; Boosts
         </Typography>
         <Typography color="text.secondary">
@@ -147,7 +168,7 @@ export default function DashboardPoints() {
             <Typography variant="overline" color="text.secondary">
               Points Balance
             </Typography>
-            <Typography variant="h3" fontWeight={700} sx={{ my: 1 }}>
+            <Typography variant="h3" sx={{ fontWeight: 700, my: 1 }}>
               {pointsBalance} pts
             </Typography>
             <Button variant="contained" disabled={busy} onClick={handleCheckin}>
@@ -165,8 +186,13 @@ export default function DashboardPoints() {
               Earn +50 pts when a friend signs up and +100 pts when they open a store.
             </Typography>
             {inviteUrl ? (
-              <Stack direction="row" spacing={1} alignItems="center">
-                <TextField size="small" fullWidth value={inviteUrl} slotProps={{ input: { readOnly: true } }} />
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  value={inviteUrl}
+                  slotProps={{ input: { readOnly: true } }}
+                />
                 <Button
                   variant="outlined"
                   onClick={() => {
@@ -184,13 +210,17 @@ export default function DashboardPoints() {
 
       <Card>
         <CardContent>
-          <Typography variant="h6" fontWeight={700} gutterBottom>
+          <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
             Boost a Product
           </Typography>
           {products.length === 0 ? (
             <Typography color="text.secondary">Publish a product first to boost it.</Typography>
           ) : (
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems="stretch">
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={2}
+              sx={{ alignItems: "stretch" }}
+            >
               <TextField
                 select
                 label="Product"
@@ -219,7 +249,12 @@ export default function DashboardPoints() {
                   </MenuItem>
                 ))}
               </TextField>
-              <Button variant="contained" disabled={busy} onClick={handleBoost} sx={{ flexShrink: 0 }}>
+              <Button
+                variant="contained"
+                disabled={busy}
+                onClick={handleBoost}
+                sx={{ flexShrink: 0 }}
+              >
                 Boost now
               </Button>
             </Stack>
@@ -228,7 +263,7 @@ export default function DashboardPoints() {
       </Card>
 
       <Box>
-        <Typography variant="h6" fontWeight={700} gutterBottom>
+        <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
           Store Plans
         </Typography>
         <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
@@ -238,18 +273,25 @@ export default function DashboardPoints() {
             return (
               <Card key={planId} sx={{ flex: 1 }}>
                 <CardContent>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
-                    <Typography variant="h6" fontWeight={700}>
+                  <Stack
+                    direction="row"
+                    sx={{ justifyContent: "space-between", alignItems: "center" }}
+                  >
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
                       {p.name}
                     </Typography>
                     {isCurrent ? <Chip label="Current" color="primary" size="small" /> : null}
                   </Stack>
-                  <Typography variant="h5" fontWeight={700} sx={{ my: 1 }}>
-                    {p.priceMonthlyNgnMinor === 0 ? "Free" : `₦${(p.priceMonthlyNgnMinor / 100).toLocaleString()}/mo`}
+                  <Typography variant="h5" sx={{ fontWeight: 700, my: 1 }}>
+                    {p.priceMonthlyNgnMinor === 0
+                      ? "Free"
+                      : `₦${(p.priceMonthlyNgnMinor / 100).toLocaleString()}/mo`}
                   </Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    {p.maxProducts === null ? "Unlimited products" : `Up to ${p.maxProducts} products`} ·{" "}
-                    {p.maxVideos} videos {p.verifiedBadge ? "· Verified badge" : ""}
+                    {p.maxProducts === null
+                      ? "Unlimited products"
+                      : `Up to ${p.maxProducts} products`}{" "}
+                    · {p.maxVideos} videos {p.verifiedBadge ? "· Verified badge" : ""}
                   </Typography>
                   {planId !== "free" && !isCurrent ? (
                     <Button
@@ -269,20 +311,25 @@ export default function DashboardPoints() {
       </Box>
 
       <Box>
-        <Typography variant="h6" fontWeight={700} gutterBottom>
+        <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
           Buy Points
         </Typography>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
           {POINT_PACKS.map((pack) => (
             <Card key={pack.id} sx={{ flex: 1 }}>
               <CardContent>
-                <Typography variant="subtitle1" fontWeight={700}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   {pack.name}
                 </Typography>
                 <Typography variant="h6" sx={{ my: 1 }}>
                   ₦{(pack.priceNgnMinor / 100).toLocaleString()}
                 </Typography>
-                <Button variant="outlined" fullWidth disabled={busy} onClick={() => handlePaystack("points", pack.id)}>
+                <Button
+                  variant="outlined"
+                  fullWidth
+                  disabled={busy}
+                  onClick={() => handlePaystack("points", pack.id)}
+                >
                   Buy {pack.points} pts
                 </Button>
               </CardContent>

@@ -82,8 +82,8 @@ export const WHAT_BIZZ_NEVER_DOES: ReadonlyArray<{ title: string; body: string }
     body: "The button hands the buyer to WhatsApp and records that a hand-off happened — one row with a timestamp. The conversation itself never passes through this site.",
   },
   {
-    title: "It never takes a cut",
-    body: "Free during launch, and there is no paid tier in the code to switch on. If that ever changes it will be written here first, in the terms, and in an email to you.",
+    title: "It never takes a cut of a sale",
+    body: "There is no commission and no checkout: the price the buyer agrees in the chat is the price the seller keeps, whatever plan the shop is on. Optional plans (Starter is free; Pro and Business add more listings, video and a verified badge) and optional product boosts are charged as a flat monthly or one-off fee — never as a percentage of anything sold.",
   },
   {
     title: "It never owns your customers",

@@ -1,7 +1,7 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { listCityEntries, xmlResponse } from "~/modules/seo/service";
+import { emptySitemapResponse, listCityEntries, xmlResponse } from "~/modules/seo/service";
 import { buildUrlSet } from "~/modules/seo/sitemap";
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
@@ -9,6 +9,8 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const db = getDb(env);
   const origin = new URL(request.url).origin;
   const entries = await listCityEntries(db);
+  // An empty <urlset> is a schema error in Search Console, not a valid empty file.
+  if (entries.length === 0) return emptySitemapResponse();
 
   return xmlResponse(
     buildUrlSet(

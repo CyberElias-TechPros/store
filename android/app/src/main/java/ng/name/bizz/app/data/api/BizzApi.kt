@@ -8,6 +8,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import ng.name.bizz.BuildConfig
+import ng.name.bizz.app.data.config.MobileConfigDto
 import ng.name.bizz.app.data.session.SessionStore
 import ng.name.bizz.app.media.ImageVariants
 import okhttp3.HttpUrl
@@ -142,6 +143,12 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     // ---- public storefront ---------------------------------------------------------------
 
     suspend fun bootstrap(): Bootstrap = execute(get("api/v1/mobile/bootstrap"))
+
+    /**
+     * Remote config. Public, cacheable, and safe to fail: the caller keeps its
+     * cached document. See `data/config/RemoteConfigStore.kt`.
+     */
+    suspend fun mobileConfig(): MobileConfigDto = execute(get("api/v1/mobile/config"))
 
     suspend fun products(query: ProductQuery, page: Int = 1): ProductPage = execute(
         get(

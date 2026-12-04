@@ -63,7 +63,35 @@ export function siteMeta({
     // Every page ships a 1200x630 card, so the large variant is always right.
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:image", content: imageUrl },
+    { name: "twitter:image:alt", content: imageAlt },
+    // Explicitly state the one language this site is in. It is what an
+    // assistant uses to decide whether the content is worth quoting for an
+    // English question, and it costs a single meta tag.
+    { name: "content-language", content: "en-NG" },
   ];
+}
+
+/**
+ * `speakable` — which parts of a page a screen reader or voice assistant should
+ * read aloud. Google's spec is narrow (a JSON-LD `WebPage` with `speakable` and
+ * CSS/XPath selectors), but the useful part for this site is the first one: it
+ * marks the page as voice-friendly, which is what a smart speaker or Siri
+ * shortcut consults when asked "what does this shop sell".
+ *
+ * `name` and `description` are the whole spoken answer for a storefront; the
+ * price and the WhatsApp CTA follow from the page itself.
+ */
+export function speakableJsonLd(opts: { url: string; name: string; cssSelectors: string[] }) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    url: opts.url,
+    name: opts.name,
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: opts.cssSelectors,
+    },
+  };
 }
 
 /** BreadcrumbList structured data. Items are `[name, absoluteUrl]` pairs in

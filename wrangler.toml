@@ -20,3 +20,21 @@ bucket_name = "store-media-dev"
 # after Nigerian evening traffic; the job is idempotent if it ever runs twice.
 [triggers]
 crons = ["17 0 * * *"]
+
+# --- Remote config (`GET /api/v1/mobile/config`) ---------------------------
+# What the Android app reads at launch to pick up copy, a banner and the
+# update gate without a new release. Plain vars, not secrets: the document is
+# public and carries no user data. Omit any of them and the app falls back to
+# the values compiled into the APK.
+#
+# To change the banner in production, edit here and `wrangler deploy` — no app
+# release, no store review. Set these in the Vercel dashboard too, or that
+# deployment will serve the compiled-in defaults (see server/env.ts).
+[vars]
+APP_STORE_URL = "https://galaxystore.samsung.com/detail/ng.name.bizz"
+# 0 = no gate. Raise only after a newer build is actually live in Galaxy Store,
+# or every install is locked out with nowhere to update to.
+MIN_APP_VERSION_CODE = "0"
+# Left blank deliberately: a banner reading "unset" is worse than no banner.
+APP_ANNOUNCEMENT_TEXT = ""
+APP_ANNOUNCEMENT_ID = ""

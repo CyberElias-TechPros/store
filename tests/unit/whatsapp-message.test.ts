@@ -103,3 +103,28 @@ describe("store-level messages", () => {
     expect(text.length).toBeLessThan(200); // WhatsApp Status caption room
   });
 });
+
+describe("buildWhatsAppMessage — variations", () => {
+  const base = {
+    productName: "Ankara Wrap Dress",
+    priceLabel: "₦42,000",
+    productUrl: "https://bizz.example/product/ankara-wrap-dress",
+  };
+
+  it("names the combination so the vendor does not have to ask", () => {
+    const message = buildWhatsAppMessage({ ...base, variantLabel: "XL, Indigo" });
+    expect(message).toContain("Ankara Wrap Dress (XL, Indigo)");
+    // The price sent is the *combination's* price, so the two never disagree.
+    expect(message).toContain("₦42,000");
+  });
+
+  it("leaves the name untouched when there is no variation", () => {
+    const message = buildWhatsAppMessage(base);
+    expect(message).toContain("\nAnkara Wrap Dress\n");
+    expect(message).not.toContain("(");
+  });
+
+  it("treats an empty label as no variation", () => {
+    expect(buildWhatsAppMessage({ ...base, variantLabel: "" })).not.toContain("()");
+  });
+});

@@ -62,6 +62,17 @@ async function open(): Promise<CloudflareEnvironment> {
     TURNSTILE_SECRET_KEY: secret("TURNSTILE_SECRET_KEY"),
     SUPPORT_EMAIL: secret("SUPPORT_EMAIL"),
     ADMIN_EMAIL: secret("ADMIN_EMAIL"),
+    // Remote config (`/api/v1/mobile/config`). Without these the Vercel
+    // deployment serves the built-in defaults: no announcement, gate off. They
+    // are not secrets, but they must be listed here — this object is an
+    // allowlist, so a var set in the Vercel dashboard is invisible to the app
+    // until it is named in this file.
+    MIN_APP_VERSION_CODE: secret("MIN_APP_VERSION_CODE"),
+    APP_ANNOUNCEMENT_TEXT: secret("APP_ANNOUNCEMENT_TEXT"),
+    APP_ANNOUNCEMENT_ID: secret("APP_ANNOUNCEMENT_ID"),
+    APP_ANNOUNCEMENT_ACTION_LABEL: secret("APP_ANNOUNCEMENT_ACTION_LABEL"),
+    APP_ANNOUNCEMENT_ACTION_ROUTE: secret("APP_ANNOUNCEMENT_ACTION_ROUTE"),
+    APP_STORE_URL: secret("APP_STORE_URL"),
     // Turso when configured (persistent), else the per-instance preview file.
     DB: tursoUrl
       ? await openTursoDatabase(tursoUrl, secret("TURSO_AUTH_TOKEN"))

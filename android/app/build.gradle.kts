@@ -37,6 +37,17 @@ val hasReleaseKeystore = releaseStorePath != null && file(releaseStorePath).exis
 val bizzBaseUrl = (project.findProperty("bizzBaseUrl") as String?)?.trimEnd('/')?.takeIf { it.isNotEmpty() }
     ?: "https://bizz.name.ng"
 
+/**
+ * Release version, overridable from the command line so a CI job can stamp it
+ * from a git tag: `-PbizzVersionCode=42 -PbizzVersionName=1.4.2`.
+ *
+ * Galaxy Store rejects an upload whose versionCode is not higher than the one
+ * already on sale, so a forgotten bump fails the release *after* review — the
+ * most expensive place to discover it.
+ */
+val bizzVersionCode = (project.findProperty("bizzVersionCode") as String?)?.toIntOrNull() ?: 1
+val bizzVersionName = (project.findProperty("bizzVersionName") as String?) ?: "1.0.0"
+
 android {
     namespace = "ng.name.bizz"
     compileSdk = 36
@@ -45,13 +56,25 @@ android {
         applicationId = "ng.name.bizz"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        /**
+         * Bump for every upload. Galaxy Store refuses a binary whose versionCode
+         * is not higher than the one on sale, and the server's force-update gate
+         * compares against it — so this must be a real, increasing integer and
+         * not a hand-edited constant that gets forgotten.
+         *
+         * Override from CI without touching the file:
+         *   ./gradlew assembleRelease -PbizzVersionCode=42 -PbizzVersionName=1.4.2
+         */
+        versionCode = bizzVersionCode
+        versionName = bizzVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         resourceConfigurations += listOf("en")
 
         buildConfigField("String", "BASE_URL", "\"$bizzBaseUrl\"")
+        // Exposed so the app can compare itself to the server's minimum without
+        // reading the PackageManager at runtime.
+        buildConfigField("int", "VERSION_CODE", "$bizzVersionCode")
         buildConfigField("String", "APP_LINK_HOST", "\"${bizzBaseUrl.removePrefix("https://").removePrefix("http://")}\"")
     }
 

@@ -5,7 +5,10 @@ function randomId(prefix: string): string {
 }
 
 function generateReferralCode(userId: string): string {
-  const suffix = userId.replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();
+  const suffix = userId
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(-4)
+    .toUpperCase();
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
   return `BIZZ${suffix}${rand}`;
 }
@@ -25,6 +28,30 @@ export async function ensureReferralCode(db: D1Database, userId: string): Promis
   return code;
 }
 
+/**
+ * Move a balance by `delta` and return the new figure.
+ *
+ * Split out from {@link awardPoints} because the daily check-in has to write its
+ * ledger row *first* and treat that insert as the concurrency gate: it awards
+ * the balance only when its own insert was the one that landed. A helper that
+ * always wrote both rows could not express that, and calling it after the
+ * guarded insert would have double-counted the ledger.
+ *
+ * The increment is `points_balance + ?` rather than a read-then-write, so two
+ * awards that both pass their own gates still land on the correct total.
+ */
+async function awardBalance(db: D1Database, userId: string, delta: number): Promise<number> {
+  await db
+    .prepare("UPDATE users SET points_balance = points_balance + ? WHERE id = ?")
+    .bind(delta, userId)
+    .run();
+  const updated = await db
+    .prepare("SELECT points_balance FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ points_balance: number }>();
+  return updated?.points_balance ?? delta;
+}
+
 export async function awardPoints(
   db: D1Database,
   userId: string,
@@ -35,18 +62,12 @@ export async function awardPoints(
   if (delta <= 0) throw new Error("delta must be positive");
   const now = new Date().toISOString();
   await db
-    .prepare("INSERT INTO points_ledger (id, user_id, delta, reason, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .prepare(
+      "INSERT INTO points_ledger (id, user_id, delta, reason, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
     .bind(randomId("pts"), userId, delta, reason, refId, now)
     .run();
-  await db
-    .prepare("UPDATE users SET points_balance = points_balance + ? WHERE id = ?")
-    .bind(delta, userId)
-    .run();
-  const updated = await db
-    .prepare("SELECT points_balance FROM users WHERE id = ?")
-    .bind(userId)
-    .first<{ points_balance: number }>();
-  return updated?.points_balance ?? delta;
+  return awardBalance(db, userId, delta);
 }
 
 export async function spendPoints(
@@ -67,36 +88,76 @@ export async function spendPoints(
   }
   const now = new Date().toISOString();
   const res = await db
-    .prepare("UPDATE users SET points_balance = points_balance - ? WHERE id = ? AND points_balance >= ?")
+    .prepare(
+      "UPDATE users SET points_balance = points_balance - ? WHERE id = ? AND points_balance >= ?",
+    )
     .bind(cost, userId, cost)
     .run();
   if (!res.meta.changes) {
     return { ok: false, error: "Insufficient points" };
   }
   await db
-    .prepare("INSERT INTO points_ledger (id, user_id, delta, reason, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .prepare(
+      "INSERT INTO points_ledger (id, user_id, delta, reason, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
     .bind(randomId("pts"), userId, -cost, reason, refId, now)
     .run();
   return { ok: true, balance: current - cost };
 }
 
+/**
+ * One check-in per user per UTC day.
+ *
+ * The obvious shape — SELECT today's row, then INSERT if absent — is a
+ * check-then-act race: three taps that arrive together all see "no row yet" and
+ * all award points. Measured against a real libSQL database, that turned a
+ * 10-point daily reward into 30.
+ *
+ * The insert is therefore the *gate*, not the follow-up: `INSERT … SELECT …
+ * WHERE NOT EXISTS` either writes the row or writes nothing, and only the
+ * caller whose insert actually changed a row goes on to move the balance. The
+ * partial unique index below (migration 0007 adds it) is the second belt —
+ * even if two statements interleave, the database refuses the duplicate.
+ */
 export async function claimDailyCheckin(
   db: D1Database,
   userId: string,
 ): Promise<{ claimed: boolean; balance: number; awarded: number }> {
   const today = new Date().toISOString().slice(0, 10);
-  const existing = await db
-    .prepare("SELECT id FROM points_ledger WHERE user_id = ? AND reason = 'daily_checkin' AND ref_id = ?")
-    .bind(userId, today)
-    .first<{ id: string }>();
-  if (existing) {
+  const entryId = randomId("pts");
+  const now = new Date().toISOString();
+
+  // Two independent gates, because they fail at different times. The
+  // `WHERE NOT EXISTS` is the fast, ordinary path: a second tap on the same day
+  // inserts nothing. The unique index from migration 0007
+  // (`points_ledger(user_id, ref_id) WHERE reason = 'daily_checkin'`) is what
+  // covers a genuine race, where two requests both evaluate `NOT EXISTS` as
+  // true before either has committed. `OR IGNORE` turns that constraint
+  // violation into the same zero-row result, so the loser gets "already
+  // claimed" instead of a 500.
+  const inserted = await db
+    .prepare(
+      `INSERT OR IGNORE INTO points_ledger (id, user_id, delta, reason, ref_id, created_at)
+       SELECT ?, ?, ?, 'daily_checkin', ?, ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM points_ledger
+           WHERE user_id = ? AND reason = 'daily_checkin' AND ref_id = ?
+        )`,
+    )
+    .bind(entryId, userId, POINT_REWARDS.DAILY_CHECKIN, today, now, userId, today)
+    .run();
+
+  if (!inserted.meta.changes) {
     const row = await db
       .prepare("SELECT points_balance FROM users WHERE id = ?")
       .bind(userId)
       .first<{ points_balance: number }>();
     return { claimed: false, balance: row?.points_balance ?? 0, awarded: 0 };
   }
-  const balance = await awardPoints(db, userId, POINT_REWARDS.DAILY_CHECKIN, "daily_checkin", today);
+
+  // Only the request that won the insert reaches this line, so the balance is
+  // incremented exactly once per day even under a burst of concurrent taps.
+  const balance = await awardBalance(db, userId, POINT_REWARDS.DAILY_CHECKIN);
   return { claimed: true, balance, awarded: POINT_REWARDS.DAILY_CHECKIN };
 }
 
@@ -122,7 +183,17 @@ export async function applyReferralCode(
   if (!referrer) return { ok: false, error: "Invalid referral code" };
   if (referrer.id === userId) return { ok: false, error: "You cannot refer yourself" };
 
-  await db.prepare("UPDATE users SET referred_by = ? WHERE id = ?").bind(referrer.id, userId).run();
+  // The claim is the guard: `referred_by IS NULL` in the WHERE makes this a
+  // compare-and-set. Two concurrent submissions both passed the SELECT above,
+  // and previously both went on to award points to the referrer — a user could
+  // farm a referral bonus by firing the same request twice. Only the update
+  // that actually flipped the column pays out.
+  const claimed = await db
+    .prepare("UPDATE users SET referred_by = ? WHERE id = ? AND referred_by IS NULL")
+    .bind(referrer.id, userId)
+    .run();
+  if (!claimed.meta.changes) return { ok: false, error: "Referral already applied" };
+
   await awardPoints(db, referrer.id, POINT_REWARDS.REFERRAL_SIGNUP, "referral_signup", userId);
   await awardPoints(db, userId, POINT_REWARDS.REFERRAL_SIGNUP, "referral_welcome", referrer.id);
   return { ok: true, awarded: POINT_REWARDS.REFERRAL_SIGNUP };
@@ -137,11 +208,16 @@ export async function boostProduct(
   const spec = BOOST_SPECS[kind];
   if (!spec) return { ok: false, error: "Unknown boost type" };
 
+  // `stores` has no `user_id` column: a store belongs to a merchant, and the
+  // merchant belongs to a user (stores.merchant_id → merchants.owner_user_id).
+  // The earlier two-table join referenced s.user_id and threw
+  // "no such column" on every call, so no boost ever succeeded.
   const product = await db
     .prepare(
       `SELECT p.id, p.store_id FROM products p
        JOIN stores s ON s.id = p.store_id
-       WHERE p.id = ? AND s.user_id = ?`,
+       JOIN merchants m ON m.id = s.merchant_id
+       WHERE p.id = ? AND m.owner_user_id = ?`,
     )
     .bind(productId, userId)
     .first<{ id: string; store_id: string }>();
@@ -179,9 +255,17 @@ export async function getPointsSummary(db: D1Database, userId: string) {
     .bind(userId)
     .first<{ points_balance: number; referred_by: string | null }>();
   const ledger = await db
-    .prepare("SELECT id, delta, reason, ref_id, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 20")
+    .prepare(
+      "SELECT id, delta, reason, ref_id, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 20",
+    )
     .bind(userId)
-    .all<{ id: string; delta: number; reason: string; ref_id: string | null; created_at: string }>();
+    .all<{
+      id: string;
+      delta: number;
+      reason: string;
+      ref_id: string | null;
+      created_at: string;
+    }>();
 
   return {
     balance: user?.points_balance ?? 0,

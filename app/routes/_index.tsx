@@ -132,7 +132,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
               name: BRAND_NAME,
               url: `${loaderData?.origin ?? ""}/`,
               inLanguage: "en",
-              description: "Direct-to-vendor global commerce network — search products and connect directly with local vendors via WhatsApp.",
+              description:
+                "Direct-to-vendor global commerce network — search products and connect directly with local vendors via WhatsApp.",
               publisher: { "@type": "Organization", name: BRAND_NAME },
               potentialAction: {
                 "@type": "SearchAction",
@@ -144,6 +145,30 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
               },
             },
           },
+          // The visible grid, described as the ordered list it is. Google reads
+          // ItemList for carousel and "more results" treatment, and an assistant
+          // reads it as "these are the products on the page" without parsing
+          // markup. Capped at the 10 ItemList positions that are actually
+          // rendered above the fold on a phone; a 24-item list inflated with
+          // entries the visitor never sees is padding, not data.
+          ...(!filtered && (loaderData?.products?.length ?? 0) > 0
+            ? [
+                {
+                  "script:ld+json": {
+                    "@context": "https://schema.org",
+                    "@type": "ItemList",
+                    name: `Latest products on ${BRAND_NAME}`,
+                    numberOfItems: loaderData!.products.length,
+                    itemListElement: loaderData!.products.slice(0, 10).map((item, index) => ({
+                      "@type": "ListItem",
+                      position: index + 1,
+                      name: item.name,
+                      url: `${loaderData?.origin ?? ""}/product/${item.slug}`,
+                    })),
+                  },
+                },
+              ]
+            : []),
         ]
       : []),
   ];

@@ -1,10 +1,12 @@
 import { Stack } from "@mui/material";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { useNavigate, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { guardLoader, requireDashboardUser } from "../guards";
-import { categories } from "~/lib/db/schema";
+import { categories, productVariants } from "~/lib/db/schema";
+import { parseOptionsJson } from "~/modules/products/variants";
+import { VariantEditor } from "~/ui/components/VariantEditor";
 import { getProductForUser } from "~/modules/products/service";
 import { ProductForm } from "~/ui/components/ProductForm";
 
@@ -21,14 +23,40 @@ export async function loader(args: LoaderFunctionArgs) {
       .select({ id: categories.id, slug: categories.slug, name: categories.name })
       .from(categories)
       .orderBy(asc(categories.sortOrder));
-    return { product, categories: categoryRows };
+    // Variations are loaded with the product so the editor opens showing what is
+    // published, not an empty grid that would overwrite it on the next save.
+    const variantRows = await db
+      .select({
+        id: productVariants.id,
+        sku: productVariants.sku,
+        optionsJson: productVariants.optionsJson,
+        priceMinor: productVariants.priceMinor,
+        stockStatus: productVariants.stockStatus,
+      })
+      .from(productVariants)
+      .where(eq(productVariants.productId, product.id))
+      .orderBy(asc(productVariants.sortOrder));
+
+    return {
+      product,
+      categories: categoryRows,
+      variants: variantRows.map((row) => ({
+        id: row.id,
+        sku: row.sku,
+        options: parseOptionsJson(row.optionsJson),
+        priceMinor: row.priceMinor,
+        stockStatus: row.stockStatus as "in_stock" | "out_of_stock",
+      })),
+    };
   });
 }
 
 export default function EditProduct() {
-  const { product, categories: categoryRows } = useRouteLoaderData(
-    "routes/dashboard.products.$id",
-  ) as {
+  const {
+    product,
+    categories: categoryRows,
+    variants,
+  } = useRouteLoaderData("routes/dashboard.products.$id") as {
     product: {
       id: string;
       name: string;
@@ -40,6 +68,13 @@ export default function EditProduct() {
       images: string[];
     };
     categories: Array<{ id: string; slug: string; name: string }>;
+    variants: Array<{
+      id: string;
+      sku: string | null;
+      options: Array<{ name: string; value: string }>;
+      priceMinor: number | null;
+      stockStatus: "in_stock" | "out_of_stock";
+    }>;
   };
   const navigate = useNavigate();
 
@@ -60,6 +95,13 @@ export default function EditProduct() {
         }}
         onSaved={() => navigate("/dashboard/products", { replace: true })}
         onCancel={() => navigate("/dashboard/products")}
+      />
+      <VariantEditor
+        productId={product.id}
+        productPriceMinor={product.priceMinor}
+        currency={product.currency}
+        images={product.images}
+        initialVariants={variants}
       />
     </Stack>
   );
