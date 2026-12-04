@@ -3,6 +3,7 @@ package ng.name.bizz.app.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -22,7 +23,18 @@ class ThemeStore(private val context: Context) {
         }
     }
 
+    val biometricLocked: Flow<Boolean> = context.themeDataStore.data.map { prefs ->
+        prefs[BIOMETRIC_KEY] ?: false
+    }
+
+    suspend fun setBiometricLocked(locked: Boolean) {
+        context.themeDataStore.edit { prefs ->
+            prefs[BIOMETRIC_KEY] = locked
+        }
+    }
+
     companion object {
         private val THEME_KEY = stringPreferencesKey("theme_mode")
+        private val BIOMETRIC_KEY = booleanPreferencesKey("biometric_locked")
     }
 }

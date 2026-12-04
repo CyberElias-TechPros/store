@@ -273,6 +273,43 @@ fun AccountScreen(
                         }
 
                         Spacer(Modifier.height(8.dp))
+                        val biometricLocked by container.themeStore.biometricLocked.collectAsStateWithLifecycle(initialValue = false)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Biometric Dashboard Lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text("Require fingerprint / face unlock when accessing vendor tools", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = biometricLocked,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        val activity = context as? androidx.fragment.app.FragmentActivity
+                                        if (activity != null) {
+                                            ng.name.bizz.app.util.BiometricHelper.prompt(
+                                                activity = activity,
+                                                title = "Enable Biometric Lock",
+                                                subtitle = "Confirm your identity to enable biometric security",
+                                                onSuccess = {
+                                                    coroutineScope.launch { container.themeStore.setBiometricLocked(true) }
+                                                    android.widget.Toast.makeText(context, "Biometric lock enabled", android.widget.Toast.LENGTH_SHORT).show()
+                                                },
+                                                onError = { err ->
+                                                    android.widget.Toast.makeText(context, "Authentication failed: $err", android.widget.Toast.LENGTH_SHORT).show()
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        coroutineScope.launch { container.themeStore.setBiometricLocked(false) }
+                                    }
+                                },
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Button(onClick = {
                                 ng.name.bizz.app.util.InAppReviewManager.launchReview(context)
