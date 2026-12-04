@@ -15,8 +15,11 @@ export async function initializePaystackPayment(opts: {
   kind: "points" | "plan";
   itemId: string;
   callbackUrl: string;
-}): Promise<{ ok: true; authorizationUrl: string; reference: string } | { ok: false; error: string }> {
-  let amountMinor = 0;
+}): Promise<
+  { ok: true; authorizationUrl: string; reference: string } | { ok: false; error: string }
+> {
+  // Assigned in both branches below, each of which returns on failure.
+  let amountMinor: number;
   const meta: Record<string, unknown> = { kind: opts.kind, itemId: opts.itemId };
 
   if (opts.kind === "points") {
@@ -40,7 +43,17 @@ export async function initializePaystackPayment(opts: {
       `INSERT INTO payment_transactions (id, user_id, store_id, reference, amount_minor, currency, kind, meta_json, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 'NGN', ?, ?, 'pending', ?, ?)`,
     )
-    .bind(randomId("tx"), opts.userId, opts.storeId, reference, amountMinor, opts.kind, JSON.stringify(meta), now, now)
+    .bind(
+      randomId("tx"),
+      opts.userId,
+      opts.storeId,
+      reference,
+      amountMinor,
+      opts.kind,
+      JSON.stringify(meta),
+      now,
+      now,
+    )
     .run();
 
   const res = await fetch("https://api.paystack.co/transaction/initialize", {
@@ -76,7 +89,9 @@ export async function settlePaystackTransaction(
   reference: string,
 ): Promise<{ ok: true; alreadySettled?: boolean } | { ok: false; error: string }> {
   const tx = await db
-    .prepare("SELECT id, user_id, store_id, kind, meta_json, status FROM payment_transactions WHERE reference = ?")
+    .prepare(
+      "SELECT id, user_id, store_id, kind, meta_json, status FROM payment_transactions WHERE reference = ?",
+    )
     .bind(reference)
     .first<{
       id: string;

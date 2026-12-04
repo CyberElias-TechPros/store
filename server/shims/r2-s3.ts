@@ -15,7 +15,12 @@ function hmac(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data).digest();
 }
 
-function getSignatureKey(secret: string, dateStamp: string, region: string, service: string): Buffer {
+function getSignatureKey(
+  secret: string,
+  dateStamp: string,
+  region: string,
+  service: string,
+): Buffer {
   const kDate = hmac(`AWS4${secret}`, dateStamp);
   const kRegion = hmac(kDate, region);
   const kService = hmac(kRegion, service);
@@ -53,9 +58,21 @@ export async function r2Fetch(
   const canonicalHeaders = sortedKeys.map((k) => `${k}:${headers[k]}\n`).join("");
   const signedHeaders = sortedKeys.join(";");
 
-  const canonicalRequest = [method, canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
   const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Hex(canonicalRequest)].join("\n");
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join("\n");
   const signingKey = getSignatureKey(cfg.secretAccessKey, dateStamp, region, service);
   const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
 

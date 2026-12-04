@@ -13,6 +13,7 @@ export default tseslint.config(
       "worker-configuration.d.ts",
       "coverage/**",
       ".wrangler/**",
+      ".artifacts/**",
     ],
   },
   js.configs.recommended,

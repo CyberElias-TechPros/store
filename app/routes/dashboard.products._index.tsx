@@ -454,10 +454,7 @@ export default function ProductList() {
                   ) : null}
                 </Box>
 
-                <Stack
-                  direction="row"
-                  sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}
-                >
+                <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
                   <Stack direction="row" sx={{ alignItems: "center" }}>
                     <Switch
                       size="small"

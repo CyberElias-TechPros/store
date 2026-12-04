@@ -7,8 +7,6 @@
  *   Gmail allows 500 mails/day — ample for magic-link traffic at MVP scale.
  */
 
-
-
 export interface EmailMessage {
   to: string;
   subject: string;
@@ -76,5 +74,3 @@ export function resendEmailSender(creds: { apiKey: string; from: string }): Emai
     },
   };
 }
-
-

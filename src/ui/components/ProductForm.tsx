@@ -456,16 +456,29 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
               buttons all look alike is a form somebody will click twice. */}
               <Stack
                 direction={{ xs: "column", sm: "row" }}
-                sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", sm: "center" }, gap: 1.5 }}
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: { xs: "stretch", sm: "center" },
+                  gap: 1.5,
+                }}
               >
                 <Typography variant="caption" color="text.secondary">
                   {mode === "create"
                     ? "Publishing is instant and can be undone — you can hide it again any time."
                     : "Changes go live on your public page immediately."}
                 </Typography>
-                <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end", flexShrink: 0 }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ justifyContent: "flex-end", flexShrink: 0 }}
+                >
                   {onCancel ? (
-                    <Button variant="text" onClick={onCancel} disabled={submitting} sx={{ whiteSpace: "nowrap" }}>
+                    <Button
+                      variant="text"
+                      onClick={onCancel}
+                      disabled={submitting}
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
                       Cancel
                     </Button>
                   ) : null}
