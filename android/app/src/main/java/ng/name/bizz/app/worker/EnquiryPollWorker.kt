@@ -8,16 +8,33 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ng.name.bizz.app.BizzApplication
 
 class EnquiryPollWorker(
     appContext: Context,
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result {
-        return try {
-            createNotificationChannel()
-            showNotification("Bizz Enquiry Alert", "You have new enquiries or updates waiting in your vendor dashboard.")
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            val app = applicationContext as? BizzApplication ?: return@withContext Result.success()
+            val container = app.container
+            if (container.session.tokenBlocking() == null) {
+                return@withContext Result.success()
+            }
+
+            val me = runCatching { container.api.me() }.getOrNull() ?: return@withContext Result.success()
+            val recentEnquiries = me.totals.recentEnquiries
+            if (recentEnquiries.isNotEmpty()) {
+                val latest = recentEnquiries.first()
+                createNotificationChannel()
+                showNotification(
+                    "New Bizz Enquiry!",
+                    latest.productName?.let { "New chat about '$it'" } ?: "You have a new enquiry on your store.",
+                )
+            }
             Result.success()
         } catch (e: Exception) {
             Result.retry()
