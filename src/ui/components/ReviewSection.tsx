@@ -126,7 +126,7 @@ export function ReviewSection({
               <p className="mt-2 text-xs font-medium text-ink-muted">
                 {review.authorName} ·{" "}
                 <time dateTime={new Date(review.createdAt).toISOString()}>
-                  {new Date(review.createdAt).toLocaleDateString(undefined, {
+                  {new Date(review.createdAt).toLocaleDateString("en-NG", {
                     year: "numeric",
                     month: "short",
                     day: "numeric",

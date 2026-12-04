@@ -225,7 +225,7 @@ export default function DashboardReviews() {
                       label={STATUS_LABEL[review.status] ?? review.status}
                     />
                     <Typography variant="caption" color="text.secondary" sx={{ ml: "auto" }}>
-                      {new Date(review.createdAt).toLocaleDateString(undefined, {
+                      {new Date(review.createdAt).toLocaleDateString("en-NG", {
                         year: "numeric",
                         month: "short",
                         day: "numeric",

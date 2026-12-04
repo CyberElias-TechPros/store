@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  data,
   Form,
   Link as RouterLink,
   useActionData,
@@ -14,6 +15,10 @@ import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
 import { createEmailSender } from "~/modules/auth/mailer";
 import { requestMagicLink } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
+import {
+  normalizeReferralCode,
+  serializeReferralCookie,
+} from "~/modules/monetization/referral-cookie";
 import { getDb } from "~/lib/db";
 import { cloudflareContext } from "../cloudflare";
 
@@ -32,15 +37,31 @@ const LINK_ERRORS: Record<string, string> = {
 };
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const params = new URL(request.url).searchParams;
-  return {
-    // Set by the settings page after a successful account deletion, so the person
-    // is told it worked instead of being dropped on a form and left wondering.
-    accountDeleted: params.get("deleted") === "1",
-    // Set by `/auth/verify` when a magic link could not be consumed. A person who
-    // tapped a stale email link must be told why they are looking at a form again.
-    linkError: LINK_ERRORS[params.get("error") ?? ""] ?? null,
-  };
+  const url = new URL(request.url);
+  const params = url.searchParams;
+  // `/login?ref=CODE` is the invite link from the Points page. The code is
+  // parked in a cookie now because the magic-link email lands on
+  // `/auth/verify`, where the query string is gone; that route redeems it.
+  const referralCode = normalizeReferralCode(params.get("ref"));
+  const headers = new Headers();
+  if (referralCode) {
+    headers.append(
+      "Set-Cookie",
+      serializeReferralCookie(referralCode, { secure: url.protocol === "https:" }),
+    );
+  }
+  return data(
+    {
+      // Set by the settings page after a successful account deletion, so the person
+      // is told it worked instead of being dropped on a form and left wondering.
+      accountDeleted: params.get("deleted") === "1",
+      // Set by `/auth/verify` when a magic link could not be consumed. A person who
+      // tapped a stale email link must be told why they are looking at a form again.
+      linkError: LINK_ERRORS[params.get("error") ?? ""] ?? null,
+      referralCode,
+    },
+    { headers },
+  );
 }
 
 export async function action({ request, context }: ActionFunctionArgs) {
@@ -54,7 +75,11 @@ export async function action({ request, context }: ActionFunctionArgs) {
   const db = getDb(env);
   const url = new URL(request.url);
   const mailer = createEmailSender(env);
-  const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {});
+  const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {
+    // Same rule as the API route: outside production the link is shown on the
+    // page, because the console mailer only prints it to the server log.
+    exposeDevLink: import.meta.env.MODE !== "production",
+  });
   if (!result.ok) {
     return { error: result.reason === "SEND_FAILED" ? "Failed to send email." : "Sign-in failed." };
   }
@@ -62,7 +87,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
 }
 
 export default function Login() {
-  const { accountDeleted, linkError } = useLoaderData<typeof loader>();
+  const { accountDeleted, linkError, referralCode } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const sending = navigation.state === "submitting";
@@ -141,6 +166,16 @@ export default function Login() {
                 <p className="text-sm leading-relaxed text-ink-2">
                   Your account, store and listings have been deleted. If you change your mind you
                   can start again with a new store at any time.
+                </p>
+              </div>
+            ) : null}
+
+            {referralCode && !sent ? (
+              <div className="mt-5 flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
+                <InfoIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                <p className="text-sm leading-relaxed text-ink-2">
+                  You were invited with code <strong className="text-ink">{referralCode}</strong>.
+                  Sign in and the bonus points are added to your account automatically.
                 </p>
               </div>
             ) : null}

@@ -22,6 +22,7 @@ import { getDb } from "~/lib/db";
 import { categories } from "~/lib/db/schema";
 import { asc } from "drizzle-orm";
 import { COUNTRIES } from "~/lib/location/countries";
+import { toWhatsAppE164 } from "~/lib/location/phone";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
 import { slugify } from "~/lib/domain/slug";
@@ -171,14 +172,10 @@ export default function Onboarding() {
     return () => clearTimeout(timer);
   }, [slug, customSlug]);
 
-  // The same conversion the storefront uses, so the number saved here is the
-  // number a buyer's chat opens. Nigerian numbers typed with a leading 0 are
-  // the common case; anything else is taken as already international.
-  const whatsappE164 = useMemo(() => {
-    const digits = whatsapp.replace(/[^\d]/g, "");
-    if (!digits) return "";
-    return digits.startsWith("0") ? `+234${digits.slice(1)}` : `+${digits}`;
-  }, [whatsapp]);
+  // The same conversion the settings page uses, so the number saved here is
+  // the number a buyer's chat opens. National numbers — with or without the
+  // trunk 0 — take the dial code of the country chosen above.
+  const whatsappE164 = useMemo(() => toWhatsAppE164(whatsapp, country), [whatsapp, country]);
   const whatsappValid =
     whatsappE164 !== "" &&
     normalizeWhatsAppNumber(whatsappE164) !== null &&
@@ -440,11 +437,11 @@ export default function Onboarding() {
                     fullWidth
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value)}
-                    placeholder="8012345678"
+                    placeholder="08012345678"
                     helperText={
                       whatsappValid
                         ? `Buyers' chats will open ${whatsappE164} with the item and price already typed.`
-                        : "Include country code or national number."
+                        : "Your local number (08012345678) or international (+2348012345678)."
                     }
                     error={whatsapp.length > 0 && !whatsappValid}
                   />

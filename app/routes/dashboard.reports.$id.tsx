@@ -15,7 +15,7 @@ import { useState } from "react";
 import { Link, redirect, useLoaderData } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { guardLoader, requireAdminConsole } from "../guards";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import { formatMoney } from "~/lib/domain/money";
 import {
   applyEnforcement,
@@ -143,13 +143,21 @@ export default function ReportDetail() {
             <Chip
               size="small"
               color={STATUS_COLORS[report.status] ?? "default"}
-              label={`${report.status}${
-                !isOpen && report.resolvedAt ? ` · ${timeAgo(report.resolvedAt)}` : ""
-              }`}
+              label={
+                <>
+                  {report.status}
+                  {!isOpen && report.resolvedAt ? (
+                    <>
+                      {" · "}
+                      <TimeAgo value={report.resolvedAt} />
+                    </>
+                  ) : null}
+                </>
+              }
             />
             <Chip size="small" variant="outlined" label={REASON_LABELS[report.reason]} />
             <Typography variant="caption" color="text.secondary">
-              filed {timeAgo(report.createdAt)}
+              filed <TimeAgo value={report.createdAt} />
             </Typography>
           </Stack>
 
@@ -235,7 +243,7 @@ export default function ReportDetail() {
               <Typography variant="body2">Sold by {target.storeTitle}</Typography>
             ) : null}
             <Typography variant="body2" color="text.secondary">
-              Listed {timeAgo(target.createdAt)}
+              Listed <TimeAgo value={target.createdAt} />
             </Typography>
 
             {/* Honest about what the link does: a hidden listing 404s publicly,
@@ -278,7 +286,11 @@ export default function ReportDetail() {
             <Chip
               size="small"
               variant="outlined"
-              label={`first filed ${timeAgo(precedent.firstReportAt)}`}
+              label={
+                <>
+                  first filed <TimeAgo value={precedent.firstReportAt} />
+                </>
+              }
             />
           ) : null}
         </Stack>
@@ -436,7 +448,7 @@ export default function ReportDetail() {
                 sx={{ alignItems: "baseline", flexWrap: "wrap", rowGap: 0.5 }}
               >
                 <Typography variant="caption" color="text.secondary" sx={{ minWidth: 74 }}>
-                  {timeAgo(entry.createdAt)}
+                  <TimeAgo value={entry.createdAt} />
                 </Typography>
                 <Chip
                   size="small"

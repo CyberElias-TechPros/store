@@ -14,7 +14,7 @@ import {
 import { Link, redirect, useLoaderData, useSearchParams } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireAdminConsole, guardLoader } from "../guards";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import {
   applyEnforcement,
   isReportStatus,
@@ -194,7 +194,7 @@ export default function ReportQueue() {
               )}
               <Box sx={{ flexGrow: 1 }} />
               <Typography variant="caption" color="text.secondary">
-                {timeAgo(row.createdAt)}
+                <TimeAgo value={row.createdAt} />
               </Typography>
             </Stack>
 

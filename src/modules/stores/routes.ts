@@ -8,6 +8,7 @@ import { ApiError } from "~/lib/http";
 import { requireOwnedStore, requireUserFromRequest } from "~/modules/auth/guards";
 import { listStoresForUser } from "~/modules/auth/session";
 import { checkSlugSchema, createStoreSchema, e164Schema } from "./schema";
+import { rewardReferrerForStoreOpened } from "~/modules/monetization/points";
 import { checkSlugAvailability, createStoreForUser } from "./service";
 
 export const patchStoreSchema = z
@@ -44,6 +45,11 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       );
     }
     const store = await createStoreForUser(db, user, parsed.data);
+    // The referral card promises the referrer +100 pts "when they open a
+    // store" — this is where that store comes into existence. A points
+    // hiccup must never undo a successful store creation, so it is not
+    // allowed to fail the request.
+    await rewardReferrerForStoreOpened(c.env.DB, user.id).catch(() => undefined);
     return c.json(ok({ store }), 201);
   })
 

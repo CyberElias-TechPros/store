@@ -15,6 +15,7 @@ import { useState } from "react";
 import { eq } from "drizzle-orm";
 import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { toWhatsAppE164 } from "~/lib/location/phone";
 import { normalizeWhatsAppNumber } from "~/modules/enquiries/message";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
@@ -105,6 +106,7 @@ export default function Settings() {
       description: string | null;
       city: string | null;
       whatsappE164: string;
+      country: string;
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
@@ -121,18 +123,16 @@ export default function Settings() {
   const [city, setCity] = useState(store.city ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
-  const [whatsapp, setWhatsapp] = useState(store.whatsappE164.replace(/^\+/, ""));
+  const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
+  /** The number exactly as it will be saved and as buyers' chats will open it.
+   *  National formats (with or without the trunk 0) take the store's own
+   *  country code rather than an assumed one — guessing "+234" for a Ghanaian
+   *  store would hand the vendor a test link to somebody else's phone. */
+  const whatsappE164 = toWhatsAppE164(whatsapp, store.country);
+  const whatsappValid = whatsappE164 !== "" && /^\+[1-9]\d{7,14}$/.test(whatsappE164);
   /** Valid international digits for the "test my chat" link, or null while the
-   *  field holds something WhatsApp could not route. Local-format numbers
-   *  (0…) are checked against the country code already saved on the store
-   *  rather than an assumed one — guessing "+234" here would hand a vendor a
-   *  test link to somebody else's phone. */
-  const savedCountry = store.whatsappE164.match(/^\+(\d+)/)?.[1] ?? "";
-  const testDigits = normalizeWhatsAppNumber(
-    whatsapp.trim().startsWith("0") && savedCountry
-      ? `+${savedCountry}${whatsapp.trim().slice(1)}`
-      : whatsapp,
-  );
+   *  field holds something WhatsApp could not route. */
+  const testDigits = whatsappValid ? normalizeWhatsAppNumber(whatsappE164) : null;
   const testHref = testDigits
     ? `https://wa.me/${testDigits}?text=${encodeURIComponent("Testing my " + BRAND_NAME + " store link — this is the number buyers will message.")}`
     : null;
@@ -145,8 +145,7 @@ export default function Settings() {
     setSaving(true);
     setError(null);
     try {
-      const digits = whatsapp.replace(/[^\d]/g, "");
-      const e164 = digits.startsWith("0") ? `+234${digits.slice(1)}` : `+${digits}`;
+      const e164 = whatsappE164;
       const res = await fetch(`/api/v1/stores/${store.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -295,7 +294,12 @@ export default function Settings() {
                 value={whatsapp}
                 onChange={(e) => setWhatsapp(e.target.value)}
                 sx={{ mt: 1.5 }}
-                helperText="Digits only, local format (0…) or international (+…). A wrong digit does not error — it just sends your buyers to somebody else."
+                error={whatsapp.trim().length > 0 && !whatsappValid}
+                helperText={
+                  whatsappValid
+                    ? `Buyers' chats will open ${whatsappE164}. A wrong digit does not error — it just sends your buyers to somebody else.`
+                    : "Local format (08012345678) or international (+2348012345678)."
+                }
               />
               {testHref ? (
                 <Button
@@ -338,7 +342,7 @@ export default function Settings() {
               <Button
                 variant="contained"
                 size="large"
-                disabled={saving || title.trim().length < 2}
+                disabled={saving || title.trim().length < 2 || !whatsappValid}
                 onClick={save}
                 startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}
               >

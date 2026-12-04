@@ -6,7 +6,7 @@ import { ApiError } from "~/lib/http";
 import { decideAppeal, listAppeals, type AppealStatus } from "~/modules/moderation/appeals";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ShieldIcon } from "~/ui/components/icons";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 
 export const meta: MetaFunction = () => [{ title: "Appeals — console" }];
 
@@ -103,7 +103,7 @@ export default function AppealsPage() {
                   <Chip size="small" label={a.targetType} variant="outlined" />
                   <Typography sx={{ fontWeight: 700 }}>{a.targetName}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    · {a.storeTitle} · {timeAgo(a.createdAt)}
+                    · {a.storeTitle} · <TimeAgo value={a.createdAt} />
                   </Typography>
                 </Stack>
                 <Typography

@@ -5,7 +5,7 @@ import type { MetaFunction } from "react-router";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { PackageIcon, StoreIcon } from "~/ui/components/icons";
 import { CopyButton } from "~/ui/components/CopyButton";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import type { DashboardLoaderData } from "./dashboard";
 
 export const meta: MetaFunction = () => [
@@ -320,7 +320,7 @@ export default function DashboardHome() {
                     </Typography>
                   </Box>
                   <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
-                    {timeAgo(enquiry.createdAt)}
+                    <TimeAgo value={enquiry.createdAt} />
                   </Typography>
                 </Stack>
               ))}

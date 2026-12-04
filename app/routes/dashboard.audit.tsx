@@ -16,7 +16,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { eq } from "drizzle-orm";
 import { dailyStats } from "~/lib/db/schema";
 import { guardLoader, requireAdminConsole } from "../guards";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import {
   ACTION_LABELS,
   ENFORCEMENT_ACTIONS,
@@ -329,7 +329,7 @@ export default function AuditPage() {
                     color="text.secondary"
                     sx={{ width: { md: 120 }, flexShrink: 0 }}
                   >
-                    {timeAgo(row.createdAt)}
+                    <TimeAgo value={row.createdAt} />
                   </Typography>
                   <Typography
                     variant="body2"
