@@ -45,6 +45,70 @@ jobs:
         run: npm run db:migrate:local && npm run db:seed:local
       - name: Build (the preview serves build/)
         run: npm run build
+      # Without a signing key, product pages deliberately fall back to *untracked*
+      # wa.me links (see auditConfig in src/lib/config.ts), so the tracked-link
+      # section of the security pass fails on a missing key rather than a missing
+      # feature — and 4 of its assertions fail.
+      #
+      # It has to be build/server/.dev.vars, not an env var and not the repo-root
+      # .dev.vars: `vite preview` runs the built worker from build/server/, and
+      # that is the directory it looks in. Verified by starting a preview and
+      # reading /healthz: with the file there it logs "Using secrets defined in
+      # build/server/.dev.vars" and reports whatsappTracking: true, which is what
+      # turns those 4 failures into passes (140/140 locally). Placed after the
+      # build because the build output directory is wiped by it.
+      - name: Provide a signing key to the preview
+        run: |
+          mkdir -p build/server
+          printf 'TOKEN_SIGNING_KEY=%s\n' "${{ github.run_id }}-ci-signing-key-not-a-secret" > build/server/.dev.vars
+      # The gates below drive a *real* server over HTTP. They used to be run
+      # without one, so every curl hit a closed port and the job failed on a
+      # misleading "login failed" — the script's own header says it requires
+      # both a dev server and a preview. Start them here and wait for each to
+      # answer before asserting anything.
+      # Two separate steps on purpose: when one of these fails, the job page
+      # names which server did not answer without anyone having to open the log.
+      #
+      # Both commands are the documented local ones (docs/milestone-5.md);
+      # `npm run dev` serves the app through the Cloudflare plugin and
+      # `vite preview` serves build/ as it is deployed. `wrangler dev` is wrong
+      # here — it serves the worker, not the production bundle the gates assert.
+      - name: Start the dev server (:5173)
+        run: |
+          set -euo pipefail
+          npm run dev -- --port 5173 --host 127.0.0.1 >/tmp/dev.log 2>&1 &
+          for i in $(seq 1 180); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:5173/" 2>/dev/null; then
+              echo "dev server answered after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error title=Dev server did not answer::http://127.0.0.1:5173/ did not respond within 180s."
+          # Annotations survive when the raw log cannot be downloaded, so the
+          # reason is visible from the API as well as the UI.
+          tail -c 3000 /tmp/dev.log 2>/dev/null | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          exit 1
+
+      - name: Start the production preview (:5199)
+        run: |
+          set -euo pipefail
+          npx vite preview --port 5199 --host 127.0.0.1 --strictPort >/tmp/preview.log 2>&1 &
+          for i in $(seq 1 180); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:5199/" 2>/dev/null; then
+              echo "preview answered after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error title=Preview did not answer::http://127.0.0.1:5199/ did not respond within 180s."
+          tail -c 3000 /tmp/preview.log 2>/dev/null | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          exit 1
+
       - name: Security pass
         run: bash scripts/security-pass.sh
       - name: Launch gate

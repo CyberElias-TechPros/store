@@ -116,6 +116,9 @@ export default function DashboardPoints() {
       if (!res.ok || !data.authorizationUrl) {
         setMessage({ type: "error", text: data.error ?? "Could not start Paystack checkout" });
       } else {
+        // `window.location.assign` rather than `.href = …`: identical behaviour,
+        // and the React Compiler can see it is a side effect rather than a write
+        // to a value defined outside the component.
         window.location.assign(data.authorizationUrl);
       }
     } catch {

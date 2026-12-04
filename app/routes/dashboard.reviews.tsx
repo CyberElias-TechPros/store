@@ -65,18 +65,21 @@ export default function DashboardReviews() {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
 
-  const reviews: ReviewRow[] = data.reviews;
-
   // After a moderation action the loader refreshes the list; if a second vendor
   // tab already changed the same review we would render a stale row, so the
-  // action response is not trusted to be the new truth. Clearing the message
-  // during render (rather than in an effect) avoids the extra commit React
-  // would otherwise make on every refresh.
-  const [seenData, setSeenData] = useState(data);
-  if (seenData !== data) {
-    setSeenData(data);
+  // action response is not trusted to be the new truth.
+  //
+  // This used to be `useEffect(() => setError(null), [data])`, which re-rendered
+  // on every loader refresh purely to clear state. Comparing during render does
+  // the same thing without the extra pass: when the data identity changes, any
+  // error from the previous data is stale by definition.
+  const [errorFor, setErrorFor] = useState<unknown>(null);
+  if (errorFor !== null && errorFor !== data) {
+    setErrorFor(null);
     setError(null);
   }
+
+  const reviews: ReviewRow[] = data.reviews;
   const pendingCount = reviews.filter((review) => review.status === "pending").length;
 
   const visible = reviews.filter((review) => {
@@ -97,12 +100,14 @@ export default function DashboardReviews() {
       const body = (await response.json()) as
         { success: true } | { success: false; error: { message: string } };
       if (!response.ok || !body.success) {
+        setErrorFor(data);
         setError(("error" in body && body.error.message) || "Could not update that review.");
         return;
       }
       revalidator.revalidate();
     } catch {
       setError("Network error — try again.");
+      setErrorFor(data);
     } finally {
       setBusy(null);
     }
@@ -128,6 +133,7 @@ export default function DashboardReviews() {
         | { success: true; data: { cleared: boolean } }
         | { success: false; error: { message: string } };
       if (!response.ok || !body.success) {
+        setErrorFor(data);
         setError(("error" in body && body.error.message) || "Could not save that reply.");
         return;
       }
@@ -136,6 +142,7 @@ export default function DashboardReviews() {
       revalidator.revalidate();
     } catch {
       setError("Network error — try again.");
+      setErrorFor(data);
     } finally {
       setBusy(null);
     }

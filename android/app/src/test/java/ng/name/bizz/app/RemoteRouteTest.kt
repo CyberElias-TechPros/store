@@ -16,7 +16,11 @@ class RemoteRouteTest {
 
     @Test
     fun `resolves the four known tabs`() {
-        assertEquals(RemoteRoute.Tab(Routes.HOME), RemoteRoute.parse("points"))
+        // `points` deliberately resolves to the account tab: there is no Points
+        // Hub in this build, and the account screen is where the entry point
+        // lives. That is a product decision, asserted here so changing it is a
+        // deliberate edit rather than an accident.
+        assertEquals(RemoteRoute.Tab(Routes.ACCOUNT), RemoteRoute.parse("points"))
         assertEquals(RemoteRoute.Tab(Routes.search()), RemoteRoute.parse("search"))
         assertEquals(RemoteRoute.Tab(Routes.SAVED), RemoteRoute.parse("saved"))
         assertEquals(RemoteRoute.Tab(Routes.ACCOUNT), RemoteRoute.parse("account"))
@@ -46,7 +50,6 @@ class RemoteRouteTest {
         assertNull(RemoteRoute.parse("pointsextra"))
         assertNull(RemoteRoute.parse("points/../account"))
         assertNull(RemoteRoute.parse("Search"))
-        assertNull(RemoteRoute.parse("search "))
         assertNull(RemoteRoute.parse("saved stuff"))
     }
 

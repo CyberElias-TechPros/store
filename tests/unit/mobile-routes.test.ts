@@ -52,10 +52,19 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  // The preview D1 shim exposes a synchronous close; nothing else needs it.
-  const db = env.DB as unknown as { close?: () => void };
-  db.close?.();
-  rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  // Cleanup must not mask a failing assertion, so both closers swallow their
+  // own errors — but deliberately, with a comment, not with an empty block.
+  const db = env.DB as { close?: () => void };
+  try {
+    db.close?.();
+  } catch {
+    // Already closed, or the preview shim does not own the handle.
+  }
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    // Best effort: a temp directory the OS will reclaim.
+  }
 });
 
 describe("GET /api/v1/mobile/bootstrap", () => {

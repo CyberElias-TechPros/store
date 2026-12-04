@@ -34,6 +34,7 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
   }
 
   // 2. Fetch remote listing from afkit.ng
+  //    Declared without an initialiser: every path either assigns it or returns.
   let html: string;
   try {
     const res = await fetch(TARGET_URL, {

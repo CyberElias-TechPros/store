@@ -13,7 +13,6 @@ export default tseslint.config(
       "worker-configuration.d.ts",
       "coverage/**",
       ".wrangler/**",
-      // Local scratch scripts and generated reports, not part of the app.
       ".artifacts/**",
     ],
   },

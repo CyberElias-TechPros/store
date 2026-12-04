@@ -111,14 +111,33 @@ export function VariantEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const usingAxes = axes.filter((axis) => (axisValues[axis] ?? []).length > 0);
+  /**
+   * Axes that actually have at least one value.
+   *
+   * Memoised because a bare `axes.filter(...)` returns a **new array on every
+   * render**: anything depending on it re-runs every time, and the React
+   * Compiler gives up on the whole component ("existing memoization could not
+   * be preserved"). It is used by the combinations below and by the header row,
+   * so it has to be one stable value rather than inlined twice.
+   */
+  const usingAxes = useMemo(
+    () => axes.filter((axis) => (axisValues[axis] ?? []).length > 0),
+    [axes, axisValues],
+  );
 
   /**
    * The cartesian product of the axis values — the combinations that must exist
    * as rows. Generated on demand rather than kept in state so deleting a value
    * cannot leave an orphan draft row behind.
+   *
+   * Not wrapped in `useMemo`: this project builds under the React Compiler,
+   * which memoises this computation itself. The manual wrapper was flagged as
+   * unpreservable ("existing memoization could not be preserved") because the
+   * dependency list mixed state with a derived array — and it never memoised
+   * anything anyway, because `usingAxes` was rebuilt on every render. Dropping
+   * it removes an error and lets the compiler do the job properly.
    */
-  const combinations = useMemo(() => {
+  const combinations = (() => {
     if (usingAxes.length === 0) return [];
     let result: string[][] = [[]];
     for (const axis of usingAxes) {
@@ -131,7 +150,7 @@ export function VariantEditor({
       result = next;
     }
     return result.slice(0, MAX_VARIANTS);
-  }, [usingAxes, axisValues]);
+  })();
 
   // Merge generated combinations with the per-row data the vendor already typed,
   // matched by value list, so adding a colour does not wipe the prices.

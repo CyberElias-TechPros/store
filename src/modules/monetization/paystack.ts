@@ -18,6 +18,7 @@ export async function initializePaystackPayment(opts: {
 }): Promise<
   { ok: true; authorizationUrl: string; reference: string } | { ok: false; error: string }
 > {
+  // Assigned in both branches below, each of which returns on failure.
   let amountMinor: number;
   const meta: Record<string, unknown> = { kind: opts.kind, itemId: opts.itemId };
 

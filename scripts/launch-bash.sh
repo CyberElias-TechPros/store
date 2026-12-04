@@ -512,9 +512,12 @@ else
 fi
 check "a vendor cannot read admin health (404, not 403)" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" "$AUTH_BASE/api/v1/admin/health")"
 check "an anonymous caller cannot either" "401" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$AUTH_BASE/api/v1/admin/health")"
-# grep -c counts matches, so 1 means the Disallow line is there — which is the
-# point: a liveness probe should never be indexed.
-check "robots.txt keeps /healthz out of the index" "1" "$(curl -s -A "$UA" "$BASE/robots.txt" | grep -c "Disallow: /healthz")"
+# A liveness probe should never be indexed. robots.txt repeats the Disallow line
+# once per user-agent group (13 of them, so every named crawler is covered), so
+# this asserts the line is present rather than pinning a count that would break
+# the day a crawler is added — the count is not the contract.
+check "robots.txt keeps /healthz out of the index" "yes" \
+  "$(curl -s -A "$UA" "$BASE/robots.txt" | grep -q "Disallow: /healthz" && echo yes || echo no)"
 
 echo
 echo "== 18. Search & social head (SEO) =="
