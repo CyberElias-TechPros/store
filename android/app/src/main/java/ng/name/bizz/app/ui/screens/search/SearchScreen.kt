@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -19,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,50 +76,52 @@ fun SearchScreen(
     }
     LaunchedEffect(nearEnd) { if (nearEnd) viewModel.loadMore() }
 
-    when {
-        state.loading && state.items.isEmpty() -> Column(Modifier.fillMaxSize().imePadding()) {
-            LogoHeader(title = "Search")
-            Filters(state, viewModel)
-            LoadingState()
-        }
-        state.error != null && state.items.isEmpty() -> Column(Modifier.fillMaxSize().imePadding()) {
-            LogoHeader(title = "Search")
-            Filters(state, viewModel)
-            ErrorState(state.error, state.offline, onRetry = viewModel::search)
-        }
-        state.items.isEmpty() -> Column(Modifier.fillMaxSize().imePadding()) {
-            LogoHeader(title = "Search")
-            Filters(state, viewModel)
-            NoResultsState(state.filters.query.takeIf { it.isNotBlank() })
-        }
-        else -> ProductGrid(
-            products = state.items,
-            savedIds = savedIds,
-            onOpen = onOpenProduct,
-            onToggleSave = viewModel::toggleSave,
-            modifier = Modifier.fillMaxSize().imePadding(),
-            state = gridState,
-            contentPadding = PaddingValues(bottom = 24.dp),
-            inlineAdAfter = 6,
-            inlineAd = {
-                NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            },
-            header = {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    LogoHeader(title = "Search")
-                    Filters(state, viewModel)
-                }
-            },
-            footer = {
-                if (state.loadingMore || state.loading) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { LogoHeader(title = "Search") },
+    ) { padding ->
+        when {
+            state.loading && state.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                Filters(state, viewModel)
+                LoadingState()
+            }
+            state.error != null && state.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                Filters(state, viewModel)
+                ErrorState(state.error, state.offline, onRetry = viewModel::search)
+            }
+            state.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                Filters(state, viewModel)
+                NoResultsState(state.filters.query.takeIf { it.isNotBlank() })
+            }
+            else -> ProductGrid(
+                products = state.items,
+                savedIds = savedIds,
+                onOpen = onOpenProduct,
+                onToggleSave = viewModel::toggleSave,
+                modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+                state = gridState,
+                contentPadding = PaddingValues(bottom = 24.dp),
+                inlineAdAfter = 6,
+                inlineAd = {
+                    NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                },
+                header = {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator()
+                        Filters(state, viewModel)
+                    }
+                },
+                footer = {
+                    if (state.loadingMore || state.loading) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) {
+                                CircularProgressIndicator()
+                            }
                         }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
 

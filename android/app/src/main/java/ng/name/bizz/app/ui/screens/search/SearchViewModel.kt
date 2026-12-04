@@ -129,6 +129,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
                     )
                 }
             } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 _state.update { it.copy(loading = false, error = error.message ?: "Search failed.", offline = error is java.io.IOException && error !is ng.name.bizz.app.data.api.ApiException) }
             }
         }
