@@ -255,6 +255,60 @@ Ordered by value against effort, not by how interesting they are.
 
 ---
 
+## Critical — fixed after a launch report (mobile uploads)
+
+### "It says my product photo must be WebP" — on a phone, from a phone
+
+Vendors on mobile were told their photo had to be WebP. Nothing was wrong with
+the photo, and nothing had changed in the upload format: the client pipeline had
+always *asked* the canvas for WebP. What changed is who was uploading.
+
+`canvas.toBlob(callback, "image/webp")` is a request, not a guarantee. The HTML
+spec says a browser that cannot encode the requested type **falls back to PNG
+without throwing**, and WebKit cannot encode WebP at all — so on Safari, and on
+every browser on iOS because they are all WebKit underneath, the pipeline was
+producing PNG bytes, posting them under the filenames `thumb.webp`,
+`medium.webp`, `large.webp`, and the server was rejecting them with
+`${variant} must be WebP.` Two failures stacked into one message that blamed the
+vendor's picture:
+
+1. **The client trusted the type it asked for instead of the type it got.** The
+   blob's own `type` was never read.
+2. **The server hard-rejected anything that was not `image/webp`**, so the one
+   format the client had actually produced could never be stored — even though
+   the logo endpoint next to it accepted JPEG, PNG, WebP and AVIF.
+
+The picker made it worse: `accept` was `image/*` on the product form (which on
+iOS excludes HEIC, so a vendor with High Efficiency camera settings could not
+pick an existing photo at all) and four explicit MIME types on the logo inputs
+(which greys out HEIC too).
+
+**Fixed in four places:**
+
+1. **The pipeline reports what it produced.** It probes the encoder once per
+   photo, falls back to JPEG where WebP is unavailable, and returns
+   `{ mimeType, extension }`. The uploaded parts are named from that. WebP is
+   still used wherever it works — Chrome, Edge, Firefox, and Chrome on Android.
+2. **The server accepts JPEG, PNG and WebP for product variants** and stores the
+   extension the bytes actually are. The extension rides on the base key
+   (`products/<uuid>.jpg`), and `variantUrl()` reads it back from there, so the
+   serving route, the sitemaps, the mobile API and account-deletion cleanup all
+   agree. Older extension-less keys keep resolving to WebP.
+3. **The pickers accept what a phone library holds** — `image/*` plus real
+   extensions including `.heic/.heif`, in one shared constant
+   (`src/ui/components/accept.ts`).
+4. **The error messages name the action, not the MIME type.** An undecodable
+   HEIC says "iPhone saves these as HEIC — set Camera → Formats → Most
+   Compatible", instead of a 415 the vendor cannot act on.
+
+Verified against a running server, not just in unit tests: a JPEG variant set
+uploads to `products/<uuid>.jpg` (201) and `/media/<key>-{thumb,medium,large}.jpg`
+serves all three with `Content-Type: image/jpeg`; a GIF set is rejected with a
+message naming the format; and the pipeline is unit-tested against a simulated
+WebKit canvas that silently returns PNG.
+
+---
+
 ## Method
 
 - Every finding above was reproduced before being fixed, against a real SQLite

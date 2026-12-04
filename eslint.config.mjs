@@ -13,6 +13,8 @@ export default tseslint.config(
       "worker-configuration.d.ts",
       "coverage/**",
       ".wrangler/**",
+      // Local scratch scripts and generated reports, not part of the app.
+      ".artifacts/**",
     ],
   },
   js.configs.recommended,
@@ -22,6 +24,12 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // React Compiler diagnostic: it warns when a manual `useMemo` cannot be
+      // carried through compilation. It is advice about optimisation, not a
+      // correctness problem, and the flagged memo (the variant combination
+      // grid) is deliberate — so keep it visible as a warning rather than
+      // failing lint and the pre-commit hook on it.
+      "react-hooks/preserve-manual-memoization": "warn",
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },

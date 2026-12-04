@@ -116,7 +116,7 @@ export default function DashboardPoints() {
       if (!res.ok || !data.authorizationUrl) {
         setMessage({ type: "error", text: data.error ?? "Could not start Paystack checkout" });
       } else {
-        window.location.href = data.authorizationUrl;
+        window.location.assign(data.authorizationUrl);
       }
     } catch {
       setMessage({ type: "error", text: "Network error" });

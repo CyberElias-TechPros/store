@@ -33,6 +33,7 @@ import {
 import { listCities } from "~/modules/storefront/service";
 import { inkPanel } from "~/ui/theme";
 import { useToast } from "~/ui/components/Toast";
+import { LOGO_FILE_ACCEPT } from "~/ui/components/accept";
 
 export const meta: MetaFunction = () => [
   { title: `Open your store — ${BRAND_NAME}` },
@@ -533,7 +534,7 @@ export default function Onboarding() {
                       <input
                         hidden
                         type="file"
-                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        accept={LOGO_FILE_ACCEPT}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) void uploadLogo(file);

@@ -111,9 +111,7 @@ export async function checkStorePlanLimits(
   }
 
   const rawPlan = (row?.plan ?? "free") as PlanId;
-  const expired = row?.planExpiresAt
-    ? new Date(row.planExpiresAt).getTime() < Date.now()
-    : false;
+  const expired = row?.planExpiresAt ? new Date(row.planExpiresAt).getTime() < Date.now() : false;
   const plan = expired ? PLANS.free : (PLANS[rawPlan] ?? PLANS.free);
 
   if (opts.addingProduct && plan.maxProducts !== null) {
@@ -122,7 +120,10 @@ export async function checkStorePlanLimits(
       .from(products)
       .where(eq(products.storeId, storeId));
     if ((cnt?.value ?? 0) >= plan.maxProducts) {
-      return { ok: false, error: `${plan.name} plan allows up to ${plan.maxProducts} products. Upgrade to add more.` };
+      return {
+        ok: false,
+        error: `${plan.name} plan allows up to ${plan.maxProducts} products. Upgrade to add more.`,
+      };
     }
   }
   return { ok: true };

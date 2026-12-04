@@ -236,11 +236,24 @@ and deleting an account both do.
 
 ## 8. Images look wrong
 
-Uploads go to R2 under `products/<uuidv7>` and are written as three WebP variants —
-`-thumb.webp` (320w), `-medium.webp` (800w), `-large.webp` (1400w) — through a
-four-step quality ladder (`0.82, 0.7, 0.58, 0.46`) until each fits its budget
-(medium ≤ 80 KB, large ≤ 400 KB). Upload cap is 2 MB; `scope=logos` is the only other
-accepted scope.
+Uploads go to R2 under `products/<uuidv7>` and are written as three variants —
+`-thumb` (320w), `-medium` (800w), `-large` (1400w) — through a four-step quality
+ladder (`0.82, 0.7, 0.58, 0.46`) until each fits its budget (medium ≤ 80 KB, large
+≤ 400 KB). Upload cap is 2 MB; `scope=logos` is the only other accepted scope.
+
+**The extension is not always `.webp`.** WebP is what the browser-side pipeline asks
+`canvas.toBlob()` for, but a browser that cannot encode WebP does not fail — the spec
+says it silently returns PNG. Safari, and every browser on iOS because they are all
+WebKit, cannot encode WebP. Those uploads are re-encoded as JPEG, so the base key is
+`products/<uuid>.jpg` and the three objects are `-thumb.jpg`, `-medium.jpg`,
+`-large.jpg`. The extension rides on the base key stored in
+`product_images.r2_key`, which is why variant URLs are built with `variantUrl()` from
+`src/modules/products/images.ts` and never by appending `.webp` by hand. Keys written
+before this existed carry no extension and still resolve to WebP.
+
+If a vendor reports an upload failing with 415: the message names the format the
+variant arrived as. HEIC/HEIF (an iPhone camera original that no browser decoded) is
+the one case worth a reply — tell them to set Camera → Formats → **Most Compatible**.
 
 Served through `/media/*`, which sets `immutable` cache headers. A 404 there means the
 object is missing, not that the route is broken: check the three variant keys, because

@@ -34,7 +34,7 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
   }
 
   // 2. Fetch remote listing from afkit.ng
-  let html = "";
+  let html: string;
   try {
     const res = await fetch(TARGET_URL, {
       headers: { "User-Agent": "BizzBot/1.0 (+https://bizz.name.ng)" },
@@ -75,7 +75,12 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
   const imageUrls: string[] = [];
   while ((match = imgRegex.exec(html)) !== null) {
     const src = match[1]?.trim();
-    if (src && !src.includes("logo") && !src.includes("icon") && (src.startsWith("http") || src.startsWith("/"))) {
+    if (
+      src &&
+      !src.includes("logo") &&
+      !src.includes("icon") &&
+      (src.startsWith("http") || src.startsWith("/"))
+    ) {
       imageUrls.push(src.startsWith("/") ? `https://afkit.ng${src}` : src);
     }
   }
@@ -90,7 +95,10 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
     const rawName = titles[i]!;
     const basePriceMinor = prices[i]!;
     const markupPriceMinor = Math.round(basePriceMinor * PROFIT_MARKUP_FACTOR);
-    const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50);
+    const slug = rawName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 50);
     seenSlugs.push(slug);
 
     // Check if product already exists
@@ -125,6 +133,10 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
         listingType: "goods",
       });
 
+      // An imported photo is a remote URL, not an object in our bucket. Storing
+      // it as `r2_key` made `variantUrl()` build `/media/https://afkit.ng/…-thumb
+      // .webp`, which is a guaranteed 404 — so the row holds the absolute URL and
+      // `imageUrls()` (src/modules/mobile/serialize.ts) returns it untouched.
       const imageUrl = imageUrls[i];
       if (imageUrl) {
         await db.insert(productImages).values({
@@ -146,7 +158,10 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
       .where(
         and(
           eq(products.storeId, storeId),
-          eq(products.description, "Imported verified dropshipping item. Fast delivery guaranteed."),
+          eq(
+            products.description,
+            "Imported verified dropshipping item. Fast delivery guaranteed.",
+          ),
           notInArray(products.slug, seenSlugs),
         ),
       );

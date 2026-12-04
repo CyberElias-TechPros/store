@@ -48,6 +48,7 @@ import {
   userSessions,
   users,
 } from "~/lib/db/schema";
+import { variantKey } from "~/modules/products/images";
 
 /** RFC 2606 reserves `.invalid`: this address can never be delivered to. */
 export const DELETED_EMAIL_DOMAIN = "deleted.invalid";
@@ -91,7 +92,10 @@ export function ownedObjectKeys(opts: {
   const keys: string[] = [];
   for (const base of opts.imageBaseKeys) {
     if (!base) continue;
-    for (const variant of IMAGE_VARIANTS) keys.push(`${base}-${variant}.webp`);
+    // The extension follows the key: uploads from an iPhone land as JPEG
+    // variants (see src/ui/image-pipeline.ts), and a `.webp`-only guess would
+    // leave those objects behind in the bucket after the account is deleted.
+    for (const variant of IMAGE_VARIANTS) keys.push(variantKey(base, variant));
   }
   for (const logo of opts.logoKeys) {
     if (logo) keys.push(logo);
