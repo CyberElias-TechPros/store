@@ -1,33 +1,38 @@
 # Project Progress Context
 
-## Recent Changes: Bizz Logo Headers
+## Recent Changes: Advanced App Features & Enhancements
 
-### New Component
-- **`app/src/main/java/ng/name/bizz/app/ui/components/LogoHeader.kt`**: Reusable `LogoHeader` composable that displays the Bizz logo in the top-left corner of a screen header, with a centered title and right-side actions. Uses `bizz_logo_light.png` in dark mode and `bizz_logo.png` in light mode.
+### New Features & Modules
+1. **Dark Mode Toggle**:
+   - **`data/local/ThemeStore.kt`**: DataStore preferences for persisting theme mode (`system`, `light`, `dark`).
+   - **`BizzApp.kt`**: Dynamically applies user theme preference to `BizzTheme`.
+   - **`AccountScreen.kt`**: Interactive theme selection chips (System, Light, Dark).
 
-### Screens Updated to Use `LogoHeader`
+2. **Biometric Authentication**:
+   - **`util/BiometricHelper.kt`**: Utility wrapping `BiometricPrompt` and `BiometricManager` for secure vendor authentication.
+   - **`AccountScreen.kt`**: Biometric unlock/verification trigger.
 
-| Screen | File | Change |
-|--------|------|--------|
-| CityScreen | `ui/screens/browse/CityScreen.kt` | Replaced `BizzTopBar` with `LogoHeader` in success state; back button moved to `LogoHeader` actions |
-| StoreScreen | `ui/screens/browse/StoreScreen.kt` | Replaced `BizzTopBar` with `LogoHeader` in success state; back button moved to `LogoHeader` actions |
-| ProductDetailScreen | `ui/screens/product/ProductDetailScreen.kt` | Replaced `BizzTopBar` with `LogoHeader` in success state; back/save/share buttons in `LogoHeader` actions |
-| SignInScreen | `ui/screens/account/SignInScreen.kt` | No change — already has logo with dark mode swap |
-| ProductFormScreen | `ui/screens/vendor/ProductFormScreen.kt` | Replaced `BizzTopBar` with `LogoHeader`; back/duplicate/save buttons in actions |
-| StoreFormScreen | `ui/screens/vendor/StoreFormScreen.kt` | Replaced `BizzTopBar` with `LogoHeader`; back/create buttons in actions |
-| PointsHubScreen | `ui/screens/vendor/PointsHubScreen.kt` | Replaced `BizzTopBar` with `LogoHeader`; back button in actions |
-| VendorStorefrontScreen | `ui/screens/vendor/VendorStorefrontScreen.kt` | Replaced `BizzTopBar` with `LogoHeader` in success state; back/points/fee badges in actions |
-| AccountScreen | `ui/screens/account/AccountScreen.kt` | Replaced `BizzTopBar` with `LogoHeader` in success state; sign-out in actions |
-| SavedScreen | `ui/screens/saved/SavedScreen.kt` | Added `LogoHeader` at top of grid header |
-| SearchScreen | `ui/screens/search/SearchScreen.kt` | Added `LogoHeader` at top of all states (loading, error, empty, results) |
-| HomeScreen | `ui/screens/home/HomeScreen.kt` | No change — already has logo with dark mode swap |
+3. **In-App Review**:
+   - **`util/InAppReviewManager.kt`**: Play Core review manager wrapper for requesting and launching in-app review flows.
+   - **`AccountScreen.kt`**: "Rate Bizz App" button.
 
-### Edge-to-Edge Verification
-- `MainActivity.kt` calls `enableEdgeToEdge()` which keeps system bars visible.
-- `BizzApp.kt` root `Column` applies `windowInsetsPadding(WindowInsets.safeDrawing.only(Top + Horizontal))` to push content below the status bar.
-- Screens with scrollable content use `navigationBarsPadding()` for bottom bar clearance.
-- No screen hides the status bar or navigation bar; the `LogoHeader` is always below the status bar inset.
-- All `LogoHeader` instances are inside the content area that already receives the top inset from `BizzApp.kt`, so the logo is never obscured.
+4. **Home Screen Widget (Jetpack Glance)**:
+   - **`widget/BizzWidget.kt`**: Glance widget displaying store status and enquiry alerts.
+   - **`widget/BizzWidgetReceiver.kt`**: AppWidgetProvider receiver.
+   - **`res/xml/bizz_widget_info.xml`**: Widget provider metadata.
+   - **`AndroidManifest.xml`**: Registered widget receiver and `POST_NOTIFICATIONS` permission.
 
-### Build Status
+5. **WorkManager Notifications**:
+   - **`worker/EnquiryPollWorker.kt`**: Periodic CoroutineWorker checking for new enquiries and triggering local notifications via `NotificationManagerCompat`.
+   - **`BizzApplication.kt`**: Enqueued periodic work on app startup.
+
+---
+
+### Previous Milestone: Bizz Logo Headers
+- **`ui/components/LogoHeader.kt`**: Reusable header with dark/light mode logo swap.
+- Integrated into all 14 screens and their respective states.
+- Edge-to-edge compliance verified across all screens.
+
+### Build & Test Status
 - `app:assembleDebug` — **BUILD SUCCESSFUL**
+- Unit Tests — **31/31 passed successfully**

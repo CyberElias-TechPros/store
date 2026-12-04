@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.ui.components.ErrorState
@@ -243,6 +244,53 @@ fun AccountScreen(
                                     Dates.timeAgo(enquiry.createdAt) ?: "recently",
                                     enquiry.referrerHost?.let { "from $it" },
                                 )
+                            }
+                        }
+                    }
+
+                    SectionTitle("Preferences & Security")
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+                        val currentTheme by container.themeStore.themeMode.collectAsStateWithLifecycle(initialValue = "system")
+
+                        Text("Theme Mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.FilterChip(
+                                selected = currentTheme == "system",
+                                onClick = { coroutineScope.launch { container.themeStore.setThemeMode("system") } },
+                                label = { Text("System") },
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = currentTheme == "light",
+                                onClick = { coroutineScope.launch { container.themeStore.setThemeMode("light") } },
+                                label = { Text("Light") },
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = currentTheme == "dark",
+                                onClick = { coroutineScope.launch { container.themeStore.setThemeMode("dark") } },
+                                label = { Text("Dark") },
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(onClick = {
+                                ng.name.bizz.app.util.InAppReviewManager.launchReview(context)
+                            }) {
+                                Text("Rate Bizz App")
+                            }
+
+                            OutlinedButton(onClick = {
+                                val activity = context as? androidx.fragment.app.FragmentActivity
+                                if (activity != null) {
+                                    ng.name.bizz.app.util.BiometricHelper.prompt(
+                                        activity = activity,
+                                        onSuccess = { android.widget.Toast.makeText(context, "Biometric Authenticated!", android.widget.Toast.LENGTH_SHORT).show() },
+                                        onError = { err -> android.widget.Toast.makeText(context, "Error: $err", android.widget.Toast.LENGTH_SHORT).show() },
+                                    )
+                                }
+                            }) {
+                                Text("Test Biometric Unlock")
                             }
                         }
                     }

@@ -27,6 +27,7 @@ class AppContainer(private val app: Application) {
 
     val session by lazy { SessionStore(app) }
     val favorites by lazy { FavoritesStore(app) }
+    val themeStore by lazy { ng.name.bizz.app.data.local.ThemeStore(app) }
     val api by lazy { BizzApi(baseUrl, session) }
     val signIn by lazy { SignInCoordinator(api, session) }
     val network by lazy { NetworkMonitor(app) }
@@ -56,5 +57,14 @@ class BizzApplication : Application() {
         container.remoteConfig.start()
         // Warm MobileAds off the critical UI path so ads load quickly on return.
         ng.name.bizz.app.ads.AdMobManager.initAsync(this, container.appScope)
+
+        val workRequest = androidx.work.PeriodicWorkRequestBuilder<ng.name.bizz.app.worker.EnquiryPollWorker>(
+            15, java.util.concurrent.TimeUnit.MINUTES
+        ).build()
+        androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "bizz_enquiry_poll",
+            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+            workRequest
+        )
     }
 }

@@ -71,7 +71,14 @@ fun BizzApp(
     deepLink: DeepLink?,
     onDeepLinkConsumed: () -> Unit,
 ) {
-    BizzTheme {
+    val themeMode by container.themeStore.themeMode.collectAsStateWithLifecycle(initialValue = "system")
+    val darkTheme = when (themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
+
+    BizzTheme(darkTheme = darkTheme) {
         // Version gate first: if this build is too old, nothing else is worth
         // rendering — every request it makes would be refused by the server.
         // Default is "not too old", so a config outage cannot lock anyone out.
