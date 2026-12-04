@@ -181,6 +181,8 @@ fun ProductGrid(
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
     contentPadding: PaddingValues = PaddingValues(bottom = 24.dp),
+    inlineAdAfter: Int? = null,
+    inlineAd: (@Composable () -> Unit)? = null,
     header: (LazyGridScope.() -> Unit)? = null,
     footer: (LazyGridScope.() -> Unit)? = null,
 ) {
@@ -193,14 +195,38 @@ fun ProductGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         header?.invoke(this)
-        items(products, key = { it.id }) { product ->
-            ProductCard(
-                product = product,
-                saved = product.id in savedIds,
-                onOpen = onOpen,
-                onToggleSave = onToggleSave,
-                modifier = Modifier.padding(horizontal = 0.dp),
-            )
+        if (inlineAd != null && inlineAdAfter != null && inlineAdAfter > 0 && products.size > inlineAdAfter) {
+            items(products.take(inlineAdAfter), key = { it.id }) { product ->
+                ProductCard(
+                    product = product,
+                    saved = product.id in savedIds,
+                    onOpen = onOpen,
+                    onToggleSave = onToggleSave,
+                )
+            }
+            item(
+                span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
+                key = "inline_native_ad",
+            ) {
+                inlineAd()
+            }
+            items(products.drop(inlineAdAfter), key = { it.id }) { product ->
+                ProductCard(
+                    product = product,
+                    saved = product.id in savedIds,
+                    onOpen = onOpen,
+                    onToggleSave = onToggleSave,
+                )
+            }
+        } else {
+            items(products, key = { it.id }) { product ->
+                ProductCard(
+                    product = product,
+                    saved = product.id in savedIds,
+                    onOpen = onOpen,
+                    onToggleSave = onToggleSave,
+                )
+            }
         }
         footer?.invoke(this)
     }

@@ -28,6 +28,7 @@ object Routes {
 
     const val STORE_FORM = "store-form"
     const val VENDOR_STOREFRONT = "vendor-storefront"
+    const val POINTS_HUB = "points-hub"
 
     val topLevel = setOf(HOME, SEARCH, SAVED, ACCOUNT)
 }

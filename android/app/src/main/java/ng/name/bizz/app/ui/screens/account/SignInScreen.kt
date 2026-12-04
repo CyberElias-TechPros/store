@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -50,7 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.R
-import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.util.Links
 
 sealed interface SignInUi {
@@ -102,20 +101,12 @@ fun SignInScreen(container: AppContainer) {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .imePadding()
-            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        BizzTopBar("Sign in")
-        val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-        val logoRes = if (isDark) R.drawable.bizz_logo_light else R.drawable.bizz_logo
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(logoRes),
-            contentDescription = "Bizz",
-            modifier = Modifier.height(36.dp),
-        )
+        LogoHeader(title = "Sign in")
         Text(
             "No password. Enter your email and we will send a link — open it on this phone and you are in. The same account works on bizz.name.ng.",
             style = MaterialTheme.typography.bodyMedium,
@@ -178,5 +169,6 @@ fun SignInScreen(container: AppContainer) {
             TextButton(onClick = { Links.open(context, "${container.baseUrl}/privacy") }) { Text("Privacy") }
             TextButton(onClick = { Links.open(context, "${container.baseUrl}/terms") }) { Text("Terms") }
         }
+        Spacer(Modifier.height(24.dp))
     }
 }

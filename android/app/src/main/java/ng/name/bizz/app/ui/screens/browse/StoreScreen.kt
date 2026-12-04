@@ -1,26 +1,36 @@
 package ng.name.bizz.app.ui.screens.browse
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,20 +39,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil.compose.AsyncImage
 import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.ads.AdMobManager
+import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.data.api.ProductCard
-import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.data.api.StoreResponse
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
+import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
 import ng.name.bizz.app.util.whatsappStoreUrl
 
@@ -61,26 +76,47 @@ fun StoreScreen(
     val savedIds = remember(favorites) { favorites.map { it.id }.toSet() }
     val context = LocalContext.current
 
+    val loadedStoreSlug = (state as? UiState.Success<StoreResponse>)?.data?.store?.slug
+    DisposableEffect(loadedStoreSlug) {
+        onDispose {
+            if (loadedStoreSlug != null) {
+                (context as? Activity)?.let { AdMobManager.maybeShowInterstitial(it) }
+            }
+        }
+    }
+
     when (val data = state) {
-        UiState.Loading -> Column(Modifier.fillMaxSize()) { BizzTopBar("Store", onBack); LoadingState() }
-        is UiState.Error -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar("Store", onBack)
+        UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) { LogoHeader(title = "Store", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }); LoadingState() }
+        is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            LogoHeader(title = "Store", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             ErrorState(data.message, data.offline, onRetry = { viewModel.load(force = true) })
         }
         is UiState.Success -> {
             val store = data.data.store
             val chatUrl = whatsappStoreUrl(store.whatsappE164, store.title, store.webUrl)
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             ProductGrid(
                 products = data.data.products,
                 savedIds = savedIds,
                 onOpen = onOpenProduct,
                 onToggleSave = viewModel::toggleSave,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = 24.dp + navBottom),
+                inlineAdAfter = 4,
+                inlineAd = {
+                    NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                },
                 header = {
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
-                            BizzTopBar(store.title, onBack)
+                            LogoHeader(
+                                title = store.title,
+                                actions = {
+                                    IconButton(onClick = onBack) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    }
+                                },
+                            )
                             Row(
                                 Modifier.padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -98,7 +134,11 @@ fun StoreScreen(
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(store.title, style = MaterialTheme.typography.titleMedium)
-                                    MetaText(store.city, "${store.productCount} product${if (store.productCount == 1) "" else "s"}", store.createdAt.let { ng.name.bizz.app.util.Dates.timeAgo(it) }?.let { "on Bizz $it" })
+                                    MetaText(
+                                        store.city,
+                                        "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
+                                        Dates.timeAgo(store.createdAt)?.let { "on Bizz $it" },
+                                    )
                                 }
                             }
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package ng.name.bizz.app.ui.screens.account
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,13 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +32,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,8 +44,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ng.name.bizz.app.AppContainer
-import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductRow
@@ -49,8 +55,9 @@ import ng.name.bizz.app.ui.components.StatTile
 import ng.name.bizz.app.ui.components.StockBadge
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.AmberSoft
-import ng.name.bizz.app.ui.theme.ClaySoft
 import ng.name.bizz.app.ui.theme.BizzGreenSoft
+import ng.name.bizz.app.ui.theme.BizzOrange
+import ng.name.bizz.app.ui.theme.ClaySoft
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
 import ng.name.bizz.app.util.Money
@@ -72,6 +79,7 @@ fun AccountScreen(
     onEditProduct: (String) -> Unit,
     onOpenStoreForm: () -> Unit,
     onOpenStorefront: () -> Unit = {},
+    onOpenPointsHub: () -> Unit = {},
 ) {
     val session by container.session.session.collectAsState(initial = container.session.current)
     val signedIn = session != null
@@ -89,9 +97,9 @@ fun AccountScreen(
     val context = LocalContext.current
 
     when (val me = state.me) {
-        UiState.Loading -> Column(Modifier.fillMaxSize()) { BizzTopBar("Your store"); LoadingState() }
+        UiState.Loading -> Column(Modifier.fillMaxSize()) { LogoHeader(title = "Your store"); LoadingState() }
         is UiState.Error -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar("Your store")
+            LogoHeader(title = "Your store")
             ErrorState(me.message, me.offline, onRetry = { viewModel.load(force = true) })
         }
         is UiState.Success -> {
@@ -118,7 +126,7 @@ fun AccountScreen(
                         .padding(padding)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    BizzTopBar(
+                    LogoHeader(
                         title = "Your store",
                         actions = { TextButton(onClick = viewModel::signOut) { Text("Sign out") } },
                     )
@@ -146,6 +154,9 @@ fun AccountScreen(
                         StatTile("${data.totals.waClicks}", "Chats", Modifier.weight(1f))
                         StatTile("${data.totals.publishedCount}/${data.totals.productCount}", "Published", Modifier.weight(1f))
                     }
+
+                    PointsHubEntryCard(onClick = onOpenPointsHub)
+                    NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
                     if (data.totals.nextMoves.isNotEmpty()) {
                         SectionTitle("Do next")
@@ -237,14 +248,55 @@ fun AccountScreen(
                     }
 
                     SectionTitle("Bizz")
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         OutlinedButton(onClick = { Links.open(context, "${container.baseUrl}/terms") }) { Text("Terms") }
                         OutlinedButton(onClick = { Links.open(context, "${container.baseUrl}/privacy") }) { Text("Privacy") }
                         OutlinedButton(onClick = { Links.open(context, "${container.baseUrl}/merchant-rules") }) { Text("Rules") }
                     }
-                    Spacer(Modifier.height(96.dp))
+                    Spacer(Modifier.height(48.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PointsHubEntryCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Default.Stars,
+                contentDescription = null,
+                tint = BizzOrange,
+                modifier = Modifier.size(28.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Points & Rewards Hub", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Daily check-in, watch reward ads, and invite vendors to earn free product boosts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text("Open", style = MaterialTheme.typography.labelLarge, color = BizzOrange)
         }
     }
 }
@@ -294,7 +346,7 @@ private fun StoreHeader(slug: String, title: String, city: String?, container: A
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
-            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

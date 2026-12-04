@@ -1,13 +1,14 @@
 package ng.name.bizz.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import ng.name.bizz.app.ads.AdMobManager
@@ -23,23 +24,24 @@ class MainActivity : ComponentActivity() {
     private val pendingDeepLink = MutableStateFlow<DeepLink?>(null)
 
     /**
-     * How many times this Activity has been resumed.
+     * How many times this Activity has been resumed, exposed as a Flow so
+     * Compose's `LaunchedEffect(resumeCount)` reacts on every return to the
+     * foreground (not only the initial composition).
      *
-     * Used to keep app-open ads off the first launch: policy allows them on a
-     * *return* to the app, not as the first thing a new user sees. Kept in the
-     * Activity because it describes this Activity's lifecycle, not the process.
+     * Kept >= 2 before showing an app-open ad so policy is respected: never on
+     * cold first launch before the user sees app content.
      */
-    private var resumeCount = 0
+    private val resumeCount = MutableStateFlow(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        // The app-open ad is *not* loaded here. It is requested from `onResume`
-        // through `showAppOpenIfDue`, which refuses on the first resume — the
-        // previous `showAppOpen(this)` in onCreate put an ad in front of content
-        // the user had not seen yet, which is against the app-open policy.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Keep system bars visible and let our Compose NavigationBar /
+            // screen backgrounds extend edge-to-edge without a forced scrim.
+            window.isNavigationBarContrastEnforced = false
+        }
 
         // `savedInstanceState` restores the pending link across a config change
         // or process death. Without this, rotating the device while the sign-in
@@ -52,9 +54,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val deepLink by pendingDeepLink.collectAsState()
+            val resumes by resumeCount.collectAsState()
+
             LaunchedEffect(Unit) {
-                // After the first frame: compose the app, then consider an ad.
-                AdMobManager.showAppOpenIfDue(this@MainActivity, resumeCount)
+                // Preload App Open & Interstitial caches after first composition.
+                AdMobManager.preloadAll(this@MainActivity)
+            }
+            LaunchedEffect(resumes) {
+                if (resumes > 0) {
+                    AdMobManager.showAppOpenIfDue(this@MainActivity, resumes)
+                }
             }
             BizzApp(
                 container = container,
@@ -66,7 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        resumeCount++
+        resumeCount.value = resumeCount.value + 1
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

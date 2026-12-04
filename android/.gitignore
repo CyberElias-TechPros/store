@@ -10,3 +10,8 @@ keystore.properties
 *.keystore
 *.p12
 outputs/
+
+# Android Studio local IDE state — never commit so CI/machines stay conflict-free.
+.idea/
+*.iml
+

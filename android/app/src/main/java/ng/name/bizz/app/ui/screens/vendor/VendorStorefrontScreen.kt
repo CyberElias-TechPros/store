@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,17 +23,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -56,9 +59,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.name.bizz.app.AppContainer
-import ng.name.bizz.app.ui.components.BizzTopBar
+import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.ui.components.ChipRow
 import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.ProductRow
 import ng.name.bizz.app.ui.components.StockBadge
@@ -77,6 +81,7 @@ fun VendorStorefrontScreen(
     onBack: () -> Unit,
     onAddProduct: () -> Unit,
     onEditProduct: (String) -> Unit,
+    onOpenPointsHub: () -> Unit = {},
 ) {
     val viewModel: AccountViewModel = viewModel(
         factory = viewModelFactory { initializer { AccountViewModel(container) } },
@@ -87,17 +92,17 @@ fun VendorStorefrontScreen(
     var filter by remember { mutableStateOf<String?>(null) }
 
     when (val me = state.me) {
-        UiState.Loading -> Column(Modifier.fillMaxSize()) { BizzTopBar("Storefront", onBack); LoadingState() }
-        is UiState.Error -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar("Storefront", onBack)
+        UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) { LogoHeader(title = "Storefront", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }); LoadingState() }
+        is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            LogoHeader(title = "Storefront", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             ErrorState(me.message, me.offline, onRetry = { viewModel.load(force = true) })
         }
         is UiState.Success -> {
             val data = me.data
             val store = data.stores.firstOrNull()
             if (store == null) {
-                Column(Modifier.fillMaxSize()) {
-                    BizzTopBar("Storefront", onBack)
+                Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                    LogoHeader(title = "Storefront", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
                     ErrorState("No store found", onRetry = onBack)
                 }
                 return
@@ -142,7 +147,13 @@ fun VendorStorefrontScreen(
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { boostingProductId = null }) { Text("Cancel") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                boostingProductId = null
+                                onOpenPointsHub()
+                            }) { Text("Earn free points") }
+                            TextButton(onClick = { boostingProductId = null }) { Text("Cancel") }
+                        }
                     },
                 )
             }
@@ -152,22 +163,41 @@ fun VendorStorefrontScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
             ) {
-                BizzTopBar(
+                LogoHeader(
                     title = "Your storefront",
-                    onBack = onBack,
                     actions = {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                            Surface(
+                                onClick = onOpenPointsHub,
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(WhatsAppGreen))
-                                Text("0% fee", style = MaterialTheme.typography.labelSmall)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Default.Stars, contentDescription = "Points Hub", tint = BizzOrange, modifier = Modifier.size(14.dp))
+                                    Text("Points", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(WhatsAppGreen))
+                                    Text("0% fee", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     },
@@ -214,7 +244,7 @@ fun VendorStorefrontScreen(
                                     style = BizzMonoSm,
                                     color = BizzNavy,
                                 )
-                                Icon(Icons.Default.OpenInNew, contentDescription = "Open", tint = BizzNavy, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open", tint = BizzNavy, modifier = Modifier.size(16.dp))
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,6 +307,8 @@ fun VendorStorefrontScreen(
                     }
                 }
 
+                NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -330,7 +362,7 @@ fun VendorStorefrontScreen(
                         },
                     )
                 }
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.navigationBarsPadding().height(48.dp))
             }
         }
     }

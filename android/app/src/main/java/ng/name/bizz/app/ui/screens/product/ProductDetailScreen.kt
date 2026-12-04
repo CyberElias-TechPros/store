@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Share
@@ -37,6 +39,7 @@ import android.app.Activity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import ng.name.bizz.app.ads.AdMobManager
+import ng.name.bizz.app.ads.NativeAdCard
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +62,7 @@ import ng.name.bizz.app.data.api.ProductDetailResponse
 import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductCard as ProductCardView
 import ng.name.bizz.app.ui.components.SectionTitle
@@ -114,30 +118,34 @@ fun ProductDetailScreen(
     }
 
     when (val detail = state) {
-        UiState.Loading -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar("Product", onBack)
+        UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            LogoHeader(title = "Product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             LoadingState()
         }
-        is UiState.Error -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar("Product", onBack)
+        is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            LogoHeader(title = "Product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             ErrorState(detail.message, detail.offline, onRetry = { viewModel.load(force = true) })
         }
         is UiState.Success -> {
             val product = detail.data.product
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                BizzTopBar(
+                LogoHeader(
                     title = product.store.title,
-                    onBack = onBack,
                     actions = {
-                        IconButton(onClick = viewModel::toggleSaveCurrent) {
-                            Icon(
-                                if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = if (saved) "Remove from saved" else "Save",
-                                tint = if (saved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        IconButton(onClick = { Links.share(context, "${product.name} — ${product.priceLabel}\n${product.webUrl}") }) {
-                            Icon(Icons.Default.Share, contentDescription = "Share")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                            IconButton(onClick = viewModel::toggleSaveCurrent) {
+                                Icon(
+                                    if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = if (saved) "Remove from saved" else "Save",
+                                    tint = if (saved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            IconButton(onClick = { Links.share(context, "${product.name} — ${product.priceLabel}\n${product.webUrl}") }) {
+                                Icon(Icons.Default.Share, contentDescription = "Share")
+                            }
                         }
                     },
                 )
@@ -224,6 +232,8 @@ fun ProductDetailScreen(
                     }
                 }
 
+                NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+
                 if (detail.data.related.isNotEmpty()) {
                     SectionTitle("More from this store")
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -243,7 +253,7 @@ fun ProductDetailScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.navigationBarsPadding().height(48.dp))
             }
         }
     }

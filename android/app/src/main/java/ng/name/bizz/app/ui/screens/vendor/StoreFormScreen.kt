@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,11 +21,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,8 +48,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil.compose.AsyncImage
 import ng.name.bizz.app.AppContainer
-import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.ui.components.ChipRow
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.util.Links
 
@@ -66,21 +69,25 @@ fun StoreFormScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BizzTopBar(
+        LogoHeader(
             title = "Open a store",
-            onBack = onBack,
             actions = {
-                TextButton(onClick = viewModel::submit, enabled = state.valid) {
-                    Text(if (state.saving) "Creating…" else "Create")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    TextButton(onClick = viewModel::submit, enabled = state.valid) {
+                        Text(if (state.saving) "Creating…" else "Create")
+                    }
                 }
             },
         )
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
                 .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -189,6 +196,7 @@ fun StoreFormScreen(container: AppContainer, onBack: () -> Unit) {
                 if (state.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                 else Text("Open store — free")
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

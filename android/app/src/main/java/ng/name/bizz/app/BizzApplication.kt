@@ -54,5 +54,7 @@ class BizzApplication : Application() {
         // Read the cached config, then refresh in the background. Never blocks
         // the first frame — the UI starts on the values in `RemoteDefaults`.
         container.remoteConfig.start()
+        // Warm MobileAds off the critical UI path so ads load quickly on return.
+        ng.name.bizz.app.ads.AdMobManager.initAsync(this, container.appScope)
     }
 }

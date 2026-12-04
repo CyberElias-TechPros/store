@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.ui.components.EmptyState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.theme.BizzOrange
 
@@ -54,6 +55,7 @@ fun SavedScreen(container: AppContainer, onOpenProduct: (ProductCard) -> Unit) {
         contentPadding = PaddingValues(bottom = 24.dp),
         header = {
             item(span = { GridItemSpan(maxLineSpan) }) {
+                LogoHeader(title = "Saved")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

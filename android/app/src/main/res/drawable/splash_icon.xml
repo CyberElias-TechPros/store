@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Square 288dp canvas so Android 12+ SplashScreen never stretches splash_logo.png (1264x843) -->
+    <item>
+        <shape android:shape="rectangle">
+            <size
+                android:width="288dp"
+                android:height="288dp" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <!-- 156x104 preserves the 3:2 aspect ratio inside the 192dp circular safe zone -->
+    <item
+        android:width="156dp"
+        android:height="104dp"
+        android:drawable="@drawable/splash_logo"
+        android:gravity="center" />
+</layer-list>

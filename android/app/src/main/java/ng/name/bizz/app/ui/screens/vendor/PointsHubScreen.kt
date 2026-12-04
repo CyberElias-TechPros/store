@@ -1,14 +1,20 @@
 package ng.name.bizz.app.ui.screens.vendor
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
@@ -23,14 +31,17 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,23 +52,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ads.AdMobIds
 import ng.name.bizz.app.ads.AdMobManager
-import ng.name.bizz.app.data.api.PointLedgerItem
 import ng.name.bizz.app.data.api.PointsSummary
-import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.BizzOrange
@@ -68,6 +77,12 @@ class PointsHubViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _referralInput = MutableStateFlow("")
     val referralInput: StateFlow<String> = _referralInput.asStateFlow()
+
+    private val _loadingRewarded = MutableStateFlow(false)
+    val loadingRewarded: StateFlow<Boolean> = _loadingRewarded.asStateFlow()
+
+    private val _loadingBonusAd = MutableStateFlow(false)
+    val loadingBonusAd: StateFlow<Boolean> = _loadingBonusAd.asStateFlow()
 
     init {
         load()
@@ -82,45 +97,56 @@ class PointsHubViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun claimDaily(onSuccess: (Int) -> Unit) {
+    fun claimDaily(onResult: (String) -> Unit) {
         viewModelScope.launch {
             runCatching { container.api.claimDailyCheckin() }
                 .onSuccess { res ->
                     if (res.claimed) {
-                        onSuccess(res.awarded)
+                        onResult("Claimed +${res.awarded} daily points!")
                         load()
+                    } else {
+                        onResult("Daily check-in already claimed today. Watch an ad below to earn more.")
                     }
+                }
+                .onFailure {
+                    onResult(it.message ?: "Could not claim daily check-in.")
                 }
         }
     }
 
-    fun watchAd(activity: android.app.Activity, onAwarded: (Int) -> Unit) {
+    fun watchAd(activity: Activity, onMessage: (String) -> Unit) {
         AdMobManager.showRewarded(
-            activity,
+            activity = activity,
             onRewarded = {
                 viewModelScope.launch {
                     runCatching { container.api.rewardAd(AdMobIds.REWARDED) }
                         .onSuccess { res ->
-                            onAwarded(res.awarded)
+                            onMessage("Watched video ad! +${res.awarded} points")
                             load()
                         }
+                        .onFailure { onMessage(it.message ?: "Could not credit ad reward.") }
                 }
             },
+            onFailed = { onMessage(it) },
+            onLoadingChanged = { _loadingRewarded.value = it },
         )
     }
 
-    fun watchBonusAd(activity: android.app.Activity, onAwarded: (Int) -> Unit) {
+    fun watchBonusAd(activity: Activity, onMessage: (String) -> Unit) {
         AdMobManager.showRewardedInterstitial(
-            activity,
+            activity = activity,
             onRewarded = {
                 viewModelScope.launch {
                     runCatching { container.api.rewardAd(AdMobIds.REWARDED_INTERSTITIAL) }
                         .onSuccess { res ->
-                            onAwarded(res.awarded)
+                            onMessage("Watched bonus ad! +${res.awarded} points")
                             load()
                         }
+                        .onFailure { onMessage(it.message ?: "Could not credit bonus ad reward.") }
                 }
             },
+            onFailed = { onMessage(it) },
+            onLoadingChanged = { _loadingBonusAd.value = it },
         )
     }
 
@@ -128,7 +154,7 @@ class PointsHubViewModel(private val container: AppContainer) : ViewModel() {
         _referralInput.value = s
     }
 
-    fun applyReferral(onResult: (Boolean, String?) -> Unit) {
+    fun applyReferral(onResult: (Boolean, String) -> Unit) {
         val code = _referralInput.value.trim()
         if (code.isEmpty()) return
         viewModelScope.launch {
@@ -148,19 +174,37 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
     val viewModel: PointsHubViewModel = viewModel(factory = viewModelFactory { initializer { PointsHubViewModel(container) } })
     val state by viewModel.state.collectAsStateWithLifecycle()
     val referralInput by viewModel.referralInput.collectAsStateWithLifecycle()
+    val loadingRewarded by viewModel.loadingRewarded.collectAsStateWithLifecycle()
+    val loadingBonusAd by viewModel.loadingBonusAd.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activity = context as? android.app.Activity
+    val activity = context as? Activity
     var message by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
-        BizzTopBar("Points & Rewards", onBack)
+    LaunchedEffect(Unit) {
+        AdMobManager.preloadRewarded(context)
+        AdMobManager.preloadRewardedInterstitial(context)
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        LogoHeader(
+            title = "Points & Rewards",
+            actions = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            },
+        )
         when (val s = state) {
-            is UiState.Loading -> LoadingState()
-            is UiState.Error -> ErrorState(s.message) { viewModel.load() }
+            is UiState.Loading -> LoadingState(Modifier.fillMaxSize().navigationBarsPadding())
+            is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                ErrorState(s.message) { viewModel.load() }
+            }
             is UiState.Success -> {
                 val data = s.data
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp + navBottom),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
@@ -172,34 +216,63 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Available Balance", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${data.balance} Points", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = BizzOrange)
-                                Text("Spend points on boosting your products to the top of search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                                Text(
+                                    "Spend points on boosting your products to the top of search.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
                             }
                         }
                     }
 
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                onClick = {
-                                    viewModel.claimDaily { awarded -> message = "Claimed +$awarded daily points!" }
-                                },
-                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.claimDaily { msg -> message = msg } },
+                                modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Icon(Icons.Default.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Daily Check-in (+10)", modifier = Modifier.padding(start = 8.dp))
+                                Text("Daily Check-in (+10 pts)", modifier = Modifier.padding(start = 8.dp))
                             }
                             if (activity != null) {
-                                Button(
-                                    onClick = {
-                                        viewModel.watchAd(activity) { awarded -> message = "Watched ad! +$awarded points" }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(14.dp),
-                                ) {
-                                    Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text("Watch Ad (+15)", modifier = Modifier.padding(start = 8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(
+                                        onClick = { viewModel.watchAd(activity) { msg -> message = msg } },
+                                        enabled = !loadingRewarded && !loadingBonusAd,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        if (loadingRewarded) {
+                                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                        } else {
+                                            Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Text("Watch Ad (+15)", modifier = Modifier.padding(start = 6.dp))
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.watchBonusAd(activity) { msg -> message = msg } },
+                                        enabled = !loadingRewarded && !loadingBonusAd,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        if (loadingBonusAd) {
+                                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Text("Bonus Ad (+10)", modifier = Modifier.padding(start = 6.dp))
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                    }
+
+                    message?.let { msg ->
+                        item {
+                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text(msg, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                         }
                     }
@@ -240,8 +313,8 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                                     Text("Share your referral code: $code", style = MaterialTheme.typography.bodyMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
-                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Referral Code", code))
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("Referral Code", code))
                                             message = "Referral code copied!"
                                         }) {
                                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -260,14 +333,6 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-
-                    message?.let { msg ->
-                        item {
-                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
-                                Text(msg, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                         }
                     }

@@ -15,12 +15,14 @@ import ng.name.bizz.app.ui.screens.home.HomeScreen
 import ng.name.bizz.app.ui.screens.product.ProductDetailScreen
 import ng.name.bizz.app.ui.screens.saved.SavedScreen
 import ng.name.bizz.app.ui.screens.search.SearchScreen
+import ng.name.bizz.app.ui.screens.vendor.PointsHubScreen
 import ng.name.bizz.app.ui.screens.vendor.ProductFormScreen
 import ng.name.bizz.app.ui.screens.vendor.StoreFormScreen
+import ng.name.bizz.app.ui.screens.vendor.VendorStorefrontScreen
 
 /**
- * The whole graph. Four tabs (home, search, saved, account) plus the detail
- * and form screens that push on top. Back is always `popBackStack`.
+ * The whole graph. Four tabs (home, search, saved, account) plus the detail,
+ * vendor, and points screens that push on top. Back is always `popBackStack`.
  */
 @Composable
 fun BizzNavHost(navController: NavHostController, container: AppContainer, modifier: Modifier = Modifier) {
@@ -58,6 +60,7 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
                 onEditProduct = { id -> navController.navigate(Routes.productForm(id)) },
                 onOpenStoreForm = { navController.navigate(Routes.STORE_FORM) },
                 onOpenStorefront = { navController.navigate(Routes.VENDOR_STOREFRONT) },
+                onOpenPointsHub = { navController.navigate(Routes.POINTS_HUB) },
             )
         }
         composable(Routes.PRODUCT, arguments = listOf(navArgument("slug") { type = NavType.StringType })) { entry ->
@@ -101,11 +104,18 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
             StoreFormScreen(container = container, onBack = { navController.popBackStack() })
         }
         composable(Routes.VENDOR_STOREFRONT) {
-            ng.name.bizz.app.ui.screens.vendor.VendorStorefrontScreen(
+            VendorStorefrontScreen(
                 container = container,
                 onBack = { navController.popBackStack() },
                 onAddProduct = { navController.navigate(Routes.productForm(null)) },
                 onEditProduct = { id -> navController.navigate(Routes.productForm(id)) },
+                onOpenPointsHub = { navController.navigate(Routes.POINTS_HUB) },
+            )
+        }
+        composable(Routes.POINTS_HUB) {
+            PointsHubScreen(
+                container = container,
+                onBack = { navController.popBackStack() },
             )
         }
     }

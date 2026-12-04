@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -50,8 +52,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil.compose.AsyncImage
 import ng.name.bizz.app.AppContainer
-import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.ui.components.ChipRow
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.SectionTitle
@@ -85,31 +87,35 @@ fun ProductFormScreen(
     }
 
     when {
-        state.loading -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar(if (productId == null) "Add product" else "Edit product", onBack)
+        state.loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            LogoHeader(title = if (productId == null) "Add product" else "Edit product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             LoadingState()
         }
-        state.error != null && state.categories.isEmpty() -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar("Product", onBack)
+        state.error != null && state.categories.isEmpty() -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            LogoHeader(title = "Product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             ErrorState(state.error, onRetry = onBack)
         }
         else -> Column(Modifier.fillMaxSize()) {
-            BizzTopBar(
+            LogoHeader(
                 title = if (productId == null) "Add product" else "Edit product",
-                onBack = onBack,
                 actions = {
-                    if (productId != null) TextButton(onClick = viewModel::duplicate) { Text("Duplicate") }
-                    TextButton(onClick = viewModel::submit, enabled = state.valid) {
-                        Text(if (state.saving) "Saving…" else "Save")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        if (productId != null) TextButton(onClick = viewModel::duplicate) { Text("Duplicate") }
+                        TextButton(onClick = viewModel::submit, enabled = state.valid) {
+                            Text(if (state.saving) "Saving…" else "Save")
+                        }
                     }
                 },
             )
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .imePadding()
                     .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -161,6 +167,7 @@ fun ProductFormScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(24.dp))
             }
         }
     }

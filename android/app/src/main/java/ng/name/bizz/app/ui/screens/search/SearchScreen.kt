@@ -1,12 +1,15 @@
 package ng.name.bizz.app.ui.screens.search
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -23,19 +26,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.name.bizz.app.AppContainer
+import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.data.api.Sort
 import ng.name.bizz.app.ui.components.ChipRow
 import ng.name.bizz.app.ui.components.ErrorState
+import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.NoResultsState
 import ng.name.bizz.app.ui.components.ProductGrid
@@ -70,15 +75,18 @@ fun SearchScreen(
     LaunchedEffect(nearEnd) { if (nearEnd) viewModel.loadMore() }
 
     when {
-        state.loading && state.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+        state.loading && state.items.isEmpty() -> Column(Modifier.fillMaxSize().imePadding()) {
+            LogoHeader(title = "Search")
             Filters(state, viewModel)
             LoadingState()
         }
-        state.error != null && state.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+        state.error != null && state.items.isEmpty() -> Column(Modifier.fillMaxSize().imePadding()) {
+            LogoHeader(title = "Search")
             Filters(state, viewModel)
             ErrorState(state.error, state.offline, onRetry = viewModel::search)
         }
-        state.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+        state.items.isEmpty() -> Column(Modifier.fillMaxSize().imePadding()) {
+            LogoHeader(title = "Search")
             Filters(state, viewModel)
             NoResultsState(state.filters.query.takeIf { it.isNotBlank() })
         }
@@ -87,10 +95,18 @@ fun SearchScreen(
             savedIds = savedIds,
             onOpen = onOpenProduct,
             onToggleSave = viewModel::toggleSave,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
+            state = gridState,
             contentPadding = PaddingValues(bottom = 24.dp),
+            inlineAdAfter = 6,
+            inlineAd = {
+                NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            },
             header = {
-                item(span = { GridItemSpan(maxLineSpan) }) { Filters(state, viewModel) }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LogoHeader(title = "Search")
+                    Filters(state, viewModel)
+                }
             },
             footer = {
                 if (state.loadingMore || state.loading) {
@@ -127,7 +143,10 @@ private fun Filters(state: SearchUiState, viewModel: SearchViewModel) {
             )
         }
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
