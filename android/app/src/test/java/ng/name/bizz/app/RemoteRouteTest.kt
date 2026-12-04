@@ -45,7 +45,6 @@ class RemoteRouteTest {
     }
 
     @Test
-    @Test
     fun `rejects near-misses of known routes`() {
         // Prefix matching would let all of these through.
         assertNull(RemoteRoute.parse("pointsextra"))

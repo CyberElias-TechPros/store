@@ -36,22 +36,45 @@ jobs:
           cache: "npm"
       - run: npm ci
 
+      # Which path to take depends on which secrets exist, and `secrets` cannot
+      # be read in a step-level `if:` — using it there is a workflow *compile*
+      # error, so the whole run failed at startup with zero jobs and no log to
+      # read. Copy them into env first, then branch on env.
+      - name: Detect the available database path
+        id: paths
+        env:
+          TOKEN_SIGNING_KEY: ${{ secrets.TOKEN_SIGNING_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+        run: |
+          if [ -n "${TOKEN_SIGNING_KEY:-}" ]; then
+            echo "via_api=true" >> "$GITHUB_OUTPUT"
+            echo "Using the deployment (TOKEN_SIGNING_KEY is set)"
+          else
+            echo "via_api=false" >> "$GITHUB_OUTPUT"
+            echo "TOKEN_SIGNING_KEY is not set"
+          fi
+          if [ -n "${TURSO_DATABASE_URL:-}" ]; then
+            echo "direct=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "direct=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Sync via the deployment (recommended)
-        if: ${{ secrets.TOKEN_SIGNING_KEY != '' }}
+        if: steps.paths.outputs.via_api == 'true'
         env:
           TOKEN_SIGNING_KEY: ${{ secrets.TOKEN_SIGNING_KEY }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL || 'https://bizz.name.ng' }}
         run: npx tsx scripts/dropship-sync.ts --via-api
 
       - name: Sync directly against Turso
-        if: ${{ secrets.TOKEN_SIGNING_KEY == '' && secrets.TURSO_DATABASE_URL != '' }}
+        if: steps.paths.outputs.via_api == 'false' && steps.paths.outputs.direct == 'true'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: npx tsx scripts/dropship-sync.ts
 
       - name: Explain the missing configuration
-        if: ${{ secrets.TOKEN_SIGNING_KEY == '' && secrets.TURSO_DATABASE_URL == '' }}
+        if: steps.paths.outputs.via_api == 'false' && steps.paths.outputs.direct == 'false'
         run: |
           echo "::error::No database path configured for the dropshipping sync."
           echo "Add ONE of these under Settings -> Secrets and variables -> Actions:"
