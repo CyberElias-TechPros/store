@@ -25,6 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,79 +86,86 @@ fun StoreScreen(
         }
     }
 
-    when (val data = state) {
-        UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) { LogoHeader(title = "Store", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }); LoadingState() }
-        is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            LogoHeader(title = "Store", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
-            ErrorState(data.message, data.offline, onRetry = { viewModel.load(force = true) })
-        }
-        is UiState.Success -> {
-            val store = data.data.store
-            val chatUrl = whatsappStoreUrl(store.whatsappE164, store.title, store.webUrl)
-            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            ProductGrid(
-                products = data.data.products,
-                savedIds = savedIds,
-                onOpen = onOpenProduct,
-                onToggleSave = viewModel::toggleSave,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp + navBottom),
-                inlineAdAfter = 4,
-                inlineAd = {
-                    NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                },
-                header = {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
-                            LogoHeader(
-                                title = store.title,
-                                actions = {
-                                    IconButton(onClick = onBack) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                                    }
-                                },
-                            )
-                            Row(
-                                Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                ) {
-                                    if (store.logoUrl != null) {
-                                        AsyncImage(model = store.logoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    }
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(store.title, style = MaterialTheme.typography.titleMedium)
-                                    MetaText(
-                                        store.city,
-                                        "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
-                                        Dates.timeAgo(store.createdAt)?.let { "on Bizz $it" },
-                                    )
-                                }
-                            }
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                store.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                                store.deliveryTerms?.takeIf { it.isNotBlank() }?.let { Text("Delivery: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                store.paymentTerms?.takeIf { it.isNotBlank() }?.let { Text("Payment: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                Button(
-                                    onClick = { chatUrl?.let { Links.open(context, it) } },
-                                    enabled = chatUrl != null,
-                                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                                    shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
-                                ) { Text("Chat with ${store.title}") }
-                            }
-                            SectionTitle("Products")
-                        }
+    val successTitle = (state as? UiState.Success<StoreResponse>)?.data?.store?.title
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LogoHeader(
+                title = successTitle ?: "Store",
+                actions = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
             )
+        },
+    ) { padding ->
+        when (val data = state) {
+            UiState.Loading -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) { LoadingState() }
+            is UiState.Error -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
+                ErrorState(data.message, data.offline, onRetry = { viewModel.load(force = true) })
+            }
+            is UiState.Success -> {
+                val store = data.data.store
+                val chatUrl = whatsappStoreUrl(store.whatsappE164, store.title, store.webUrl)
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                ProductGrid(
+                    products = data.data.products,
+                    savedIds = savedIds,
+                    onOpen = onOpenProduct,
+                    onToggleSave = viewModel::toggleSave,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(bottom = 24.dp + navBottom),
+                    inlineAdAfter = 4,
+                    inlineAd = {
+                        NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    },
+                    header = {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column {
+                                Row(
+                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    ) {
+                                        if (store.logoUrl != null) {
+                                            AsyncImage(model = store.logoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(store.title, style = MaterialTheme.typography.titleMedium)
+                                        MetaText(
+                                            store.city,
+                                            "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
+                                            Dates.timeAgo(store.createdAt)?.let { "on Bizz $it" },
+                                        )
+                                    }
+                                }
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    store.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                    store.deliveryTerms?.takeIf { it.isNotBlank() }?.let { Text("Delivery: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    store.paymentTerms?.takeIf { it.isNotBlank() }?.let { Text("Payment: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    Button(
+                                        onClick = { chatUrl?.let { Links.open(context, it) } },
+                                        enabled = chatUrl != null,
+                                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
+                                    ) { Text("Chat with ${store.title}") }
+                                }
+                                SectionTitle("Products")
+                            }
+                        }
+                    },
+                )
+            }
         }
     }
 }

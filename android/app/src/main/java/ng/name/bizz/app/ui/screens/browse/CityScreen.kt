@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,57 +68,64 @@ fun CityScreen(
         }
     }
 
-    when (val data = state) {
-        UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) { LogoHeader(title = "City", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }); LoadingState() }
-        is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            LogoHeader(title = "City", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
-            ErrorState(data.message, data.offline, onRetry = { viewModel.load(force = true) })
-        }
-        is UiState.Success -> {
-            val city = data.data.city
-            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            ProductGrid(
-                products = data.data.products,
-                savedIds = savedIds,
-                onOpen = onOpenProduct,
-                onToggleSave = viewModel::toggleSave,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp + navBottom),
-                inlineAdAfter = 4,
-                inlineAd = {
-                    NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                },
-                header = {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
-                            LogoHeader(
-                                title = city.city,
-                                actions = {
-                                    IconButton(onClick = onBack) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                                    }
-                                },
-                            )
-                            Text(
-                                "${city.productCount} products from ${city.storeCount} store${if (city.storeCount == 1) "" else "s"}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            SectionTitle("Stores in ${city.city}")
-                            for (store in data.data.stores) {
-                                ProductRow(
-                                    title = store.title,
-                                    subtitle = "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
-                                    imageUrl = store.logoUrl,
-                                    onClick = { onOpenStore(store.slug) },
-                                )
-                            }
-                            SectionTitle("Newest in ${city.city}")
-                        }
+    val successCity = (state as? UiState.Success<CityResponse>)?.data?.city?.city
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LogoHeader(
+                title = successCity ?: "City",
+                actions = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
             )
+        },
+    ) { padding ->
+        when (val data = state) {
+            UiState.Loading -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) { LoadingState() }
+            is UiState.Error -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
+                ErrorState(data.message, data.offline, onRetry = { viewModel.load(force = true) })
+            }
+            is UiState.Success -> {
+                val city = data.data.city
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                ProductGrid(
+                    products = data.data.products,
+                    savedIds = savedIds,
+                    onOpen = onOpenProduct,
+                    onToggleSave = viewModel::toggleSave,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(bottom = 24.dp + navBottom),
+                    inlineAdAfter = 4,
+                    inlineAd = {
+                        NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    },
+                    header = {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column {
+                                Text(
+                                    "${city.productCount} products from ${city.storeCount} store${if (city.storeCount == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                                SectionTitle("Stores in ${city.city}")
+                                for (store in data.data.stores) {
+                                    ProductRow(
+                                        title = store.title,
+                                        subtitle = "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
+                                        imageUrl = store.logoUrl,
+                                        onClick = { onOpenStore(store.slug) },
+                                    )
+                                }
+                                SectionTitle("Newest in ${city.city}")
+                            }
+                        }
+                    },
+                )
+            }
         }
     }
 }
