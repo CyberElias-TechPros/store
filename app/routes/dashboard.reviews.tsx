@@ -159,7 +159,7 @@ export default function DashboardReviews() {
   return (
     <Stack spacing={2.5}>
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 700 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
           Reviews
         </Typography>
         <Typography variant="body2" color="text.secondary">

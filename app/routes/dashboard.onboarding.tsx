@@ -260,7 +260,7 @@ export default function Onboarding() {
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Set up my store
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

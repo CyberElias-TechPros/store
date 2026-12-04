@@ -354,7 +354,7 @@ export default function SearchPage() {
                   ))}
                   <RouterLink
                     to="/search"
-                    className="press inline-flex items-center rounded-full border border-line px-3 py-1.5 text-xs font-bold text-ink-2 transition-colors hover:border-clay-deep hover:text-clay-deep-deep"
+                    className="press inline-flex items-center rounded-full border border-line px-3 py-1.5 text-xs font-bold text-ink-2 transition-colors hover:border-clay-deep hover:text-clay-deep"
                   >
                     Clear all
                   </RouterLink>

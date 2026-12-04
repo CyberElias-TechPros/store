@@ -3,6 +3,7 @@ import { Link as RouterLink, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import type { MetaFunction } from "react-router";
 import { EmptyState } from "~/ui/components/EmptyState";
+import { PackageIcon, StoreIcon } from "~/ui/components/icons";
 import { CopyButton } from "~/ui/components/CopyButton";
 import { timeAgo } from "~/lib/domain/time";
 import type { DashboardLoaderData } from "./dashboard";
@@ -22,6 +23,7 @@ export default function DashboardHome() {
   if (!store) {
     return (
       <EmptyState
+        titleAs="h1"
         title="Create your store"
         description="Your permanent online shop takes about a minute to set up. You can change everything later."
         action={
@@ -34,7 +36,7 @@ export default function DashboardHome() {
             Open my store
           </Button>
         }
-        icon={<span aria-hidden>🏪</span>}
+        icon={<StoreIcon className="size-7" />}
       />
     );
   }
@@ -45,7 +47,7 @@ export default function DashboardHome() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800, overflowWrap: "anywhere" }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800, overflowWrap: "anywhere" }}>
           {store.title}
         </Typography>
         <Stack
@@ -134,6 +136,7 @@ export default function DashboardHome() {
                 </Typography>
                 <Typography
                   variant="h5"
+                  component="p"
                   sx={{
                     fontWeight: 800,
                     fontFamily: (t) => t.typography.h1.fontFamily,
@@ -344,7 +347,7 @@ export default function DashboardHome() {
               Add your first product
             </Button>
           }
-          icon={<span aria-hidden>📦</span>}
+          icon={<PackageIcon className="size-7" />}
         />
       ) : queue.length === 0 ? (
         /* Nothing needs doing — say so, then offer the one growth action. A

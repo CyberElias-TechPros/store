@@ -203,7 +203,13 @@ export default function AuditPage() {
                 sx={{ fontWeight: 700 }}
               />
             ))}
-            <Box sx={{ width: 1, height: 24, bgcolor: "divider", mx: 0.5, alignSelf: "center" }} />
+            {/* Separates "when" from "what". Hidden once the chips wrap onto
+                several lines, where a vertical rule would float mid-row. */}
+            <Divider
+              orientation="vertical"
+              flexItem
+              sx={{ mx: 0.5, my: 0.5, display: { xs: "none", md: "block" } }}
+            />
             {ENFORCEMENT_ACTIONS.map((a) => (
               <Chip
                 key={a}

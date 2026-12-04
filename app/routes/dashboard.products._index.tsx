@@ -36,6 +36,7 @@ import { dailyStats } from "~/lib/db/schema";
 import { toggleStock } from "~/modules/products/schema";
 import { variantUrl } from "~/modules/products/images";
 import { EmptyState } from "~/ui/components/EmptyState";
+import { ImageIcon, PackageIcon } from "~/ui/components/icons";
 import { PriceTag } from "~/ui/components/PriceTag";
 import { useToast } from "~/ui/components/Toast";
 import type { ProductListItem } from "~/modules/products/service";
@@ -150,9 +151,21 @@ function Sparkline({ days }: { days: number[] }) {
       viewBox={`0 0 ${w} ${h}`}
       role="img"
       aria-label={`${total} enquiries in the last 14 days`}
-      sx={{ color: "text.secondary", display: { xs: "none", sm: "block" } }}
+      sx={{
+        color: total ? "text.secondary" : "text.disabled",
+        display: { xs: "none", sm: "block" },
+      }}
     >
-      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" />
+      {/* A fortnight of nothing is a dotted baseline, not a solid rule that
+          reads as an underline that lost its text. */}
+      <polyline
+        points={pts}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeDasharray={total ? undefined : "2 4"}
+        strokeLinecap="round"
+      />
     </Box>
   );
 }
@@ -273,7 +286,7 @@ export default function ProductList() {
             Add your first product
           </Button>
         }
-        icon={<span aria-hidden>📦</span>}
+        icon={<PackageIcon className="size-7" />}
       />
     );
   }
@@ -359,21 +372,25 @@ export default function ProductList() {
                   spacing={{ xs: 1.5, sm: 2 }}
                   sx={{ alignItems: "center", flexGrow: 1, minWidth: 0 }}
                 >
-                  <Box
-                    component="img"
-                    src={thumb ? variantUrl(thumb, "thumb") : undefined}
-                    alt=""
-                    sx={{
-                      width: { xs: 56, sm: 72 },
-                      height: { xs: 56, sm: 72 },
-                      borderRadius: 1.5,
-                      objectFit: "cover",
-                      bgcolor: "background.default",
-                      flexShrink: 0,
-                      display: thumb ? "block" : "none",
-                    }}
-                  />
-                  {!thumb ? (
+                  {thumb ? (
+                    <Box
+                      component="img"
+                      src={variantUrl(thumb, "thumb")}
+                      alt=""
+                      sx={{
+                        width: { xs: 56, sm: 72 },
+                        height: { xs: 56, sm: 72 },
+                        borderRadius: 1.5,
+                        objectFit: "cover",
+                        bgcolor: "background.default",
+                        flexShrink: 0,
+                        display: "block",
+                      }}
+                    />
+                  ) : (
+                    // The same placeholder glyph the storefront card uses, as an
+                    // SVG: an emoji here depends on whichever emoji font the
+                    // device has, and on some it is a hollow box.
                     <Box
                       sx={{
                         width: { xs: 56, sm: 72 },
@@ -387,9 +404,9 @@ export default function ProductList() {
                         flexShrink: 0,
                       }}
                     >
-                      📷
+                      <ImageIcon className="size-6" aria-hidden="true" />
                     </Box>
-                  ) : null}
+                  )}
 
                   <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                     <Stack

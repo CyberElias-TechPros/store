@@ -631,7 +631,7 @@ export default function ProductPage() {
                     {BRAND_NAME} never holds your money and takes no commission.{" "}
                     <RouterLink
                       to={`/report/${product.slug}`}
-                      className="font-bold text-clay-deep-deep underline-offset-4 hover:underline"
+                      className="font-bold text-clay-deep underline-offset-4 hover:underline"
                     >
                       Report this listing
                     </RouterLink>{" "}

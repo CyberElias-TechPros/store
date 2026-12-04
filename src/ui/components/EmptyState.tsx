@@ -12,11 +12,15 @@ export function EmptyState({
   description,
   action,
   icon,
+  /** Heading level. `h3` suits a section inside a page that has its own title;
+   *  pass `h1` when the empty state *is* the page (a dashboard with no store yet). */
+  titleAs: Title = "h3",
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   icon?: ReactNode;
+  titleAs?: "h1" | "h2" | "h3";
 }) {
   return (
     <div className="rounded-card border border-dashed border-line bg-card/70 px-5 py-10 text-center sm:px-6 sm:py-14">
@@ -25,7 +29,7 @@ export function EmptyState({
           {icon}
         </span>
       ) : null}
-      <h3 className="mt-5 font-display text-xl font-bold text-ink sm:text-2xl">{title}</h3>
+      <Title className="mt-5 font-display text-xl font-bold text-ink sm:text-2xl">{title}</Title>
       {description ? (
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
           {description}

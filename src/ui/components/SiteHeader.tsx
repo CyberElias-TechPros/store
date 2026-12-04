@@ -139,8 +139,8 @@ export function SearchForm({
  * scripts/make-logo.py derives both variants from brand/bizz-logo-master.png at
  * a fixed 96 px height: the navy wordmark for paper surfaces, and the same
  * lockup with the navy recoloured to paper for ink surfaces. `tone` names the
- * surface it sits on, as it always has — the header and footer are ink, the
- * sign-in page and the error page are paper.
+ * surface it sits on, as it always has — the header, the footer and the sign-in
+ * page are ink; the error page is paper.
  *
  * The width/height attributes are the intrinsic size the script saves (it
  * prints them on every run); they let the browser reserve the box before the

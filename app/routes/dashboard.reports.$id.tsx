@@ -153,7 +153,7 @@ export default function ReportDetail() {
             </Typography>
           </Stack>
 
-          <Typography variant="h6" component="h1" sx={{ fontWeight: 800 }}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>
             {report.targetName}
           </Typography>
           <Typography variant="body2" color="text.secondary">

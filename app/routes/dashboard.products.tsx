@@ -25,7 +25,7 @@ export default function ProductsLayout() {
         sx={{ alignItems: { xs: "stretch", sm: "center" }, justifyContent: "space-between" }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h5" sx={{ fontWeight: 800 }}>
+          <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
             Products
           </Typography>
           <Typography variant="body2" color="text.secondary">

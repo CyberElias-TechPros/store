@@ -205,7 +205,7 @@ export default function Settings() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Store settings
         </Typography>
         <Typography variant="body2" color="text.secondary">

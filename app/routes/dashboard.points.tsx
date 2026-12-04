@@ -171,7 +171,11 @@ export default function DashboardPoints() {
             <Typography variant="overline" color="text.secondary">
               Points Balance
             </Typography>
-            <Typography variant="h3" sx={{ fontWeight: 700, my: 1, overflowWrap: "anywhere" }}>
+            <Typography
+              variant="h3"
+              component="p"
+              sx={{ fontWeight: 700, my: 1, overflowWrap: "anywhere" }}
+            >
               {pointsBalance} pts
             </Typography>
             <Button variant="contained" disabled={busy} onClick={handleCheckin}>
@@ -214,7 +218,7 @@ export default function DashboardPoints() {
 
       <Card>
         <CardContent>
-          <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }} gutterBottom>
             Boost a Product
           </Typography>
           {products.length === 0 ? (
@@ -267,7 +271,7 @@ export default function DashboardPoints() {
       </Card>
 
       <Box>
-        <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }} gutterBottom>
           Store Plans
         </Typography>
         <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
@@ -286,12 +290,12 @@ export default function DashboardPoints() {
                       gap: 1,
                     }}
                   >
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    <Typography variant="h6" component="h3" sx={{ fontWeight: 700 }}>
                       {p.name}
                     </Typography>
                     {isCurrent ? <Chip label="Current" color="primary" size="small" /> : null}
                   </Stack>
-                  <Typography variant="h5" sx={{ fontWeight: 700, my: 1 }}>
+                  <Typography variant="h5" component="p" sx={{ fontWeight: 700, my: 1 }}>
                     {p.priceMonthlyNgnMinor === 0
                       ? "Free"
                       : `₦${(p.priceMonthlyNgnMinor / 100).toLocaleString()}/mo`}
@@ -320,7 +324,7 @@ export default function DashboardPoints() {
       </Box>
 
       <Box>
-        <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }} gutterBottom>
           Buy Points
         </Typography>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -330,7 +334,7 @@ export default function DashboardPoints() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   {pack.name}
                 </Typography>
-                <Typography variant="h6" sx={{ my: 1 }}>
+                <Typography variant="h6" component="p" sx={{ my: 1 }}>
                   ₦{(pack.priceNgnMinor / 100).toLocaleString()}
                 </Typography>
                 <Button

@@ -118,7 +118,7 @@ export default function ReportQueue() {
           filter in the URL, which is what makes a moderation decision
           shareable between two admins). */}
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h2" sx={{ fontWeight: 800 }}>
           Report queue
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

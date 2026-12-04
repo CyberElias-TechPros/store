@@ -5,6 +5,7 @@ import { guardLoader, requireAdminConsole } from "../guards";
 import { ApiError } from "~/lib/http";
 import { decideAppeal, listAppeals, type AppealStatus } from "~/modules/moderation/appeals";
 import { EmptyState } from "~/ui/components/EmptyState";
+import { ShieldIcon } from "~/ui/components/icons";
 import { timeAgo } from "~/lib/domain/time";
 
 export const meta: MetaFunction = () => [{ title: "Appeals — console" }];
@@ -65,7 +66,7 @@ export default function AppealsPage() {
     <Stack spacing={3}>
       {error ? <Alert severity="error">{error}</Alert> : null}
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Appeals
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -89,7 +90,7 @@ export default function AppealsPage() {
 
       {appeals.length === 0 ? (
         <EmptyState
-          icon={<span aria-hidden>⚖️</span>}
+          icon={<ShieldIcon className="size-7" />}
           title={`No ${status} appeals`}
           description="When a merchant contests an enforcement, it lands here with the listing, the store and their words."
         />

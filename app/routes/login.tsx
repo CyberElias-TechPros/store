@@ -22,10 +22,25 @@ export const meta: MetaFunction = () => [
   { name: "robots", content: "noindex,nofollow" },
 ];
 
+/** Why `/auth/verify` sent someone back here, in words they can act on. */
+const LINK_ERRORS: Record<string, string> = {
+  expired: "That sign-in link has expired — they work for 30 minutes. Request a new one below.",
+  used: "That sign-in link has already been used. Request a new one below.",
+  invalid: "That sign-in link is not valid. Request a new one below.",
+  missing: "That sign-in link is incomplete. Request a new one below.",
+  suspended: "This account cannot sign in right now.",
+};
+
 export async function loader({ request }: LoaderFunctionArgs) {
-  // Set by the settings page after a successful account deletion, so the person
-  // is told it worked instead of being dropped on a form and left wondering.
-  return { accountDeleted: new URL(request.url).searchParams.get("deleted") === "1" };
+  const params = new URL(request.url).searchParams;
+  return {
+    // Set by the settings page after a successful account deletion, so the person
+    // is told it worked instead of being dropped on a form and left wondering.
+    accountDeleted: params.get("deleted") === "1",
+    // Set by `/auth/verify` when a magic link could not be consumed. A person who
+    // tapped a stale email link must be told why they are looking at a form again.
+    linkError: LINK_ERRORS[params.get("error") ?? ""] ?? null,
+  };
 }
 
 export async function action({ request, context }: ActionFunctionArgs) {
@@ -47,7 +62,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
 }
 
 export default function Login() {
-  const { accountDeleted } = useLoaderData<typeof loader>();
+  const { accountDeleted, linkError } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const sending = navigation.state === "submitting";
@@ -84,7 +99,7 @@ export default function Login() {
             to="/"
             className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
           >
-            <Wordmark tone="light" />
+            <Wordmark tone="dark" />
           </RouterLink>
 
           {/* One h1 per document (a11y pass, WCAG 1.3.1). It is read out rather
@@ -109,6 +124,16 @@ export default function Login() {
             >
               ← Back to {BRAND_NAME}
             </RouterLink>
+
+            {linkError && !sent ? (
+              <div
+                className="mt-5 flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
+                role="alert"
+              >
+                <AlertIcon className="mt-0.5 size-4 shrink-0 text-clay-deep" aria-hidden="true" />
+                <p className="text-sm leading-relaxed text-ink-2">{linkError}</p>
+              </div>
+            ) : null}
 
             {accountDeleted ? (
               <div className="mt-5 flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
@@ -163,7 +188,7 @@ export default function Login() {
                     aria-live="assertive"
                   >
                     <AlertIcon
-                      className="mt-0.5 size-4 shrink-0 text-clay-deep-deep"
+                      className="mt-0.5 size-4 shrink-0 text-clay-deep"
                       aria-hidden="true"
                     />
                     <p className="text-sm leading-relaxed text-ink-2">{error}</p>
