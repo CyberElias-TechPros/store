@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import android.app.Activity
@@ -59,7 +60,6 @@ import coil.request.ImageRequest
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.data.api.ProductDetailResponse
-import ng.name.bizz.app.ui.components.BizzTopBar
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
@@ -96,18 +96,6 @@ fun ProductDetailScreen(
     val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
     val savedIds = favorites.map { it.id }.toSet()
 
-    /**
-     * The interstitial fires when the shopper *leaves* a product they actually
-     * saw, not while it is still loading.
-     *
-     * It used to be the other way round: the `LaunchedEffect` above kicked off
-     * the load and immediately asked for an interstitial, so one in four product
-     * opens put an ad over a page that had not drawn yet. Google's interstitial
-     * policy names that pattern specifically — do not show an interstitial in
-     * place of content the user requested before the content is displayed — and
-     * it is also the worst moment for the shopper: an ad instead of the thing
-     * they tapped.
-     */
     val loadedSlug = (state as? UiState.Success<ProductDetailResponse>)?.data?.product?.slug
     DisposableEffect(loadedSlug) {
         onDispose {
@@ -117,143 +105,148 @@ fun ProductDetailScreen(
         }
     }
 
-    when (val detail = state) {
-        UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            LogoHeader(title = "Product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
-            LoadingState()
-        }
-        is UiState.Error -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            LogoHeader(title = "Product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
-            ErrorState(detail.message, detail.offline, onRetry = { viewModel.load(force = true) })
-        }
-        is UiState.Success -> {
-            val product = detail.data.product
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                LogoHeader(
-                    title = product.store.title,
-                    actions = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
-                            IconButton(onClick = viewModel::toggleSaveCurrent) {
-                                Icon(
-                                    if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = if (saved) "Remove from saved" else "Save",
-                                    tint = if (saved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            IconButton(onClick = { Links.share(context, "${product.name} — ${product.priceLabel}\n${product.webUrl}") }) {
+    val successProduct = (state as? UiState.Success<ProductDetailResponse>)?.data?.product
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LogoHeader(
+                title = successProduct?.store?.title ?: "Product",
+                actions = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        IconButton(onClick = viewModel::toggleSaveCurrent) {
+                            Icon(
+                                if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = if (saved) "Remove from saved" else "Save",
+                                tint = if (saved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        successProduct?.let { p ->
+                            IconButton(onClick = { Links.share(context, "${p.name} — ${p.priceLabel}\n${p.webUrl}") }) {
                                 Icon(Icons.Default.Share, contentDescription = "Share")
                             }
                         }
-                    },
-                )
-
-                PhotoPager(context, product.photoUrls, product.name)
-
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        product.priceLabel,
-                        style = MaterialTheme.typography.displaySmall.copy(fontFamily = ng.name.bizz.app.ui.theme.SourceCodePro),
-                        color = if (product.inStock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(product.name, style = MaterialTheme.typography.headlineSmall)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StockBadge(product.inStock)
-                        product.category?.let { category ->
-                            Text(
-                                category.name ?: category.slug,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
-                    MetaText(
-                        product.viewCount.takeIf { it > 0 }?.let { "$it views" },
-                        Dates.timeAgo(product.publishedAt)?.let { "listed $it" },
-                    )
+                },
+            )
+        },
+    ) { padding ->
+        when (val detail = state) {
+            UiState.Loading -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) { LoadingState() }
+            is UiState.Error -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
+                ErrorState(detail.message, detail.offline, onRetry = { viewModel.load(force = true) })
+            }
+            is UiState.Success -> {
+                val product = detail.data.product
+                Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+                    PhotoPager(context, product.photoUrls, product.name)
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenStore(product.store.slug) },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Row(
-                            Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            StoreLogo(context, product.store.logoUrl)
-                            Column(Modifier.weight(1f)) {
-                                Text(product.store.title, style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            product.priceLabel,
+                            style = MaterialTheme.typography.displaySmall.copy(fontFamily = ng.name.bizz.app.ui.theme.SourceCodePro),
+                            color = if (product.inStock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(product.name, style = MaterialTheme.typography.headlineSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            StockBadge(product.inStock)
+                            product.category?.let { category ->
                                 Text(
-                                    listOfNotNull(product.store.city, "${product.store.productCount} products").joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    category.name ?: category.slug,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text("View store", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
-                    }
+                        MetaText(
+                            product.viewCount.takeIf { it > 0 }?.let { "$it views" },
+                            Dates.timeAgo(product.publishedAt)?.let { "listed $it" },
+                        )
 
-                    product.description?.takeIf { it.isNotBlank() }?.let { description ->
-                        Text(description, style = MaterialTheme.typography.bodyMedium)
-                    }
-
-                    if (product.inStock) {
-                        Button(
-                            onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
-                            enabled = product.whatsapp.url != null,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenStore(product.store.slug) },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            Text("Order on WhatsApp · ${product.priceLabel}", style = MaterialTheme.typography.titleMedium)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
-                            enabled = product.whatsapp.url != null,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, ng.name.bizz.app.ui.theme.BizzNavy),
-                        ) {
-                            Text("Ask about restock on WhatsApp", style = MaterialTheme.typography.titleMedium, color = ng.name.bizz.app.ui.theme.BizzNavy)
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { Links.open(context, product.webUrl) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Text("View on bizz.name.ng")
-                    }
-                }
-
-                NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-
-                if (detail.data.related.isNotEmpty()) {
-                    SectionTitle("More from this store")
-                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        detail.data.related.chunked(2).forEach { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                pair.forEach { card ->
-                                    ProductCardView(
-                                        product = card,
-                                        saved = card.id in savedIds,
-                                        onOpen = onOpenProduct,
-                                        onToggleSave = viewModel::toggleSave,
-                                        modifier = Modifier.weight(1f),
+                            Row(
+                                Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                StoreLogo(context, product.store.logoUrl)
+                                Column(Modifier.weight(1f)) {
+                                    Text(product.store.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        listOfNotNull(product.store.city, "${product.store.productCount} products").joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                Text("View store", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+
+                        product.description?.takeIf { it.isNotBlank() }?.let { description ->
+                            Text(description, style = MaterialTheme.typography.bodyMedium)
+                        }
+
+                        if (product.inStock) {
+                            Button(
+                                onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
+                                enabled = product.whatsapp.url != null,
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
+                            ) {
+                                Text("Order on WhatsApp · ${product.priceLabel}", style = MaterialTheme.typography.titleMedium)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
+                                enabled = product.whatsapp.url != null,
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(50),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, ng.name.bizz.app.ui.theme.BizzNavy),
+                            ) {
+                                Text("Ask about restock on WhatsApp", style = MaterialTheme.typography.titleMedium, color = ng.name.bizz.app.ui.theme.BizzNavy)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { Links.open(context, product.webUrl) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text("View on bizz.name.ng")
+                        }
+                    }
+
+                    NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+
+                    if (detail.data.related.isNotEmpty()) {
+                        SectionTitle("More from this store")
+                        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            detail.data.related.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    pair.forEach { card ->
+                                        ProductCardView(
+                                            product = card,
+                                            saved = card.id in savedIds,
+                                            onOpen = onOpenProduct,
+                                            onToggleSave = viewModel::toggleSave,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
+                    Spacer(Modifier.navigationBarsPadding().height(48.dp))
                 }
-                Spacer(Modifier.navigationBarsPadding().height(48.dp))
             }
         }
     }
