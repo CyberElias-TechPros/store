@@ -219,7 +219,7 @@ export default function AuditPage() {
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1.5}
-            sx={{ alignItems: "center" }}
+            sx={{ alignItems: { xs: "stretch", sm: "center" } }}
           >
             <form
               onSubmit={(e) => {
@@ -235,7 +235,7 @@ export default function AuditPage() {
                 label="Actor email"
                 placeholder="admin@…"
                 defaultValue={actor ?? ""}
-                sx={{ minWidth: 240 }}
+                sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }}
                 helperText="Exact address. “system” rows have no actor and only appear unfiltered."
               />
               <Button type="submit" variant="outlined" size="small">
@@ -274,7 +274,14 @@ export default function AuditPage() {
             direction="row"
             spacing={2}
             aria-hidden="true"
-            sx={{ pb: 1, borderBottom: "1px solid", borderColor: "divider" }}
+            sx={{
+              pb: 1,
+              borderBottom: "1px solid",
+              borderColor: "divider",
+              // The four columns only exist from `md`; below that each row
+              // is a small card that carries its own labels.
+              display: { xs: "none", md: "flex" },
+            }}
           >
             <Typography variant="caption" sx={{ fontWeight: 800, width: 120, flexShrink: 0 }}>
               When
@@ -292,37 +299,61 @@ export default function AuditPage() {
 
           <Stack divider={<Divider flexItem />}>
             {entries.map((row: Row) => (
-              <Stack key={row.id} direction="row" spacing={2} sx={{ py: 1.25 }}>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ width: 120, flexShrink: 0 }}
+              <Stack
+                key={row.id}
+                direction={{ xs: "column", md: "row" }}
+                spacing={{ xs: 0.75, md: 2 }}
+                sx={{ py: 1.25 }}
+              >
+                {/* Phone/tablet: when, actor and action on one wrapping line,
+                    the target and reason beneath. Desktop: the four columns. */}
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    display: { xs: "flex", md: "contents" },
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    rowGap: 0.5,
+                    minWidth: 0,
+                  }}
                 >
-                  {timeAgo(row.createdAt)}
-                </Typography>
-                <Typography
-                  variant="body2"
-                  sx={{ width: 180, flexShrink: 0, fontWeight: 600 }}
-                  noWrap
-                >
-                  {row.actorEmail ?? "system"}
-                </Typography>
-                <Box sx={{ width: 170, flexShrink: 0 }}>
-                  <Chip
-                    size="small"
-                    color={
-                      row.action.includes("hide") || row.action.includes("suspend")
-                        ? "error"
-                        : row.action.includes("dismiss")
-                          ? "default"
-                          : "success"
-                    }
-                    variant="outlined"
-                    label={ACTION_LABELS[row.action as EnforcementAction] ?? row.action}
-                  />
-                </Box>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ width: { md: 120 }, flexShrink: 0 }}
+                  >
+                    {timeAgo(row.createdAt)}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      width: { md: 180 },
+                      flexShrink: { xs: 1, md: 0 },
+                      minWidth: 0,
+                      fontWeight: 600,
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    {row.actorEmail ?? "system"}
+                  </Typography>
+                  <Box sx={{ width: { md: 170 }, flexShrink: 0 }}>
+                    <Chip
+                      size="small"
+                      color={
+                        row.action.includes("hide") || row.action.includes("suspend")
+                          ? "error"
+                          : row.action.includes("dismiss")
+                            ? "default"
+                            : "success"
+                      }
+                      variant="outlined"
+                      label={ACTION_LABELS[row.action as EnforcementAction] ?? row.action}
+                    />
+                  </Box>
+                </Stack>
                 <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
                     {row.target?.name ?? row.targetId ?? "—"}
                     {row.target?.status ? (
                       <Typography component="span" variant="caption" color="text.secondary">
@@ -331,7 +362,11 @@ export default function AuditPage() {
                       </Typography>
                     ) : null}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ overflowWrap: "anywhere" }}
+                  >
                     {row.reason ? `“${row.reason}”` : "No reason given."}
                     {row.reportId ? ` · report ${row.reportId.slice(0, 8)}` : ""}
                   </Typography>

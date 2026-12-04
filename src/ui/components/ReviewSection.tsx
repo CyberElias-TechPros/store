@@ -107,7 +107,7 @@ export function ReviewSection({
                 ) : null}
               </div>
               {review.body ? (
-                <p className="mt-2 text-sm leading-relaxed text-ink-2">{review.body}</p>
+                <p className="mt-2 text-sm leading-relaxed break-words text-ink-2">{review.body}</p>
               ) : null}
 
               {/* The seller's public answer. Shown on every review, not only the
@@ -170,7 +170,7 @@ export function ReviewSection({
               name="authorName"
               maxLength={60}
               placeholder="Optional — shows as “A buyer”"
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-green"
+              className="min-h-11 w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-green"
             />
           </label>
           <label className="block">
@@ -179,7 +179,7 @@ export function ReviewSection({
               name="title"
               maxLength={120}
               placeholder="Great quality"
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-green"
+              className="min-h-11 w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-green"
             />
           </label>
           <label className="block">
@@ -197,11 +197,11 @@ export function ReviewSection({
               {error}
             </p>
           ) : null}
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               type="submit"
               disabled={state === "sending"}
-              className="rounded-full bg-green-deep px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-green disabled:opacity-60"
+              className="min-h-11 rounded-full bg-green-deep px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-green disabled:opacity-60"
             >
               {state === "sending" ? "Sending…" : "Submit review"}
             </button>
@@ -211,7 +211,7 @@ export function ReviewSection({
                 setState("idle");
                 setError(null);
               }}
-              className="rounded-full px-4 py-2.5 text-sm font-semibold text-ink-muted hover:text-ink"
+              className="min-h-11 rounded-full px-4 py-2.5 text-sm font-semibold text-ink-muted hover:text-ink"
             >
               Cancel
             </button>

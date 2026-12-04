@@ -183,23 +183,26 @@ export default function SearchPage() {
         tabIndex={-1}
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
       >
-        <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
           {/* ── Filters ────────────────────────────────────────
               A plain GET form: filtering works with JavaScript disabled, and the
               URL stays shareable — which is the entire point of a marketplace
               people discover through WhatsApp links. */}
           <aside>
+            {/* One column on phones and in the desktop rail; two on a tablet,
+                where a single stack of six controls pushes the shelf a whole
+                screen down. */}
             <Form
               method="get"
               action="/search"
-              className="space-y-4 rounded-card border border-line bg-card p-5 shadow-card"
+              className="grid grid-cols-1 gap-4 rounded-card border border-line bg-card p-4 shadow-card sm:grid-cols-2 sm:p-5 lg:grid-cols-1"
             >
-              <h2 className="flex items-center gap-2 font-display text-base font-extrabold">
+              <h2 className="flex items-center gap-2 font-display text-base font-extrabold sm:col-span-2 lg:col-span-1">
                 <SlidersIcon className="size-4 text-green" />
                 Filters
               </h2>
 
-              <div className="relative">
+              <div className="relative sm:col-span-2 lg:col-span-1">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
                 <input
                   type="search"
@@ -261,7 +264,7 @@ export default function SearchPage() {
                 <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
                 <input
                   type="checkbox"
                   name="in_stock"
@@ -272,7 +275,7 @@ export default function SearchPage() {
                 In stock only
               </label>
 
-              <div className="flex items-center gap-2 text-sm text-ink-muted">
+              <div className="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
                 <span aria-hidden="true">₦</span>
                 <input
                   type="number"
@@ -301,7 +304,7 @@ export default function SearchPage() {
 
               <button
                 type="submit"
-                className="press w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2"
+                className="press min-h-11 w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2 sm:col-span-2 lg:col-span-1"
               >
                 Search
               </button>
@@ -309,7 +312,7 @@ export default function SearchPage() {
               {activeChips.length > 0 ? (
                 <RouterLink
                   to="/search"
-                  className="block text-center text-xs font-semibold text-green underline-offset-4 hover:underline"
+                  className="block text-center text-xs font-semibold text-green underline-offset-4 hover:underline sm:col-span-2 lg:col-span-1"
                 >
                   Clear all filters
                 </RouterLink>
@@ -318,8 +321,8 @@ export default function SearchPage() {
           </aside>
 
           {/* ── Results ──────────────────────────────────────── */}
-          <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <div className="min-w-0">
+            <h1 className="font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
               {results.hasQuery ? `Results for “${filters.q}”` : "Browse products"}
             </h1>
             <p className="tabular mt-2 text-sm text-ink-muted">
@@ -394,7 +397,7 @@ export default function SearchPage() {
               </div>
             ) : (
               <>
-                <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
                   {results.items.map((product) => (
                     <ChatCard key={product.id} product={product} />
                   ))}
@@ -405,7 +408,10 @@ export default function SearchPage() {
                     loosen-a-filter path inline instead of waiting for zero. */}
                 {results.items.length <= 4 && activeChips.length > 0 ? (
                   <div className="mt-6 flex flex-wrap items-center gap-4 rounded-card border border-dashed border-line bg-paper/60 px-5 py-4">
-                    <div className="min-w-0 flex-1">
+                    {/* `basis-64`: when the text cannot keep a readable measure
+                        beside the button, the button drops below it instead of
+                        squeezing the sentence into a column. */}
+                    <div className="min-w-0 flex-1 basis-64">
                       <p className="font-display text-base font-extrabold">Not quite it?</p>
                       <p className="mt-1 text-sm text-ink-2">
                         Loosen a filter above, or walk the whole market — every listing links

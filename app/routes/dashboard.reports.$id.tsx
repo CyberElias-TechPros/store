@@ -326,7 +326,11 @@ export default function ReportDetail() {
             <Stack spacing={1}>
               {isOpen ? (
                 <>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={{ xs: 0.75, sm: 1.5 }}
+                    sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                  >
                     <Button
                       type="submit"
                       name="intent"
@@ -335,7 +339,7 @@ export default function ReportDetail() {
                       color="error"
                       size="small"
                       disabled={!reasonGiven}
-                      sx={{ minWidth: 190, justifyContent: "flex-start" }}
+                      sx={{ minWidth: { sm: 190 }, justifyContent: "flex-start", flexShrink: 0 }}
                     >
                       {isStore ? "Suspend store" : "Hide listing"}
                     </Button>
@@ -345,7 +349,11 @@ export default function ReportDetail() {
                         : "Gone from its page, search, category, city, store page and sitemaps — instantly. Nothing is deleted: the vendor sees it marked hidden and can republish it once corrected."}
                     </Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={{ xs: 0.75, sm: 1.5 }}
+                    sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                  >
                     <Button
                       type="submit"
                       name="intent"
@@ -353,7 +361,7 @@ export default function ReportDetail() {
                       variant="outlined"
                       size="small"
                       disabled={!reasonGiven}
-                      sx={{ minWidth: 190, justifyContent: "flex-start" }}
+                      sx={{ minWidth: { sm: 190 }, justifyContent: "flex-start", flexShrink: 0 }}
                     >
                       Dismiss — no violation
                     </Button>
@@ -364,7 +372,11 @@ export default function ReportDetail() {
                   </Stack>
                 </>
               ) : (
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={{ xs: 0.75, sm: 1.5 }}
+                  sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                >
                   <Button
                     type="submit"
                     name="intent"
@@ -372,7 +384,7 @@ export default function ReportDetail() {
                     variant="outlined"
                     size="small"
                     disabled={!reasonGiven}
-                    sx={{ minWidth: 190, justifyContent: "flex-start" }}
+                    sx={{ minWidth: { sm: 190 }, justifyContent: "flex-start", flexShrink: 0 }}
                   >
                     {isStore ? "Reinstate store" : "Publish again"}
                   </Button>
@@ -401,7 +413,7 @@ export default function ReportDetail() {
 
       {/* ── Trail ────────────────────────────────────────────────── */}
       <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
             Trail for this {isStore ? "store" : "listing"}
           </Typography>
@@ -417,7 +429,12 @@ export default function ReportDetail() {
         ) : (
           <Stack spacing={1} divider={<Divider flexItem />} sx={{ mt: 1.5 }}>
             {history.map((entry) => (
-              <Stack key={entry.id} direction="row" spacing={1} sx={{ alignItems: "baseline" }}>
+              <Stack
+                key={entry.id}
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "baseline", flexWrap: "wrap", rowGap: 0.5 }}
+              >
                 <Typography variant="caption" color="text.secondary" sx={{ minWidth: 74 }}>
                   {timeAgo(entry.createdAt)}
                 </Typography>
@@ -431,7 +448,7 @@ export default function ReportDetail() {
                   }
                   label={entry.action}
                 />
-                <Typography variant="body2">
+                <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                   {entry.actorEmail ?? "system"}
                   {entry.reason ? ` — “${entry.reason}”` : " — no reason given"}
                 </Typography>

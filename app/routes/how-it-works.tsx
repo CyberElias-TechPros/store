@@ -107,8 +107,8 @@ export default function HowItWorks() {
           <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "How it works" }]} />
 
           {/* ── Opening ─────────────────────────────────────────── */}
-          <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
-            <div className="rounded-sheet border border-line bg-card p-7 shadow-card sm:p-9">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
+            <div className="min-w-0 rounded-sheet border border-line bg-card p-5 shadow-card sm:p-9">
               <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
                 <ChatIcon className="size-4" aria-hidden="true" />
                 The whole platform, explained
@@ -123,7 +123,7 @@ export default function HowItWorks() {
                 cart and no checkout — the sale finishes the way it always has.
               </p>
 
-              <dl className="mt-7 grid gap-4 border-t border-line pt-6 sm:grid-cols-3">
+              <dl className="mt-7 grid grid-cols-1 gap-4 border-t border-line pt-6 sm:grid-cols-3">
                 {[
                   { icon: WalletIcon, k: "Commission", v: "0% during launch" },
                   { icon: ClockIcon, k: "Time to a live shop", v: "Under a minute" },
@@ -161,11 +161,11 @@ export default function HowItWorks() {
             </div>
 
             {/* ── The phone, moved out of the hero ──────────────── */}
-            <aside aria-label="An example sale" className="lg:sticky lg:top-24">
+            <aside aria-label="An example sale" className="min-w-0 lg:sticky lg:top-24">
               {demo ? (
                 <div className="relative mx-auto w-full max-w-sm">
                   <div
-                    className="absolute -inset-6 rounded-[3rem] bg-linear-to-br from-wa/20 via-transparent to-amber/20 blur-2xl"
+                    className="absolute inset-x-0 -inset-y-6 rounded-[3rem] bg-linear-to-br from-wa/20 via-transparent to-amber/20 blur-2xl sm:-inset-6"
                     aria-hidden="true"
                   />
                   <div className="relative rounded-[2.4rem] border border-line bg-ink-2 p-3 shadow-lift">
@@ -280,7 +280,7 @@ export default function HowItWorks() {
             >
               WhatsApp Status is a shop that deletes itself
             </h2>
-            <div className="mt-6 grid gap-4 md:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
               {[
                 {
                   icon: ClockIcon,
@@ -390,7 +390,7 @@ export default function HowItWorks() {
                 matter as much as the features. Each of these is a description of the code, not an
                 intention.
               </p>
-              <div className="mt-7 grid gap-4 md:grid-cols-2">
+              <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2">
                 {WHAT_BIZZ_NEVER_DOES.map((item) => (
                   <div key={item.title} className="rounded-card border border-line bg-card p-5">
                     <h3 className="flex items-center gap-2 font-display text-base font-bold">
@@ -405,7 +405,7 @@ export default function HowItWorks() {
               <h3 className="mt-10 font-display text-xl font-extrabold">
                 And what it does do instead
               </h3>
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                 {WHAT_BIZZ_DOES.map((item) => (
                   <div key={item.title} className="rounded-card border border-line bg-card p-5">
                     <h4 className="flex items-center gap-2 font-display text-base font-bold">
@@ -420,7 +420,10 @@ export default function HowItWorks() {
           </section>
 
           {/* ── The two to-do lists ─────────────────────────────── */}
-          <section aria-labelledby="seller-steps" className="mt-16 grid gap-10 lg:grid-cols-2">
+          <section
+            aria-labelledby="seller-steps"
+            className="mt-16 grid grid-cols-1 gap-10 lg:grid-cols-2"
+          >
             <div>
               {/* The eyebrow is a label, not a heading: one h2 per column, so the
                   outline reads "Three steps, no capital" then "No account, no
@@ -503,7 +506,7 @@ export default function HowItWorks() {
                 listing carries a report link; reports are reviewed by a human, not only by a
                 filter.
               </p>
-              <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+              <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {[
                   {
                     icon: FlagIcon,

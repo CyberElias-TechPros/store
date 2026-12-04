@@ -61,7 +61,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-safe sm:items-center sm:p-4">
           <button
             type="button"
             aria-label="Close overlay"
@@ -74,7 +74,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
             role="dialog"
             aria-modal="true"
             aria-label={`Share ${title}`}
-            className="fade-up relative w-full max-w-sm rounded-sheet border border-line bg-paper p-6 shadow-lift"
+            className="fade-up relative max-h-[calc(100dvh-1.5rem)] w-full max-w-sm overflow-y-auto rounded-sheet border border-line bg-paper p-5 shadow-lift sm:p-6"
           >
             <button
               ref={closeRef}
@@ -89,8 +89,8 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
             <h2 className="pr-10 font-display text-xl font-extrabold">Share {title}</h2>
 
             <div className="mt-5 flex items-center gap-4">
-              <span className="grid shrink-0 place-items-center rounded-2xl bg-card p-2.5 shadow-card">
-                <QRCodeSVG value={url} size={112} marginSize={1} />
+              <span className="grid shrink-0 place-items-center rounded-2xl bg-card p-2 shadow-card sm:p-2.5">
+                <QRCodeSVG value={url} size={96} marginSize={1} className="size-24 sm:size-28" />
               </span>
               <p className="text-sm leading-relaxed text-ink-muted">
                 Print this on packaging, receipts or a shop card — buyers land straight on your
@@ -102,7 +102,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
               {url}
             </p>
 
-            <div className="mt-4 grid gap-2">
+            <div className="mt-4 grid grid-cols-1 gap-2">
               <CopyButton value={url} variant="solid" className="w-full">
                 Copy link
               </CopyButton>

@@ -279,7 +279,11 @@ export default function Settings() {
                 its own heading, the consequence in the helper text, and a test
                 link that proves the wiring before a sale depends on it. */}
             <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}
+              >
                 <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                   Where your chats land
                 </Typography>
@@ -374,12 +378,13 @@ export default function Settings() {
                   px: 1.5,
                   py: 0.75,
                   borderRadius: 1,
-                  wordBreak: "break-all",
+                  overflowWrap: "anywhere",
+                  fontSize: { xs: 14, sm: 16 },
                 }}
               >
                 {storeUrl}
               </Typography>
-              <Stack direction="row" spacing={1}>
+              <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                 <CopyButton value={storeUrl}>Copy link</CopyButton>
                 <CopyButton value={`Shop with me: ${storeUrl}`}>Copy for Status</CopyButton>
               </Stack>

@@ -169,10 +169,10 @@ export function PolicyPage({ policy }: { policy: Policy }) {
           </div>
         ) : null}
 
-        <div className="mt-10 grid gap-10 lg:grid-cols-[14rem_1fr]">
+        <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-[14rem_minmax(0,1fr)]">
           {/* Sticky section nav. `no-scrollbar` because an overflowing sidebar
               showing a thin grey scrollbar looks like a rendering bug. */}
-          <nav aria-label="Sections" className="lg:sticky lg:top-24 lg:self-start">
+          <nav aria-label="Sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
             <ol className="no-scrollbar flex gap-2 overflow-x-auto lg:flex-col lg:gap-1 lg:overflow-visible">
               {policy.sections.map((section, index) => (
                 <li key={section.heading} className="shrink-0">
@@ -192,7 +192,7 @@ export function PolicyPage({ policy }: { policy: Policy }) {
 
           {/* `max-w-3xl` is the reading measure: wider than this and a line runs
               past the point where an eye can find the next one. */}
-          <div className="max-w-3xl">
+          <div className="max-w-3xl min-w-0">
             {policy.sections.map((section) => (
               <section
                 key={section.heading}

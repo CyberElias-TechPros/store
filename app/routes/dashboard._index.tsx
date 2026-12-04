@@ -45,7 +45,7 @@ export default function DashboardHome() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" sx={{ fontWeight: 800, overflowWrap: "anywhere" }}>
           {store.title}
         </Typography>
         <Stack
@@ -92,7 +92,9 @@ export default function DashboardHome() {
                 py: 0.75,
                 borderRadius: 3,
                 flexGrow: 1,
-                wordBreak: "break-all",
+                minWidth: 0,
+                fontSize: { xs: 14, sm: 16 },
+                overflowWrap: "anywhere",
               }}
             >
               {storeUrl}
@@ -118,10 +120,12 @@ export default function DashboardHome() {
             value: `${totals.publishedCount}/${productCount} live`,
             note: totals.publishedCount === productCount ? "nothing hidden" : "some not public",
           },
-        ].map((stat) => (
-          <Grid key={stat.label} size={{ xs: 12, sm: 4 }}>
+        ].map((stat, index) => (
+          /* Two numbers abreast on a phone and the third full width beneath
+             them, so the pulse fits one screen; three across from `sm`. */
+          <Grid key={stat.label} size={{ xs: index === 2 ? 12 : 6, sm: 4 }}>
             <Card variant="outlined" sx={{ height: "100%" }}>
-              <CardContent>
+              <CardContent sx={{ p: { xs: 1.75, sm: 2 } }}>
                 <Typography
                   variant="caption"
                   sx={{ textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 800 }}
@@ -130,7 +134,13 @@ export default function DashboardHome() {
                 </Typography>
                 <Typography
                   variant="h5"
-                  sx={{ fontWeight: 800, fontFamily: (t) => t.typography.h1.fontFamily, mt: 0.5 }}
+                  sx={{
+                    fontWeight: 800,
+                    fontFamily: (t) => t.typography.h1.fontFamily,
+                    mt: 0.5,
+                    fontSize: { xs: "1.25rem", sm: "1.5rem" },
+                    overflowWrap: "anywhere",
+                  }}
                 >
                   {stat.value}
                 </Typography>
@@ -171,7 +181,11 @@ export default function DashboardHome() {
                   }}
                 >
                   <Box sx={{ minWidth: 0 }}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}
+                    >
                       <Chip
                         size="small"
                         label={
@@ -189,7 +203,10 @@ export default function DashboardHome() {
                               : "default"
                         }
                       />
-                      <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: 700, minWidth: 0, overflowWrap: "anywhere" }}
+                      >
                         {move.name}
                       </Typography>
                     </Stack>
@@ -222,7 +239,12 @@ export default function DashboardHome() {
           <Stack
             direction="row"
             spacing={1}
-            sx={{ alignItems: "baseline", justifyContent: "space-between" }}
+            sx={{
+              alignItems: "baseline",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              rowGap: 0.5,
+            }}
           >
             <Typography variant="subtitle2" color="text.secondary">
               {range.rangeLabel}
@@ -238,7 +260,10 @@ export default function DashboardHome() {
             {range.days.map((day) => {
               const peak = Math.max(...range.days.map((d) => d.views), 1);
               return (
-                <Box key={day.day} sx={{ flexGrow: 1, textAlign: "center" }}>
+                <Box
+                  key={day.day}
+                  sx={{ flexGrow: 1, flexBasis: 0, minWidth: 0, textAlign: "center" }}
+                >
                   <Box
                     title={`${day.day}: ${day.views} views, ${day.waClicks} WhatsApp clicks`}
                     sx={{
@@ -252,7 +277,10 @@ export default function DashboardHome() {
                             : "action.hover",
                     }}
                   />
-                  <Typography variant="caption" sx={{ fontSize: 10, color: "text.secondary" }}>
+                  <Typography
+                    variant="caption"
+                    sx={{ fontSize: { xs: 10, sm: 11 }, color: "text.secondary", display: "block" }}
+                  >
                     {day.day.slice(5)}
                   </Typography>
                 </Box>

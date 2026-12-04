@@ -290,7 +290,7 @@ export function VariantEditor({
                 value={axis}
                 onChange={(event) => renameAxis(index, event.target.value)}
                 placeholder="Size"
-                sx={{ flex: "0 0 180px" }}
+                sx={{ flex: { xs: "1 1 auto", sm: "0 0 180px" }, minWidth: 0 }}
               />
               <TextField
                 label="Values, comma separated"
@@ -349,13 +349,15 @@ export function VariantEditor({
                     spacing={1.5}
                     sx={{
                       alignItems: { sm: "center" },
+                      flexWrap: { sm: "wrap", lg: "nowrap" },
+                      rowGap: 1.5,
                       border: 1,
                       borderColor: "divider",
                       borderRadius: 2,
                       p: 1.5,
                     }}
                   >
-                    <Box sx={{ flex: "1 1 160px" }}>
+                    <Box sx={{ flex: "1 1 160px", minWidth: 0 }}>
                       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>
                         {usingAxes.map((axis, i) => (
                           <Chip key={axis} size="small" label={`${axis}: ${row.values[i] ?? ""}`} />
@@ -367,7 +369,10 @@ export function VariantEditor({
                       size="small"
                       value={rowValue(row.key, "sku", "")}
                       onChange={(event) => patchRow(row.key, { sku: event.target.value })}
-                      sx={{ flex: "0 0 130px" }}
+                      sx={{
+                        flex: { xs: "1 1 auto", sm: "1 1 130px", lg: "0 0 130px" },
+                        minWidth: 0,
+                      }}
                     />
                     <TextField
                       label="Price"
@@ -376,7 +381,10 @@ export function VariantEditor({
                       onChange={(event) => patchRow(row.key, { price: event.target.value })}
                       placeholder={(productPriceMinor / 100).toString()}
                       helperText="Blank = product price"
-                      sx={{ flex: "0 0 150px" }}
+                      sx={{
+                        flex: { xs: "1 1 auto", sm: "1 1 150px", lg: "0 0 150px" },
+                        minWidth: 0,
+                      }}
                     />
                     <TextField
                       select
@@ -388,7 +396,10 @@ export function VariantEditor({
                           stockStatus: event.target.value as "in_stock" | "out_of_stock",
                         })
                       }
-                      sx={{ flex: "0 0 130px" }}
+                      sx={{
+                        flex: { xs: "1 1 auto", sm: "1 1 130px", lg: "0 0 130px" },
+                        minWidth: 0,
+                      }}
                     >
                       <MenuItem value="in_stock">In stock</MenuItem>
                       <MenuItem value="out_of_stock">Sold out</MenuItem>

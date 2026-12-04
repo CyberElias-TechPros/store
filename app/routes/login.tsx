@@ -74,7 +74,7 @@ export default function Login() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20"
+        className="relative mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-10 px-4 py-10 sm:px-6 sm:py-12 lg:grid-cols-2 lg:gap-12 lg:py-20"
       >
         {/* Left column: the argument and the one field. Sign-in's only real cost
             is uncertainty, so the pitch, the form and the proof sit in one

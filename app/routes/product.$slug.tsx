@@ -413,9 +413,9 @@ export default function ProductPage() {
           ]}
         />
 
-        <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-12">
           {/* ── Gallery ──────────────────────────────────────── */}
-          <div>
+          <div className="min-w-0">
             <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-card shadow-card">
               {activeKey ? (
                 <img
@@ -427,7 +427,7 @@ export default function ProductPage() {
                   loading="eager"
                   fetchPriority={activeIndex === 0 ? "high" : "auto"}
                   decoding="async"
-                  className="size-full object-contain"
+                  className="size-full max-w-full object-contain"
                 />
               ) : (
                 <span className="grid place-items-center text-ink-muted/35" aria-hidden="true">
@@ -437,7 +437,7 @@ export default function ProductPage() {
             </div>
 
             {images.length > 1 ? (
-              <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
+              <div className="no-scrollbar mt-3 flex max-w-full gap-2 overflow-x-auto pb-1">
                 {images.map((key, index) => (
                   <button
                     key={key}
@@ -469,14 +469,14 @@ export default function ProductPage() {
           </div>
 
           {/* ── Buy box ──────────────────────────────────────── */}
-          <div>
+          <div className="min-w-0">
             {/* `data-speakable` is the selector the JSON-LD references. A
                 speakable block pointing at markup that does not exist reads as
                 silence — the failure is invisible in a browser and total in a
                 voice assistant. */}
             <h1
               data-speakable
-              className="font-display text-3xl leading-tight font-extrabold tracking-tight text-ink sm:text-4xl"
+              className="font-display text-3xl leading-tight font-extrabold tracking-tight break-words text-ink sm:text-4xl"
             >
               {product.name}
             </h1>
@@ -672,7 +672,7 @@ export default function ProductPage() {
                 See all
               </RouterLink>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {related.map((item) => (
                 <ChatCard key={item.id} product={item} />
               ))}

@@ -38,7 +38,7 @@ export function ErrorPage({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-4 py-24 text-center sm:px-6">
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-24">
         <span className="grid size-14 place-items-center rounded-2xl bg-green-soft text-green">
           <SearchIcon className="size-7" aria-hidden="true" />
         </span>
@@ -46,7 +46,7 @@ export function ErrorPage({
         <p className="tabular mt-6 font-display text-sm font-bold tracking-[0.14em] text-ink-muted uppercase">
           {status}
         </p>
-        <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">
+        <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-5xl">
           {title ?? (notFound ? "We couldn't find that page" : "Something went wrong")}
         </h1>
         <p className="mt-4 max-w-md leading-relaxed text-ink-muted">

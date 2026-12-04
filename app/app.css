@@ -147,6 +147,62 @@
   button {
     font: inherit;
   }
+
+  /* Pictures and embeds never widen their column. A product photo wider than
+     a phone used to be the one way a vendor could break a page. */
+  img,
+  video,
+  canvas,
+  svg,
+  iframe {
+    max-width: 100%;
+  }
+
+  img,
+  video {
+    height: auto;
+  }
+
+  /* Vendor-written text — a store name, a product title, a pasted URL — can
+     be one unbroken token longer than a phone is wide. Break it rather than
+     let it push the page sideways. Form controls keep their own rules. */
+  h1,
+  h2,
+  h3,
+  p,
+  li,
+  dd,
+  dt,
+  td,
+  th,
+  figcaption {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Touch devices, every width: a text field under 16px makes iOS Safari zoom the
+   whole page in on focus and leave it there, so on a coarse pointer the
+   controls are 16px whatever utility class they carry. Unlayered on purpose —
+   it has to beat `text-sm` in the utilities layer. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+}
+
+/* The sticky header, the bottom sheets and the toast all sit on the edges of
+   the screen, which on a phone with a notch or a home indicator is partly
+   covered. `viewport-fit=cover` (root.tsx) hands those insets to CSS; these
+   keep the content out of them. */
+@utility pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@utility px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
 }
 
 /* Hero ambience. The reference build did this with an inline `style` attribute;

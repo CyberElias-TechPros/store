@@ -23,7 +23,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
     <nav aria-label="Breadcrumb" className="mb-5">
       <ol className="flex flex-wrap items-center gap-1 text-sm text-ink-muted">
         {items.map((item, i) => (
-          <li key={`${item.to ?? "current"}-${i}`} className="flex items-center gap-1">
+          <li key={`${item.to ?? "current"}-${i}`} className="flex min-w-0 items-center gap-1">
             {i > 0 ? <ChevronRightIcon aria-hidden="true" className="size-3.5" /> : null}
             {item.to ? (
               <RouterLink
@@ -33,7 +33,12 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
                 {item.label}
               </RouterLink>
             ) : (
-              <span aria-current="page" className="truncate font-medium text-ink-2">
+              /* The current page is the long one (a product name); it clips
+                 rather than pushing the trail past the viewport. */
+              <span
+                aria-current="page"
+                className="max-w-[16rem] truncate font-medium text-ink-2 sm:max-w-md"
+              >
                 {item.label}
               </span>
             )}

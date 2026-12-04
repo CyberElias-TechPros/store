@@ -272,7 +272,11 @@ export default function Onboarding() {
       {/* Progress in words. A stepper widget with two dots asks the vendor to
           interpret a diagram; "Step 1 of 2" and the name of the step do not. */}
       <Box sx={{ mb: 3 }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{ alignItems: "center", mb: 1, flexWrap: "wrap", rowGap: 0.5 }}
+        >
           <Chip
             size="small"
             color="primary"
@@ -466,7 +470,18 @@ export default function Onboarding() {
                     slotProps={{
                       input: {
                         startAdornment: (
-                          <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
+                          <Typography
+                            component="span"
+                            color="text.secondary"
+                            sx={{
+                              mr: 0.5,
+                              whiteSpace: "nowrap",
+                              // Inside the field from `sm`; on a phone the
+                              // prefix would leave ~90px to type in, so the
+                              // helper text carries the full address instead.
+                              display: { xs: "none", sm: "inline" },
+                            }}
+                          >
                             {BRAND_DOMAIN}/store/
                           </Typography>
                         ),
@@ -543,7 +558,11 @@ export default function Onboarding() {
                     </Button>
                   </Stack>
 
-                  <Stack direction="row" spacing={1.5} sx={{ justifyContent: "space-between" }}>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    sx={{ justifyContent: "space-between", flexWrap: "wrap", rowGap: 1 }}
+                  >
                     <Button variant="text" onClick={() => setStep(0)} disabled={submitting}>
                       ← Back
                     </Button>

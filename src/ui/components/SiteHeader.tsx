@@ -47,62 +47,87 @@ export function SearchForm({
 }) {
   const large = size === "large";
   const dark = tone === "dark";
+  const hasCities = Boolean(cities && cities.length > 0);
 
+  const input = (
+    <div className="relative min-w-0 flex-1">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
+      <input
+        type="search"
+        name="q"
+        defaultValue={initialQuery ?? ""}
+        placeholder="Search handbags, phones, shoes…"
+        aria-label="Search products"
+        autoFocus={autoFocus}
+        className={cx(
+          "w-full rounded-full border border-line bg-card pr-4 text-ink outline-none",
+          "transition-colors placeholder:text-ink-muted focus:border-green",
+          dark && "focus:border-wa",
+          large ? "min-h-13 py-3.5 pl-11 text-base" : "min-h-11 py-2.5 pl-10 text-sm",
+        )}
+      />
+    </div>
+  );
+
+  // One row at every width: a search box whose button sits on its own line
+  // reads as two controls. Below `sm` the small (header) variant shows the
+  // icon alone, but the label stays in the accessible name — the specs and
+  // screen readers both find the button by its text.
+  const submit = (
+    <button
+      type="submit"
+      className={cx(
+        "press inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-bold",
+        "transition-colors",
+        /* A control, not a chat: on ink the button is paper, on paper it
+           is ink. The reserved green only ever means "opens a chat". */
+        dark ? "bg-paper text-ink hover:bg-paper/85" : "bg-ink text-paper hover:bg-ink-2",
+        large ? "min-h-13 px-6 py-3.5 text-base" : "min-h-11 px-3.5 py-2.5 text-sm sm:px-5",
+      )}
+    >
+      <SearchIcon className="size-4" aria-hidden="true" />
+      <span className={large ? undefined : "sr-only sm:not-sr-only"}>Search</span>
+    </button>
+  );
+
+  if (!hasCities) {
+    return (
+      <Form method="get" action={action} className="w-full">
+        <div className="flex gap-2">
+          {input}
+          {submit}
+        </div>
+      </Form>
+    );
+  }
+
+  // With a city filter the phone layout is two rows — the field, then the
+  // select and the button sharing a line — and `sm:contents` dissolves the
+  // second row into the single desktop row without duplicating markup.
   return (
     <Form method="get" action={action} className="w-full">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative min-w-0 flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={initialQuery ?? ""}
-            placeholder="Search handbags, phones, shoes…"
-            aria-label="Search products"
-            autoFocus={autoFocus}
-            className={cx(
-              "w-full rounded-full border border-line bg-card pr-4 text-ink outline-none",
-              "transition-colors placeholder:text-ink-muted focus:border-green",
-              dark && "focus:border-wa",
-              large ? "py-3.5 pl-11 text-base" : "py-2.5 pl-10 text-sm",
-            )}
-          />
-        </div>
-
-        {cities && cities.length > 0 ? (
+        {input}
+        <div className="flex min-w-0 gap-2 sm:contents">
           <select
             name="city"
             defaultValue={initialCity ?? ""}
             aria-label="Filter by city"
             className={cx(
-              "shrink-0 rounded-full border border-line bg-card px-4 text-ink outline-none",
+              "min-w-0 flex-1 rounded-full border border-line bg-card px-4 text-ink outline-none sm:flex-none",
               "transition-colors focus:border-green",
-              large ? "py-3.5 text-base" : "py-2.5 text-sm",
+              large ? "min-h-13 py-3.5 text-base" : "min-h-11 py-2.5 text-sm",
             )}
           >
             <option value="">All cities</option>
-            {cities.map((c) => (
+            {cities?.map((c) => (
               <option key={c.city} value={c.city}>
                 {c.city}
               </option>
             ))}
           </select>
-        ) : null}
-
-        <button
-          type="submit"
-          className={cx(
-            "press inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-bold",
-            "transition-colors",
-            /* A control, not a chat: on ink the button is paper, on paper it
-               is ink. The reserved green only ever means "opens a chat". */
-            dark ? "bg-paper text-ink hover:bg-paper/85" : "bg-ink text-paper hover:bg-ink-2",
-            large ? "px-6 py-3.5 text-base" : "px-5 py-2.5 text-sm",
-          )}
-        >
-          <SearchIcon className="size-4" aria-hidden="true" />
-          Search
-        </button>
+          {submit}
+        </div>
       </div>
     </Form>
   );
@@ -160,11 +185,15 @@ export function SiteHeader({
   const cities = browse?.cities.slice(0, 4) ?? [];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-ink/25 bg-ink text-paper shadow-card">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6">
+    /* Sticky from `sm` up. On a phone the bar plus the search row is a third
+       of the screen; pinning it would leave the shelves a slot to scroll in,
+       so there it scrolls away like any other row and the page keeps its
+       whole viewport. */
+    <header className="z-40 border-b border-ink/25 bg-ink text-paper shadow-card sm:sticky sm:top-0">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:px-6 sm:py-3">
         <RouterLink
           to="/"
-          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
+          className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
         >
           <Wordmark tone="dark" />
         </RouterLink>
@@ -193,7 +222,7 @@ export function SiteHeader({
             the promise the product actually keeps — free, and no commission. */}
         <RouterLink
           to="/login"
-          className="press inline-flex shrink-0 items-center gap-2 rounded-full bg-amber px-4 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
+          className="press ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-amber px-4 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85 sm:ml-0"
         >
           <StoreIcon className="size-4" aria-hidden="true" />
           Open your store
@@ -219,7 +248,7 @@ export function SiteHeader({
                     to={`/category/${c.slug}`}
                     aria-current={on ? "page" : undefined}
                     className={cx(
-                      "inline-flex items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
+                      "inline-flex min-h-9 items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
                       on
                         ? "border-green bg-green-soft text-green"
                         : "border-line bg-card text-ink-2 hover:border-green/45 hover:text-green",
@@ -253,7 +282,7 @@ export function SiteHeader({
                         to={`/city/${c.slug}`}
                         aria-current={on ? "page" : undefined}
                         className={cx(
-                          "inline-flex items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
+                          "inline-flex min-h-9 items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
                           on
                             ? "border-green bg-green-soft text-green"
                             : "border-line bg-paper-dim/70 text-ink-2 hover:border-green/45 hover:text-green",
@@ -285,8 +314,10 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
   return (
     <footer className="mt-16 bg-ink text-paper">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="flex flex-col gap-10 sm:flex-row sm:items-start sm:justify-between">
-          <div className="max-w-sm">
+        {/* Two columns from `sm`, four from `lg`: four flex columns side by
+            side used to share 640px and wrap mid-word. */}
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] lg:gap-12">
+          <div className="max-w-sm min-w-0">
             <Wordmark tone="dark" />
             <p className="mt-4 text-sm leading-relaxed text-paper/70">
               A permanent, searchable home for what you sell. Post it once, share one link, and
@@ -300,7 +331,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
           </div>
 
           {browse && (browse.categories.length > 0 || browse.cities.length > 0) ? (
-            <nav aria-label="Browse" className="grid grid-cols-2 gap-10">
+            <nav aria-label="Browse" className="grid min-w-0 grid-cols-2 gap-6 sm:gap-10">
               {browse.categories.length > 0 ? (
                 <div>
                   <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
@@ -346,7 +377,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
               legal documents tells a visitor the site is a contract, not a
               shop; and a support address that exists only inside a policy PDF
               is an address nobody will find when they need it. */}
-          <nav aria-label="About" className="flex flex-col gap-2">
+          <nav aria-label="About" className="flex min-w-0 flex-col gap-2">
             <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
               About
             </p>
@@ -373,7 +404,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
           {/* A marketplace asking strangers to message each other has to be able
               to point at its rules from every page, so these live in the footer
               rather than on a page nobody navigates to. */}
-          <nav aria-label="Policies" className="flex flex-col gap-2">
+          <nav aria-label="Policies" className="flex min-w-0 flex-col gap-2">
             <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
               Policies
             </p>

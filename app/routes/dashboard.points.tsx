@@ -153,9 +153,9 @@ export default function DashboardPoints() {
   }
 
   return (
-    <Stack spacing={3} sx={{ maxWidth: 900, mx: "auto", py: 3, px: 2 }}>
+    <Stack spacing={3} sx={{ maxWidth: 900, mx: "auto", py: { xs: 0, sm: 1 } }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 700 }}>
+        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
           Points, Plans &amp; Boosts
         </Typography>
         <Typography color="text.secondary">
@@ -171,7 +171,7 @@ export default function DashboardPoints() {
             <Typography variant="overline" color="text.secondary">
               Points Balance
             </Typography>
-            <Typography variant="h3" sx={{ fontWeight: 700, my: 1 }}>
+            <Typography variant="h3" sx={{ fontWeight: 700, my: 1, overflowWrap: "anywhere" }}>
               {pointsBalance} pts
             </Typography>
             <Button variant="contained" disabled={busy} onClick={handleCheckin}>
@@ -189,11 +189,12 @@ export default function DashboardPoints() {
               Earn +50 pts when a friend signs up and +100 pts when they open a store.
             </Typography>
             {inviteUrl ? (
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0 }}>
                 <TextField
                   size="small"
                   fullWidth
                   value={inviteUrl}
+                  sx={{ minWidth: 0 }}
                   slotProps={{ input: { readOnly: true } }}
                 />
                 <Button
@@ -278,7 +279,12 @@ export default function DashboardPoints() {
                 <CardContent>
                   <Stack
                     direction="row"
-                    sx={{ justifyContent: "space-between", alignItems: "center" }}
+                    sx={{
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 1,
+                    }}
                   >
                     <Typography variant="h6" sx={{ fontWeight: 700 }}>
                       {p.name}

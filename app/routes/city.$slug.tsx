@@ -157,7 +157,7 @@ export default function CityPage() {
             <h2 className="font-display text-xl font-extrabold sm:text-2xl">
               Sellers in {city.city}
             </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {stores.map((store) => (
                 <StoreCard
                   key={store.slug}
@@ -217,7 +217,7 @@ export default function CityPage() {
               />
             </div>
           ) : (
-            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {products.map((product) => (
                 <ChatCard key={product.id} product={product} />
               ))}

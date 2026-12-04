@@ -72,7 +72,7 @@ export default function AppealsPage() {
           Merchants contesting a hiding or a suspension. Overturning republishes the target and
           writes the decision to the audit log in one transaction.
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+        <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap", rowGap: 1 }}>
           {(["open", "upheld", "overturned"] as const).map((s) => (
             <Button
               key={s}

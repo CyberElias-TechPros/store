@@ -163,7 +163,7 @@ export default function CategoryPage() {
           </div>
         ) : null}
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
           {/* The rail: every category with something on it, with the live count.
               Sideways navigation used to live only in the header and the footer;
               on a shelf it belongs next to the shelf, and the count tells a
@@ -171,7 +171,7 @@ export default function CategoryPage() {
               nothing published never appear — `listNavigation` shares the
               category sitemap's inner join, so the rail and the sitemap cannot
               disagree. */}
-          <aside className="lg:sticky lg:top-28 lg:self-start">
+          <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
             <p className="text-xs font-extrabold tracking-[0.14em] text-ink-muted uppercase">
               Categories
             </p>
@@ -262,7 +262,7 @@ export default function CategoryPage() {
                and a tile that looks like a product but links to a store is a
                tile that lies. One seller card per three products, so the grid
                stays mostly goods. */
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
                 {products.map((product, index) => {
                   const seller =
                     index % 3 === 2 && sellers.length > 0

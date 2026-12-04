@@ -46,7 +46,7 @@ export function ChatCard({
   return (
     <a
       href={`/product/${product.slug}`}
-      className="card-hover group flex h-full flex-col overflow-hidden rounded-card border border-line bg-card shadow-card"
+      className="card-hover group flex h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-card shadow-card"
     >
       <div className="relative aspect-4/3 bg-paper-dim">
         {product.image ? (
@@ -202,12 +202,12 @@ export function StoreCard({
     <a
       href={`/store/${store.slug}`}
       className={cx(
-        "card-hover group flex flex-col rounded-card border border-line bg-card p-4 shadow-card",
+        "card-hover group flex min-w-0 flex-col rounded-card border border-line bg-card p-3.5 shadow-card sm:p-4",
         className,
       )}
     >
-      <span className="flex items-center gap-3.5">
-        <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-ink font-display text-lg font-extrabold text-wa">
+      <span className="flex items-center gap-3 sm:gap-3.5">
+        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-ink font-display text-base font-extrabold text-wa sm:size-14 sm:text-lg">
           {store.logoKey ? (
             /* Logos are a single uploaded object, not the three-variant product
                pipeline, so they are addressed directly — `variantUrl` here would
@@ -230,8 +230,8 @@ export function StoreCard({
           {store.tagline ? (
             <span className="mt-0.5 line-clamp-1 block text-xs text-ink-2">{store.tagline}</span>
           ) : null}
-          <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-ink-muted">
-            <MapPinIcon className="size-3.5" aria-hidden="true" />
+          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-xs font-semibold text-ink-muted">
+            <MapPinIcon className="size-3.5 shrink-0" aria-hidden="true" />
             {store.city ?? "Nigeria"}
             {typeof store.productCount === "number" ? (
               <span className="tabular">

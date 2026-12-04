@@ -19,13 +19,13 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="rounded-card border border-dashed border-line bg-card/70 px-6 py-14 text-center">
+    <div className="rounded-card border border-dashed border-line bg-card/70 px-5 py-10 text-center sm:px-6 sm:py-14">
       {icon ? (
         <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-paper text-ink-muted">
           {icon}
         </span>
       ) : null}
-      <h3 className="mt-5 font-display text-2xl font-bold text-ink">{title}</h3>
+      <h3 className="mt-5 font-display text-xl font-bold text-ink sm:text-2xl">{title}</h3>
       {description ? (
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
           {description}

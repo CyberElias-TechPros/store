@@ -211,7 +211,7 @@ export default function Home() {
               {/* The headline is the pitch in the vendor's own words, not ours:
                   everyone who sells on WhatsApp already knows the 24-hour
                   problem. Five seconds to understand what this is (page-cro). */}
-              <h1 className="mt-6 font-display text-5xl leading-[0.95] font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
+              <h1 className="mt-6 font-display text-[2.6rem] leading-[0.95] font-extrabold tracking-tight min-[400px]:text-5xl sm:text-6xl lg:text-7xl">
                 Your Status disappears
                 <span className="block">in 24 hours.</span>
                 <span className="block text-wa">Your shop shouldn&apos;t.</span>
@@ -265,7 +265,7 @@ export default function Home() {
 
               {/* Real counters, never marketing numbers: a shopper who catches
                   one invented figure stops believing all of them. */}
-              <dl className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-paper/15 pt-6">
+              <dl className="mt-10 grid max-w-lg grid-cols-1 gap-5 border-t border-paper/15 pt-6 min-[400px]:grid-cols-3 min-[400px]:gap-6">
                 {[
                   { label: "Items listed", value: stats.publishedProducts.toLocaleString("en-NG") },
                   { label: "Stores open", value: stats.publishedStores.toLocaleString("en-NG") },
@@ -275,7 +275,7 @@ export default function Home() {
                     <dt className="text-xs font-semibold tracking-[0.1em] text-paper/60 uppercase">
                       {entry.label}
                     </dt>
-                    <dd className="tabular mt-1 font-display text-3xl font-extrabold text-wa">
+                    <dd className="tabular mt-1 font-display text-2xl font-extrabold text-wa sm:text-3xl">
                       {entry.value}
                     </dd>
                   </div>
@@ -388,7 +388,10 @@ export default function Home() {
               />
             </div>
           ) : (
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            /* Two tiles abreast on a phone, like every other shelf on the
+               site: a single column of 4:3 photographs shows three listings
+               per screen and reads as a feed, not a market. */
+            <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => (
                 <ChatCard key={product.id} product={product} />
               ))}
@@ -398,7 +401,7 @@ export default function Home() {
 
         {/* ── Status vs a catalogue ────────────────────────────── */}
         <section className="border-y border-line bg-paper-dim/50">
-          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center">
             <div>
               <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
                 Why a catalogue beats a Status
@@ -423,20 +426,23 @@ export default function Home() {
               </RouterLink>
             </div>
 
-            <div className="overflow-x-auto rounded-card border border-line bg-card shadow-card">
-              <table className="w-full min-w-[34rem] text-left text-sm">
+            <div className="min-w-0 overflow-x-auto rounded-card border border-line bg-card shadow-card">
+              <table className="w-full min-w-[20rem] text-left text-[13px] sm:min-w-[34rem] sm:text-sm">
                 <caption className="sr-only">
                   WhatsApp Status compared with a {BRAND_NAME} catalogue
                 </caption>
                 <thead className="bg-paper text-xs tracking-[0.1em] text-ink-muted uppercase">
                   <tr>
-                    <th scope="col" className="px-5 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-3 font-semibold sm:px-5">
                       <span className="sr-only">Comparison</span>
                     </th>
-                    <th scope="col" className="px-5 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-3 font-semibold sm:px-5">
                       WhatsApp Status
                     </th>
-                    <th scope="col" className="bg-green-soft px-5 py-3 font-extrabold text-green">
+                    <th
+                      scope="col"
+                      className="bg-green-soft px-3 py-3 font-extrabold text-green sm:px-5"
+                    >
                       {BRAND_NAME}
                     </th>
                   </tr>
@@ -444,11 +450,11 @@ export default function Home() {
                 <tbody>
                   {STATUS_VS_STORE.map(([label, status, store]) => (
                     <tr key={label} className="border-t border-line/70">
-                      <th scope="row" className="px-5 py-3.5 text-left font-semibold">
+                      <th scope="row" className="px-3 py-3.5 text-left font-semibold sm:px-5">
                         {label}
                       </th>
-                      <td className="px-5 py-3.5 text-ink-muted">{status}</td>
-                      <td className="bg-green-soft/50 px-5 py-3.5 font-medium">
+                      <td className="px-3 py-3.5 text-ink-muted sm:px-5">{status}</td>
+                      <td className="bg-green-soft/50 px-3 py-3.5 font-medium sm:px-5">
                         <span className="inline-flex items-center gap-1.5">
                           <CheckIcon className="size-4 shrink-0 text-green" />
                           {store}
@@ -464,7 +470,7 @@ export default function Home() {
 
         {/* ── How it works ─────────────────────────────────────── */}
         <section className="border-b border-line bg-card">
-          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
+          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
             <div>
               <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
                 <StoreIcon className="size-4" />
@@ -533,14 +539,14 @@ export default function Home() {
 
         {/* ── Vendor call to action ────────────────────────────── */}
         <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-          <div className="relative overflow-hidden rounded-sheet bg-ink px-6 py-10 text-paper sm:px-10 sm:py-12">
+          <div className="relative overflow-hidden rounded-sheet bg-ink px-5 py-8 text-paper sm:px-10 sm:py-12">
             <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
             <div
               className="glow-wa absolute -right-24 -bottom-24 size-72 rounded-full opacity-20 blur-3xl"
               aria-hidden="true"
             />
-            <div className="relative flex flex-col items-start gap-6 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+            <div className="relative flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
+              <div className="min-w-0">
                 <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
                   Already selling on WhatsApp?
                 </h2>
