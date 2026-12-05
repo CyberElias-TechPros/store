@@ -1,6 +1,6 @@
 import { variantUrl } from "~/modules/products/images";
 import type { PublicProductSummary } from "~/modules/storefront/service";
-import { formatMoney } from "~/lib/domain/money";
+import { availabilityLabel, kindCopy, listingPriceParts } from "~/modules/listings/kinds";
 import { cx } from "~/ui/cx";
 import { ImageIcon, MapPinIcon } from "./icons";
 
@@ -33,6 +33,12 @@ import { ImageIcon, MapPinIcon } from "./icons";
  *
  * The image box keeps a 4:3 ratio whether or not a photo exists, so a grid of
  * mixed listings never shifts as images arrive (CLS).
+ *
+ * The same card shows a handbag, a car, a flat, a plumber and a vacancy. What
+ * changes is only the words — "₦150,000/month" instead of "₦35,000", "Taken"
+ * instead of "Sold out", "Chat to apply" instead of "Chat to buy" — and every
+ * one of those comes from `kindCopy`, so the card itself knows nothing about
+ * kinds.
  */
 export function ChatCard({
   product,
@@ -49,6 +55,8 @@ export function ChatCard({
   restockLabel?: string;
 }) {
   const out = product.stockStatus === "out_of_stock";
+  const copy = kindCopy(product.listingType);
+  const price = listingPriceParts(product);
 
   return (
     <div
@@ -90,12 +98,12 @@ export function ChatCard({
               out && "bg-paper-dim text-ink-2 shadow-none",
             )}
           >
-            {formatMoney(product.priceMinor, product.currency)}
+            <PriceStickerText parts={price} />
           </span>
 
           {out ? (
             <span className="absolute top-3 left-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">
-              Sold out
+              {availabilityLabel(product.listingType, false)}
             </span>
           ) : null}
         </div>
@@ -120,9 +128,33 @@ export function ChatCard({
       <BubbleCta
         out={out}
         href={waHref}
-        label={out ? (restockLabel ?? "Ask about restock") : "Chat to buy"}
+        label={out ? (restockLabel ?? copy.unavailableCta) : copy.shortCta}
       />
     </div>
+  );
+}
+
+/**
+ * The price as the sticker lays it out: the amount at full size, "From" and
+ * "/month" smaller beside it, and "negotiable" as a quiet second line. One
+ * component for the market card and the vendor's dashboard preview so the two
+ * can never disagree about what a listing costs.
+ */
+export function PriceStickerText({ parts }: { parts: ReturnType<typeof listingPriceParts> }) {
+  if (!parts.amount) return <>Negotiable</>;
+  return (
+    <span className="inline-flex flex-col items-end leading-tight">
+      <span>
+        {parts.prefix ? <span className="mr-1 text-[0.72em] font-bold">{parts.prefix}</span> : null}
+        {parts.amount}
+        {parts.suffix ? <span className="text-[0.72em] font-bold">{parts.suffix}</span> : null}
+      </span>
+      {parts.negotiable ? (
+        <span className="text-[0.62em] font-bold tracking-wide uppercase opacity-80">
+          negotiable
+        </span>
+      ) : null}
+    </span>
   );
 }
 

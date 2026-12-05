@@ -1,4 +1,5 @@
 import { toMinorUnits } from "~/lib/domain/money";
+import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
 
 /**
  * Search query construction (pure — unit tested).
@@ -51,6 +52,12 @@ export function buildFtsMatch(raw: string | null | undefined): string | null {
 export function parseCategoryFilter(value: string | null): string | null {
   const slug = value?.trim().toLowerCase() ?? "";
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? slug : null;
+}
+
+/** A market section (Shop, Vehicles, Property…) — only the slugs we define. */
+export function parseGroupFilter(value: string | null): string | null {
+  const slug = value?.trim().toLowerCase() ?? "";
+  return CATEGORY_GROUPS.some((group) => group.slug === slug) ? slug : null;
 }
 
 export function parseCityFilter(value: string | null): string | null {
@@ -110,6 +117,8 @@ export type SearchFilters = {
   /** Safe FTS5 MATCH expression, or null when there is nothing to match. */
   fts: string | null;
   category: string | null;
+  /** The market section every category belongs to; coarser than `category`. */
+  group: string | null;
   city: string | null;
   state: string | null;
   country: string | null;
@@ -136,6 +145,7 @@ export function parseSearchFilters(params: URLSearchParams): SearchFilters {
     q,
     fts,
     category: parseCategoryFilter(params.get("category")),
+    group: parseGroupFilter(params.get("group")),
     city: parseCityFilter(params.get("city")),
     state: parseStateFilter(params.get("state")),
     country: parseCountryFilter(params.get("country")),
@@ -150,6 +160,7 @@ export function parseSearchFilters(params: URLSearchParams): SearchFilters {
 export type SearchLinkParams = Partial<{
   q: string | null;
   category: string | null;
+  group: string | null;
   city: string | null;
   inStockOnly: boolean | null;
   minPriceMinor: number | null;
@@ -166,6 +177,7 @@ export function buildSearchHref(params: SearchLinkParams): string {
   const search = new URLSearchParams();
   if (params.q) search.set("q", params.q);
   if (params.category) search.set("category", params.category);
+  if (params.group) search.set("group", params.group);
   if (params.city) search.set("city", params.city);
   if (params.inStockOnly) search.set("in_stock", "1");
   if (params.minPriceMinor != null) search.set("min", String(params.minPriceMinor / 100));
@@ -183,6 +195,7 @@ export function hasActiveFilters(filters: SearchFilters): boolean {
   return Boolean(
     filters.q ||
     filters.category ||
+    filters.group ||
     filters.city ||
     filters.inStockOnly ||
     filters.minPriceMinor != null ||

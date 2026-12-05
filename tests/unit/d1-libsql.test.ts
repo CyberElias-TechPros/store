@@ -71,7 +71,13 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
     const categories = await opened
       .prepare("SELECT count(*) AS n FROM categories")
       .first<{ n: number }>();
-    expect(categories?.n).toBe(10);
+    expect(categories?.n).toBe(48);
+
+    // The taxonomy is grouped and typed: six sections, every row with a kind.
+    const groups = await opened
+      .prepare("SELECT count(DISTINCT group_slug) AS n FROM categories WHERE kind <> ''")
+      .first<{ n: number }>();
+    expect(groups?.n).toBe(6);
 
     // Every table the app reads exists, including the FTS5 index and its triggers.
     const tables = await opened

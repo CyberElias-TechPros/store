@@ -14,6 +14,8 @@ import {
   listCities,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { CATEGORY_GROUPS, kindCopy } from "~/modules/listings/kinds";
+import { buildSearchHref } from "~/modules/search/query";
 import { cx } from "~/ui/cx";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatCard } from "~/ui/components/ChatCard";
@@ -65,7 +67,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     navigation: {
       categories: categoryRows
         .filter((c) => c.productCount > 0)
-        .map(({ slug, name, productCount }) => ({ slug, name, productCount })),
+        .map(({ slug, name, kind, groupSlug, groupName, productCount }) => ({
+          slug,
+          name,
+          kind,
+          groupSlug,
+          groupName,
+          productCount,
+        })),
       cities: cityPages,
     },
     stats,
@@ -178,7 +187,6 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 export default function Home() {
   const { categories, cities, cityPages, products, resultTotal, stats, q, city, navigation } =
     useLoaderData<LoaderData>();
-  const shoppableCategories = categories.filter((c) => c.productCount > 0);
   const filtered = Boolean(q || city);
 
   return (
@@ -285,6 +293,107 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ── The market, by section ───────────────────────────── */}
+        {/* Six doors, not forty-eight chips: a shopper decides "car", "flat" or
+            "plumber" before they decide a category, and a vendor who sells a
+            service needs to see on the first screen that this market is for
+            them too. Every tile is real: the counts are live, and a section
+            with nothing in it says so and asks for the first listing instead
+            of pretending. `aria-label="Browse the market"` is pinned by
+            launch-bash §18 as the proof the homepage is not a dead end. */}
+        {!filtered ? (
+          <nav aria-label="Browse the market" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
+                  Browse the market
+                </p>
+                <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
+                  Things to buy, places to live, people to hire — and work to do.
+                </h2>
+              </div>
+            </div>
+            <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+              {CATEGORY_GROUPS.map((group) => {
+                const members = categories
+                  .filter((c) => c.groupSlug === group.slug && c.productCount > 0)
+                  .sort((a, b) => b.productCount - a.productCount);
+                const total = members.reduce((sum, c) => sum + c.productCount, 0);
+                const kinds = new Set(members.map((c) => c.kind));
+                const noun = kinds.size === 1 ? kindCopy([...kinds][0]).plural : "listings";
+                return (
+                  <li key={group.slug} className="min-w-0">
+                    <div className="card-hover flex h-full flex-col rounded-card border border-line bg-card p-5 shadow-card">
+                      <div className="flex items-start justify-between gap-3">
+                        <h3 className="font-display text-lg font-extrabold text-ink">
+                          {total > 0 ? (
+                            <RouterLink
+                              to={buildSearchHref({ group: group.slug })}
+                              className="underline-offset-4 transition-colors hover:text-green hover:underline"
+                            >
+                              {group.name}
+                            </RouterLink>
+                          ) : (
+                            group.name
+                          )}
+                        </h3>
+                        {/* `data-count` is read by scripts/design-tokens.py (rail-total):
+                            the six section totals must add up to the hero's
+                            "N items live right now". */}
+                        <span
+                          data-count={total}
+                          className="tabular shrink-0 rounded-full bg-paper-dim px-2.5 py-1 text-xs font-bold text-ink-2"
+                        >
+                          {total > 0 ? `${total.toLocaleString("en-NG")} ${noun}` : "new"}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{group.blurb}</p>
+                      {members.length > 0 ? (
+                        <ul className="mt-3 flex flex-wrap gap-1.5">
+                          {members.slice(0, 5).map((c) => (
+                            <li key={c.id}>
+                              <RouterLink
+                                to={`/category/${c.slug}`}
+                                className="inline-flex items-baseline gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-xs font-semibold text-ink-2 transition-colors hover:border-green/45 hover:text-green"
+                              >
+                                {c.name}
+                                <span className="tabular text-[11px] text-ink-muted">
+                                  {c.productCount}
+                                </span>
+                              </RouterLink>
+                            </li>
+                          ))}
+                          {members.length > 5 ? (
+                            <li>
+                              <RouterLink
+                                to={buildSearchHref({ group: group.slug })}
+                                className="inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold text-green underline-offset-4 hover:underline"
+                              >
+                                +{members.length - 5} more
+                              </RouterLink>
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 text-xs text-ink-muted">
+                          Nothing listed here yet.{" "}
+                          <RouterLink
+                            to="/login"
+                            className="font-bold text-green underline-offset-4 hover:underline"
+                          >
+                            List yours free
+                          </RouterLink>{" "}
+                          — it takes thirty seconds.
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        ) : null}
+
         {/* ── Marketplace ──────────────────────────────────────── */}
         <section id="marketplace" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -314,32 +423,8 @@ export default function Home() {
             </RouterLink>
           </div>
 
-          {/* Only categories a shopper can actually open. `productCount` is the
-              reachable count (published product in a published store), so a
-              category whose stock is all draft or archived is not offered here —
-              the same rule the header rail follows. An empty shelf is a dead end
-              dressed up as a choice. */}
-          {shoppableCategories.length > 0 ? (
-            <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto pb-1">
-              {shoppableCategories.map((category) => (
-                <RouterLink
-                  key={category.id}
-                  to={`/category/${category.slug}`}
-                  className="shrink-0 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink-2 transition-colors hover:border-ink/25 hover:text-ink"
-                >
-                  {category.name}
-                  {category.productCount > 0 ? (
-                    <span className="tabular ml-1.5 text-xs text-ink-muted">
-                      {category.productCount}
-                    </span>
-                  ) : null}
-                </RouterLink>
-              ))}
-            </div>
-          ) : null}
-
           {cityPages.length > 0 ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="mt-6 flex flex-wrap items-center gap-2">
               <span className="flex items-center gap-1 text-xs font-semibold tracking-[0.1em] text-ink-muted uppercase">
                 <MapPinIcon className="size-3.5" />
                 By city
@@ -360,11 +445,11 @@ export default function Home() {
           {products.length === 0 ? (
             <div className="mt-10">
               <EmptyState
-                title={filtered ? "No matches" : "No products yet"}
+                title={filtered ? "No matches" : "Nothing listed yet"}
                 description={
                   filtered
                     ? "Try a different word, or clear the city filter. Vendors add new stock every day."
-                    : "Be the first — publish a product in under 30 seconds."
+                    : "Be the first — publish a listing in under 30 seconds."
                 }
                 icon={<SearchIcon className="size-7" />}
                 action={

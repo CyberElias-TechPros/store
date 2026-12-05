@@ -311,10 +311,10 @@ Asserted by `tests/e2e/*.spec.ts`, `scripts/launch-bash.sh` and the smoke suites
 | Where              | Contract                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Header/search form | `name="q"`, `aria-label="Search products"`, `name="city"`, submit button text **Search**                                               |
-| `/search`          | h1 **Browse products** (or `Results for "…"`); labels **Category**, **City**, **Sort by**, **Minimum price**, **Maximum price**; checkbox **In stock only**; body contains **Page 1 of**; filtered pages carry `noindex` |
-| `/product/:slug`   | h1 = product name; text **In stock**; link matching `/order on whatsapp/i` whose href starts `/go/whatsapp/`; related items as `a[href="/product/<slug>"]`     |
-| `/store/:slug`     | h1 = store name; live-item count; bubbles **Chat to buy** / **Ask about restock**                                                       |
-| `/category/:slug`  | visible breadcrumb trail; the rail's count for the current chip equals the shelf's own **N products available**                          |
+| `/search`          | h1 **Browse the market** (or the group name when `?group=` is set, or `Results for "…"`); labels **Category** (grouped), **City**, **Sort by**, **Minimum price**, **Maximum price**; checkbox **Available only**; body contains **Page 1 of**; filtered pages carry `noindex` |
+| `/product/:slug`   | h1 = product name; availability word for the kind (**In stock** for goods, **Available**/**Sold** for a vehicle, **Open**/**Filled** for a job…); the kind's CTA (`/order on whatsapp/i` for goods, **Apply on WhatsApp** for a job…) whose href starts `/go/whatsapp/`; related items as `a[href="/product/<slug>"]` |
+| `/store/:slug`     | h1 = store name; live-item count; bubbles **Chat to buy** / **Ask about restock** (goods), **Chat to book**, **Chat to apply**, **Chat to ask**, **Chat to enquire** for the other kinds |
+| `/category/:slug`  | visible breadcrumb trail; grouped rail `aria-label="Browse categories"`; the rail's count for the current chip equals the shelf's own **N <noun> listed** (products, vehicles, properties, services, jobs) |
 | `/city/:slug`      | h1 = city name; link matching `/filter & search/i` → `/search?city=<City>`                                                              |
 | `/`                | `name="q"`, `name="city"`, `>Lagos<`, links to `/category/<slug>`, `rel="canonical"`, **no** `noindex`, and **no** phone demo in the hero |
 | `/how-it-works`    | one `<h1`; breadcrumb trail + BreadcrumbList; `index,follow`; in `sitemap-pages.xml`; **The whole sale, in three bubbles**; every `WHAT_BIZZ_NEVER_DOES` title and every `PLATFORM_FAQ` question |

@@ -2,6 +2,14 @@ import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, enquiries, merchants, productImages, products, stores } from "~/lib/db/schema";
 import { normalizeCityFilter } from "./search";
+import {
+  parseAttributes,
+  toListingKind,
+  type Attributes,
+  type ListingKind,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
 
 /** Public storefront queries. Everything here filters to published rows only. */
 
@@ -41,8 +49,10 @@ export type PublicProductSummary = {
   name: string;
   priceMinor: number;
   currency: string;
+  priceType: PriceType;
+  pricePeriod: PricePeriod | null;
   stockStatus: "in_stock" | "out_of_stock";
-  listingType: "goods" | "service" | "job";
+  listingType: ListingKind;
   storeSlug: string;
   storeTitle: string;
   storeCity: string | null;
@@ -53,6 +63,8 @@ export type PublicProductSummary = {
 
 export type PublicProduct = PublicProductSummary & {
   description: string | null;
+  /** The kind's own details (year, bedrooms, employment type…), already sanitised. */
+  attributes: Attributes;
   categoryName: string | null;
   categorySlug: string | null;
   storeId: string;
@@ -70,6 +82,8 @@ const SUMMARY_COLUMNS = {
   name: products.name,
   priceMinor: products.priceMinor,
   currency: products.currency,
+  priceType: products.priceType,
+  pricePeriod: products.pricePeriod,
   stockStatus: products.stockStatus,
   listingType: products.listingType,
   storeSlug: stores.slug,
@@ -119,6 +133,10 @@ export async function getPublishedProductById(db: Database, productId: string) {
       productName: products.name,
       priceMinor: products.priceMinor,
       currency: products.currency,
+      priceType: products.priceType,
+      pricePeriod: products.pricePeriod,
+      listingType: products.listingType,
+      stockStatus: products.stockStatus,
       storeId: stores.id,
       storeSlug: stores.slug,
       storeTitle: stores.title,
@@ -139,6 +157,7 @@ export async function getPublishedProductBySlug(
     .select({
       ...SUMMARY_COLUMNS,
       description: products.description,
+      attributesJson: products.attributesJson,
       viewCount: products.viewCount,
       waClicks: products.waClicks,
       publishedAt: products.publishedAt,
@@ -163,7 +182,15 @@ export async function getPublishedProductBySlug(
     .orderBy(asc(productImages.sortOrder));
   const images = imageRows.map((i) => i.r2Key);
 
-  return { ...row, image: images[0] ?? null, images };
+  const { attributesJson, ...rest } = row;
+  const listingType = toListingKind(rest.listingType);
+  return {
+    ...rest,
+    listingType,
+    attributes: parseAttributes(listingType, attributesJson),
+    image: images[0] ?? null,
+    images,
+  };
 }
 
 export async function listPublishedProducts(
@@ -228,8 +255,10 @@ export async function listPublishedProducts(
     name: r.name,
     priceMinor: r.priceMinor,
     currency: r.currency,
+    priceType: r.priceType,
+    pricePeriod: r.pricePeriod,
     stockStatus: r.stockStatus,
-    listingType: r.listingType,
+    listingType: toListingKind(r.listingType),
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,
     storeCity: r.storeCity,
@@ -256,14 +285,25 @@ export async function countStoreProducts(db: Database, storeId: string): Promise
   return rows[0]?.total ?? 0;
 }
 
-export async function listCategoriesWithCounts(
-  db: Database,
-): Promise<Array<{ id: string; slug: string; name: string; productCount: number }>> {
+export type CategoryWithCount = {
+  id: string;
+  slug: string;
+  name: string;
+  kind: ListingKind;
+  groupSlug: string;
+  groupName: string;
+  productCount: number;
+};
+
+export async function listCategoriesWithCounts(db: Database): Promise<CategoryWithCount[]> {
   const rows = await db
     .select({
       id: categories.id,
       slug: categories.slug,
       name: categories.name,
+      kind: categories.kind,
+      groupSlug: categories.groupSlug,
+      groupName: categories.groupName,
       sortOrder: categories.sortOrder,
       /** Reachable products only — the same predicate the shelf itself uses, so
        *  a chip that says 16 opens a shelf holding 16. A plain `count()` here
@@ -281,6 +321,9 @@ export async function listCategoriesWithCounts(
     id: r.id,
     slug: r.slug,
     name: r.name,
+    kind: toListingKind(r.kind),
+    groupSlug: r.groupSlug,
+    groupName: r.groupName,
     productCount: r.productCount,
   }));
 }

@@ -52,7 +52,7 @@ test.describe("Search", () => {
     await expect(page.getByText(clutch.name).first()).toBeVisible();
 
     // A plain GET form: this must work without JavaScript.
-    await page.getByLabel("In stock only").check();
+    await page.getByLabel("Available only").check();
     await page.getByRole("button", { name: "Search" }).click();
 
     await expect(page).toHaveURL(/in_stock=1/);
@@ -66,7 +66,7 @@ test.describe("Search", () => {
     // a SQLite syntax error if it were ever sent. The builder returns null and
     // the route falls back to browsing the catalogue.
     await page.goto("/search?q=%21%21%21");
-    await expect(page.getByRole("heading", { level: 1, name: "Browse products" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Browse the market" })).toBeVisible();
   });
 
   test("hostile query syntax renders a page rather than a 500", async ({ page }) => {

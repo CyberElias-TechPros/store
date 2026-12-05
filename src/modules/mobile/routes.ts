@@ -5,6 +5,7 @@ import { sha256Hex } from "~/lib/crypto";
 import { getDb } from "~/lib/db";
 import { formatMoney } from "~/lib/domain/money";
 import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
+import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
 import { requireUserFromRequest, sessionTokenFromRequest } from "~/modules/auth/guards";
 import { createEmailSender } from "~/modules/auth/mailer";
 import {
@@ -96,7 +97,16 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       ok({
         brand: { name: BRAND_NAME, domain: BRAND_DOMAIN },
         supportEmail: c.env.SUPPORT_EMAIL ?? SUPPORT_EMAIL,
-        categories,
+        categories: categories.map((category) => ({
+          id: category.id,
+          slug: category.slug,
+          name: category.name,
+          productCount: category.productCount,
+          kind: category.kind,
+          group: { slug: category.groupSlug, name: category.groupName },
+        })),
+        /** The sections categories sit under, in display order. */
+        groups: CATEGORY_GROUPS,
         cities,
         stats,
       }),

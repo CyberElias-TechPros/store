@@ -1,8 +1,9 @@
-import { Form, Link as RouterLink, useLocation } from "react-router";
+import { Form, Link as RouterLink } from "react-router";
 import type { Navigation } from "~/modules/storefront/navigation";
 import { BRAND_NAME } from "~/lib/brand";
 import { POLICY_INDEX } from "~/modules/content/policy-index";
 import { cx } from "~/ui/cx";
+import { groupCategories } from "~/modules/listings/kinds";
 import { TrademarkNotice } from "./SafetyNotice";
 import { PLATFORM_NOT_A_PARTY } from "~/modules/content/safety";
 import { SearchIcon, StoreIcon } from "./icons";
@@ -19,9 +20,10 @@ import { SearchIcon, StoreIcon } from "./icons";
  * The field names and accessible labels here are a contract, not styling:
  * `name="q"`, `aria-label="Search products"` and a submit button whose text is
  * "Search" are what the Playwright specs and the smoke scripts look for. The
- * browse row must keep `aria-label="Browse categories"` and the footer
- * `aria-label="Browse"`, because `scripts/launch-bash.sh` §18 pins them as the
- * proof that no deep page is a dead end. Restyle freely, rename never.
+ * footer must keep `aria-label="Browse"` (and the category page its
+ * `aria-label="Browse categories"` rail), because `scripts/launch-bash.sh` §18
+ * pins them as the proof that no deep page is a dead end. Restyle freely,
+ * rename never.
  */
 export function SearchForm({
   initialQuery,
@@ -56,7 +58,7 @@ export function SearchForm({
         type="search"
         name="q"
         defaultValue={initialQuery ?? ""}
-        placeholder="Search handbags, phones, shoes…"
+        placeholder="Search handbags, phones, cars, flats, plumbers, jobs…"
         aria-label="Search products"
         autoFocus={autoFocus}
         className={cx(
@@ -162,28 +164,19 @@ export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
 export function SiteHeader({
   initialQuery,
   hideSearch,
-  browse,
 }: {
   initialQuery?: string;
   /** The homepage renders its own larger search form. */
   hideSearch?: boolean;
-  /** Category shortcuts, fetched by the route loader (see
-   *  `listNavigation`). Type-only import keeps this component free of data
-   *  code; pages whose loaders must not touch the db simply omit it. */
+  /**
+   * Accepted for compatibility with every route loader that already fetches
+   * `listNavigation`; the header no longer renders a browse rail. Sideways
+   * navigation lives in the footer's browse columns, the category page's own
+   * rail and the homepage's market sections — the strip under the bar cost a
+   * third of a phone screen on every page for links the footer already had.
+   */
   browse?: Navigation | null;
 }) {
-  // The rail marks where the shopper already is. Derived from the URL rather
-  // than passed down: a route that forgets the prop would otherwise render a
-  // rail that silently disagrees with the page underneath it.
-  const { pathname } = useLocation();
-  const activeCategory = pathname.startsWith("/category/")
-    ? decodeURIComponent(pathname.slice("/category/".length).split("/")[0] ?? "")
-    : null;
-  const activeCity = pathname.startsWith("/city/")
-    ? decodeURIComponent(pathname.slice("/city/".length).split("/")[0] ?? "")
-    : null;
-  const cities = browse?.cities.slice(0, 4) ?? [];
-
   return (
     /* Sticky from `sm` up. On a phone the bar plus the search row is a third
        of the screen; pinning it would leave the shelves a slot to scroll in,
@@ -228,84 +221,6 @@ export function SiteHeader({
           Open your store
         </RouterLink>
       </div>
-
-      {/* Site-wide browse row: before this, categories and cities were only
-          reachable from homepage sections, so a shopper on any deep page had
-          no way sideways except the back button. Horizontally scrollable on
-          narrow screens instead of a hamburger: ten links fit in a swipe.
-
-          Counts are shown because a rail that cannot say how much is behind a
-          link is a rail that hides the thin shelves — and `listNavigation`
-          already computed the number, so this costs no query. */}
-      {browse && browse.categories.length > 0 ? (
-        <nav aria-label="Browse categories" className="border-t border-paper/12 bg-paper">
-          <ul className="no-scrollbar mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
-            {browse.categories.map((c) => {
-              const on = c.slug === activeCategory;
-              return (
-                <li key={c.slug} className="shrink-0">
-                  <RouterLink
-                    to={`/category/${c.slug}`}
-                    aria-current={on ? "page" : undefined}
-                    className={cx(
-                      "inline-flex min-h-9 items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
-                      on
-                        ? "border-green bg-green-soft text-green"
-                        : "border-line bg-card text-ink-2 hover:border-green/45 hover:text-green",
-                    )}
-                  >
-                    {c.name}
-                    <span
-                      className={cx(
-                        "tabular text-[11px] font-bold",
-                        on ? "text-green" : "text-ink-muted",
-                      )}
-                    >
-                      {c.productCount}
-                    </span>
-                  </RouterLink>
-                </li>
-              );
-            })}
-
-            {/* Cities ride the same rail: "near me" is the other way a shopper
-                narrows a market, and giving it a second row would push the
-                shelves below the fold on a phone. */}
-            {cities.length > 0 ? (
-              <>
-                <li aria-hidden="true" className="shrink-0 self-stretch border-l border-line" />
-                {cities.map((c) => {
-                  const on = c.slug === activeCity;
-                  return (
-                    <li key={c.slug} className="shrink-0">
-                      <RouterLink
-                        to={`/city/${c.slug}`}
-                        aria-current={on ? "page" : undefined}
-                        className={cx(
-                          "inline-flex min-h-9 items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold underline-offset-4 transition-colors",
-                          on
-                            ? "border-green bg-green-soft text-green"
-                            : "border-line bg-paper-dim/70 text-ink-2 hover:border-green/45 hover:text-green",
-                        )}
-                      >
-                        {c.city}
-                        <span
-                          className={cx(
-                            "tabular text-[11px] font-bold",
-                            on ? "text-green" : "text-ink-muted",
-                          )}
-                        >
-                          {c.storeCount}
-                        </span>
-                      </RouterLink>
-                    </li>
-                  );
-                })}
-              </>
-            ) : null}
-          </ul>
-        </nav>
-      ) : null}
     </header>
   );
 }
@@ -333,22 +248,29 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
           {browse && (browse.categories.length > 0 || browse.cities.length > 0) ? (
             <nav aria-label="Browse" className="grid min-w-0 grid-cols-2 gap-6 sm:gap-10">
               {browse.categories.length > 0 ? (
-                <div>
-                  <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
-                    Categories
-                  </p>
-                  <ul className="mt-3 space-y-1.5">
-                    {browse.categories.map((c) => (
-                      <li key={c.slug}>
-                        <RouterLink
-                          to={`/category/${c.slug}`}
-                          className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
-                        >
-                          {c.name}
-                        </RouterLink>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="space-y-5">
+                  {/* One column per market section, so the footer reads the
+                      way the market is laid out — and a jobs link is never
+                      filed between "Baby & Kids" and "Beauty". */}
+                  {groupCategories(browse.categories).map(({ group, categories: members }) => (
+                    <div key={group.slug}>
+                      <p className="text-xs font-extrabold tracking-[0.14em] text-paper/55 uppercase">
+                        {group.name}
+                      </p>
+                      <ul className="mt-3 space-y-1.5">
+                        {members.map((c) => (
+                          <li key={c.slug}>
+                            <RouterLink
+                              to={`/category/${c.slug}`}
+                              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+                            >
+                              {c.name}
+                            </RouterLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
                 </div>
               ) : null}
               {browse.cities.length > 0 ? (

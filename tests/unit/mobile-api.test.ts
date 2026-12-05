@@ -19,6 +19,8 @@ const summary: PublicProductSummary = {
   name: "Ankara tote bag",
   priceMinor: 3500000,
   currency: "NGN",
+  priceType: "fixed",
+  pricePeriod: null,
   stockStatus: "in_stock",
   listingType: "goods",
   storeSlug: "mary-fashion",

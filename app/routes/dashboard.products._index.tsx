@@ -38,6 +38,7 @@ import { variantUrl } from "~/modules/products/images";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ImageIcon, PackageIcon } from "~/ui/components/icons";
 import { PriceTag } from "~/ui/components/PriceTag";
+import { availabilityLabel } from "~/modules/listings/kinds";
 import { useToast } from "~/ui/components/Toast";
 import type { ProductListItem } from "~/modules/products/service";
 import type { DashboardLoaderData } from "./dashboard";
@@ -189,7 +190,9 @@ function nextMove(product: ProductListItem): string | null {
   if (product.status === "draft")
     return "Draft — nobody can see this. Publish it when the price and photo are right.";
   if (product.stockStatus === "out_of_stock")
-    return "Sold out — buyers can still ask about a restock, or unpublish to clear the shelf.";
+    return product.listingType === "goods"
+      ? "Sold out — buyers can still ask about a restock, or unpublish to clear the shelf."
+      : `Marked ${availabilityLabel(product.listingType, false).toLowerCase()} — people can still ask about similar, or unpublish to take it down.`;
   if (product.images.length === 0)
     return "No photo yet — listings with a photo get the chats; add one in the editor.";
   return null;
@@ -300,7 +303,7 @@ export default function ProductList() {
           [
             ["all", "All"],
             ["live", "Live"],
-            ["sold_out", "Sold out"],
+            ["sold_out", "Unavailable"],
             ["draft", "Drafts"],
             ["hidden", "Hidden"],
           ] as Array<[FilterKey, string]>
@@ -325,7 +328,7 @@ export default function ProductList() {
             <Typography sx={{ fontWeight: 700 }}>Nothing in this state</Typography>
             <Typography variant="body2" color="text.secondary">
               {filter === "sold_out"
-                ? "Every live product is in stock — that is the state you want."
+                ? "Every live listing is available — that is the state you want."
                 : filter === "draft"
                   ? "No drafts waiting. Everything you have written is published."
                   : filter === "hidden"
@@ -479,6 +482,8 @@ export default function ProductList() {
                       <PriceTag
                         amountMinor={product.priceMinor}
                         currency={product.currency}
+                        priceType={product.priceType}
+                        pricePeriod={product.pricePeriod}
                         size="sm"
                       />
                       <Sparkline days={trendDays(trend[product.id])} />
@@ -518,7 +523,7 @@ export default function ProductList() {
                       slotProps={{ input: { "aria-label": `Stock for ${product.name}` } }}
                     />
                     <Typography variant="caption" color="text.secondary">
-                      {product.stockStatus === "in_stock" ? "In stock" : "Out"}
+                      {availabilityLabel(product.listingType, product.stockStatus === "in_stock")}
                     </Typography>
                   </Stack>
 

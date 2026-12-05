@@ -132,6 +132,7 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
         stockStatus: "in_stock",
         status: "published",
         listingType: "goods",
+        priceType: "fixed",
       });
 
       // An imported photo is a remote URL, not an object in our bucket. Storing

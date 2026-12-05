@@ -262,9 +262,14 @@ def cmd_rail() -> int:
         text = " ".join(re.sub(r"<[^>]+>", " ", chip).split())
         found = re.findall(r"\d+", text)
         counts.append(int(found[-1]) if found else -1)
-    shelf = re.search(r"(\d+) products? available", body)
+    # "12 products listed", "1 vehicle listed", "3 properties listed", "2 jobs
+    # listed" — the noun follows the category's kind (src/modules/listings/kinds.ts).
+    shelf = re.search(
+        r"(\d+) (?:products?|items?|vehicles?|propert(?:y|ies)|services?|jobs?|listings?) (?:listed|available)",
+        body,
+    )
     if not shelf:
-        out(False, f"the shelf on /category/{slug} reports its own count", "no 'N products available' copy")
+        out(False, f"the shelf on /category/{slug} reports its own count", "no 'N <noun> listed' copy")
         return 1
     shelf_count = int(shelf.group(1))
     if shelf_count < cap:
@@ -337,15 +342,25 @@ def cmd_rail_total() -> int:
     and hide exactly the drift this is here to catch.
     """
     body = pathlib.Path(sys.argv[2]).read_text()
-    start = body.find('<nav aria-label="Browse categories"')
-    if start < 0:
-        out(False, "the page renders a browse rail", "no nav[aria-label=Browse categories]")
-        return 1
-    nav = body[start : body.index("</nav>", start)]
-    counts = [int(n) for n in re.findall(r'href="/category/[a-z0-9-]+"[^>]*>.*?<span[^>]*>(\d+)</span>', nav, re.S)]
+    # The homepage lays the market out by section (`Browse the market`): one
+    # tile per group, each carrying its own live total as `data-count`. A tile
+    # shows at most five category chips and folds the rest into "+N more", so
+    # the chips cannot be summed — the group totals are the number to add up.
+    # Older markup (a flat `Browse categories` rail of chips) is still accepted.
+    start = body.find('<nav aria-label="Browse the market"')
+    if start >= 0:
+        nav = body[start : body.index("</nav>", start)]
+        counts = [int(n) for n in re.findall(r'data-count="(\d+)"', nav)]
+    else:
+        start = body.find('<nav aria-label="Browse categories"')
+        if start < 0:
+            out(False, "the page renders a browse rail", "no nav[aria-label=Browse the market] (or Browse categories)")
+            return 1
+        nav = body[start : body.index("</nav>", start)]
+        counts = [int(n) for n in re.findall(r'href="/category/[a-z0-9-]+"[^>]*>.*?<span[^>]*>(\d+)</span>', nav, re.S)]
     claim = re.search(r"([\d,]+) items live right now", body)
     if not counts:
-        out(False, "the browse rail reports counts", "no category chip in the rail carries one")
+        out(False, "the browse rail reports counts", "no section or category chip in the rail carries one")
         return 1
     if not claim:
         out(False, "the page states its live inventory", "no 'N items live right now' copy")
@@ -354,8 +369,8 @@ def cmd_rail_total() -> int:
     total = sum(counts)
     out(
         total == claimed,
-        f"the browse rail adds up to the advertised inventory ({counts} = {total}, the page claims {claimed})",
-        f"the rail sums to {total} but the page advertises {claimed}",
+        f"the market sections add up to the advertised inventory ({counts} = {total}, the page claims {claimed})",
+        f"the sections sum to {total} but the page advertises {claimed}",
     )
     return 0
 

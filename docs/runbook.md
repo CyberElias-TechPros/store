@@ -385,8 +385,13 @@ broke.
 The seeded corpus is `admin@store.test` (env-bootstrapped) plus three vendors
 (`vendor@example.com`, `chidi@chidielectronics.test`, `bisi@auntybisi.test`), three
 published stores (`mary-fashion`, `chidi-electronics`, `aunty-bisi-groceries`) and 33
-products (32 published, 1 draft, 2 out of stock). Two consecutive full runs of every
-suite leave it byte-identical.
+products (32 published, 1 draft, 2 out of stock). `003-market-sections.sql` adds two
+more vendors (`emeka@emekaautos.test`, `tunde@tundefixit.test`), two stores
+(`emeka-autos-homes` in Lagos, `tunde-fix-it` in Ibadan) and ten published listings
+across the non-goods kinds — vehicles, property, services and jobs — including one
+sold vehicle, one taken flat, one filled job and one ₦0 negotiable service, so every
+kind-specific label, CTA and JSON-LD shape is exercised. Two consecutive full runs of
+every suite leave it byte-identical.
 
 ## 13. Running the gates
 
@@ -420,8 +425,10 @@ carries a placeholder `database_id`.
    (0000–0004), in order. `migrations/0002_products_fts.sql` is hand-written and absent from
    `meta/`; drizzle-kit cannot model FTS5 virtual tables or triggers, so
    `npm run db:generate` must never be allowed to renumber or regenerate it.
-3. Seed **categories only** (`database/seed/001-categories.sql`). `002-storefront.sql`
-   is demo data — three fake vendors and 33 products — and must not reach production.
+3. Seed **categories only** (`database/seed/001-categories.sql` — 48 categories in six
+   groups; re-running it upserts, so new categories can ship this way).
+   `002-storefront.sql` and `003-market-sections.sql` are demo data — five fake
+   vendors and 43 listings — and must not reach production.
 4. `wrangler secret put` for `TOKEN_SIGNING_KEY` (32+ random characters),
    `GMAIL_SMTP_USER/PASS/FROM`, `TURNSTILE_SITE_KEY/SECRET_KEY`; `wrangler vars put
    SUPPORT_EMAIL` with a real inbox. Do **not** set `ADMIN_EMAIL` in production — it is

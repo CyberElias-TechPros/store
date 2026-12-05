@@ -152,7 +152,7 @@ fun ProductDetailScreen(
                         )
                         Text(product.name, style = MaterialTheme.typography.headlineSmall)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StockBadge(product.inStock)
+                            StockBadge(product.inStock, product.availabilityLabel)
                             product.category?.let { category ->
                                 Text(
                                     category.name ?: category.slug,
@@ -190,6 +190,21 @@ fun ProductDetailScreen(
                             }
                         }
 
+                        if (product.details.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                product.details.forEach { detail ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            detail.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(detail.value, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+
                         product.description?.takeIf { it.isNotBlank() }?.let { description ->
                             Text(description, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -202,7 +217,7 @@ fun ProductDetailScreen(
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
                             ) {
-                                Text("Order on WhatsApp · ${product.priceLabel}", style = MaterialTheme.typography.titleMedium)
+                                Text("${product.ctaLabel ?: "Order"} on WhatsApp · ${product.priceLabel}", style = MaterialTheme.typography.titleMedium)
                             }
                         } else {
                             OutlinedButton(
@@ -212,7 +227,7 @@ fun ProductDetailScreen(
                                 shape = RoundedCornerShape(50),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, ng.name.bizz.app.ui.theme.BizzNavy),
                             ) {
-                                Text("Ask about restock on WhatsApp", style = MaterialTheme.typography.titleMedium, color = ng.name.bizz.app.ui.theme.BizzNavy)
+                                Text("${product.ctaLabel ?: "Ask about restock"} on WhatsApp", style = MaterialTheme.typography.titleMedium, color = ng.name.bizz.app.ui.theme.BizzNavy)
                             }
                         }
                         OutlinedButton(

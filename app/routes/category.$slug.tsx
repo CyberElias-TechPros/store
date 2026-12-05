@@ -5,6 +5,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { categories } from "~/lib/db/schema";
+import { groupCategories, kindCopy, toListingKind } from "~/modules/listings/kinds";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
@@ -22,12 +23,20 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const slug = params.slug ?? "";
 
   const rows = await db
-    .select({ id: categories.id, slug: categories.slug, name: categories.name })
+    .select({
+      id: categories.id,
+      slug: categories.slug,
+      name: categories.name,
+      kind: categories.kind,
+      groupSlug: categories.groupSlug,
+      groupName: categories.groupName,
+    })
     .from(categories)
     .where(eq(categories.slug, slug))
     .limit(1);
-  const category = rows[0];
-  if (!category) throw new Response("Category not found", { status: 404, statusText: "Not Found" });
+  const row = rows[0];
+  if (!row) throw new Response("Category not found", { status: 404, statusText: "Not Found" });
+  const category = { ...row, kind: toListingKind(row.kind) };
 
   const url = new URL(request.url);
   const q = url.searchParams.get("q") ?? "";
@@ -64,10 +73,14 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     ];
   const { category, products, canonical } = loaderData;
   const origin = new URL(canonical).origin;
-  const title = `${category.name} for sale in Nigeria | ${BRAND_NAME}`;
-  const description = `Browse ${products.length} ${category.name.toLowerCase()} ${
-    products.length === 1 ? "product" : "products"
-  } from verified WhatsApp sellers on ${BRAND_NAME}. Message any seller directly on WhatsApp.`;
+  const copy = kindCopy(category.kind);
+  // "Cars for sale in Nigeria", but "Houses & Flats for Rent in Nigeria" and
+  // "Office & Professional Jobs in Nigeria" — only goods and vehicles are sold.
+  const forSale = category.kind === "goods" || category.kind === "vehicle";
+  const title = `${category.name}${forSale ? " for sale" : ""} in Nigeria | ${BRAND_NAME}`;
+  const description = `Browse ${products.length} ${
+    products.length === 1 ? copy.noun : copy.plural
+  } under ${category.name} on ${BRAND_NAME}. Every listing opens a WhatsApp chat with the person behind it — no middleman.`;
 
   return [
     ...siteMeta({ origin }),
@@ -86,8 +99,21 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   ];
 };
 
+/** The rail's sections, with the page's own section lifted to the top. */
+function sectionedRail<T extends { slug: string; name: string; groupSlug?: string | null }>(
+  categories: readonly T[],
+  ownGroupSlug: string,
+) {
+  const sections = groupCategories(categories);
+  return [
+    ...sections.filter((section) => section.group.slug === ownGroupSlug),
+    ...sections.filter((section) => section.group.slug !== ownGroupSlug),
+  ];
+}
+
 export default function CategoryPage() {
   const { category, products, cities, q, city, navigation } = useLoaderData<LoaderData>();
+  const copy = kindCopy(category.kind);
   const basePath = `/category/${category.slug}`;
   // Clicking a filter chip removes that filter (plain links — works without JS).
   const dropQueryHref = city ? `${basePath}?city=${encodeURIComponent(city)}` : basePath;
@@ -124,15 +150,15 @@ export default function CategoryPage() {
         <div className="rounded-card border border-line bg-card p-6 shadow-card sm:p-8">
           <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
             <TagIcon className="size-4" />
-            Category
+            {category.groupName}
           </p>
           <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
             {category.name}
           </h1>
           <p className="tabular mt-2 text-sm text-ink-muted">
-            {products.length} {products.length === 1 ? "product" : "products"} available
-            {city ? ` in ${city}` : ""}
-            {q ? ` matching “${q}”` : ""}
+            {`${products.length} ${products.length === 1 ? copy.noun : copy.plural} listed${
+              city ? ` in ${city}` : ""
+            }${q ? ` matching “${q}”` : ""}`}
           </p>
 
           <div className="mt-6 max-w-3xl">
@@ -172,38 +198,50 @@ export default function CategoryPage() {
               category sitemap's inner join, so the rail and the sitemap cannot
               disagree. */}
           <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
-            <p className="text-xs font-extrabold tracking-[0.14em] text-ink-muted uppercase">
-              Categories
-            </p>
-            <ul className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-              {navigation?.categories.map((c) => {
-                const on = c.slug === category.slug;
-                return (
-                  <li key={c.slug} className="shrink-0 lg:shrink">
-                    <RouterLink
-                      to={`/category/${c.slug}`}
-                      aria-current={on ? "page" : undefined}
-                      className={cx(
-                        "flex items-baseline justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold underline-offset-4 transition-colors lg:w-full",
-                        on
-                          ? "border-green bg-green-soft text-green"
-                          : "border-line bg-card text-ink-2 hover:border-green/45 hover:text-green",
-                      )}
-                    >
-                      <span className="truncate">{c.name}</span>
-                      <span
-                        className={cx(
-                          "tabular text-xs font-bold",
-                          on ? "text-green" : "text-ink-muted",
-                        )}
-                      >
-                        {c.productCount}
-                      </span>
-                    </RouterLink>
-                  </li>
-                );
-              })}
-            </ul>
+            {/* `aria-label="Browse categories"` is pinned by launch-bash §18 as
+                the proof that a category page is not a dead end. The rail is
+                grouped the way the market is, with the shopper's own section
+                first so the nearest aisles are the first ones offered. */}
+            <nav aria-label="Browse categories">
+              {sectionedRail(navigation?.categories ?? [], category.groupSlug).map(
+                ({ group, categories: members }) => (
+                  <div key={group.slug} className="mt-4 first:mt-0">
+                    <p className="text-xs font-extrabold tracking-[0.14em] text-ink-muted uppercase">
+                      {group.name}
+                    </p>
+                    <ul className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+                      {members.map((c) => {
+                        const on = c.slug === category.slug;
+                        return (
+                          <li key={c.slug} className="shrink-0 lg:shrink">
+                            <RouterLink
+                              to={`/category/${c.slug}`}
+                              aria-current={on ? "page" : undefined}
+                              className={cx(
+                                "flex items-baseline justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold underline-offset-4 transition-colors lg:w-full",
+                                on
+                                  ? "border-green bg-green-soft text-green"
+                                  : "border-line bg-card text-ink-2 hover:border-green/45 hover:text-green",
+                              )}
+                            >
+                              <span className="truncate">{c.name}</span>
+                              <span
+                                className={cx(
+                                  "tabular text-xs font-bold",
+                                  on ? "text-green" : "text-ink-muted",
+                                )}
+                              >
+                                {c.productCount}
+                              </span>
+                            </RouterLink>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ),
+              )}
+            </nav>
 
             {sellers.length > 0 ? (
               <div className="mt-6 hidden lg:block">

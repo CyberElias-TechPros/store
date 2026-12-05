@@ -181,9 +181,19 @@ export const categories = sqliteTable(
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** What a listing in this category *is* — see `~/modules/listings/kinds`. */
+    kind: text("kind", { enum: ["goods", "vehicle", "property", "service", "job"] })
+      .notNull()
+      .default("goods"),
+    /** The section it sits under in pickers and on the home page. */
+    groupSlug: text("group_slug").notNull().default("shop"),
+    groupName: text("group_name").notNull().default("Shop"),
     createdAt: createdAt(),
   },
-  (t) => [index("categories_slug_idx").on(t.slug)],
+  (t) => [
+    index("categories_slug_idx").on(t.slug),
+    index("categories_group_idx").on(t.groupSlug, t.sortOrder),
+  ],
 );
 
 export const products = sqliteTable(
@@ -205,9 +215,20 @@ export const products = sqliteTable(
     status: text("status", { enum: ["draft", "published", "hidden"] })
       .notNull()
       .default("draft"),
-    listingType: text("listing_type", { enum: ["goods", "service", "job"] })
+    /** Derived from the category's `kind` on every write; never chosen directly. */
+    listingType: text("listing_type", {
+      enum: ["goods", "vehicle", "property", "service", "job"],
+    })
       .notNull()
       .default("goods"),
+    /** fixed | from | negotiable — only a negotiable listing may have priceMinor 0. */
+    priceType: text("price_type", { enum: ["fixed", "from", "negotiable"] })
+      .notNull()
+      .default("fixed"),
+    /** NULL for a one-off price; a salary is per month, rent per year, hire per day. */
+    pricePeriod: text("price_period", { enum: ["hour", "day", "week", "month", "year"] }),
+    /** The kind's own details as a small JSON object (see `sanitizeAttributes`). */
+    attributesJson: text("attributes_json"),
     viewCount: integer("view_count").notNull().default(0),
     waClicks: integer("wa_clicks").notNull().default(0),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),

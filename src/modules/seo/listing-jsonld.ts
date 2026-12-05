@@ -1,0 +1,381 @@
+import {
+  displayAttributes,
+  kindCopy,
+  type Attributes,
+  type ListingKind,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
+
+/**
+ * schema.org markup for one listing, by kind.
+ *
+ * A handbag is a `Product`; a vacancy is a `JobPosting`; a plumber's call-out
+ * is a `Service`; a flat is a `RealEstateListing`. Marking a job up as a
+ * Product with "InStock" availability is not a harmless simplification — it is
+ * a misdescription that Google's merchant-listing review treats as spam. So
+ * the type follows the kind, and every field below is derived from a column:
+ * nothing is invented to make a rich result more likely.
+ */
+
+export type ListingJsonLdInput = {
+  kind: ListingKind;
+  name: string;
+  /** The platform's own identifier — a stable key for crawlers. */
+  id: string;
+  description: string;
+  url: string;
+  images: string[];
+  priceMinor: number;
+  currency: string;
+  priceType: PriceType;
+  pricePeriod: PricePeriod | null;
+  available: boolean;
+  attributes: Attributes;
+  categoryName: string | null;
+  publishedAt: Date | string | null;
+  store: {
+    title: string;
+    url: string;
+    city: string | null;
+    state: string | null;
+    country: string;
+  };
+  rating: { average: number | null; count: number } | null;
+  /** Goods variations, each its own `Offer`. */
+  variants?: Array<{
+    name: string;
+    sku: string;
+    image?: string | null;
+    priceMinor: number;
+    available: boolean;
+  }>;
+};
+
+type JsonLd = Record<string, unknown>;
+
+/** UN/CEFACT codes schema.org uses for a price per period. */
+const UNIT_CODES: Record<PricePeriod, string> = {
+  hour: "HUR",
+  day: "DAY",
+  week: "WEE",
+  month: "MON",
+  year: "ANN",
+};
+
+const AVAILABILITY = {
+  yes: "https://schema.org/InStock",
+  no: "https://schema.org/OutOfStock",
+} as const;
+
+function iso(date: Date | string | null | undefined): string | null {
+  if (!date) return null;
+  const value = typeof date === "string" ? new Date(date) : date;
+  return Number.isFinite(value.getTime()) ? value.toISOString() : null;
+}
+
+function priceString(priceMinor: number): string {
+  return (priceMinor / 100).toFixed(2);
+}
+
+/**
+ * The offer a listing makes. A negotiable listing without an asking price has
+ * no number to publish, so it has no `Offer` at all — an offer with a price of
+ * 0.00 would be read as "free", which it is not.
+ */
+function offer(input: ListingJsonLdInput): JsonLd | null {
+  if (!(input.priceMinor > 0)) return null;
+  const seller = { "@type": "Organization", name: input.store.title, url: input.store.url };
+  const base: JsonLd = {
+    url: input.url,
+    priceCurrency: input.currency,
+    availability: input.available ? AVAILABILITY.yes : AVAILABILITY.no,
+    seller,
+  };
+  if (input.pricePeriod) {
+    return {
+      "@type": "Offer",
+      ...base,
+      price: priceString(input.priceMinor),
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: priceString(input.priceMinor),
+        priceCurrency: input.currency,
+        unitCode: UNIT_CODES[input.pricePeriod],
+        ...(input.priceType === "from" ? { minPrice: priceString(input.priceMinor) } : {}),
+      },
+    };
+  }
+  if (input.priceType === "from") {
+    return {
+      "@type": "AggregateOffer",
+      ...base,
+      lowPrice: priceString(input.priceMinor),
+      offerCount: 1,
+    };
+  }
+  return { "@type": "Offer", ...base, price: priceString(input.priceMinor) };
+}
+
+function aggregateRating(input: ListingJsonLdInput): JsonLd {
+  const rating = input.rating;
+  if (!rating || rating.count <= 0 || rating.average === null) return {};
+  return {
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: rating.average.toFixed(1),
+      reviewCount: rating.count,
+      bestRating: 5,
+      worstRating: 1,
+    },
+  };
+}
+
+/** `additionalProperty` rows for the kind's details — the labels a buyer sees. */
+function additionalProperty(input: ListingJsonLdInput): JsonLd {
+  const rows = displayAttributes(input.kind, input.attributes);
+  if (rows.length === 0) return {};
+  return {
+    additionalProperty: rows.map((row) => ({
+      "@type": "PropertyValue",
+      name: row.label,
+      value: row.value,
+    })),
+  };
+}
+
+/**
+ * Only when the vendor said so. Every condition option other than "new" —
+ * "used_good", "foreign_used", "nigerian_used" — is a used item.
+ */
+function itemCondition(attributes: Attributes): JsonLd {
+  const condition = attributes.condition;
+  if (!condition) return {};
+  return {
+    itemCondition:
+      condition === "new" ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition",
+  };
+}
+
+function place(input: ListingJsonLdInput, locality?: string | null): JsonLd {
+  return {
+    "@type": "Place",
+    address: {
+      "@type": "PostalAddress",
+      ...(locality || input.store.city ? { addressLocality: locality || input.store.city } : {}),
+      ...(input.store.state ? { addressRegion: input.store.state } : {}),
+      addressCountry: input.store.country,
+    },
+  };
+}
+
+function productJsonLd(input: ListingJsonLdInput): JsonLd {
+  const offers = offer(input);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: input.name,
+    sku: input.id,
+    description: input.description,
+    ...(input.images.length > 0 ? { image: input.images } : {}),
+    brand: { "@type": "Brand", name: input.store.title },
+    seller: { "@type": "Store", name: input.store.title, url: input.store.url },
+    ...aggregateRating(input),
+    ...(input.categoryName ? { category: input.categoryName } : {}),
+    ...additionalProperty(input),
+    ...(offers ? { offers: { ...offers, ...itemCondition(input.attributes) } } : {}),
+    ...(input.variants && input.variants.length > 0
+      ? {
+          hasVariant: input.variants.slice(0, 200).map((variant) => ({
+            "@type": "Product",
+            name: variant.name,
+            sku: variant.sku,
+            ...(variant.image ? { image: variant.image } : {}),
+            offers: {
+              "@type": "Offer",
+              url: input.url,
+              price: priceString(variant.priceMinor),
+              priceCurrency: input.currency,
+              availability: variant.available ? AVAILABILITY.yes : AVAILABILITY.no,
+            },
+          })),
+        }
+      : {}),
+  };
+}
+
+/** A vehicle is a Product too — the same merchant markup, with the car's facts. */
+function vehicleJsonLd(input: ListingJsonLdInput): JsonLd {
+  const offers = offer(input);
+  const year = input.attributes.year;
+  return {
+    "@context": "https://schema.org",
+    "@type": ["Product", "Vehicle"],
+    name: input.name,
+    sku: input.id,
+    description: input.description,
+    ...(input.images.length > 0 ? { image: input.images } : {}),
+    seller: { "@type": "Organization", name: input.store.title, url: input.store.url },
+    ...(year ? { vehicleModelDate: year } : {}),
+    ...(input.attributes.transmission
+      ? { vehicleTransmission: input.attributes.transmission }
+      : {}),
+    ...(input.attributes.fuel ? { fuelType: input.attributes.fuel } : {}),
+    ...(input.attributes.mileage
+      ? {
+          mileageFromOdometer: {
+            "@type": "QuantitativeValue",
+            value: Number(input.attributes.mileage),
+            unitCode: "KMT",
+          },
+        }
+      : {}),
+    ...aggregateRating(input),
+    ...additionalProperty(input),
+    ...(offers ? { offers: { ...offers, ...itemCondition(input.attributes) } } : {}),
+  };
+}
+
+function propertyJsonLd(input: ListingJsonLdInput): JsonLd {
+  const offers = offer(input);
+  const posted = iso(input.publishedAt);
+  return {
+    "@context": "https://schema.org",
+    "@type": "RealEstateListing",
+    name: input.name,
+    url: input.url,
+    description: input.description,
+    ...(input.images.length > 0 ? { image: input.images } : {}),
+    ...(posted ? { datePosted: posted } : {}),
+    ...(input.attributes.area ? { contentLocation: place(input, input.attributes.area) } : {}),
+    provider: { "@type": "Organization", name: input.store.title, url: input.store.url },
+    ...additionalProperty(input),
+    ...(offers ? { offers } : {}),
+    about: {
+      "@type": "Accommodation",
+      name: input.name,
+      ...(input.attributes.bedrooms ? { numberOfBedrooms: Number(input.attributes.bedrooms) } : {}),
+      ...(input.attributes.bathrooms
+        ? { numberOfBathroomsTotal: Number(input.attributes.bathrooms) }
+        : {}),
+      ...(input.attributes.size
+        ? { floorSize: { "@type": "QuantitativeValue", name: input.attributes.size } }
+        : {}),
+    },
+  };
+}
+
+function serviceJsonLd(input: ListingJsonLdInput): JsonLd {
+  const offers = offer(input);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    name: input.name,
+    url: input.url,
+    description: input.description,
+    ...(input.images.length > 0 ? { image: input.images } : {}),
+    ...(input.categoryName ? { serviceType: input.categoryName } : {}),
+    provider: {
+      "@type": "LocalBusiness",
+      name: input.store.title,
+      url: input.store.url,
+      address: place(input).address,
+    },
+    areaServed: input.attributes.coverage
+      ? input.attributes.coverage
+      : (input.store.city ?? input.store.country),
+    ...aggregateRating(input),
+    ...additionalProperty(input),
+    ...(offers ? { offers } : {}),
+  };
+}
+
+const EMPLOYMENT_TYPES: Record<string, string> = {
+  full_time: "FULL_TIME",
+  part_time: "PART_TIME",
+  contract: "CONTRACTOR",
+  gig: "TEMPORARY",
+  internship: "INTERN",
+  volunteer: "VOLUNTEER",
+};
+
+const SALARY_UNITS: Record<PricePeriod, string> = {
+  hour: "HOUR",
+  day: "DAY",
+  week: "WEEK",
+  month: "MONTH",
+  year: "YEAR",
+};
+
+function jobJsonLd(input: ListingJsonLdInput): JsonLd {
+  const posted = iso(input.publishedAt);
+  const deadline = input.attributes.deadline;
+  const employment = input.attributes.employment_type;
+  const remote = input.attributes.work_mode === "remote";
+  return {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    title: input.name,
+    description: input.description,
+    url: input.url,
+    identifier: { "@type": "PropertyValue", name: input.store.title, value: input.id },
+    ...(posted ? { datePosted: posted } : {}),
+    ...(deadline ? { validThrough: `${deadline}T23:59:59` } : {}),
+    hiringOrganization: {
+      "@type": "Organization",
+      name: input.store.title,
+      sameAs: input.store.url,
+    },
+    jobLocation: place(input, input.attributes.location),
+    ...(remote ? { jobLocationType: "TELECOMMUTE" } : {}),
+    ...(employment && EMPLOYMENT_TYPES[employment]
+      ? { employmentType: EMPLOYMENT_TYPES[employment] }
+      : {}),
+    ...(input.priceMinor > 0
+      ? {
+          baseSalary: {
+            "@type": "MonetaryAmount",
+            currency: input.currency,
+            value: {
+              "@type": "QuantitativeValue",
+              ...(input.priceType === "from"
+                ? { minValue: input.priceMinor / 100 }
+                : { value: input.priceMinor / 100 }),
+              unitText: SALARY_UNITS[input.pricePeriod ?? "month"],
+            },
+          },
+        }
+      : {}),
+    // Google requires the posting to be removed or expired once filled; the
+    // honest signal while the row is still public is the date the vendor set.
+    ...(input.available ? {} : { validThrough: posted ?? new Date(0).toISOString() }),
+  };
+}
+
+export function listingJsonLd(input: ListingJsonLdInput): JsonLd {
+  switch (input.kind) {
+    case "vehicle":
+      return vehicleJsonLd(input);
+    case "property":
+      return propertyJsonLd(input);
+    case "service":
+      return serviceJsonLd(input);
+    case "job":
+      return jobJsonLd(input);
+    default:
+      return productJsonLd(input);
+  }
+}
+
+/** Meta description fallback when the vendor wrote none — the kind's own sentence. */
+export function listingMetaDescription(input: {
+  kind: ListingKind;
+  name: string;
+  priceLabel: string;
+  storeTitle: string;
+  city: string | null;
+}): string {
+  const copy = kindCopy(input.kind);
+  const where = input.city ? ` in ${input.city}` : "";
+  return `${input.name} — ${input.priceLabel}, from ${input.storeTitle}${where}. ${copy.cta}.`;
+}

@@ -9,6 +9,7 @@ import {
   CircularProgress,
   FormControlLabel,
   Grid,
+  ListSubheader,
   MenuItem,
   Stack,
   TextField,
@@ -19,8 +20,8 @@ import { Link as RouterLink, redirect, useLoaderData, useNavigate } from "react-
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { categories } from "~/lib/db/schema";
-import { asc } from "drizzle-orm";
+import { listCategoryOptions } from "~/modules/categories/service";
+import { groupCategories } from "~/modules/listings/kinds";
 import { COUNTRIES } from "~/lib/location/countries";
 import { toWhatsAppE164 } from "~/lib/location/phone";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
@@ -71,10 +72,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (stores.length > 0) return redirect("/dashboard");
   // Suggestions, not a whitelist: a vendor in a city nobody sells in yet has to
   // be able to type it, and that city page is created by their store existing.
-  const categoryRows = await db
-    .select({ id: categories.id, slug: categories.slug, name: categories.name })
-    .from(categories)
-    .orderBy(asc(categories.sortOrder));
+  const categoryRows = await listCategoryOptions(db);
   return {
     userId: user.id,
     cities: (await listCities(db)).map((c) => c.city),
@@ -85,7 +83,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
 type ApiBody<T> =
   { success: true; data: T } | { success: false; error: { code: string; message: string } };
 
-type Category = { id: string; slug: string; name: string };
+type Category = {
+  id: string;
+  slug: string;
+  name: string;
+  kind?: string | null;
+  groupSlug?: string | null;
+  groupName?: string | null;
+};
 
 const STEPS = [
   { label: "Your business", hint: "the name buyers see in every chat" },
@@ -108,6 +113,7 @@ export default function Onboarding() {
 
   const [step, setStep] = useState(0);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const groupedCategories = useMemo(() => groupCategories(categories), [categories]);
 
   const [businessName, setBusinessName] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -335,19 +341,19 @@ export default function Onboarding() {
                     helperText="This is the name buyers see in the chat message, and the one on your shop card. You can change it later; the link follows you."
                   />
                   <TextField
-                    label="What do you sell?"
+                    label="What do you sell or offer?"
                     required
                     fullWidth
                     select
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
-                    helperText="One category now — it decides which shelf your items appear on."
+                    helperText="Goods, a vehicle, property, a service or a job — one category now; every listing picks its own."
                     slotProps={{
                       select: {
                         MenuProps: {
                           slotProps: {
                             paper: {
-                              style: { maxHeight: 280 },
+                              style: { maxHeight: 320 },
                             },
                           },
                         },
@@ -357,11 +363,23 @@ export default function Onboarding() {
                     <MenuItem value="">
                       <em>Select a category</em>
                     </MenuItem>
-                    {categories.map((c) => (
-                      <MenuItem key={c.id} value={c.id}>
-                        {c.name}
-                      </MenuItem>
-                    ))}
+                    {groupedCategories.flatMap(({ group, categories: members }) => [
+                      <ListSubheader
+                        key={`group-${group.slug}`}
+                        sx={{
+                          fontWeight: 800,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        {group.name}
+                      </ListSubheader>,
+                      ...members.map((c) => (
+                        <MenuItem key={c.id} value={c.id}>
+                          {c.name}
+                        </MenuItem>
+                      )),
+                    ])}
                   </TextField>
                   <Box sx={{ textAlign: "right" }}>
                     <Button

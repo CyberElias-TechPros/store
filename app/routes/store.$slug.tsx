@@ -9,7 +9,7 @@ import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatLocation } from "~/lib/location/countries";
-import { formatMoney } from "~/lib/domain/money";
+import { formatListingPrice } from "~/modules/listings/kinds";
 import {
   buildRestockMessage,
   buildStatusText,
@@ -70,11 +70,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const chatLinks = await Promise.all(
     products.map(async (product) => {
       const productUrl = `${origin}/product/${product.slug}`;
-      const priceLabel = formatMoney(product.priceMinor, product.currency);
+      const priceLabel = formatListingPrice(product);
+      const kind = product.listingType;
       const message =
         product.stockStatus === "in_stock"
-          ? buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl })
-          : buildRestockMessage({ productName: product.name, productUrl });
+          ? buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl, kind })
+          : buildRestockMessage({ productName: product.name, productUrl, kind });
       const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
       return {
         id: product.id,
@@ -377,12 +378,7 @@ export default function StorePage() {
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {products.map((product) => (
-              <ChatCard
-                key={product.id}
-                product={product}
-                waHref={chatHref.get(product.id)}
-                restockLabel="Ask about restock"
-              />
+              <ChatCard key={product.id} product={product} waHref={chatHref.get(product.id)} />
             ))}
           </div>
         )}

@@ -12,6 +12,7 @@ import {
 import { effectiveSort, searchProducts } from "~/modules/search/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
 import { listCategoriesWithCounts } from "~/modules/storefront/service";
+import { groupBySlug, groupCategories } from "~/modules/listings/kinds";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
@@ -63,6 +64,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     filters: {
       q: filters.q,
       category: filters.category,
+      group: filters.group,
       city: filters.city,
       inStockOnly: filters.inStockOnly,
       minPriceMinor: filters.minPriceMinor,
@@ -91,15 +93,17 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   // that string would describe a page the shopper is not looking at.
   const title = results.hasQuery
     ? `${filters.q} — ${results.total} ${results.total === 1 ? "result" : "results"} | ${BRAND_NAME}`
-    : `Browse products | ${BRAND_NAME}`;
+    : filters.group
+      ? `Browse ${groupBySlug(filters.group).name} | ${BRAND_NAME}`
+      : `Browse the market | ${BRAND_NAME}`;
 
   return [
     { title },
     {
       name: "description",
       content: results.hasQuery
-        ? `${results.total} ${results.total === 1 ? "product" : "products"} matching “${filters.q}” from WhatsApp sellers across Nigeria.`
-        : `Search products from verified WhatsApp sellers across Nigeria by category, city, price and availability.`,
+        ? `${results.total} ${results.total === 1 ? "listing" : "listings"} matching “${filters.q}” from WhatsApp sellers across Nigeria.`
+        : `Search products, vehicles, property, services and jobs from WhatsApp sellers across Nigeria by category, city, price and availability.`,
     },
     robots,
   ];
@@ -111,6 +115,7 @@ export default function SearchPage() {
   const linkParams: SearchLinkParams = {
     q: filters.q || null,
     category: filters.category,
+    group: filters.group,
     city: filters.city,
     inStockOnly: filters.inStockOnly,
     minPriceMinor: filters.minPriceMinor,
@@ -123,6 +128,13 @@ export default function SearchPage() {
     filters.q
       ? { key: "q", label: `“${filters.q}” ✕`, href: without({ q: null, sort: null }) }
       : null,
+    filters.group
+      ? {
+          key: "group",
+          label: `${groupBySlug(filters.group).name} ✕`,
+          href: without({ group: null }),
+        }
+      : null,
     filters.category
       ? {
           key: "category",
@@ -134,7 +146,7 @@ export default function SearchPage() {
       ? { key: "city", label: `${filters.city} ✕`, href: without({ city: null }) }
       : null,
     filters.inStockOnly
-      ? { key: "stock", label: "In stock ✕", href: without({ inStockOnly: false }) }
+      ? { key: "stock", label: "Available ✕", href: without({ inStockOnly: false }) }
       : null,
     filters.minPriceMinor != null
       ? {
@@ -208,12 +220,13 @@ export default function SearchPage() {
                   type="search"
                   name="q"
                   defaultValue={filters.q}
-                  placeholder="Search handbags, phones, shoes…"
+                  placeholder="Search handbags, phones, cars, flats, plumbers, jobs…"
                   aria-label="Search products"
                   className={cx(field, "w-full pl-10")}
                 />
               </div>
 
+              {filters.group ? <input type="hidden" name="group" value={filters.group} /> : null}
               <div className="relative">
                 <select
                   name="category"
@@ -221,11 +234,24 @@ export default function SearchPage() {
                   aria-label="Category"
                   className={cx(selectField, "w-full")}
                 >
-                  <option value="">All categories</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.slug}>
-                      {category.name} ({category.productCount})
-                    </option>
+                  <option value="">
+                    {filters.group ? `All of ${groupBySlug(filters.group).name}` : "All categories"}
+                  </option>
+                  {/* Grouped the way the market is: Shop, Vehicles, Property,
+                      Services, Digital, Jobs — a plain <optgroup>, so the
+                      picker works before JavaScript and in every browser. */}
+                  {groupCategories(
+                    filters.group
+                      ? categories.filter((c) => c.groupSlug === filters.group)
+                      : categories,
+                  ).map(({ group, categories: members }) => (
+                    <optgroup key={group.slug} label={group.name}>
+                      {members.map((category) => (
+                        <option key={category.id} value={category.slug}>
+                          {category.name} ({category.productCount})
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
                 <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
@@ -272,7 +298,7 @@ export default function SearchPage() {
                   defaultChecked={filters.inStockOnly}
                   className="size-4 accent-green-deep"
                 />
-                In stock only
+                Available only
               </label>
 
               <div className="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
@@ -323,10 +349,14 @@ export default function SearchPage() {
           {/* ── Results ──────────────────────────────────────── */}
           <div className="min-w-0">
             <h1 className="font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
-              {results.hasQuery ? `Results for “${filters.q}”` : "Browse products"}
+              {results.hasQuery
+                ? `Results for “${filters.q}”`
+                : filters.group
+                  ? groupBySlug(filters.group).name
+                  : "Browse the market"}
             </h1>
             <p className="tabular mt-2 text-sm text-ink-muted">
-              {results.total} {results.total === 1 ? "product" : "products"}
+              {results.total} {results.total === 1 ? "listing" : "listings"}
               {filters.city ? ` in ${filters.city}` : ""}
               {filters.inStockOnly ? " in stock" : ""}
               {" · "}
@@ -373,7 +403,7 @@ export default function SearchPage() {
                   description={
                     activeChips.length > 0
                       ? "Try removing a filter, or search for something broader."
-                      : "No products have been published yet. Check back soon."
+                      : "Nothing has been published yet. Check back soon."
                   }
                   icon={<SearchIcon className="size-7" />}
                   action={
