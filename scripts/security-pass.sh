@@ -78,7 +78,12 @@ SID_B=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type:
 NOASSENT=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"No Assent\",\"slug\":\"no-assent-$TS\",\"whatsappE164\":\"+234801234000\"}")
 check "store creation without clickwrap assent is refused" "VALIDATION_ERROR" "$(printf '%s' "$NOASSENT" | jqv "['error']['code']")"
 
-PID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"name\":\"Sec A Widget $TS\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
+# The description is not decoration: publishing above 40 characters is a hard
+# gate (DESCRIPTION_REQUIRED), so a fixture that omits it gets no product back
+# and every later check that needs a product id silently reads "None". It is
+# spelled out in full rather than generated so a failure points here.
+SEC_DESC="A plain widget used by the security pass to exercise product routes."
+PID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"name\":\"Sec A Widget $TS\",\"description\":\"$SEC_DESC\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 SLUG_A=$(curl -s -b "$JAR_A" "$AUTH_BASE/api/v1/products/$PID_A" | jqv "['data']['product']['slug']")
 [[ "$SID_A" != "None" && "$SID_B" != "None" && "$PID_A" != "None" ]] && check "fixtures created" ok ok || check "fixtures created" ok "A=$SID_A B=$SID_B P=$PID_A"
 
