@@ -4,7 +4,9 @@
     "target": {
       "namespace": "android_app",
       "package_name": "ng.name.bizz",
-      "sha256_cert_fingerprints": ["REPLACE_WITH_YOUR_RELEASE_KEYSTORE_SHA256_FINGERPRINT"]
+      "sha256_cert_fingerprints": [
+        "7F:47:08:EB:47:AC:05:27:0A:EC:58:0A:B2:79:C6:99:FD:95:F7:94:B4:C5:89:97:F9:8F:6D:07:10:7E:C1:6A"
+      ]
     }
   }
 ]
