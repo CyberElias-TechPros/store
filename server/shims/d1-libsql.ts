@@ -15,23 +15,16 @@
  * in the application uses `db.transaction()` (drizzle's D1 session has none),
  * so a remote libSQL connection needs no transaction support beyond `batch`.
  *
- * Seeds: the category taxonomy (`database/seed/001-categories.sql`) and the
- * canonical places (`004-locations.sql`) are reference data the app cannot run
- * without, and both files are upserts written to be re-run. They are tracked
- * in a `d1_seeds` table by *content hash*, not by name: a seed is applied when
- * its text differs from what the database last saw, and skipped while it is
- * the same. So a deploy that renames a category or adds a city rolls that out
- * on its first connect, with no one holding the Turso credentials — which is
- * how production actually gets updated, since the repository has no
- * `TURSO_*` secrets. The demo storefront stays a local-only seed — production
- * should start empty.
+ * Seed: the launch categories (`database/seed/001-categories.sql`, `INSERT OR
+ * IGNORE`) and the canonical places (`004-locations.sql`, upserts) — both
+ * reference data, both no-ops on a second run. The demo storefront stays a
+ * local-only seed — production should start empty.
  *
  * Cost note: every statement is an HTTPS round trip to Turso's edge, so the
  * queries that already batch their work (`getVendorTotals`, `getMarketplaceStats`)
  * stay fast; the N+1 patterns the D1 version tolerated should not be added.
  */
 
-import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import type { Client, InValue, ResultSet, Row } from "@libsql/client";
 
@@ -69,16 +62,19 @@ const MIGRATIONS = import.meta.glob("../../migrations/*.sql", {
   eager: true,
 }) as Record<string, string>;
 
-/**
- * The reference-data seeds, in the order they must run: the category taxonomy,
- * then countries, states, Nigerian places and aliases (which ends with the
- * store backfill). Both are idempotent upserts — see each file's header.
- * `002-storefront.sql` (the demo shop) and `003-*` are deliberately not here.
- */
-const SEEDS = import.meta.glob(
-  ["../../database/seed/001-categories.sql", "../../database/seed/004-locations.sql"],
-  { query: "?raw", import: "default", eager: true },
-) as Record<string, string>;
+const CATEGORY_SEEDS = import.meta.glob("../../database/seed/001-categories.sql", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+/** Countries, states, Nigerian places and aliases — reference data every
+ *  deployment needs before the first vendor picks a city. Idempotent upserts. */
+const LOCATION_SEEDS = import.meta.glob("../../database/seed/004-locations.sql", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
 
 /**
  * D1 accepts booleans and ArrayBuffers; libSQL wants numbers and Uint8Array.
@@ -235,52 +231,20 @@ async function migrate(client: Client): Promise<void> {
   }
 }
 
-/** What `d1_seeds` records for a seed file: enough of a SHA-256 to notice any edit. */
-export function seedHash(sql: string): string {
-  return createHash("sha256").update(sql).digest("hex").slice(0, 16);
+/** Seed the launch categories into an empty table. Idempotent (INSERT OR IGNORE). */
+async function seedCategories(client: Client): Promise<void> {
+  const countRows = await client.execute("SELECT count(*) FROM categories");
+  if (Number(countRows.rows[0]?.[0] ?? 0) > 0) return;
+  for (const [, sql] of sortedEntries(CATEGORY_SEEDS)) await client.executeMultiple(sql);
+  console.log("[db] seeded launch categories");
 }
 
-/**
- * Apply every seed whose content the database has not seen yet.
- *
- * Before this table existed the shim seeded only into *empty* tables, so a
- * database that already had the launch categories never received a later
- * version of the file — production ran the listing-kinds migration and ended
- * up with "Vehicles" and "Property" groups that had no categories in them.
- * Tracking the hash instead means an edited seed ships with the next deploy
- * and an unchanged one costs one SELECT. A database from before the table
- * re-runs both seeds once; they are upserts, so that is a no-op for every row
- * that already matches.
- *
- * Two instances cold-starting together may both apply a seed: same upserts,
- * same end state, and the bookkeeping row is itself an upsert.
- */
-async function seed(client: Client): Promise<void> {
-  await client.executeMultiple(
-    "CREATE TABLE IF NOT EXISTS d1_seeds (" +
-      "name TEXT PRIMARY KEY, " +
-      "hash TEXT NOT NULL, " +
-      "applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)",
-  );
-  const applied = new Map(
-    (await client.execute("SELECT name, hash FROM d1_seeds")).rows.map((row) => [
-      String(row[0]),
-      String(row[1]),
-    ]),
-  );
-  for (const [file, sql] of sortedEntries(SEEDS)) {
-    const name = basename(file);
-    const hash = seedHash(sql);
-    if (applied.get(name) === hash) continue;
-    await client.executeMultiple(sql);
-    await client.execute({
-      sql:
-        "INSERT INTO d1_seeds (name, hash, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) " +
-        "ON CONFLICT(name) DO UPDATE SET hash = excluded.hash, applied_at = excluded.applied_at",
-      args: [name, hash],
-    });
-    console.log(`[db] seeded ${name} (${hash})`);
-  }
+/** Seed the canonical places into an empty `countries` table. */
+async function seedLocations(client: Client): Promise<void> {
+  const countRows = await client.execute("SELECT count(*) FROM countries");
+  if (Number(countRows.rows[0]?.[0] ?? 0) > 0) return;
+  for (const [, sql] of sortedEntries(LOCATION_SEEDS)) await client.executeMultiple(sql);
+  console.log("[db] seeded locations");
 }
 
 /**
@@ -295,7 +259,8 @@ export async function openTursoDatabase(
   const { createClient } = await import("@libsql/client");
   const client = createClient({ url, authToken, intMode: "number" });
   await migrate(client);
-  await seed(client);
+  await seedCategories(client);
+  await seedLocations(client);
   console.log(`[db] Turso/libSQL backend at ${url}`);
   return new LibsqlD1Database(client);
 }

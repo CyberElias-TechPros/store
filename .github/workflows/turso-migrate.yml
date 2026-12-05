@@ -6,8 +6,6 @@ on:
     branches: [main]
     paths:
       - "migrations/**"
-      - "database/seed/001-categories.sql"
-      - "database/seed/004-locations.sql"
 
 jobs:
   migrate:
@@ -46,15 +44,6 @@ jobs:
           # visible to anyone with read access to the repository.
           echo "TURSO_DATABASE_URL is set"
       - run: npm run db:migrate:turso
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-      # The reference data (categories, places + store backfill). Both files
-      # are upserts and the server applies them itself on the next cold start
-      # when their content changed, so this step is belt and braces: it makes
-      # the rollout happen now, in a log you can read, instead of on the first
-      # request after the deploy.
-      - run: npm run db:seed:turso
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
