@@ -98,6 +98,13 @@ export const LIMITS = {
    * a security boundary — the same stance as `magicLinkPerIp`).
    */
   mobileAuthPerIp: { limit: 30, windowMs: 10 * 60 * 1000 },
+  /**
+   * Per user: FCM token registration. The app registers on every cold start
+   * and on every token rotation, so the normal rate is a handful a day — this
+   * exists so a buggy client loop or a stolen session cannot turn the table
+   * into a write amplifier.
+   */
+  fcmRegisterPerUser: { limit: 20, windowMs: 10 * 60 * 1000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

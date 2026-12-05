@@ -655,6 +655,50 @@ export const paymentTransactions = sqliteTable(
   (t) => [index("idx_payment_tx_user").on(t.userId)],
 );
 
+/**
+ * Firebase Cloud Messaging registration tokens.
+ *
+ * One row per (token, user). A device token is unique per *install*, not per
+ * person: signing out and back in on the same phone reuses it, and a vendor
+ * with a phone and a tablet has two. Hence the composite uniqueness below
+ * rather than a token primary key — two users must never be able to shadow
+ * each other's device, and one user must not accumulate duplicates of the
+ * same device every time the app starts.
+ *
+ * Deliberately no `last_seen` timestamp on every launch: that would turn app
+ * starts into writes. `created_at` is enough until a sender needs activity.
+ */
+export const fcmTokens = sqliteTable(
+  "fcm_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The registration token from FirebaseMessaging.getInstance().token. */
+    token: text("token").notNull(),
+    /**
+     * FCM tokens are long (150–200 chars) and opaque; the column is capped at
+     * 512 so a hostile body cannot be used to fill the table with essays.
+     */
+    createdAt: createdAt(),
+  },
+  (t) => [
+    /*
+     * A registration token identifies one install and Firebase guarantees it is
+     * globally unique, so this is the natural key — and the conflict target the
+     * register route upserts on. It is what lets a token be *re-homed* when a
+     * phone signs out of one shop and into another; scoping uniqueness to
+     * (user_id, token) instead would let the old owner keep the device.
+     */
+    uniqueIndex("idx_fcm_tokens_token").on(t.token),
+    // The sender looks tokens up by user when an enquiry arrives.
+    index("idx_fcm_tokens_user").on(t.userId),
+  ],
+);
+
+export type FcmToken = typeof fcmTokens.$inferSelect;
+
 export type User = typeof users.$inferSelect;
 export type Merchant = typeof merchants.$inferSelect;
 export type Store = typeof stores.$inferSelect;

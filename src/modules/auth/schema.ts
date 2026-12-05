@@ -17,3 +17,12 @@ export const verifyMagicLinkSchema = z.object({
 export const firebaseExchangeSchema = z.object({
   idToken: z.string().min(20).max(8192),
 });
+
+/**
+ * An FCM registration token. Firebase's are 150–200 characters of URL-safe
+ * base64, but the bound is what matters: it stops a hostile body from being
+ * used to fill `fcm_tokens` with megabytes per row.
+ */
+export const fcmRegisterSchema = z.object({
+  token: z.string().trim().min(20).max(512),
+});

@@ -40,6 +40,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import {
+  fcmTokens,
   merchants,
   magicLinks,
   productImages,
@@ -210,6 +211,14 @@ export async function deleteVendorAccount(opts: {
     statements.push(db.delete(merchants).where(inArray(merchants.id, merchantIds)));
   }
   statements.push(db.delete(userSessions).where(eq(userSessions.userId, userId)));
+  /*
+   * Push tokens have to go explicitly. The `users` row is anonymised below, not
+   * deleted, so the `ON DELETE CASCADE` on `fcm_tokens` never fires — and a
+   * vendor who closed their shop would keep getting notifications for it on
+   * their phone until they uninstalled. This is also the data-deletion promise
+   * made in the privacy policy: no device stays registered to a closed account.
+   */
+  statements.push(db.delete(fcmTokens).where(eq(fcmTokens.userId, userId)));
   // Magic links are keyed by email, and the email is about to stop existing.
   // A live link left behind would still mint a session for an anonymised row.
   statements.push(db.delete(magicLinks).where(eq(magicLinks.email, email)));
