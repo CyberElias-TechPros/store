@@ -1,6 +1,7 @@
 name: Probe production
 
-# Temporary: curl bizz.name.ng from a runner and print status codes + bodies.
+# Temporary: curl bizz.name.ng from a runner and surface status + body as
+# annotations (job logs are not reachable from the sandbox).
 on:
   workflow_dispatch:
   push:
@@ -13,8 +14,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: |
-          for p in /healthz /api/v1/categories /; do
-            echo "== $p"
-            curl -sS -m 90 -o /tmp/body -w 'http=%{http_code} time=%{time_total}s\n' "https://bizz.name.ng$p" || true
-            head -c 1500 /tmp/body; echo
+          for p in /healthz /api/v1/categories /api/v1/locations/cities/search?q=lekki; do
+            meta=$(curl -sS -m 120 -o /tmp/body -w 'http=%{http_code} time=%{time_total}s' "https://bizz.name.ng$p" 2>&1 || true)
+            body=$(head -c 900 /tmp/body 2>/dev/null | tr '\n\r' '  ' | tr -s ' ')
+            echo "::notice title=$p::$meta :: $body"
           done
