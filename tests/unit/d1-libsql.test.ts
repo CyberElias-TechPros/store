@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type Client } from "@libsql/client";
 import { LibsqlD1Database, openTursoDatabase } from "../../server/shims/d1-libsql";
@@ -111,5 +114,65 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
       .prepare("SELECT count(*) AS n FROM d1_migrations")
       .first<{ n: number }>();
     expect(applied?.n).toBeGreaterThanOrEqual(5);
+  });
+
+  it("re-applies a seed when its content changes and leaves the data alone when it does not", async () => {
+    // A file-backed database, so a second open sees what the first recorded —
+    // which is the production situation: one Turso database, many cold starts.
+    const dir = mkdtempSync(join(tmpdir(), "d1-libsql-"));
+    const url = `file:${join(dir, "store.db")}`;
+    try {
+      const first = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const seeds = await first
+        .prepare("SELECT name, length(hash) AS len FROM d1_seeds ORDER BY name")
+        .all<{ name: string; len: number }>();
+      expect(seeds.results).toEqual([
+        { name: "001-categories.sql", len: 16 },
+        { name: "004-locations.sql", len: 16 },
+      ]);
+
+      // The database last saw an older taxonomy (the hash differs): the seed
+      // runs again and the upsert restores the current name without touching
+      // the id — so nothing pointing at the category moves.
+      await first
+        .prepare("UPDATE categories SET name = 'Old Fashion' WHERE slug = 'fashion'")
+        .run();
+      await first
+        .prepare("UPDATE d1_seeds SET hash = 'stale' WHERE name = '001-categories.sql'")
+        .run();
+      const second = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const restored = await second
+        .prepare("SELECT id, name FROM categories WHERE slug = 'fashion'")
+        .first<{ id: string; name: string }>();
+      expect(restored).toEqual({
+        id: "0199b000000000000000000000000001",
+        name: "Fashion & Clothing",
+      });
+
+      // Same content as last time: the seed is skipped, so an edit made in
+      // the database since (an operator's rename, say) survives the restart.
+      await second
+        .prepare("UPDATE categories SET name = 'Fashion (edited)' WHERE slug = 'fashion'")
+        .run();
+      const third = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const kept = await third
+        .prepare("SELECT name FROM categories WHERE slug = 'fashion'")
+        .first<{ name: string }>();
+      expect(kept?.name).toBe("Fashion (edited)");
+
+      // A database from before `d1_seeds` existed (categories present, no
+      // bookkeeping) gets the current seeds once — the case production was in.
+      await third.prepare("DROP TABLE d1_seeds").run();
+      await third.prepare("DELETE FROM categories WHERE kind <> 'goods'").run();
+      const fourth = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const counts = await fourth
+        .prepare(
+          "SELECT (SELECT count(*) FROM categories) AS categories, (SELECT count(*) FROM d1_seeds) AS seeds",
+        )
+        .first<{ categories: number; seeds: number }>();
+      expect(counts).toEqual({ categories: 48, seeds: 2 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
