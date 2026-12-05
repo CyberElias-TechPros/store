@@ -530,6 +530,14 @@ database behind the D1 shim. Checklist, in order:
    that bookkeeping. The `Turso DB Migrate` workflow does the same on demand
    (Actions → Run workflow) once `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` exist
    as repository secrets — until then it fails on its first step, by design.
+   A seed that fails to apply is logged (`[db] seed … failed; serving without
+   it`) and skipped, never fatal: the site keeps serving what the database has.
+   Production's `categories` predate this repository: ids `…06`–`…09` hold
+   `arts-crafts-gifts`, `sports-fitness`, `books-educational` and
+   `office-supplies`, four Shop categories the seed does not know and leaves
+   alone (the seed's own rows that wanted those ids live under random ids
+   there). Merge or retire them by hand if the taxonomy should match the seed
+   exactly — re-point their products first (`UPDATE products SET category_id`).
 2. **Redeploy.** Env vars apply to the *next* build: Vercel → Deployments →
    ⋯ → Redeploy (or push a commit). Every env change ends with a redeploy.
 3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`

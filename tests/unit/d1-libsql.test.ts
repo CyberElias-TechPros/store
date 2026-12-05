@@ -175,4 +175,112 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("seeds a database whose categories came from an older taxonomy (production's shape)", async () => {
+    // bizz.name.ng was seeded before this repository's history begins: the
+    // same fixed id block, but …06–…09 belong to other slugs. The first
+    // content-tracked seed tried to INSERT digital-services under …06, hit the
+    // primary key, and every request 500'd. This is that database.
+    const dir = mkdtempSync(join(tmpdir(), "d1-libsql-"));
+    const url = `file:${join(dir, "store.db")}`;
+    try {
+      const raw = createClient({ url, intMode: "number" });
+      // Schema only, then the legacy rows, as if the old deployment had run.
+      const schemaOnly = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      await schemaOnly.prepare("DELETE FROM d1_seeds").run();
+      await schemaOnly.prepare("DELETE FROM categories").run();
+      const legacy: [string, string, string][] = [
+        ["01", "fashion", "Fashion & Clothing"],
+        ["02", "electronics", "Electronics"],
+        ["03", "beauty", "Beauty & Personal Care"],
+        ["04", "furniture-home", "Furniture & Home"],
+        ["05", "food-groceries", "Food & Groceries"],
+        ["06", "arts-crafts-gifts", "Arts, Crafts & Gifts"],
+        ["07", "sports-fitness", "Sports & Fitness"],
+        ["08", "books-educational", "Books & Educational"],
+        ["09", "office-supplies", "Office Supplies"],
+        ["0a", "general-retail", "General Retail"],
+      ];
+      for (const [suffix, slug, name] of legacy) {
+        await raw.execute({
+          sql: "INSERT INTO categories (id, slug, name, sort_order, created_at) VALUES (?, ?, ?, ?, 1)",
+          args: [
+            `0199b0000000000000000000000000${suffix}`,
+            slug,
+            name,
+            Number.parseInt(suffix, 16),
+          ],
+        });
+      }
+      raw.close();
+
+      const opened = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const rows = await opened
+        .prepare("SELECT id, slug, name, kind, group_slug FROM categories ORDER BY slug")
+        .all<{ id: string; slug: string; name: string; kind: string; group_slug: string }>();
+      const bySlug = new Map(rows.results.map((row) => [row.slug, row]));
+
+      // 48 from the seed plus the four legacy slugs the seed does not know.
+      expect(rows.results).toHaveLength(52);
+      // Matched by slug: renamed and re-homed in place, id untouched.
+      expect(bySlug.get("electronics")).toMatchObject({
+        id: "0199b000000000000000000000000002",
+        name: "Electronics & Gadgets",
+      });
+      // The four whose fixed id was taken: inserted under a fresh id, not lost.
+      for (const slug of [
+        "digital-services",
+        "artisan-services",
+        "creative-media",
+        "professional-gigs",
+      ]) {
+        const row = bySlug.get(slug);
+        expect(row?.id).toMatch(/^[0-9a-f]{32}$/);
+        expect(row?.id.startsWith("0199b")).toBe(false);
+      }
+      expect(bySlug.get("professional-gigs")).toMatchObject({ kind: "job", group_slug: "jobs" });
+      // The legacy rows that held those ids: exactly as they were.
+      expect(bySlug.get("sports-fitness")).toMatchObject({
+        id: "0199b000000000000000000000000007",
+        name: "Sports & Fitness",
+        kind: "goods",
+        group_slug: "shop",
+      });
+      // And the run was recorded, so the next cold start skips it.
+      const seeds = await opened
+        .prepare("SELECT count(*) AS n FROM d1_seeds")
+        .first<{ n: number }>();
+      expect(seeds?.n).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps serving when a seed fails, and leaves it unrecorded so the next start retries", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "d1-libsql-"));
+    const url = `file:${join(dir, "store.db")}`;
+    try {
+      const first = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      // Pretend the categories seed changed and the new version cannot apply.
+      await first
+        .prepare("UPDATE d1_seeds SET hash = 'stale' WHERE name = '001-categories.sql'")
+        .run();
+      await first
+        .prepare(
+          "CREATE TRIGGER categories_refuse BEFORE UPDATE ON categories BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        .run();
+
+      // Opens — no rejection — and the database is still usable.
+      const second = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const n = await second.prepare("SELECT count(*) AS n FROM categories").first<{ n: number }>();
+      expect(n?.n).toBe(48);
+      const recorded = await second
+        .prepare("SELECT hash FROM d1_seeds WHERE name = '001-categories.sql'")
+        .first<{ hash: string }>();
+      expect(recorded?.hash).toBe("stale");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

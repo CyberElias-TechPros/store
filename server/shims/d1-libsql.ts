@@ -254,6 +254,13 @@ export function seedHash(sql: string): string {
  *
  * Two instances cold-starting together may both apply a seed: same upserts,
  * same end state, and the bookkeeping row is itself an upsert.
+ *
+ * A seed that fails is logged and *skipped*, never thrown: reference data is
+ * nice to have current, but the site must keep serving with what the database
+ * already holds. (The first version threw, `previewEnv()` memoised the
+ * rejection, and production returned 500 on every route for five minutes.)
+ * The hash is only recorded on success, so the next cold start tries again —
+ * and the error is in the runtime log each time until it is fixed.
  */
 async function seed(client: Client): Promise<void> {
   await client.executeMultiple(
@@ -272,14 +279,18 @@ async function seed(client: Client): Promise<void> {
     const name = basename(file);
     const hash = seedHash(sql);
     if (applied.get(name) === hash) continue;
-    await client.executeMultiple(sql);
-    await client.execute({
-      sql:
-        "INSERT INTO d1_seeds (name, hash, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) " +
-        "ON CONFLICT(name) DO UPDATE SET hash = excluded.hash, applied_at = excluded.applied_at",
-      args: [name, hash],
-    });
-    console.log(`[db] seeded ${name} (${hash})`);
+    try {
+      await client.executeMultiple(sql);
+      await client.execute({
+        sql:
+          "INSERT INTO d1_seeds (name, hash, applied_at) VALUES (?, ?, CURRENT_TIMESTAMP) " +
+          "ON CONFLICT(name) DO UPDATE SET hash = excluded.hash, applied_at = excluded.applied_at",
+        args: [name, hash],
+      });
+      console.log(`[db] seeded ${name} (${hash})`);
+    } catch (error) {
+      console.error(`[db] seed ${name} (${hash}) failed; serving without it:`, error);
+    }
   }
 }
 
