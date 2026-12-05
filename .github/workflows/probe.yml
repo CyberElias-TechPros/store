@@ -1,0 +1,20 @@
+name: Probe production
+
+# Temporary: curl bizz.name.ng from a runner and print status codes + bodies.
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/4cfb12e8-store]
+    paths: [".github/workflows/probe.yml"]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for p in /healthz /api/v1/categories /; do
+            echo "== $p"
+            curl -sS -m 90 -o /tmp/body -w 'http=%{http_code} time=%{time_total}s\n' "https://bizz.name.ng$p" || true
+            head -c 1500 /tmp/body; echo
+          done
