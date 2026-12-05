@@ -436,7 +436,8 @@ curated area) in `aliases.json`, then:
 npm run locations:build                         # regenerates seed 004 + countries.generated.ts
 npm run db:seed:locations:local                 # local D1; upserts, re-runnable
 npx wrangler d1 execute store-prod --remote --file=database/seed/004-locations.sql
-# Turso: node --env-file=.env.local scripts/turso.mjs seed-locations
+# Turso: nothing — the server applies the changed seed on its next cold start
+# (or now: node --env-file=.env.local scripts/turso.mjs seed-locations)
 ```
 
 The seed ends with the store backfill, so stores whose text now matches get
@@ -521,8 +522,22 @@ database behind the D1 shim. Checklist, in order:
    first avoids two cold-starting instances racing over `CREATE TABLE`:
    `TURSO_DATABASE_URL=… TURSO_AUTH_TOKEN=… npm run db:migrate:turso`, then
    `npm run db:seed:turso` (categories and places — never `002-storefront.sql`) and
-   `npm run db:status:turso` to see row counts. The server also migrates and seeds
-   both on first connect; all paths share the `d1_migrations` bookkeeping.
+   `npm run db:status:turso` to see row counts. The server also does both itself
+   on first connect — and keeps doing so: migrations are tracked by file name
+   in `d1_migrations`, the two seeds by content hash in `d1_seeds`, so a deploy
+   that edits a seed (a renamed category, a new city) applies it on its next
+   cold start with no one running anything. The script and the server share
+   that bookkeeping. The `Turso DB Migrate` workflow does the same on demand
+   (Actions → Run workflow) once `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` exist
+   as repository secrets — until then it fails on its first step, by design.
+   A seed that fails to apply is logged (`[db] seed … failed; serving without
+   it`) and skipped, never fatal: the site keeps serving what the database has.
+   Production's `categories` predate this repository: ids `…06`–`…09` hold
+   `arts-crafts-gifts`, `sports-fitness`, `books-educational` and
+   `office-supplies`, four Shop categories the seed does not know and leaves
+   alone (the seed's own rows that wanted those ids live under random ids
+   there). Merge or retire them by hand if the taxonomy should match the seed
+   exactly — re-point their products first (`UPDATE products SET category_id`).
 2. **Redeploy.** Env vars apply to the *next* build: Vercel → Deployments →
    ⋯ → Redeploy (or push a commit). Every env change ends with a redeploy.
 3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`
