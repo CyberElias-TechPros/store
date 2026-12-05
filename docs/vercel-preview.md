@@ -102,7 +102,7 @@ implemented in `server/shims/d1-libsql.ts`:
 
 | Variable | Effect |
 | --- | --- |
-| `TURSO_DATABASE_URL` (`libsql://…`) | Persistent database; migrations run on first connect, categories are seeded |
+| `TURSO_DATABASE_URL` (`libsql://…`) | Persistent database; migrations and the reference seeds (categories, places) are applied on first connect, and again whenever a seed file changes (`d1_seeds` tracks each by content hash) |
 | `TURSO_AUTH_TOKEN` | Turso auth token paired with the URL |
 
 The runbook has the step-by-step (`docs/runbook.md` → "Vercel production").
