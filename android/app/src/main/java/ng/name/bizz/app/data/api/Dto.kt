@@ -34,6 +34,7 @@ data class StoreRef(
     val city: String? = null,
     val state: String? = null,
     val country: String? = null,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -45,7 +46,12 @@ data class ProductCard(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    /** goods, vehicle, property, service or job — decides the words around the card. */
     val listingType: String = "goods",
+    /** Server-worded availability for this kind ("In stock", "Open", "Taken"…). */
+    val availabilityLabel: String? = null,
+    /** Server-worded chat button for this kind and availability ("Chat to apply"…). */
+    val ctaLabel: String? = null,
     val image: ImageUrls = ImageUrls(),
     val store: StoreRef,
 ) {
@@ -53,7 +59,23 @@ data class ProductCard(
 }
 
 @Serializable
-data class Category(val id: String, val slug: String, val name: String, val productCount: Int = 0)
+data class Category(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val productCount: Int = 0,
+    /** What listings in this category are: goods, vehicle, property, service or job. */
+    val kind: String = "goods",
+    /** The section the category sits under on the home screen (Shop, Vehicles, Jobs & Gigs…). */
+    val group: CategoryGroupRef? = null,
+)
+
+@Serializable
+data class CategoryGroupRef(val slug: String, val name: String)
+
+/** One display-ready detail of a listing — "Bedrooms: 3", "Transmission: Automatic". */
+@Serializable
+data class ProductDetailRow(val key: String, val label: String, val value: String)
 
 @Serializable
 data class City(
@@ -115,6 +137,7 @@ data class StoreDetail(
     val createdAt: String,
     val productCount: Int = 0,
     val webUrl: String,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -129,8 +152,13 @@ data class ProductDetail(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    val listingType: String = "goods",
+    val availabilityLabel: String? = null,
+    val ctaLabel: String? = null,
     val image: ImageUrls = ImageUrls(),
     val description: String? = null,
+    /** The kind's own facts (year, bedrooms, employment type…), in display order. */
+    val details: List<ProductDetailRow> = emptyList(),
     val category: CategoryRef? = null,
     val images: List<ImageUrls> = emptyList(),
     val viewCount: Int = 0,
@@ -160,6 +188,7 @@ data class StoreCard(
     val logoUrl: String? = null,
     val productCount: Int = 0,
     val webUrl: String? = null,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -186,10 +215,6 @@ data class MagicLinkResponse(
 
 @Serializable
 data class ExchangeRequest(val token: String)
-
-/** Body of `POST /api/v1/mobile/auth/firebase` — a Firebase ID token JWT. */
-@Serializable
-data class FirebaseExchangeRequest(val idToken: String)
 
 @Serializable
 data class AuthUser(val id: String, val email: String, val role: String = "vendor")
@@ -218,6 +243,7 @@ data class VendorStore(
     val status: String = "published",
     val logoKey: String? = null,
     val createdAt: String,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -395,3 +421,10 @@ data class BoostResponse(
 
 @Serializable
 data class ReferralRequest(val code: String)
+
+@Serializable
+data class FcmTokenRequest(val token: String)
+
+/** Body of `POST /api/v1/mobile/auth/firebase` — the Firebase ID token. */
+@Serializable
+data class FirebaseExchangeRequest(val idToken: String)

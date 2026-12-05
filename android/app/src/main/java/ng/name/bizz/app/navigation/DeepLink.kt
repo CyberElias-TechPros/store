@@ -76,16 +76,10 @@ sealed interface DeepLink {
                 path = uri.path,
                 token = uri.getQueryParameter("token"),
                 appHost = BuildConfig.APP_LINK_HOST,
-            )
-        }
-
-        fun parse(scheme: String?, host: String?, path: String?, token: String?, appHost: String): DeepLink? {
                 url = uri.toString(),
             )
         }
 
-        fun parse(scheme: String?, host: String?, path: String?, token: String?, appHost: String): DeepLink? =
-            parse(scheme, host, path, token, appHost, url = null)
 
         /**
          * @param url the full link, needed only for Firebase email links —

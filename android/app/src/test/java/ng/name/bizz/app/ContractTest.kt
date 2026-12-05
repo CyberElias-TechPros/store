@@ -75,27 +75,27 @@ class DeepLinkTest {
 
     @Test
     fun parsesTheAppVerificationLink() {
-        val link = DeepLink.parse("https", host, "/verify/app", "abc123", host)
+        val link = DeepLink.parse("https", host, "/verify/app", "abc123", host, null)
         assertEquals(DeepLink.VerifyToken("abc123"), link)
     }
 
     @Test
     fun parsesTheCustomSchemeFallback() {
-        assertEquals(DeepLink.VerifyToken("xyz"), DeepLink.parse("bizz", "verify", null, "xyz", host))
+        assertEquals(DeepLink.VerifyToken("xyz"), DeepLink.parse("bizz", "verify", null, "xyz", host, null))
     }
 
     @Test
     fun parsesProductAndStoreUrls() {
-        assertEquals(DeepLink.Product("leather-handbag"), DeepLink.parse("https", host, "/product/leather-handbag", null, host))
-        assertEquals(DeepLink.Store("mary-fashion"), DeepLink.parse("https", "BIZZ.NAME.NG", "/store/mary-fashion/", null, host))
+        assertEquals(DeepLink.Product("leather-handbag"), DeepLink.parse("https", host, "/product/leather-handbag", null, host, null))
+        assertEquals(DeepLink.Store("mary-fashion"), DeepLink.parse("https", "BIZZ.NAME.NG", "/store/mary-fashion/", null, host, null))
     }
 
     @Test
     fun ignoresEverythingElse() {
-        assertNull(DeepLink.parse("https", "evil.example", "/verify/app", "t", host))
-        assertNull(DeepLink.parse("https", host, "/dashboard", null, host))
-        assertNull(DeepLink.parse("https", host, "/verify/app", null, host))
-        assertNull(DeepLink.parse(null, host, "/verify/app", "t", host))
+        assertNull(DeepLink.parse("https", "evil.example", "/verify/app", "t", host, null))
+        assertNull(DeepLink.parse("https", host, "/dashboard", null, host, null))
+        assertNull(DeepLink.parse("https", host, "/verify/app", null, host, null))
+        assertNull(DeepLink.parse(null, host, "/verify/app", "t", host, null))
     }
 
     /**
