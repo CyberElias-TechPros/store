@@ -3,6 +3,8 @@ import { BRAND_DOMAIN, BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import { bootstrapAdminEmail } from "~/lib/config";
 import { sha256Hex } from "~/lib/crypto";
 import { getDb } from "~/lib/db";
+import { fcmTokens } from "~/lib/db/schema";
+import { uuidv7 } from "~/lib/domain/ids";
 import { formatMoney } from "~/lib/domain/money";
 import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
 import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
@@ -14,7 +16,11 @@ import {
   requestMagicLink,
   upsertUserByEmail,
 } from "~/modules/auth/magic-link";
-import { requestMagicLinkSchema, verifyMagicLinkSchema } from "~/modules/auth/schema";
+import {
+  fcmRegisterSchema,
+  requestMagicLinkSchema,
+  verifyMagicLinkSchema,
+} from "~/modules/auth/schema";
 import { createSession, listStoresForUser, revokeSession } from "~/modules/auth/session";
 import { buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
@@ -314,6 +320,55 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       getVendorTotals(db, user.id),
     ]);
     return c.json(ok({ user, stores, totals }));
+  })
+
+  /**
+   * Register (or refresh) this device's FCM token.
+   *
+   * The app calls this on first launch and whenever Firebase rotates the
+   * token. Until now it hit a 404 the app swallowed with `runCatching`, so the
+   * only symptom was silence — this is the endpoint that makes the FCM work on
+   * the client meaningful.
+   *
+   * ── ownership ─────────────────────────────────────────────────────────────
+   * A token identifies an *install*, not a person. The same phone is signed out
+   * of one shop and into another, and a vendor keeps an old token around after
+   * re-registering. So registering a token *takes it away from its previous
+   * owner*: the upsert re-points the row's `user_id` at the caller. If
+   * uniqueness were scoped to (user_id, token) instead, a second phone would
+   * not collide, a second row would appear, and the old owner would keep being
+   * pushed notifications for the new owner's enquiries on a phone they no
+   * longer control. That is the one bug worth spending two statements on.
+   *
+   * Deliberately *not* cleaned up on `/auth/logout`: the FCM token belongs to
+   * the install and survives sign-out, so deleting it there would silently
+   * kill push until the next cold start re-registered it.
+   */
+  .post("/fcm/register", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = fcmRegisterSchema.safeParse(body);
+    if (!parsed.success) throw badRequest("Invalid registration token.");
+
+    // Per user, not per IP: the endpoint is authenticated, and a shared-NAT
+    // market would otherwise throttle a whole cybercafé of vendors together.
+    const limit = checkLimit("fcmRegisterPerUser", user.id);
+    if (!limit.ok) return rateLimited(limit.retryAfter);
+
+    const token = parsed.data.token;
+    await db
+      .insert(fcmTokens)
+      .values({ id: uuidv7(), userId: user.id, token })
+      .onConflictDoUpdate({
+        // Conflict on the token alone, whoever held it: re-homing the install
+        // is the point, so the row keeps its id and first-registered time.
+        target: fcmTokens.token,
+        set: { userId: user.id },
+      });
+
+    return c.json(ok({ registered: true }));
   })
 
   .post("/auth/logout", async (c) => {
