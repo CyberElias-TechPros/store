@@ -134,13 +134,13 @@ contains "the page shows the price" "$(page "$BASE/product/$PSLUG")" "35,000"
 contains "the sitemap lists it" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG"
 contains "search finds it by name" "$(page "$BASE/search?q=m6+ankara+weekender")" "$P1_NAME"
 contains "the store page lists it" "$(page "$BASE/store/$SLUG_A")" "$P1_NAME"
-BADCAT=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Bad Category $TS\",\"priceMinor\":1000,\"categoryId\":\"not-a-real-category\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}")
+BADCAT=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Bad Category $TS\",\"description\":\"A listing with a deliberately unknown category slug.\",\"priceMinor\":1000,\"categoryId\":\"not-a-real-category\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}")
 check "an unknown category is a 400, not a 500 (M5 fix)" "CATEGORY_NOT_FOUND" "$(printf '%s' "$BADCAT" | jqv "['error']['code']")"
 DRAFT=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Draft Note $TS\",\"priceMinor\":50000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"draft\"}")
 DSLUG=$(printf '%s' "$DRAFT" | jqv "['data']['product']['slug']")
 check "a draft is not publicly reachable" "404" "$(status "$BASE/product/$DSLUG")"
 absent "a draft is not in the sitemap" "$(page "$BASE/sitemap-products.xml")" "$DSLUG"
-PID2=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"$P2_NAME\",\"priceMinor\":900000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
+PID2=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"$P2_NAME\",\"description\":\"A watch listed so the moderation and appeal loop has something to act on.\",\"priceMinor\":900000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 PSLUG2=$(d1v "SELECT slug AS v FROM products WHERE id='$PID2'" "v")
 [[ -n "$PID2" && "$PID2" != "None" ]] && check "a second product published (used by scenario 11)" ok ok || check "a second product published (used by scenario 11)" ok "no id returned"
 
@@ -343,7 +343,7 @@ note "v1 has no billing: the storefront says 'Free during launch', so there is n
 note "entitlement to enforce. Asserting the honest v1 behaviour instead — nothing"
 note "is paywalled, and no route invents a payment-required response."
 check "a vendor can publish without any plan" "published" "$(d1v "SELECT status AS v FROM products WHERE id='$PID'" "v")"
-EXTRA=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Extra Product $TS\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}")
+EXTRA=$(api "$JAR_A" "/api/v1/products" POST "{\"name\":\"M6 Extra Product $TS\",\"description\":\"A second product, to show there is no per-vendor ceiling.\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}")
 check "there is no product-count ceiling" "true" "$(printf '%s' "$EXTRA" | jqv "['success']")"
 EXTRA_PID=$(printf '%s' "$EXTRA" | jqv "['data']['product']['id']")
 check "no route answers 402 Payment Required" "0" "$(for u in / /login /search /store/$SLUG_A /product/$PSLUG /dashboard /api/v1/products/mine; do curl -s -o /dev/null -w '%{http_code}\n' -A "$UA" -b "$JAR_A" "$BASE$u"; done | grep -c '^402$')"
@@ -357,7 +357,7 @@ login "$EMAIL_C" "$JAR_C" >/dev/null || exit 1
 UID_C=$(d1v "SELECT id AS v FROM users WHERE email='$EMAIL_C'" "v")
 [[ -n "$UID_C" && "$UID_C" != "None" ]] && check "vendor C has an account to delete" ok ok || check "vendor C has an account to delete" ok "no id returned"
 SID_C=$(api "$JAR_C" "/api/v1/stores" POST "{\"businessName\":\"M6 Deleting $TS\",\"slug\":\"$SLUG_C\",\"whatsappE164\":\"+2348055551234\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
-PID_C=$(api "$JAR_C" "/api/v1/products" POST "{\"name\":\"M6 Doomed Product $TS\",\"priceMinor\":250000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
+PID_C=$(api "$JAR_C" "/api/v1/products" POST "{\"name\":\"M6 Doomed Product $TS\",\"description\":\"A product belonging to the account that gets deleted.\",\"priceMinor\":250000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 PSLUG_C=$(d1v "SELECT slug AS v FROM products WHERE id='$PID_C'" "v")
 check "the account to be deleted has a live storefront" "200" "$(status "$BASE/store/$SLUG_C")"
 check "and a live product" "200" "$(status "$BASE/product/$PSLUG_C")"
