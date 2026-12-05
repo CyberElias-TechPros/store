@@ -34,6 +34,7 @@ data class StoreRef(
     val city: String? = null,
     val state: String? = null,
     val country: String? = null,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -136,6 +137,7 @@ data class StoreDetail(
     val createdAt: String,
     val productCount: Int = 0,
     val webUrl: String,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -186,6 +188,7 @@ data class StoreCard(
     val logoUrl: String? = null,
     val productCount: Int = 0,
     val webUrl: String? = null,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -240,6 +243,7 @@ data class VendorStore(
     val status: String = "published",
     val logoKey: String? = null,
     val createdAt: String,
+    val isVerified: Boolean = false,
 )
 
 @Serializable
@@ -417,3 +421,6 @@ data class BoostResponse(
 
 @Serializable
 data class ReferralRequest(val code: String)
+
+@Serializable
+data class FcmTokenRequest(val token: String)

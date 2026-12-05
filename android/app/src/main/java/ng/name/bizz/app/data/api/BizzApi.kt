@@ -267,4 +267,9 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun boostProduct(productId: String, kind: String): BoostResponse =
         execute(post("api/v1/monetization/boost", jsonBody(BoostRequest(productId, kind))))
 
+    /** Register the FCM push token with the backend. */
+    suspend fun registerFcmToken(token: String) {
+        execute<JsonElement>(post("api/v1/mobile/fcm/register", jsonBody(FcmTokenRequest(token))))
+    }
+
 }

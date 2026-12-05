@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,6 +58,7 @@ import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.UiState
+import ng.name.bizz.app.ui.components.VerifiedBadge
 import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
@@ -140,8 +142,22 @@ fun StoreScreen(
                                         }
                                     }
                                     Column(Modifier.weight(1f)) {
-                                        Text(store.title, style = MaterialTheme.typography.titleMedium)
-                                        MetaText(
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        store.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (store.isVerified) {
+                                        VerifiedBadge()
+                                    }
+                                }
+                                MetaText(
                                             store.city,
                                             "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
                                             Dates.timeAgo(store.createdAt)?.let { "on Bizz $it" },

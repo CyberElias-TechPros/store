@@ -29,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.data.api.ProductCard
@@ -65,6 +68,8 @@ fun SearchScreen(
     val favorites by viewModel.favorites.collectAsState(initial = emptyList())
     val savedIds = remember(favorites) { favorites.map { it.id }.toSet() }
     val gridState: LazyGridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+    val searchHistory by viewModel.searchHistory.collectAsState(initial = emptyList())
 
     // Infinite scroll: when the last visible item is within 4 of the end, fetch the next page.
     val nearEnd by remember {
@@ -92,7 +97,20 @@ fun SearchScreen(
             }
             state.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
                 Filters(state, viewModel)
-                NoResultsState(state.filters.query.takeIf { it.isNotBlank() })
+                if (state.filters.query.isNotBlank()) {
+                    NoResultsState(state.filters.query)
+                } else {
+                    RecentSearches(
+                        history = searchHistory,
+                        onSelect = { query ->
+                            viewModel.onQueryChange(query)
+                            viewModel.submit()
+                        },
+                        onClear = {
+                            coroutineScope.launch { container.searchHistory.clear() }
+                        },
+                    )
+                }
             }
             else -> ProductGrid(
                 products = state.items,
@@ -171,6 +189,65 @@ private fun Filters(state: SearchUiState, viewModel: SearchViewModel) {
                 onClick = viewModel::clearFilters,
                 modifier = Modifier.padding(horizontal = 8.dp),
             ) { Text("Clear filters") }
+        }
+    }
+}
+
+/**
+ * Recent search chips — tapping one re-runs that search. Shown when the
+ * search tab is empty and the user hasn't typed anything yet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecentSearches(
+    history: List<String>,
+    onSelect: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "Recent searches",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (history.isEmpty()) {
+            Text(
+                text = "No recent searches yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (query in history) {
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSelect(query) },
+                        label = { Text(query) },
+                        shape = RoundedCornerShape(50),
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    )
+                }
+                TextButton(
+                    onClick = onClear,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) { Text("Clear all") }
+            }
         }
     }
 }

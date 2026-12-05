@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +14,7 @@ import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.data.api.ProductQuery
 import ng.name.bizz.app.data.api.Sort
+import ng.name.bizz.app.data.local.SearchHistoryStore
 
 data class SearchFilters(
     val query: String = "",
@@ -50,6 +52,8 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
 
     private var searchJob: Job? = null
     private var pageJob: Job? = null
+
+    val searchHistory: Flow<List<String>> = container.searchHistory.history
 
     init {
         viewModelScope.launch {
@@ -89,6 +93,10 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
 
     fun submit() {
         searchJob?.cancel()
+        val query = _state.value.filters.query.trim()
+        if (query.isNotEmpty()) {
+            viewModelScope.launch { container.searchHistory.add(query) }
+        }
         search()
     }
 

@@ -114,7 +114,7 @@ fun ProductCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = if (saved) "Remove from saved" else "Save",
+                            contentDescription = if (saved) "Remove from saved" else "Save to saved items",
                             tint = if (saved) BizzOrange else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -140,13 +140,22 @@ fun ProductCard(
             )
 
             val meta = listOfNotNull(product.store.title, product.store.city).joinToString(" · ")
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (product.store.isVerified) {
+                    VerifiedBadge(modifier = Modifier.padding(horizontal = 4.dp))
+                }
+            }
 
             Button(
                 onClick = { onOpen(product) },
@@ -162,7 +171,7 @@ fun ProductCard(
             ) {
                 Icon(
                     Icons.Default.ChatBubbleOutline,
-                    contentDescription = null,
+                    contentDescription = "Chat to buy",
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.size(6.dp))

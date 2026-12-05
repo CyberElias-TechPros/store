@@ -72,6 +72,9 @@ import ng.name.bizz.app.ui.theme.BizzMonoSm
 import ng.name.bizz.app.ui.theme.BizzNavy
 import ng.name.bizz.app.ui.theme.BizzOrange
 import ng.name.bizz.app.ui.theme.WhatsAppGreen
+import ng.name.bizz.app.ui.components.VerifiedBadge
+import ng.name.bizz.app.util.BiometricGate
+import ng.name.bizz.app.util.BiometricHelper
 import ng.name.bizz.app.util.Links
 import ng.name.bizz.app.util.Money
 
@@ -90,6 +93,34 @@ fun VendorStorefrontScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var filter by remember { mutableStateOf<String?>(null) }
+
+    // Biometric lock: when enabled, vendor actions (add product, boost) require
+    // fingerprint/face authentication before they can proceed.
+    val gate = remember { BiometricGate() }
+    val biometricLocked by container.themeStore.biometricLocked.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(biometricLocked) { gate.biometricLocked = biometricLocked }
+
+    fun requireBiometric(onSuccess: () -> Unit) {
+        if (!gate.requiresAuthentication()) {
+            onSuccess()
+            return
+        }
+        val activity = context as? androidx.fragment.app.FragmentActivity
+        if (activity != null) {
+            BiometricHelper.prompt(
+                activity = activity,
+                title = "Unlock Vendor Dashboard",
+                subtitle = "Confirm your identity to access vendor tools",
+                onSuccess = {
+                    gate.markAuthenticated()
+                    onSuccess()
+                },
+                onError = { err ->
+                    android.widget.Toast.makeText(context, "Authentication failed: $err", android.widget.Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
 
     when (val me = state.me) {
         UiState.Loading -> Column(Modifier.fillMaxSize().navigationBarsPadding()) { LogoHeader(title = "Storefront", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }); LoadingState() }
@@ -217,7 +248,15 @@ fun VendorStorefrontScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(store.title, style = MaterialTheme.typography.headlineSmall)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(store.title, style = MaterialTheme.typography.headlineSmall)
+                                if (store.isVerified) {
+                                    VerifiedBadge()
+                                }
+                            }
                             Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
                                 Text(
                                     "Live",
@@ -318,7 +357,7 @@ fun VendorStorefrontScreen(
                 ) {
                     Text("Your catalogue", style = MaterialTheme.typography.titleLarge)
                     Button(
-                        onClick = onAddProduct,
+                        onClick = { requireBiometric { onAddProduct() } },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = BizzOrange, contentColor = Color.White),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
@@ -354,7 +393,7 @@ fun VendorStorefrontScreen(
                         onClick = { onEditProduct(product.id) },
                         trailing = {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { boostingProductId = product.id }) {
+                                TextButton(onClick = { requireBiometric { boostingProductId = product.id } }) {
                                     Text("🚀 Boost")
                                 }
                                 StockBadge(product.stockStatus == "in_stock")

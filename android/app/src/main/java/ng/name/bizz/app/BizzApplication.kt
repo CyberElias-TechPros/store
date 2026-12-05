@@ -1,15 +1,25 @@
 package ng.name.bizz.app
 
 import android.app.Application
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import ng.name.bizz.BuildConfig
 import ng.name.bizz.app.data.api.BizzApi
 import ng.name.bizz.app.data.config.RemoteConfigStore
 import ng.name.bizz.app.data.local.FavoritesStore
+import ng.name.bizz.app.data.local.FcmTokenStore
+import ng.name.bizz.app.data.local.SearchHistoryStore
 import ng.name.bizz.app.data.session.SessionStore
 import ng.name.bizz.app.data.session.SignInCoordinator
+import java.util.concurrent.TimeUnit
 
 /**
  * Manual dependency container — one instance per process, reachable from any
@@ -28,6 +38,8 @@ class AppContainer(private val app: Application) {
     val session by lazy { SessionStore(app) }
     val favorites by lazy { FavoritesStore(app) }
     val themeStore by lazy { ng.name.bizz.app.data.local.ThemeStore(app) }
+    val searchHistory by lazy { ng.name.bizz.app.data.local.SearchHistoryStore(app) }
+    val fcmTokenStore by lazy { ng.name.bizz.app.data.local.FcmTokenStore(app) }
     val api by lazy { BizzApi(baseUrl, session) }
     val signIn by lazy { SignInCoordinator(api, session) }
     val network by lazy { NetworkMonitor(app) }
@@ -58,12 +70,22 @@ class BizzApplication : Application() {
         // Warm MobileAds off the critical UI path so ads load quickly on return.
         ng.name.bizz.app.ads.AdMobManager.initAsync(this, container.appScope)
 
-        val workRequest = androidx.work.PeriodicWorkRequestBuilder<ng.name.bizz.app.worker.EnquiryPollWorker>(
-            15, java.util.concurrent.TimeUnit.MINUTES
+        // Firebase Cloud Messaging: register for push notifications and send
+        // the FCM token to the backend so the vendor can receive real-time
+        // enquiry alerts instead of only polling.
+        FirebaseApp.initializeApp(this)
+        container.appScope.launch {
+            val token = Tasks.await(FirebaseMessaging.getInstance().token)
+            container.fcmTokenStore.saveToken(token)
+            runCatching { container.api.registerFcmToken(token) }
+        }
+
+        val workRequest = PeriodicWorkRequestBuilder<ng.name.bizz.app.worker.EnquiryPollWorker>(
+            15, TimeUnit.MINUTES
         ).build()
-        androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "bizz_enquiry_poll",
-            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.KEEP,
             workRequest
         )
     }

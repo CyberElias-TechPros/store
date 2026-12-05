@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WifiOff
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ng.name.bizz.app.ui.theme.BizzNavy
+import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
 
 @Composable
 fun BizzTopBar(
@@ -105,7 +107,7 @@ fun SearchField(
         value = value,
         onValueChange = onValueChange,
         placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingIcon = {
             if (value.isNotEmpty()) {
                 IconButton(onClick = { onValueChange("") }) {
@@ -249,5 +251,31 @@ fun StatTile(
         Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = valueColor)
         Spacer(Modifier.height(2.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A "verified seller" badge shown next to a merchant's name. The badge is a
+ * small pill with a checkmark icon — readable at small sizes and announced
+ * by TalkBack as "Verified seller".
+ */
+@Composable
+fun VerifiedBadge(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Default.CheckCircle,
+            contentDescription = "Verified seller",
+            tint = WhatsAppGreenDeep,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = "Verified",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = WhatsAppGreenDeep,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
