@@ -2,6 +2,7 @@ import { useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 import { firebaseWebConfig } from "../lib/firebase-client";
 import { useEffect, useRef, useState } from "react";
 
@@ -237,6 +238,8 @@ export default function SignInEmailLink() {
         {params.get("mode") === "signIn" ? "" : ""}
         The same account works here and in the Bizz app.
       </p>
+
+      <CompanyLine tone="light" className="mt-4" />
     </main>
   );
 }

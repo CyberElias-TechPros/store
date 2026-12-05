@@ -1,6 +1,7 @@
 import { Box, Button, Container, Typography } from "@mui/material";
 import { Link as RouterLink, NavLink, Outlet, redirect, useLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -348,6 +349,18 @@ export default function DashboardLayout() {
         }}
       >
         <Outlet />
+
+        {/*
+          The company line, on every dashboard page too. A merchant console is
+          still a page of the same website, and the RC number is what makes the
+          platform's operator verifiable — a vendor handing over their business
+          details has more reason to check it than a shopper does, not less.
+          `mt-auto` pushes it to the bottom of the column so it reads as a
+          footer rather than another card in the page.
+        */}
+        <Box component="footer" sx={{ mt: "auto", pt: 6 }}>
+          <CompanyLine tone="light" />
+        </Box>
       </Container>
     </Box>
   );

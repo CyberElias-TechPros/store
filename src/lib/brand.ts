@@ -42,3 +42,30 @@ export const SUPPORT_EMAIL = "cyberelias.tk@gmail.com";
 export function isPlaceholderSupportEmail(email: string = SUPPORT_EMAIL): boolean {
   return /@(store\.test|example\.(com|org)|.*\.invalid)$/.test(email.trim().toLowerCase());
 }
+
+/**
+ * The company that operates {BRAND_NAME}, printed in the footer of every page.
+ *
+ * A trading name is not a legal entity, and the RC number is the only thing on
+ * the site that lets a buyer, a regulator or a payment processor check that the
+ * website belongs to a company that exists. It therefore has to be on *every*
+ * page rather than only on the terms page, which is where this previously
+ * lived — buried, and in a document people read after something has gone wrong.
+ */
+export const COMPANY_NAME = "Cyber Elias Academy Ltd";
+
+/** The CAC registration number that matches `COMPANY_NAME`. */
+export const COMPANY_RC = "RC 8413776";
+
+/** The company's own site. Absolute, because it is not part of this app. */
+export const COMPANY_URL = "https://cea.ng";
+
+/**
+ * The ministry whose platform this is.
+ *
+ * Recorded as data rather than hard-coded into JSX for the same reason as
+ * `BRAND_NAME`: it appears in more than one place (the footer line and the
+ * `about` metadata), and a name that has to be spelled identically in two files
+ * will eventually be spelled two ways.
+ */
+export const MINISTRY_NAME = "LoveWorld First";

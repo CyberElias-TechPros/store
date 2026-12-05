@@ -3,6 +3,7 @@ import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 import { completeOob, firebaseWebConfig } from "../lib/firebase-client";
 
 /**
@@ -202,6 +203,8 @@ export default function ResetPassword() {
           {phase.message}
         </p>
       )}
+
+      <CompanyLine tone="light" className="mt-4" />
     </main>
   );
 }

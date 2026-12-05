@@ -401,3 +401,61 @@ export function WalletIcon(props: IconProps) {
     </Stroke>
   );
 }
+
+/**
+ * LoveWorld First — the ministry mark that sits beside the company line in the
+ * footer.
+ *
+ * Drawn inline like every other icon here rather than shipped as a raster, for
+ * three reasons that all come down to "it has to sit next to text without
+ * drawing the eye": it inherits `currentColor`, so it fades with the copyright
+ * line it belongs to; the path is ~400 bytes against a PNG's kilobytes on a
+ * budget this project already counts; and a vector stays crisp at the 14px the
+ * footer asks it to render at, where a downscaled raster turns to mush.
+ *
+ * The mark is deliberately **two shapes**, not four. A shield containing a
+ * heart: protection, love, causes — the reading a stranger gets without a
+ * legend. An earlier version also carried a globe behind the heart, and at the
+ * 14px the footer renders it collapsed into a smudge: four 1.6px strokes across
+ * 24 units of viewBox share about fourteen physical pixels, so anything past
+ * two closed shapes stops resolving. The stroke is heavier than the rest of the
+ * icon set for the same reason — it is the only icon here that is drawn this
+ * small on purpose.
+ */
+export function LoveWorldFirstMark({ className = "size-4", ...props }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+      {...props}
+    >
+      {/* Shield */}
+      <path d="M12 2.6 4.6 5.2v6c0 4.5 3.1 8.6 7.4 10.2 4.3-1.6 7.4-5.7 7.4-10.2v-6L12 2.6Z" />
+      {/* Heart, sized to fill the shield's upper two thirds and clear of its edges. */}
+      <path d="M12 16.4c-2.4-1.6-4.4-3.3-4.4-5.3a2.5 2.5 0 0 1 4.4-1.5 2.5 2.5 0 0 1 4.4 1.5c0 2-2 3.7-4.4 5.3Z" />
+    </svg>
+  );
+}
+
+/**
+ * The monogram variant: "LWF" set in the page's own display font.
+ *
+ * Used where the mark alone would be ambiguous — the company line in the
+ * footer, where a stranger has no reason to know what the shield means yet.
+ */
+export function LoveWorldFirstBadge({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-grid place-items-center rounded-[3px] border border-current px-1 text-[0.5rem] leading-[1.1] font-extrabold tracking-[0.04em] ${className}`}
+      aria-hidden
+    >
+      LWF
+    </span>
+  );
+}

@@ -21,6 +21,7 @@ import {
 } from "~/modules/monetization/referral-cookie";
 import { getDb } from "~/lib/db";
 import { cloudflareContext } from "../cloudflare";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 
 export const meta: MetaFunction = () => [
   { title: `Sign in — ${BRAND_NAME}` },
@@ -332,6 +333,13 @@ export default function Login() {
           </p>
         </div>
       </main>
+
+      {/* No site footer here — this screen is its own dark shell — but the
+          company line still has to be on the page, so it sits under the
+          content in the shell's own palette. */}
+      <div className="relative mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
+        <CompanyLine tone="dark" />
+      </div>
     </div>
   );
 }

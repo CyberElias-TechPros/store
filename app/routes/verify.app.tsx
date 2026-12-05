@@ -3,6 +3,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Box, Button, Card, CardContent, Stack, Typography } from "@mui/material";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { Wordmark } from "~/ui/components/SiteHeader";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 
 /**
  * Landing page for the *app* magic link (`/verify/app?token=…`).
@@ -94,6 +95,11 @@ export default function VerifyApp() {
           </CardContent>
         </Card>
       </Stack>
+
+      {/* The app hands users here from an email link, so this page can be the
+          first thing someone sees of the platform — and it is the page most
+          likely to be open when a user asks "who runs this?". */}
+      <CompanyLine tone="dark" className="px-4 pb-8" />
     </Box>
   );
 }
