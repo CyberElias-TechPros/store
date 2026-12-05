@@ -52,6 +52,32 @@
             </intent-filter>
 
             <!--
+              Firebase email-link sign-in.
+
+              `handleCodeInApp = true` makes Firebase address the mail to the app
+              and route the click to https://<project>.firebaseapp.com/__/auth/links.
+              That host is NOT bizz.name.ng, so it needs its own filter — a
+              verifier that only ever sees bizz.name.ng would drop every sign-in
+              link on the floor.
+
+              No android:pathPrefix on the host is needed beyond /__/auth/links,
+              and matching the path (rather than hard-coding the project id)
+              means a custom Hosting domain needs no app release.
+
+              autoVerify is true because Firebase Hosting serves
+              /.well-known/assetlinks.json for the project once the app's
+              SHA-256 fingerprint has been added in the Firebase console.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="bizz-name-ng.firebaseapp.com" />
+                <data android:pathPrefix="/__/auth/links" />
+            </intent-filter>
+
+            <!--
               Custom-scheme fallback (bizz://verify?token=…): works before domain
               verification lands and is what the web page's "Open the app" button
               targets when App Links are unavailable.

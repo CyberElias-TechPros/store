@@ -5,7 +5,10 @@ import android.util.Log
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthActionCodeException
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -38,6 +41,15 @@ sealed interface FirebaseAuthOutcome {
 
     /** No Google account on the device, or Play Services is missing. */
     data class Unavailable(val message: String) : FirebaseAuthOutcome
+
+    /** A sign-in link was emailed. No ID token yet — the user must click it. */
+    data object LinkSent : FirebaseAuthOutcome
+
+    /**
+     * The link was opened where we have no memory of the address it was sent
+     * to (different device, cleared data, stale). The caller must ask for it.
+     */
+    data class EmailNeeded(val link: String) : FirebaseAuthOutcome
 }
 
 /**
@@ -138,6 +150,54 @@ class FirebaseAuthRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Email the user a Firebase sign-in link.
+     *
+     * `handleCodeInApp = true` is mandatory for sign-in links: unlike a password
+     * reset, the session has to end up inside the app. It also makes Firebase
+     * address the mail to *this app* rather than a web page, which is what lets
+     * the intent filter in AndroidManifest.xml claim it.
+     *
+     * `url` is where the user lands if the app is not installed; it must be a
+     * domain listed under Authentication → Settings → Authorized domains.
+     */
+    suspend fun sendSignInLink(email: String, continueUrl: String): FirebaseAuthOutcome {
+        val settings = ActionCodeSettings.newBuilder()
+            .setUrl(continueUrl)
+            .setHandleCodeInApp(true)
+            .setAndroidPackageName(context.packageName, true /* installIfNotAvailable */, null)
+            .build()
+
+        return try {
+            auth.sendSignInLinkToEmail(email.trim(), settings).await()
+            FirebaseAuthOutcome.LinkSent
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not send sign-in link", error)
+            FirebaseAuthOutcome.Unavailable("Could not send the link. Check your connection.")
+        }
+    }
+
+    /**
+     * Complete the sign-in started by [sendSignInLink].
+     *
+     * @param link the full URL the intent delivered.
+     * @param rememberedEmail the address from [EmailLinkStore], or null if this
+     *   device has no record of requesting it.
+     */
+    suspend fun completeSignInWithLink(link: String, rememberedEmail: String?): FirebaseAuthOutcome {
+        if (!auth.isSignInWithEmailLink(link)) {
+            return FirebaseAuthOutcome.Rejected("That link is not a sign-in link.")
+        }
+        // No remembered address: ask rather than guess. Firebase compares the
+        // address the caller supplies against the one the link was sent to and
+        // fails the attempt if they differ, so a guess cannot succeed.
+        if (rememberedEmail.isNullOrBlank()) {
+            return FirebaseAuthOutcome.EmailNeeded(link)
+        }
+
+        return runAuth { auth.signInWithEmailLink(rememberedEmail, link).await() }
+    }
+
     /** Send the "reset your password" email. Firebase never reveals whether the address exists. */
     suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
         auth.sendPasswordResetEmail(email.trim()).await()
@@ -176,6 +236,14 @@ class FirebaseAuthRepository(private val context: Context) {
             FirebaseAuthOutcome.Rejected("That email and password do not match.")
         } catch (error: FirebaseAuthInvalidUserException) {
             FirebaseAuthOutcome.Rejected("No account uses that email address.")
+        } catch (error: FirebaseAuthActionCodeException) {
+            // Covers expired, already-used and malformed oobCode values.
+            FirebaseAuthOutcome.Rejected(
+                "That link has expired or was already used. Request a new one.",
+            )
+        } catch (error: FirebaseAuthException) {
+            Log.w(TAG, "Firebase auth error: ${error.errorCode}", error)
+            FirebaseAuthOutcome.Rejected(error.message ?: "Sign-in failed.")
         } catch (error: Exception) {
             Log.w(TAG, "Firebase auth failed", error)
             FirebaseAuthOutcome.Unavailable(

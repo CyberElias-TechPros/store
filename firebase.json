@@ -8,6 +8,7 @@
   "auth": {
     "providers": {
       "emailPassword": true,
+      "emailLink": true,
       "googleSignIn": {
         "oAuthBrandDisplayName": "Bizz",
         "supportEmail": "info@techpros.com.ng",
