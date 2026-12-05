@@ -21,10 +21,11 @@ export default function ProductsLayout() {
     <Stack spacing={3}>
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+        spacing={{ xs: 1.5, sm: 2 }}
+        sx={{ alignItems: { xs: "stretch", sm: "center" }, justifyContent: "space-between" }}
       >
-        <Box>
-          <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
             Products
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -34,7 +35,12 @@ export default function ProductsLayout() {
           </Typography>
         </Box>
         {hasStore && !onNew ? (
-          <Button component={RouterLink} to="/dashboard/products/new" variant="contained">
+          <Button
+            component={RouterLink}
+            to="/dashboard/products/new"
+            variant="contained"
+            sx={{ flexShrink: 0, alignSelf: { xs: "flex-start", sm: "center" } }}
+          >
             New product
           </Button>
         ) : null}

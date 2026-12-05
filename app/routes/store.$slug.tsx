@@ -9,7 +9,7 @@ import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatLocation } from "~/lib/location/countries";
-import { formatMoney } from "~/lib/domain/money";
+import { formatListingPrice } from "~/modules/listings/kinds";
 import {
   buildRestockMessage,
   buildStatusText,
@@ -70,11 +70,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const chatLinks = await Promise.all(
     products.map(async (product) => {
       const productUrl = `${origin}/product/${product.slug}`;
-      const priceLabel = formatMoney(product.priceMinor, product.currency);
+      const priceLabel = formatListingPrice(product);
+      const kind = product.listingType;
       const message =
         product.stockStatus === "in_stock"
-          ? buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl })
-          : buildRestockMessage({ productName: product.name, productUrl });
+          ? buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl, kind })
+          : buildRestockMessage({ productName: product.name, productUrl, kind });
       const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
       return {
         id: product.id,
@@ -233,7 +234,10 @@ export default function StorePage() {
       <section className="border-b border-line bg-paper-dim/45">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
           <div className="rounded-sheet border border-line bg-card p-5 shadow-card sm:p-7">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+            {/* Avatar and name share a row from `sm`; the actions sit under
+                them as a wrapping row until `lg`, where a title and a column of
+                buttons can both keep their width. */}
+            <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-start lg:flex-nowrap">
               {store.logoKey ? (
                 <img
                   src={`/media/${store.logoKey}`}
@@ -248,8 +252,8 @@ export default function StorePage() {
                 </span>
               )}
 
-              <div className="min-w-0 flex-1">
-                <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
+              <div className="min-w-0 flex-1 basis-60">
+                <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight break-words sm:text-4xl">
                   {store.title}
                 </h1>
                 <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-ink-2">
@@ -293,7 +297,7 @@ export default function StorePage() {
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+              <div className="flex w-full min-w-0 flex-col items-stretch gap-2 sm:basis-full sm:flex-row sm:flex-wrap sm:items-center lg:w-auto lg:max-w-sm lg:shrink-0 lg:basis-auto lg:flex-col lg:flex-nowrap lg:items-end">
                 {storeWaUrl ? (
                   <WhatsAppButton href={storeWaUrl}>
                     <ChatIcon className="size-4" aria-hidden="true" />
@@ -307,7 +311,7 @@ export default function StorePage() {
                     Empty fields render nothing — the warning below covers
                     every store, terms or no terms. */}
                 {store.deliveryTerms || store.paymentTerms ? (
-                  <dl className="mt-1 w-full max-w-xs space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed sm:max-w-sm">
+                  <dl className="mt-1 w-full space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed">
                     <dt className="font-semibold tracking-[0.08em] text-ink-muted uppercase">
                       How this store trades
                     </dt>
@@ -328,13 +332,13 @@ export default function StorePage() {
                 {/* The hero line this replaces said "we never see the money" in
                     one clause; the notice says what a buyer should DO about it,
                     which is the sentence that prevents the loss. */}
-                <PaymentNotice className="mt-1 w-full max-w-xs sm:max-w-sm" />
+                <PaymentNotice className="mt-1 w-full" />
                 {/* A buyer scammed by a shop needs a door into moderation that
                     is not a single listing. Small and quiet on purpose — it is
                     an exit, not a feature. */}
                 <RouterLink
                   to={`/report/store/${store.slug}`}
-                  className="text-xs font-semibold text-ink-muted underline-offset-4 transition-colors hover:text-clay-deep hover:underline"
+                  className="text-xs font-semibold text-ink-muted underline-offset-4 transition-colors hover:text-clay-deep hover:underline sm:ml-auto lg:ml-0"
                 >
                   Report this store
                 </RouterLink>
@@ -372,14 +376,9 @@ export default function StorePage() {
             />
           </div>
         ) : (
-          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {products.map((product) => (
-              <ChatCard
-                key={product.id}
-                product={product}
-                waHref={chatHref.get(product.id)}
-                restockLabel="Ask about restock"
-              />
+              <ChatCard key={product.id} product={product} waHref={chatHref.get(product.id)} />
             ))}
           </div>
         )}
@@ -400,7 +399,7 @@ export default function StorePage() {
                 size={15}
               />
             </div>
-            <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+            <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               {recentReviews.map((review) => (
                 <li
                   key={review.id}
@@ -440,7 +439,7 @@ export default function StorePage() {
                   <p className="mt-2 text-xs font-medium text-ink-muted">
                     {review.authorName} ·{" "}
                     <time dateTime={new Date(review.createdAt).toISOString()}>
-                      {new Date(review.createdAt).toLocaleDateString(undefined, {
+                      {new Date(review.createdAt).toLocaleDateString("en-NG", {
                         year: "numeric",
                         month: "short",
                         day: "numeric",

@@ -36,7 +36,9 @@ import { dailyStats } from "~/lib/db/schema";
 import { toggleStock } from "~/modules/products/schema";
 import { variantUrl } from "~/modules/products/images";
 import { EmptyState } from "~/ui/components/EmptyState";
+import { ImageIcon, PackageIcon } from "~/ui/components/icons";
 import { PriceTag } from "~/ui/components/PriceTag";
+import { availabilityLabel } from "~/modules/listings/kinds";
 import { useToast } from "~/ui/components/Toast";
 import type { ProductListItem } from "~/modules/products/service";
 import type { DashboardLoaderData } from "./dashboard";
@@ -150,9 +152,21 @@ function Sparkline({ days }: { days: number[] }) {
       viewBox={`0 0 ${w} ${h}`}
       role="img"
       aria-label={`${total} enquiries in the last 14 days`}
-      sx={{ color: "text.secondary", display: { xs: "none", sm: "block" } }}
+      sx={{
+        color: total ? "text.secondary" : "text.disabled",
+        display: { xs: "none", sm: "block" },
+      }}
     >
-      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" />
+      {/* A fortnight of nothing is a dotted baseline, not a solid rule that
+          reads as an underline that lost its text. */}
+      <polyline
+        points={pts}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeDasharray={total ? undefined : "2 4"}
+        strokeLinecap="round"
+      />
     </Box>
   );
 }
@@ -176,7 +190,9 @@ function nextMove(product: ProductListItem): string | null {
   if (product.status === "draft")
     return "Draft — nobody can see this. Publish it when the price and photo are right.";
   if (product.stockStatus === "out_of_stock")
-    return "Sold out — buyers can still ask about a restock, or unpublish to clear the shelf.";
+    return product.listingType === "goods"
+      ? "Sold out — buyers can still ask about a restock, or unpublish to clear the shelf."
+      : `Marked ${availabilityLabel(product.listingType, false).toLowerCase()} — people can still ask about similar, or unpublish to take it down.`;
   if (product.images.length === 0)
     return "No photo yet — listings with a photo get the chats; add one in the editor.";
   return null;
@@ -273,7 +289,7 @@ export default function ProductList() {
             Add your first product
           </Button>
         }
-        icon={<span aria-hidden>📦</span>}
+        icon={<PackageIcon className="size-7" />}
       />
     );
   }
@@ -287,7 +303,7 @@ export default function ProductList() {
           [
             ["all", "All"],
             ["live", "Live"],
-            ["sold_out", "Sold out"],
+            ["sold_out", "Unavailable"],
             ["draft", "Drafts"],
             ["hidden", "Hidden"],
           ] as Array<[FilterKey, string]>
@@ -312,7 +328,7 @@ export default function ProductList() {
             <Typography sx={{ fontWeight: 700 }}>Nothing in this state</Typography>
             <Typography variant="body2" color="text.secondary">
               {filter === "sold_out"
-                ? "Every live product is in stock — that is the state you want."
+                ? "Every live listing is available — that is the state you want."
                 : filter === "draft"
                   ? "No drafts waiting. Everything you have written is published."
                   : filter === "hidden"
@@ -346,116 +362,157 @@ export default function ProductList() {
         return (
           <Card key={product.id} variant="outlined">
             <CardContent>
+              {/* Photo and words share a row at every width — a 72px thumbnail
+                  on a line of its own is a phone screen spent on nothing. The
+                  action row sits beside them from `md`, beneath them before. */}
               <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={2}
-                sx={{ alignItems: { sm: "center" } }}
+                direction={{ xs: "column", md: "row" }}
+                spacing={{ xs: 1.5, md: 2 }}
+                sx={{ alignItems: { md: "center" } }}
               >
-                <Box
-                  component="img"
-                  src={thumb ? variantUrl(thumb, "thumb") : undefined}
-                  alt=""
-                  sx={{
-                    width: 72,
-                    height: 72,
-                    borderRadius: 1.5,
-                    objectFit: "cover",
-                    bgcolor: "background.default",
-                    display: thumb ? "block" : "none",
-                  }}
-                />
-                {!thumb ? (
-                  <Box
-                    sx={{
-                      width: 72,
-                      height: 72,
-                      borderRadius: 1.5,
-                      bgcolor: "background.default",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "text.disabled",
-                    }}
-                  >
-                    📷
-                  </Box>
-                ) : null}
-
-                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{ alignItems: "center", flexWrap: "wrap" }}
-                  >
-                    <Typography sx={{ fontWeight: 600 }} noWrap>
-                      {product.name}
-                    </Typography>
-                    <Chip
-                      size="small"
-                      label={
-                        product.status === "published"
-                          ? product.stockStatus === "in_stock"
-                            ? "live"
-                            : "sold out"
-                          : product.status
-                      }
-                      color={
-                        product.status === "published"
-                          ? product.stockStatus === "in_stock"
-                            ? "success"
-                            : "warning"
-                          : product.status === "hidden"
-                            ? "error"
-                            : "default"
-                      }
-                      variant="outlined"
+                <Stack
+                  direction="row"
+                  spacing={{ xs: 1.5, sm: 2 }}
+                  sx={{ alignItems: "center", flexGrow: 1, minWidth: 0 }}
+                >
+                  {thumb ? (
+                    <Box
+                      component="img"
+                      src={variantUrl(thumb, "thumb")}
+                      alt=""
+                      sx={{
+                        width: { xs: 56, sm: 72 },
+                        height: { xs: 56, sm: 72 },
+                        borderRadius: 1.5,
+                        objectFit: "cover",
+                        bgcolor: "background.default",
+                        flexShrink: 0,
+                        display: "block",
+                      }}
                     />
-                    {/* The appeal state, on the row it concerns: an open
+                  ) : (
+                    // The same placeholder glyph the storefront card uses, as an
+                    // SVG: an emoji here depends on whichever emoji font the
+                    // device has, and on some it is a hollow box.
+                    <Box
+                      sx={{
+                        width: { xs: 56, sm: 72 },
+                        height: { xs: 56, sm: 72 },
+                        borderRadius: 1.5,
+                        bgcolor: "background.default",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "text.disabled",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <ImageIcon className="size-6" aria-hidden="true" />
+                    </Box>
+                  )}
+
+                  <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}
+                    >
+                      <Typography
+                        sx={{
+                          fontWeight: 600,
+                          minWidth: 0,
+                          overflowWrap: "anywhere",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {product.name}
+                      </Typography>
+                      <Chip
+                        size="small"
+                        label={
+                          product.status === "published"
+                            ? product.stockStatus === "in_stock"
+                              ? "live"
+                              : "sold out"
+                            : product.status
+                        }
+                        color={
+                          product.status === "published"
+                            ? product.stockStatus === "in_stock"
+                              ? "success"
+                              : "warning"
+                            : product.status === "hidden"
+                              ? "error"
+                              : "default"
+                        }
+                        variant="outlined"
+                      />
+                      {/* The appeal state, on the row it concerns: an open
                         appeal replaces the button (a second one would 409),
                         and a decided one says which way it went. */}
-                    {product.status === "hidden" ? (
-                      appealStatus[`product:${product.id}`] ? (
-                        <Chip
-                          size="small"
-                          variant="outlined"
-                          color={
-                            appealStatus[`product:${product.id}`] === "open" ? "warning" : "default"
-                          }
-                          label={`appeal ${appealStatus[`product:${product.id}`]}`}
-                        />
-                      ) : (
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            setAppealFor(product.id);
-                            setAppealMsg("");
-                          }}
-                        >
-                          Appeal
-                        </Button>
-                      )
+                      {product.status === "hidden" ? (
+                        appealStatus[`product:${product.id}`] ? (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            color={
+                              appealStatus[`product:${product.id}`] === "open"
+                                ? "warning"
+                                : "default"
+                            }
+                            label={`appeal ${appealStatus[`product:${product.id}`]}`}
+                          />
+                        ) : (
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setAppealFor(product.id);
+                              setAppealMsg("");
+                            }}
+                          >
+                            Appeal
+                          </Button>
+                        )
+                      ) : null}
+                    </Stack>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                      <PriceTag
+                        amountMinor={product.priceMinor}
+                        currency={product.currency}
+                        priceType={product.priceType}
+                        pricePeriod={product.pricePeriod}
+                        size="sm"
+                      />
+                      <Sparkline days={trendDays(trend[product.id])} />
+                    </Stack>
+                    {move ? (
+                      <Typography
+                        variant="caption"
+                        sx={{ display: "block", mt: 0.5, color: "text.secondary" }}
+                      >
+                        {move}
+                      </Typography>
                     ) : null}
-                  </Stack>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                    <PriceTag
-                      amountMinor={product.priceMinor}
-                      currency={product.currency}
-                      size="sm"
-                    />
-                    <Sparkline days={trendDays(trend[product.id])} />
-                  </Stack>
-                  {move ? (
-                    <Typography
-                      variant="caption"
-                      sx={{ display: "block", mt: 0.5, color: "text.secondary" }}
-                    >
-                      {move}
-                    </Typography>
-                  ) : null}
-                </Box>
+                  </Box>
+                </Stack>
 
-                <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-                  <Stack direction="row" sx={{ alignItems: "center" }}>
+                <Stack
+                  direction="row"
+                  sx={{
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 1,
+                    flexShrink: 0,
+                    // Below `md` the actions sit under the photo column's
+                    // left edge; the stock switch leads so the most frequent
+                    // tap is the nearest one.
+                    justifyContent: { xs: "flex-start", md: "flex-end" },
+                  }}
+                >
+                  <Stack direction="row" sx={{ alignItems: "center", mr: 0.5 }}>
                     <Switch
                       size="small"
                       checked={product.stockStatus === "in_stock"}
@@ -466,7 +523,7 @@ export default function ProductList() {
                       slotProps={{ input: { "aria-label": `Stock for ${product.name}` } }}
                     />
                     <Typography variant="caption" color="text.secondary">
-                      {product.stockStatus === "in_stock" ? "In stock" : "Out"}
+                      {availabilityLabel(product.listingType, product.stockStatus === "in_stock")}
                     </Typography>
                   </Stack>
 

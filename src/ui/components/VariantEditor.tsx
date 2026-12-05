@@ -40,6 +40,15 @@ export type SavedVariant = {
   stockStatus: "in_stock" | "out_of_stock";
 };
 
+/** "S, M, , L" → ["S", "M", "L"] — trimmed, blanks dropped, capped. */
+function parseValueList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .slice(0, 30);
+}
+
 /**
  * Editor for a product's variations.
  *
@@ -86,7 +95,12 @@ export function VariantEditor({
   }, [initialVariants]);
 
   const [axes, setAxes] = useState<string[]>(initialAxes);
-  const [axisValues, setAxisValues] = useState<Record<string, string[]>>(() => {
+  // The values field is kept as the *text the vendor typed*, one entry per
+  // axis, positionally aligned with `axes`. Keeping the parsed array instead
+  // (and re-joining it for display) ate every comma as it was typed — "S,"
+  // parsed to ["S"] and rendered back as "S" — so a list could be pasted but
+  // never typed. The arrays are derived from this text below.
+  const [valueText, setValueText] = useState<string[]>(() => {
     const map: Record<string, string[]> = {};
     for (const variant of initialVariants) {
       for (const option of variant.options) {
@@ -94,8 +108,9 @@ export function VariantEditor({
         if (!map[option.name].includes(option.value)) map[option.name].push(option.value);
       }
     }
-    return map;
+    return initialAxes.map((axis) => (map[axis] ?? []).join(", "));
   });
+  const axisValues = useMemo(() => valueText.map(parseValueList), [valueText]);
 
   const [drafts, setDrafts] = useState<Draft[]>(() =>
     initialVariants.map((variant, index) => ({
@@ -121,7 +136,10 @@ export function VariantEditor({
    * so it has to be one stable value rather than inlined twice.
    */
   const usingAxes = useMemo(
-    () => axes.filter((axis) => (axisValues[axis] ?? []).length > 0),
+    () =>
+      axes
+        .map((axis, index) => ({ name: axis.trim(), values: axisValues[index] ?? [] }))
+        .filter((axis) => axis.name !== "" && axis.values.length > 0),
     [axes, axisValues],
   );
 
@@ -141,11 +159,9 @@ export function VariantEditor({
     if (usingAxes.length === 0) return [];
     let result: string[][] = [[]];
     for (const axis of usingAxes) {
-      const values = axisValues[axis] ?? [];
-      if (values.length === 0) return [];
       const next: string[][] = [];
       for (const prefix of result) {
-        for (const value of values) next.push([...prefix, value]);
+        for (const value of axis.values) next.push([...prefix, value]);
       }
       result = next;
     }
@@ -191,7 +207,7 @@ export function VariantEditor({
     const variants = rows.map((row) => {
       const found = drafts.find((draft) => draft.key === row.key);
       const options = usingAxes.map((axis, index) => ({
-        name: axis,
+        name: axis.name,
         value: row.values[index] ?? "",
       }));
       const priceText = found?.price ?? "";
@@ -239,30 +255,32 @@ export function VariantEditor({
 
   function addAxis() {
     if (axes.length >= MAX_VARIANT_AXES) return;
-    const name = `Option ${axes.length + 1}`;
-    setAxes([...axes, name]);
-    setAxisValues({ ...axisValues, [name]: [] });
+    // Starts empty rather than "Option N": a pre-filled name meant the vendor
+    // had to select-all before typing, and the placeholder already says "Size".
+    setAxes([...axes, ""]);
+    setValueText([...valueText, ""]);
   }
 
+  // Both fields are addressed by position, so renaming an option is a plain
+  // write — the row's key never changes and the input keeps focus while the
+  // vendor is still typing (it used to remount on every keystroke).
   function renameAxis(index: number, next: string) {
-    const previous = axes[index];
-    if (!previous || !next.trim()) return;
-    const renamed = axes.map((axis, i) => (i === index ? next : axis));
-    const values: Record<string, string[]> = {};
-    for (const axis of renamed) {
-      values[axis] = axisValues[axis === next ? previous : axis] ?? axisValues[axis] ?? [];
-    }
-    setAxes(renamed);
-    setAxisValues(values);
+    setAxes(axes.map((axis, i) => (i === index ? next : axis)));
   }
 
-  function setValuesFor(axis: string, raw: string) {
-    const values = raw
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .slice(0, 30);
-    setAxisValues({ ...axisValues, [axis]: values });
+  function setValuesFor(index: number, raw: string) {
+    setValueText(valueText.map((text, i) => (i === index ? raw : text)));
+  }
+
+  function removeAxis(index: number) {
+    setAxes(axes.filter((_, i) => i !== index));
+    setValueText(valueText.filter((_, i) => i !== index));
+    setDrafts((current) =>
+      current.map((draft) => ({
+        ...draft,
+        values: draft.values.filter((_, i) => i !== index),
+      })),
+    );
   }
 
   return (
@@ -283,21 +301,23 @@ export function VariantEditor({
           {error ? <Alert severity="error">{error}</Alert> : null}
 
           {axes.map((axis, index) => (
-            <Stack key={`${axis}-${index}`} direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+            // Keyed by position on purpose: a key built from the name would
+            // change as the vendor types it, remounting the field mid-word.
+            <Stack key={index} direction={{ xs: "column", sm: "row" }} spacing={1.5}>
               <TextField
                 label="Option name"
                 size="small"
                 value={axis}
                 onChange={(event) => renameAxis(index, event.target.value)}
                 placeholder="Size"
-                sx={{ flex: "0 0 180px" }}
+                sx={{ flex: { xs: "1 1 auto", sm: "0 0 180px" }, minWidth: 0 }}
               />
               <TextField
                 label="Values, comma separated"
                 size="small"
                 fullWidth
-                value={(axisValues[axis] ?? []).join(", ")}
-                onChange={(event) => setValuesFor(axis, event.target.value)}
+                value={valueText[index] ?? ""}
+                onChange={(event) => setValuesFor(index, event.target.value)}
                 placeholder="S, M, L, XL"
                 helperText={
                   index === 0
@@ -306,17 +326,8 @@ export function VariantEditor({
                 }
               />
               <IconButton
-                aria-label={`Remove ${axis}`}
-                onClick={() => {
-                  const remaining = axes.filter((_, i) => i !== index);
-                  setAxes(remaining);
-                  setDrafts((current) =>
-                    current.map((draft) => ({
-                      ...draft,
-                      values: draft.values.filter((_, i) => i !== index),
-                    })),
-                  );
-                }}
+                aria-label={`Remove ${axis.trim() || `option ${index + 1}`}`}
+                onClick={() => removeAxis(index)}
                 sx={{ alignSelf: "center" }}
               >
                 ×
@@ -326,7 +337,7 @@ export function VariantEditor({
 
           <Box>
             <Button onClick={addAxis} disabled={axes.length >= MAX_VARIANT_AXES} size="small">
-              Add another option
+              {axes.length === 0 ? "Add an option" : "Add another option"}
             </Button>
             {axes.length >= MAX_VARIANT_AXES ? (
               <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
@@ -349,16 +360,22 @@ export function VariantEditor({
                     spacing={1.5}
                     sx={{
                       alignItems: { sm: "center" },
+                      flexWrap: { sm: "wrap", lg: "nowrap" },
+                      rowGap: 1.5,
                       border: 1,
                       borderColor: "divider",
                       borderRadius: 2,
                       p: 1.5,
                     }}
                   >
-                    <Box sx={{ flex: "1 1 160px" }}>
+                    <Box sx={{ flex: "1 1 160px", minWidth: 0 }}>
                       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>
                         {usingAxes.map((axis, i) => (
-                          <Chip key={axis} size="small" label={`${axis}: ${row.values[i] ?? ""}`} />
+                          <Chip
+                            key={axis.name}
+                            size="small"
+                            label={`${axis.name}: ${row.values[i] ?? ""}`}
+                          />
                         ))}
                       </Stack>
                     </Box>
@@ -367,7 +384,10 @@ export function VariantEditor({
                       size="small"
                       value={rowValue(row.key, "sku", "")}
                       onChange={(event) => patchRow(row.key, { sku: event.target.value })}
-                      sx={{ flex: "0 0 130px" }}
+                      sx={{
+                        flex: { xs: "1 1 auto", sm: "1 1 130px", lg: "0 0 130px" },
+                        minWidth: 0,
+                      }}
                     />
                     <TextField
                       label="Price"
@@ -376,7 +396,10 @@ export function VariantEditor({
                       onChange={(event) => patchRow(row.key, { price: event.target.value })}
                       placeholder={(productPriceMinor / 100).toString()}
                       helperText="Blank = product price"
-                      sx={{ flex: "0 0 150px" }}
+                      sx={{
+                        flex: { xs: "1 1 auto", sm: "1 1 150px", lg: "0 0 150px" },
+                        minWidth: 0,
+                      }}
                     />
                     <TextField
                       select
@@ -388,7 +411,10 @@ export function VariantEditor({
                           stockStatus: event.target.value as "in_stock" | "out_of_stock",
                         })
                       }
-                      sx={{ flex: "0 0 130px" }}
+                      sx={{
+                        flex: { xs: "1 1 auto", sm: "1 1 130px", lg: "0 0 130px" },
+                        minWidth: 0,
+                      }}
                     >
                       <MenuItem value="in_stock">In stock</MenuItem>
                       <MenuItem value="out_of_stock">Sold out</MenuItem>

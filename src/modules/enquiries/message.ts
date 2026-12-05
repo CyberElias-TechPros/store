@@ -1,4 +1,5 @@
 import { BRAND_NAME } from "~/lib/brand";
+import { kindCopy, type ListingKind } from "~/modules/listings/kinds";
 
 /**
  * `wa.me` click-to-chat builders (plan D8 / §7 message template).
@@ -22,6 +23,12 @@ export type ProductMessageInput = {
    * combination's price, so the two never disagree.
    */
   variantLabel?: string | null;
+  /**
+   * What is being asked about. Decides the closing question: "Is it still
+   * available?" for goods, "Is it still open? How do I apply?" for a job, and
+   * so on. Defaults to goods so older callers keep their wording.
+   */
+  kind?: ListingKind;
 };
 
 export function buildWhatsAppMessage({
@@ -30,6 +37,7 @@ export function buildWhatsAppMessage({
   productUrl,
   brand = BRAND_NAME,
   variantLabel,
+  kind,
 }: ProductMessageInput): string {
   return [
     `Hello! I found this on ${brand}:`,
@@ -38,7 +46,9 @@ export function buildWhatsAppMessage({
     priceLabel,
     productUrl,
     "",
-    "Is it still available?",
+    // The question fits the thing: nobody asks whether a job is "still
+    // available" — they ask how to apply.
+    kindCopy(kind).enquiryQuestion,
   ].join("\n");
 }
 
@@ -55,10 +65,12 @@ export function buildRestockMessage({
   productName,
   productUrl,
   brand = BRAND_NAME,
+  kind,
 }: {
   productName: string;
   productUrl: string;
   brand?: string;
+  kind?: ListingKind;
 }): string {
   return [
     `Hello! I found this on ${brand}:`,
@@ -66,7 +78,7 @@ export function buildRestockMessage({
     productName,
     productUrl,
     "",
-    "It shows as sold out — when will you have more?",
+    kindCopy(kind).unavailableQuestion,
   ].join("\n");
 }
 

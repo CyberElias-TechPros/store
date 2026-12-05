@@ -14,7 +14,7 @@ import {
 import { Link, redirect, useLoaderData, useSearchParams } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireAdminConsole, guardLoader } from "../guards";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import {
   applyEnforcement,
   isReportStatus,
@@ -118,7 +118,7 @@ export default function ReportQueue() {
           filter in the URL, which is what makes a moderation decision
           shareable between two admins). */}
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h2" sx={{ fontWeight: 800 }}>
           Report queue
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -194,7 +194,7 @@ export default function ReportQueue() {
               )}
               <Box sx={{ flexGrow: 1 }} />
               <Typography variant="caption" color="text.secondary">
-                {timeAgo(row.createdAt)}
+                <TimeAgo value={row.createdAt} />
               </Typography>
             </Stack>
 

@@ -1,4 +1,12 @@
-import { formatMoney } from "~/lib/domain/money";
+import {
+  availabilityLabel,
+  displayAttributes,
+  formatListingPrice,
+  kindCopy,
+  type ListingKind,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
 import { isVariantKey, variantUrl } from "~/modules/products/images";
 import type {
   PublicProduct,
@@ -27,10 +35,18 @@ export type ApiProductCard = {
   /** Integer minor units — the app formats from these when it needs to. */
   priceMinor: number;
   currency: string;
-  /** Server-formatted price, e.g. "₦35,000", for direct display. */
+  /** Server-formatted price for direct display: "₦35,000", "From ₦5,000",
+   *  "₦150,000/month" or "Negotiable". Already says everything the kind needs. */
   priceLabel: string;
+  priceType: PriceType;
+  pricePeriod: PricePeriod | null;
   stockStatus: "in_stock" | "out_of_stock";
-  listingType: "goods" | "service" | "job";
+  /** What the listing is — goods, vehicle, property, service or job. */
+  listingType: ListingKind;
+  /** The availability flag in the kind's own words ("In stock", "Open", "Taken"…). */
+  availabilityLabel: string;
+  /** The chat button label for this kind ("Chat to buy", "Chat to apply"…). */
+  ctaLabel: string;
   image: ApiImageUrls;
   store: {
     slug: string;
@@ -67,6 +83,8 @@ export type ApiStoreDetail = ApiStoreCard & {
 
 export type ApiProductDetail = ApiProductCard & {
   description: string | null;
+  /** The kind's details, display-ready: [{ key, label, value }]. */
+  details: Array<{ key: string; label: string; value: string }>;
   category: { slug: string; name: string } | null;
   images: ApiImageUrls[];
   viewCount: number;
@@ -83,7 +101,14 @@ export type ApiProductDetail = ApiProductCard & {
   whatsapp: { url: string | null; tracked: boolean };
 };
 
-export type ApiCategory = { id: string; slug: string; name: string; productCount: number };
+export type ApiCategory = {
+  id: string;
+  slug: string;
+  name: string;
+  productCount: number;
+  kind: ListingKind;
+  group: { slug: string; name: string };
+};
 
 export type ApiCity = { slug: string; city: string; productCount: number; storeCount: number };
 
@@ -136,9 +161,16 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     name: product.name,
     priceMinor: product.priceMinor,
     currency: product.currency,
-    priceLabel: formatMoney(product.priceMinor, product.currency),
+    priceLabel: formatListingPrice(product),
+    priceType: product.priceType,
+    pricePeriod: product.pricePeriod,
     stockStatus: product.stockStatus,
     listingType: product.listingType,
+    availabilityLabel: availabilityLabel(product.listingType, product.stockStatus === "in_stock"),
+    ctaLabel:
+      product.stockStatus === "in_stock"
+        ? kindCopy(product.listingType).shortCta
+        : kindCopy(product.listingType).unavailableCta,
     image: imageUrls(origin, product.image),
     store: {
       slug: product.storeSlug,
@@ -188,6 +220,7 @@ export function toProductDetail(
   const base: ApiProductDetail = {
     ...card,
     description: product.description,
+    details: displayAttributes(product.listingType, product.attributes),
     category: product.categorySlug
       ? { slug: product.categorySlug, name: product.categoryName ?? product.categorySlug }
       : null,

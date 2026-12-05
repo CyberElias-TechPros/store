@@ -94,6 +94,19 @@ export default function DashboardLayout() {
 
   const items = user.role === "admin" ? [...NAV, ...ADMIN_NAV] : hasStore ? NAV : [];
 
+  const navButtonSx = {
+    justifyContent: { xs: "center", md: "flex-start" },
+    fontWeight: 600,
+    color: inkPanel.textSoft,
+    borderRadius: 3,
+    px: 1.5,
+    minHeight: 40,
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+    "&:hover": { bgcolor: inkPanel.hover, color: "#ffffff" },
+    "&.active": { bgcolor: inkPanel.active, color: "#ffffff", fontWeight: 700 },
+  } as const;
+
   return (
     <Box
       sx={{
@@ -103,9 +116,12 @@ export default function DashboardLayout() {
         flexDirection: { xs: "column", md: "row" },
       }}
     >
-      {/* Rail: fixed on desktop, stacked above the work on a phone. A drawer
-          would hide the way out behind a tap, which is the isolation problem
-          again in a smaller font. */}
+      {/* Rail: a column on desktop; on a phone or portrait tablet a compact bar
+          (brand, store link, sign out) over one horizontally scrolling row of
+          pills. Wrapping the pills used to cost a vendor on a 360px phone the
+          first ~580px of every screen before any work appeared. A drawer would
+          hide the way out behind a tap, which is the isolation problem again in
+          a smaller font — so the links stay visible, they just scroll. */}
       <Box
         component="nav"
         aria-label="Dashboard"
@@ -114,71 +130,147 @@ export default function DashboardLayout() {
           color: inkPanel.text,
           display: "flex",
           flexDirection: "column",
-          gap: 0.5,
+          gap: { xs: 1, md: 0.5 },
           px: { xs: 2, md: 1.75 },
-          py: { xs: 2, md: 2.25 },
+          py: { xs: 1.5, md: 2.25 },
           width: { xs: "100%", md: 236 },
           flexShrink: 0,
+          minWidth: 0,
         }}
       >
-        <Typography
-          component={RouterLink}
-          to="/"
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 1.25,
-            fontFamily: (t) => t.typography.h1.fontFamily,
-            fontSize: 20,
-            fontWeight: 800,
-            letterSpacing: "-0.02em",
-            color: inkPanel.text,
-            textDecoration: "none",
-            px: 1.25,
-            pb: { xs: 1.5, md: 2 },
-            borderRadius: 2,
-            "&:hover": { color: "#ffffff" },
-          }}
-        >
-          {BRAND_NAME}
-          <Box component="span" sx={{ color: inkPanel.chat }}>
-            .
-          </Box>
-        </Typography>
-
+        {/* Top row: brand on the left; on phones the store link and sign-out
+            share the row so the work starts within ~110px of the top. */}
         <Box
           sx={{
             display: "flex",
-            gap: 0.5,
-            flexWrap: { xs: "wrap", md: "nowrap" },
-            flexDirection: { xs: "row", md: "column" },
+            alignItems: "center",
+            gap: 1,
+            minWidth: 0,
+            pb: { xs: 0, md: 2 },
           }}
         >
-          {items.map((item) => (
+          <Typography
+            component={RouterLink}
+            to="/"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1.25,
+              fontFamily: (t) => t.typography.h1.fontFamily,
+              fontSize: 20,
+              fontWeight: 800,
+              letterSpacing: "-0.02em",
+              color: inkPanel.text,
+              textDecoration: "none",
+              px: 1.25,
+              py: 0.5,
+              borderRadius: 2,
+              flexShrink: 0,
+              "&:hover": { color: "#ffffff" },
+            }}
+          >
+            {BRAND_NAME}
+            <Box component="span" sx={{ color: inkPanel.chat }}>
+              .
+            </Box>
+          </Typography>
+
+          <Box
+            sx={{
+              display: { xs: "flex", md: "none" },
+              alignItems: "center",
+              gap: 0.5,
+              ml: "auto",
+              minWidth: 0,
+            }}
+          >
+            {store ? (
+              <Button
+                component={RouterLink}
+                to={`/store/${store.slug}`}
+                size="small"
+                variant="text"
+                title={`View my store · /store/${store.slug}`}
+                sx={{
+                  color: inkPanel.chat,
+                  fontWeight: 700,
+                  borderRadius: 3,
+                  px: 1.5,
+                  minHeight: 40,
+                  whiteSpace: "nowrap",
+                  "&:hover": { bgcolor: inkPanel.hover, color: inkPanel.chat },
+                }}
+              >
+                View my store
+              </Button>
+            ) : null}
             <Button
-              key={item.to}
-              component={NavLink}
-              to={item.to}
-              end={item.end}
+              onClick={logout}
               size="small"
               variant="text"
               sx={{
-                justifyContent: { xs: "center", md: "flex-start" },
-                fontWeight: 600,
                 color: inkPanel.textSoft,
+                fontWeight: 600,
                 borderRadius: 3,
                 px: 1.5,
                 minHeight: 40,
+                whiteSpace: "nowrap",
                 "&:hover": { bgcolor: inkPanel.hover, color: "#ffffff" },
-                "&.active": { bgcolor: inkPanel.active, color: "#ffffff", fontWeight: 700 },
               }}
             >
-              {item.label}
+              Sign out
             </Button>
-          ))}
+          </Box>
         </Box>
 
-        <Box sx={{ mt: { md: "auto" }, pt: { xs: 1.5, md: 3 }, display: "grid", gap: 1 }}>
+        {items.length > 0 ? (
+          <Box
+            sx={{
+              display: "flex",
+              gap: 0.5,
+              flexDirection: { xs: "row", md: "column" },
+              // One scrolling row below `md`. The negative margin lets the
+              // first and last pill reach the screen edge so a half-visible
+              // pill advertises that the row scrolls; the padding restores
+              // the gutter inside the scroller.
+              overflowX: { xs: "auto", md: "visible" },
+              mx: { xs: -2, md: 0 },
+              px: { xs: 2, md: 0 },
+              pb: { xs: 0.5, md: 0 },
+              scrollbarWidth: "none",
+              "&::-webkit-scrollbar": { display: "none" },
+              scrollSnapType: { xs: "x proximity", md: "none" },
+              WebkitOverflowScrolling: "touch",
+            }}
+          >
+            {items.map((item) => (
+              <Button
+                key={item.to}
+                component={NavLink}
+                to={item.to}
+                end={item.end}
+                size="small"
+                variant="text"
+                sx={{ ...navButtonSx, scrollSnapAlign: "start" }}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </Box>
+        ) : null}
+
+        {/* Desktop-only meta block: the full store path, the account, sign out.
+            On phones the row above carries the two actions and the account
+            lives in Settings, where the email is editable context, not chrome. */}
+        <Box
+          sx={{
+            mt: { md: "auto" },
+            pt: { xs: 0, md: 3 },
+            display: { xs: "none", md: "grid" },
+            gap: 1,
+            minWidth: 0,
+          }}
+        >
           {store ? (
             <Button
               component={RouterLink}
@@ -187,11 +279,14 @@ export default function DashboardLayout() {
               variant="text"
               sx={{
                 justifyContent: "flex-start",
+                textAlign: "left",
                 color: inkPanel.chat,
                 fontWeight: 700,
                 borderRadius: 3,
                 px: 1.5,
                 minHeight: 40,
+                minWidth: 0,
+                overflowWrap: "anywhere",
                 "&:hover": { bgcolor: inkPanel.hover, color: inkPanel.chat },
               }}
             >
@@ -199,7 +294,7 @@ export default function DashboardLayout() {
             </Button>
           ) : null}
           <Typography
-            sx={{ px: 1.5, fontSize: 12.5, color: inkPanel.textFaint, wordBreak: "break-all" }}
+            sx={{ px: 1.5, fontSize: 12.5, color: inkPanel.textFaint, overflowWrap: "anywhere" }}
           >
             {user.email}
             {user.role === "admin" ? " · admin" : ""}
@@ -228,7 +323,15 @@ export default function DashboardLayout() {
         id="main-content"
         tabIndex={-1}
         maxWidth="lg"
-        sx={{ py: { xs: 3, md: 4 }, px: { xs: 2.5, md: 4 }, minWidth: 0, flex: 1 }}
+        sx={{
+          py: { xs: 2.5, sm: 3, md: 4 },
+          px: { xs: 2, sm: 3, md: 4 },
+          minWidth: 0,
+          flex: 1,
+          // The main column must be allowed to shrink below its content's
+          // intrinsic width, or one long slug in a card widens the viewport.
+          width: "100%",
+        }}
       >
         <Outlet />
       </Container>

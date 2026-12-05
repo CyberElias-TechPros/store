@@ -199,6 +199,41 @@ export async function applyReferralCode(
   return { ok: true, awarded: POINT_REWARDS.REFERRAL_SIGNUP };
 }
 
+/**
+ * Second half of the referral promise ("+100 pts when they open a store").
+ * Called once the referred person's store row exists. Idempotent: the ledger
+ * row keyed on `(referral_store_opened, <new user id>)` is the receipt, so a
+ * retried request or a second code path cannot pay the referrer twice.
+ */
+export async function rewardReferrerForStoreOpened(
+  db: D1Database,
+  userId: string,
+): Promise<{ awarded: number; referrerId: string | null }> {
+  const me = await db
+    .prepare("SELECT referred_by FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ referred_by: string | null }>();
+  const referrerId = me?.referred_by ?? null;
+  if (!referrerId) return { awarded: 0, referrerId: null };
+
+  const paid = await db
+    .prepare(
+      "SELECT id FROM points_ledger WHERE user_id = ? AND reason = 'referral_store_opened' AND ref_id = ? LIMIT 1",
+    )
+    .bind(referrerId, userId)
+    .first<{ id: string }>();
+  if (paid) return { awarded: 0, referrerId };
+
+  await awardPoints(
+    db,
+    referrerId,
+    POINT_REWARDS.REFERRAL_STORE_OPENED,
+    "referral_store_opened",
+    userId,
+  );
+  return { awarded: POINT_REWARDS.REFERRAL_STORE_OPENED, referrerId };
+}
+
 export async function boostProduct(
   db: D1Database,
   userId: string,

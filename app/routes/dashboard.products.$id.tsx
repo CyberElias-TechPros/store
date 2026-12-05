@@ -4,14 +4,21 @@ import { useNavigate, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { guardLoader, requireDashboardUser } from "../guards";
-import { categories, productVariants } from "~/lib/db/schema";
+import { productVariants } from "~/lib/db/schema";
+import { listCategoryOptions, type CategoryOption } from "~/modules/categories/service";
+import {
+  kindCopy,
+  type Attributes,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
 import { parseOptionsJson } from "~/modules/products/variants";
 import { VariantEditor } from "~/ui/components/VariantEditor";
 import { getProductForUser } from "~/modules/products/service";
 import { ProductForm } from "~/ui/components/ProductForm";
 
 export const meta: MetaFunction = () => [
-  { title: `Edit product — ${BRAND_NAME}` },
+  { title: `Edit listing — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 
@@ -19,10 +26,7 @@ export async function loader(args: LoaderFunctionArgs) {
   return guardLoader(async () => {
     const { db, user } = await requireDashboardUser(args);
     const product = await getProductForUser(db, user.id, args.params.id ?? "");
-    const categoryRows = await db
-      .select({ id: categories.id, slug: categories.slug, name: categories.name })
-      .from(categories)
-      .orderBy(asc(categories.sortOrder));
+    const categoryRows = await listCategoryOptions(db);
     // Variations are loaded with the product so the editor opens showing what is
     // published, not an empty grid that would overwrite it on the next save.
     const variantRows = await db
@@ -66,8 +70,12 @@ export default function EditProduct() {
       stockStatus: "in_stock" | "out_of_stock";
       description: string | null;
       images: string[];
+      listingType: string;
+      priceType: PriceType;
+      pricePeriod: PricePeriod | null;
+      attributes: Attributes;
     };
-    categories: Array<{ id: string; slug: string; name: string }>;
+    categories: CategoryOption[];
     variants: Array<{
       id: string;
       sku: string | null;
@@ -92,17 +100,25 @@ export default function EditProduct() {
           stockStatus: product.stockStatus,
           description: product.description,
           images: product.images,
+          listingType: product.listingType,
+          priceType: product.priceType,
+          pricePeriod: product.pricePeriod,
+          attributes: product.attributes,
         }}
         onSaved={() => navigate("/dashboard/products", { replace: true })}
         onCancel={() => navigate("/dashboard/products")}
       />
-      <VariantEditor
-        productId={product.id}
-        productPriceMinor={product.priceMinor}
-        currency={product.currency}
-        images={product.images}
-        initialVariants={variants}
-      />
+      {/* Size and colour variations are a goods idea; a flat or a vacancy has
+          none, and offering the grid would only invite nonsense rows. */}
+      {kindCopy(product.listingType).allowsVariants ? (
+        <VariantEditor
+          productId={product.id}
+          productPriceMinor={product.priceMinor}
+          currency={product.currency}
+          images={product.images}
+          initialVariants={variants}
+        />
+      ) : null}
     </Stack>
   );
 }

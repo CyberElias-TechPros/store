@@ -4,8 +4,9 @@ import { enquiries, productVariants, products, stores } from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
 import { uuidv7 } from "~/lib/domain/ids";
 import { formatMoney } from "~/lib/domain/money";
+import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
-import { buildWaMeUrl, buildWhatsAppMessage } from "./message";
+import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
 import { verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
 
@@ -90,12 +91,25 @@ export async function resolveWhatsAppRedirect(
     : null;
 
   const productUrl = `${ctx.origin}/product/${product.productSlug}`;
-  const message = buildWhatsAppMessage({
-    productName: product.productName,
-    priceLabel: formatMoney(variant?.priceMinor ?? product.priceMinor, product.currency),
-    productUrl,
-    variantLabel: variant ? variant.options.map((option) => option.value).join(", ") : null,
-  });
+  const kind = toListingKind(product.listingType);
+  // An unavailable listing is still a lead, but the honest opener is a question
+  // about a restock, a similar car or the next opening — not an order for the
+  // thing the page just said is gone.
+  const available = product.stockStatus === "in_stock";
+  const message = available
+    ? buildWhatsAppMessage({
+        productName: product.productName,
+        // A chosen variation carries its own fixed price; otherwise the listing's
+        // own wording ("From ₦5,000", "₦150,000/month", "Negotiable").
+        priceLabel:
+          variant?.priceMinor != null
+            ? formatMoney(variant.priceMinor, product.currency)
+            : formatListingPrice(product),
+        productUrl,
+        variantLabel: variant ? variant.options.map((option) => option.value).join(", ") : null,
+        kind,
+      })
+    : buildRestockMessage({ productName: product.productName, productUrl, kind });
   const url = buildWaMeUrl(product.whatsappE164, message);
   if (!url) {
     throw new ApiError(502, "NO_WHATSAPP_NUMBER", "This store has no valid WhatsApp number yet.");

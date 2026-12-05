@@ -4,6 +4,7 @@
  *
  *   node --env-file=.env.local scripts/turso.mjs migrate          # apply migrations/*.sql
  *   node --env-file=.env.local scripts/turso.mjs seed-categories  # launch categories (idempotent)
+ *   node --env-file=.env.local scripts/turso.mjs seed-locations [GH KE…]  # places + store backfill
  *   node --env-file=.env.local scripts/turso.mjs status           # row counts per table
  *
  * Needs TURSO_DATABASE_URL (libsql://…) and, for a hosted database,
@@ -17,7 +18,7 @@
  * Works against a local file too: TURSO_DATABASE_URL=file:./local.db.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -78,6 +79,36 @@ async function seedCategories() {
   console.log(`categories: ${rows[0][0]}`);
 }
 
+/**
+ * Countries, states and the home market's cities (idempotent upserts), then
+ * the store backfill at the end of the same file. Pass country codes to also
+ * load their cities from database/seed/locations/<CC>.sql (generated with
+ * `npm run locations:build -- --world`).
+ */
+async function seedLocations(codes) {
+  await client.executeMultiple(readFileSync(join(ROOT, "database/seed/004-locations.sql"), "utf8"));
+  for (const code of codes) {
+    const file = join(ROOT, `database/seed/locations/${code.toUpperCase()}.sql`);
+    if (!existsSync(file)) {
+      console.error(`no ${file} — run: npm run locations:build -- --world`);
+      process.exitCode = 1;
+      continue;
+    }
+    await client.executeMultiple(readFileSync(file, "utf8"));
+    console.log(`loaded cities: ${code.toUpperCase()}`);
+  }
+  if (codes.length) {
+    // The backfill lives at the end of 004; run it again now the new cities exist.
+    await client.executeMultiple(
+      readFileSync(join(ROOT, "database/maintenance/backfill-store-locations.sql"), "utf8"),
+    );
+  }
+  for (const table of ["countries", "states", "cities", "city_aliases"]) {
+    const { rows } = await client.execute(`SELECT count(*) FROM ${table}`);
+    console.log(`${table}: ${rows[0][0]}`);
+  }
+}
+
 async function status() {
   const tables = (
     await client.execute(
@@ -96,9 +127,10 @@ const command = process.argv[2];
 try {
   if (command === "migrate") await migrate();
   else if (command === "seed-categories") await seedCategories();
+  else if (command === "seed-locations") await seedLocations(process.argv.slice(3));
   else if (command === "status") await status();
   else {
-    console.error("Usage: scripts/turso.mjs <migrate|seed-categories|status>");
+    console.error("Usage: scripts/turso.mjs <migrate|seed-categories|seed-locations [CC…]|status>");
     process.exit(2);
   }
 } finally {

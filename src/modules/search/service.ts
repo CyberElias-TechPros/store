@@ -3,6 +3,8 @@ import type { SQL } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import type { PublicProductSummary } from "~/modules/storefront/service";
 import { SEARCH_PAGE_SIZE, type SearchFilters, type SortKey } from "./query";
+import { isPricePeriod, isPriceType, toListingKind } from "~/modules/listings/kinds";
+import { cityFilterSql, stateFilterSql } from "~/modules/locations/service";
 
 /**
  * Full-text product search over the FTS5 index (migrations/0002_products_fts.sql).
@@ -37,7 +39,9 @@ type SearchRow = {
   price_minor: number;
   currency: string;
   stock_status: "in_stock" | "out_of_stock";
-  listing_type: "goods" | "service" | "job";
+  listing_type: string;
+  price_type: string;
+  price_period: string | null;
   store_slug: string;
   store_title: string;
   store_city: string | null;
@@ -98,8 +102,24 @@ function buildConditions(filters: SearchFilters): SQL {
   const conditions: SQL[] = [sql`p.status = 'published'`, sql`s.status = 'published'`];
 
   if (filters.category) conditions.push(sql`c.slug = ${filters.category}`);
-  if (filters.city) conditions.push(sql`s.city = ${filters.city}`);
-  if (filters.state) conditions.push(sql`s.state = ${filters.state}`);
+  if (filters.group) conditions.push(sql`c.group_slug = ${filters.group}`);
+  // Place filters resolve through the canonical location tables, so "PH",
+  // "port-harcourt" and "Port Harcourt" are one filter, and "Lagos" includes
+  // Lekki, Ikeja and the rest of the metro.
+  if (filters.city) {
+    conditions.push(
+      cityFilterSql(filters.city, { cityId: sql`s.city_id`, city: sql`s.city` }, filters.country),
+    );
+  }
+  if (filters.state) {
+    conditions.push(
+      stateFilterSql(
+        filters.state,
+        { stateId: sql`s.state_id`, state: sql`s.state` },
+        filters.country,
+      ),
+    );
+  }
   if (filters.country) conditions.push(sql`s.country = ${filters.country}`);
   if (filters.inStockOnly) conditions.push(sql`p.stock_status = 'in_stock'`);
   if (filters.minPriceMinor != null)
@@ -130,6 +150,7 @@ function buildFromWhere(filters: SearchFilters): SQL {
 
 const SELECT_COLUMNS = sql`
   p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status, p.listing_type,
+  p.price_type, p.price_period,
   s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
   s.state AS store_state, s.country AS store_country,
   (
@@ -164,7 +185,9 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
       priceMinor: row.price_minor,
       currency: row.currency,
       stockStatus: row.stock_status,
-      listingType: row.listing_type,
+      listingType: toListingKind(row.listing_type),
+      priceType: isPriceType(row.price_type) ? row.price_type : "fixed",
+      pricePeriod: isPricePeriod(row.price_period) ? row.price_period : null,
       storeSlug: row.store_slug,
       storeTitle: row.store_title,
       storeCity: row.store_city,

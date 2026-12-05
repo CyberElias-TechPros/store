@@ -1,4 +1,4 @@
-import { formatMoney } from "~/lib/domain/money";
+import { formatListingPrice, type PricePeriod, type PriceType } from "~/modules/listings/kinds";
 import { cx } from "~/ui/cx";
 
 const SIZES = {
@@ -23,11 +23,17 @@ const SIZES = {
 export function PriceTag({
   amountMinor,
   currency,
+  priceType = "fixed",
+  pricePeriod = null,
   size = "md",
   className,
 }: {
   amountMinor: number;
   currency: string;
+  /** "from" and "negotiable" change the words around the number. */
+  priceType?: PriceType | null;
+  /** A rent or a salary names its period: "₦150,000/month". */
+  pricePeriod?: PricePeriod | null;
   size?: keyof typeof SIZES;
   className?: string;
 }) {
@@ -39,7 +45,7 @@ export function PriceTag({
         className,
       )}
     >
-      {formatMoney(amountMinor, currency)}
+      {formatListingPrice({ priceMinor: amountMinor, currency, priceType, pricePeriod })}
     </span>
   );
 }

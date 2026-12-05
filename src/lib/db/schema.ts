@@ -1,5 +1,6 @@
 import {
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -91,6 +92,108 @@ export const merchants = sqliteTable(
   (t) => [index("merchants_owner_idx").on(t.ownerUserId)],
 );
 
+/**
+ * Canonical places (migration 0010, seeded by database/seed/004-locations.sql
+ * from an open dataset — see scripts/locations/build.mjs). A store points at a
+ * `cities` row; the text columns it also carries are the canonical names,
+ * rewritten from the row on every save, so "PH", "Port-Harcourt" and
+ * "port harcourt " cannot become three city pages again.
+ */
+export const countries = sqliteTable("countries", {
+  /** ISO 3166-1 alpha-2 — the key `stores.country` already uses. */
+  code: text("code").primaryKey(),
+  iso3: text("iso3"),
+  numericCode: text("numeric_code"),
+  name: text("name").notNull(),
+  native: text("native"),
+  capital: text("capital"),
+  currency: text("currency"),
+  currencyName: text("currency_name"),
+  currencySymbol: text("currency_symbol"),
+  phoneCode: text("phone_code"),
+  emoji: text("emoji"),
+  region: text("region"),
+  subregion: text("subregion"),
+  latitude: real("latitude"),
+  longitude: real("longitude"),
+  /** Home market and its trading partners first in pickers; 100 = alphabetical. */
+  sortOrder: integer("sort_order").notNull().default(100),
+});
+
+export const states = sqliteTable(
+  "states",
+  {
+    /** The dataset's stable id. */
+    id: integer("id").primaryKey(),
+    countryCode: text("country_code")
+      .notNull()
+      .references(() => countries.code),
+    /** ISO 3166-2 suffix ("LA" for Lagos) where one exists. */
+    code: text("code"),
+    name: text("name").notNull(),
+    /** state | province | region | county | capital territory … */
+    type: text("type"),
+    level: integer("level"),
+    /** Second-level divisions point at their first-level parent; pickers show the roots. */
+    parentId: integer("parent_id"),
+    latitude: real("latitude"),
+    longitude: real("longitude"),
+  },
+  (t) => [index("states_country_idx").on(t.countryCode, t.parentId, t.name)],
+);
+
+export const cities = sqliteTable(
+  "cities",
+  {
+    /** Dataset id, or ≥ 9,000,000 for areas we added ourselves. */
+    id: integer("id").primaryKey(),
+    countryCode: text("country_code")
+      .notNull()
+      .references(() => countries.code),
+    stateId: integer("state_id")
+      .notNull()
+      .references(() => states.id),
+    /** The first-level state, even where the dataset nests a second level between. */
+    topStateId: integer("top_state_id")
+      .notNull()
+      .references(() => states.id),
+    name: text("name").notNull(),
+    /** URL (/city/<slug>) — unique across every country. */
+    slug: text("slug").notNull(),
+    /** `locationKey(name)` — what vendor input is matched against. */
+    key: text("key").notNull(),
+    /** city | town | municipality (LGA) | locality | adm1 | adm2 | capital | area */
+    type: text("type"),
+    population: integer("population"),
+    latitude: real("latitude"),
+    longitude: real("longitude"),
+    /** The city this place is part of (Lekki → Lagos). Null for a city itself. */
+    metroId: integer("metro_id"),
+  },
+  (t) => [
+    uniqueIndex("cities_slug_idx").on(t.slug),
+    index("cities_country_key_idx").on(t.countryCode, t.key),
+    index("cities_state_idx").on(t.topStateId, t.name),
+    index("cities_metro_idx").on(t.metroId),
+  ],
+);
+
+/** Spellings that are not a place name themselves: "ph" → Port Harcourt. */
+export const cityAliases = sqliteTable(
+  "city_aliases",
+  {
+    countryCode: text("country_code")
+      .notNull()
+      .references(() => countries.code),
+    key: text("key").notNull(),
+    alias: text("alias").notNull(),
+    cityId: integer("city_id")
+      .notNull()
+      .references(() => cities.id),
+  },
+  (t) => [primaryKey({ columns: [t.countryCode, t.key] })],
+);
+
 export const stores = sqliteTable(
   "stores",
   {
@@ -102,9 +205,13 @@ export const stores = sqliteTable(
     title: text("title").notNull(),
     description: text("description"),
     address: text("address"),
+    /** Canonical display names — derived from `cityId` / `stateId` on save.
+     *  Free text only for a place the dataset does not have yet (cityId NULL). */
     city: text("city"),
     state: text("state"),
     country: text("country").notNull().default("NG"),
+    cityId: integer("city_id").references(() => cities.id),
+    stateId: integer("state_id").references(() => states.id),
     postalCode: text("postal_code"),
     whatsappE164: text("whatsapp_e164").notNull(),
     logoKey: text("logo_key"),
@@ -141,7 +248,11 @@ export const stores = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("stores_merchant_idx").on(t.merchantId)],
+  (t) => [
+    index("stores_merchant_idx").on(t.merchantId),
+    index("stores_city_id_idx").on(t.cityId),
+    index("stores_state_id_idx").on(t.stateId),
+  ],
 );
 
 /**
@@ -181,9 +292,19 @@ export const categories = sqliteTable(
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** What a listing in this category *is* — see `~/modules/listings/kinds`. */
+    kind: text("kind", { enum: ["goods", "vehicle", "property", "service", "job"] })
+      .notNull()
+      .default("goods"),
+    /** The section it sits under in pickers and on the home page. */
+    groupSlug: text("group_slug").notNull().default("shop"),
+    groupName: text("group_name").notNull().default("Shop"),
     createdAt: createdAt(),
   },
-  (t) => [index("categories_slug_idx").on(t.slug)],
+  (t) => [
+    index("categories_slug_idx").on(t.slug),
+    index("categories_group_idx").on(t.groupSlug, t.sortOrder),
+  ],
 );
 
 export const products = sqliteTable(
@@ -205,9 +326,20 @@ export const products = sqliteTable(
     status: text("status", { enum: ["draft", "published", "hidden"] })
       .notNull()
       .default("draft"),
-    listingType: text("listing_type", { enum: ["goods", "service", "job"] })
+    /** Derived from the category's `kind` on every write; never chosen directly. */
+    listingType: text("listing_type", {
+      enum: ["goods", "vehicle", "property", "service", "job"],
+    })
       .notNull()
       .default("goods"),
+    /** fixed | from | negotiable — only a negotiable listing may have priceMinor 0. */
+    priceType: text("price_type", { enum: ["fixed", "from", "negotiable"] })
+      .notNull()
+      .default("fixed"),
+    /** NULL for a one-off price; a salary is per month, rent per year, hire per day. */
+    pricePeriod: text("price_period", { enum: ["hour", "day", "week", "month", "year"] }),
+    /** The kind's own details as a small JSON object (see `sanitizeAttributes`). */
+    attributesJson: text("attributes_json"),
     viewCount: integer("view_count").notNull().default(0),
     waClicks: integer("wa_clicks").notNull().default(0),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
@@ -526,6 +658,8 @@ export const paymentTransactions = sqliteTable(
 export type User = typeof users.$inferSelect;
 export type Merchant = typeof merchants.$inferSelect;
 export type Store = typeof stores.$inferSelect;
+export type City = typeof cities.$inferSelect;
+export type State = typeof states.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Appeal = typeof appeals.$inferSelect;
 export type Category = typeof categories.$inferSelect;

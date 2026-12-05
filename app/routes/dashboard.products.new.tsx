@@ -4,12 +4,11 @@ import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { getOwnedStoreIdForUser } from "~/modules/products/service";
-import { categories } from "~/lib/db/schema";
-import { asc } from "drizzle-orm";
+import { listCategoryOptions, type CategoryOption } from "~/modules/categories/service";
 import { ProductForm } from "~/ui/components/ProductForm";
 
 export const meta: MetaFunction = () => [
-  { title: `New product — ${BRAND_NAME}` },
+  { title: `New listing — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
 
@@ -17,16 +16,12 @@ export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);
   const storeId = await getOwnedStoreIdForUser(db, user.id);
   if (!storeId) throw redirect("/dashboard/onboarding");
-  const rows = await db
-    .select({ id: categories.id, slug: categories.slug, name: categories.name })
-    .from(categories)
-    .orderBy(asc(categories.sortOrder));
-  return { categories: rows };
+  return { categories: await listCategoryOptions(db) };
 }
 
 export default function NewProduct() {
   const { categories } = useRouteLoaderData("routes/dashboard.products.new") as {
-    categories: Array<{ id: string; slug: string; name: string }>;
+    categories: CategoryOption[];
   };
   const navigate = useNavigate();
 

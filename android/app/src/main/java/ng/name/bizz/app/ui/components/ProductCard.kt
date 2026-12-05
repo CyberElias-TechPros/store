@@ -166,7 +166,7 @@ fun ProductCard(
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.size(6.dp))
-                Text("Chat to buy", style = MaterialTheme.typography.labelLarge)
+                Text(product.ctaLabel ?: "Chat to buy", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

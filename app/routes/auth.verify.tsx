@@ -5,6 +5,8 @@ import { getDb } from "~/lib/db";
 import { bootstrapAdminEmail } from "~/lib/config";
 import { consumeMagicLink, upsertUserByEmail } from "~/modules/auth/magic-link";
 import { createSession, serializeSessionCookie } from "~/modules/auth/session";
+import { applyReferralCode } from "~/modules/monetization/points";
+import { clearReferralCookie, readReferralCookie } from "~/modules/monetization/referral-cookie";
 
 /**
  * One-time magic-link landing: consume token → establish session → dashboard.
@@ -31,6 +33,16 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const response = redirect("/dashboard");
   const headers = new Headers(response.headers);
   headers.append("Set-Cookie", serializeSessionCookie(sessionToken, { secure }));
+
+  // Redeem the invite code parked by `/login?ref=`. `applyReferralCode` is the
+  // judge of whether it counts (unknown code, own code, already referred): its
+  // refusals are not sign-in failures, so they are swallowed and the cookie is
+  // cleared either way — a stale code must not be retried on every sign-in.
+  const referralCode = readReferralCookie(request.headers.get("cookie"));
+  if (referralCode) {
+    await applyReferralCode(env.DB, user.id, referralCode).catch(() => undefined);
+    headers.append("Set-Cookie", clearReferralCookie({ secure }));
+  }
   return new Response(null, { status: 302, headers });
 }
 

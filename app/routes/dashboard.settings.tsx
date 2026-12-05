@@ -15,6 +15,7 @@ import { useState } from "react";
 import { eq } from "drizzle-orm";
 import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { toWhatsAppE164 } from "~/lib/location/phone";
 import { normalizeWhatsAppNumber } from "~/modules/enquiries/message";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
@@ -27,6 +28,7 @@ import {
   revokeSession,
 } from "~/modules/auth/session";
 import { CopyButton } from "~/ui/components/CopyButton";
+import { LocationPicker, type LocationValue } from "~/ui/components/LocationPicker";
 import { LOGO_FILE_ACCEPT } from "~/ui/components/accept";
 import { useToast } from "~/ui/components/Toast";
 
@@ -103,8 +105,13 @@ export default function Settings() {
       slug: string;
       title: string;
       description: string | null;
+      address: string | null;
       city: string | null;
+      state: string | null;
+      cityId: number | null;
+      stateId: number | null;
       whatsappE164: string;
+      country: string;
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
@@ -118,21 +125,26 @@ export default function Settings() {
 
   const [title, setTitle] = useState(store.title);
   const [description, setDescription] = useState(store.description ?? "");
-  const [city, setCity] = useState(store.city ?? "");
+  const [location, setLocation] = useState<LocationValue>({
+    country: store.country,
+    stateId: store.stateId,
+    stateName: store.state ?? "",
+    cityId: store.cityId,
+    cityName: store.city ?? "",
+  });
+  const [address, setAddress] = useState(store.address ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
-  const [whatsapp, setWhatsapp] = useState(store.whatsappE164.replace(/^\+/, ""));
+  const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
+  /** The number exactly as it will be saved and as buyers' chats will open it.
+   *  National formats (with or without the trunk 0) take the store's own
+   *  country code rather than an assumed one — guessing "+234" for a Ghanaian
+   *  store would hand the vendor a test link to somebody else's phone. */
+  const whatsappE164 = toWhatsAppE164(whatsapp, store.country);
+  const whatsappValid = whatsappE164 !== "" && /^\+[1-9]\d{7,14}$/.test(whatsappE164);
   /** Valid international digits for the "test my chat" link, or null while the
-   *  field holds something WhatsApp could not route. Local-format numbers
-   *  (0…) are checked against the country code already saved on the store
-   *  rather than an assumed one — guessing "+234" here would hand a vendor a
-   *  test link to somebody else's phone. */
-  const savedCountry = store.whatsappE164.match(/^\+(\d+)/)?.[1] ?? "";
-  const testDigits = normalizeWhatsAppNumber(
-    whatsapp.trim().startsWith("0") && savedCountry
-      ? `+${savedCountry}${whatsapp.trim().slice(1)}`
-      : whatsapp,
-  );
+   *  field holds something WhatsApp could not route. */
+  const testDigits = whatsappValid ? normalizeWhatsAppNumber(whatsappE164) : null;
   const testHref = testDigits
     ? `https://wa.me/${testDigits}?text=${encodeURIComponent("Testing my " + BRAND_NAME + " store link — this is the number buyers will message.")}`
     : null;
@@ -145,15 +157,20 @@ export default function Settings() {
     setSaving(true);
     setError(null);
     try {
-      const digits = whatsapp.replace(/[^\d]/g, "");
-      const e164 = digits.startsWith("0") ? `+234${digits.slice(1)}` : `+${digits}`;
+      const e164 = whatsappE164;
       const res = await fetch(`/api/v1/stores/${store.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim() || null,
-          city: city.trim() || null,
+          // The place as picked (id) or typed (text); the server derives the
+          // canonical names from the id and resolves the text when it can.
+          cityId: location.cityId,
+          city: location.cityName.trim() || null,
+          stateId: location.stateId,
+          state: location.stateName.trim() || null,
+          address: address.trim() || null,
           deliveryTerms: deliveryTerms.trim() || null,
           paymentTerms: paymentTerms.trim() || null,
           whatsappE164: e164,
@@ -205,7 +222,7 @@ export default function Settings() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Store settings
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -244,11 +261,22 @@ export default function Settings() {
               onChange={(e) => setDescription(e.target.value)}
               helperText="What you sell, delivery areas, opening hours"
             />
+            {/* The country stays put: it decides the currency and how the
+                WhatsApp number is read. State and city come from the canonical
+                place list so this store counts under one spelling of its city. */}
+            <LocationPicker
+              value={location}
+              onChange={setLocation}
+              showCountry={false}
+              cityRequired={false}
+            />
             <TextField
-              label="City"
+              label="Street address (optional)"
               fullWidth
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              helperText="Shown on your store page under your city."
+              slotProps={{ htmlInput: { maxLength: 300 } }}
             />
             {/* The trade terms, editable where everything else about the store
                 is editable. They render above the chat button on the store
@@ -279,7 +307,11 @@ export default function Settings() {
                 its own heading, the consequence in the helper text, and a test
                 link that proves the wiring before a sale depends on it. */}
             <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}
+              >
                 <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                   Where your chats land
                 </Typography>
@@ -291,7 +323,12 @@ export default function Settings() {
                 value={whatsapp}
                 onChange={(e) => setWhatsapp(e.target.value)}
                 sx={{ mt: 1.5 }}
-                helperText="Digits only, local format (0…) or international (+…). A wrong digit does not error — it just sends your buyers to somebody else."
+                error={whatsapp.trim().length > 0 && !whatsappValid}
+                helperText={
+                  whatsappValid
+                    ? `Buyers' chats will open ${whatsappE164}. A wrong digit does not error — it just sends your buyers to somebody else.`
+                    : "Local format (08012345678) or international (+2348012345678)."
+                }
               />
               {testHref ? (
                 <Button
@@ -334,7 +371,7 @@ export default function Settings() {
               <Button
                 variant="contained"
                 size="large"
-                disabled={saving || title.trim().length < 2}
+                disabled={saving || title.trim().length < 2 || !whatsappValid}
                 onClick={save}
                 startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}
               >
@@ -374,12 +411,13 @@ export default function Settings() {
                   px: 1.5,
                   py: 0.75,
                   borderRadius: 1,
-                  wordBreak: "break-all",
+                  overflowWrap: "anywhere",
+                  fontSize: { xs: 14, sm: 16 },
                 }}
               >
                 {storeUrl}
               </Typography>
-              <Stack direction="row" spacing={1}>
+              <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                 <CopyButton value={storeUrl}>Copy link</CopyButton>
                 <CopyButton value={`Shop with me: ${storeUrl}`}>Copy for Status</CopyButton>
               </Stack>

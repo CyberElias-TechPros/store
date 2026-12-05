@@ -2,6 +2,7 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Box, Button, Card, CardContent, Stack, Typography } from "@mui/material";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
+import { Wordmark } from "~/ui/components/SiteHeader";
 
 /**
  * Landing page for the *app* magic link (`/verify/app?token=…`).
@@ -38,54 +39,61 @@ export default function VerifyApp() {
 
   return (
     <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", p: 2 }}>
-      <Card sx={{ maxWidth: 440, width: "100%" }}>
-        <CardContent>
-          <Stack spacing={2}>
-            <Typography variant="h5" component="h1">
-              Sign in to {BRAND_NAME}
-            </Typography>
-
-            {token ? (
-              <>
-                <Typography variant="body1" color="text.secondary">
-                  You requested this link from the {BRAND_NAME} app. Open it on your phone to finish
-                  signing in, or continue here in the browser.
-                </Typography>
-                <Button
-                  variant="contained"
-                  size="large"
-                  fullWidth
-                  href={`intent://${domain}/verify/app?token=${encodeURIComponent(token)}#Intent;scheme=https;package=${appPackage};end`}
-                >
-                  Open the {BRAND_NAME} app
-                </Button>
-                <Button
-                  variant="outlined"
-                  size="large"
-                  fullWidth
-                  component={RouterLink}
-                  to={`/auth/verify?token=${encodeURIComponent(token)}`}
-                >
-                  Continue on the web
-                </Button>
-                <Typography variant="body2" color="text.secondary">
-                  Don&apos;t have the app? Install {BRAND_NAME} from Google Play, then request a new
-                  link from the app.
-                </Typography>
-              </>
-            ) : (
-              <Typography variant="body1" color="text.secondary">
-                This sign-in link is incomplete or has already been used. Request a new one from the
-                app or from the{" "}
-                <RouterLink to="/login" style={{ fontWeight: 600 }}>
-                  sign-in page
-                </RouterLink>
-                .
+      {/* A standalone page still has to say whose it is and offer a way back:
+          the same wordmark-over-card arrangement as the sign-in page. */}
+      <Stack spacing={3} sx={{ width: "100%", maxWidth: 440, alignItems: "center" }}>
+        <RouterLink to="/" aria-label={`${BRAND_NAME} home`} style={{ display: "inline-flex" }}>
+          <Wordmark tone="light" />
+        </RouterLink>
+        <Card sx={{ width: "100%" }}>
+          <CardContent>
+            <Stack spacing={2}>
+              <Typography variant="h5" component="h1">
+                Sign in to {BRAND_NAME}
               </Typography>
-            )}
-          </Stack>
-        </CardContent>
-      </Card>
+
+              {token ? (
+                <>
+                  <Typography variant="body1" color="text.secondary">
+                    You requested this link from the {BRAND_NAME} app. Open it on your phone to
+                    finish signing in, or continue here in the browser.
+                  </Typography>
+                  <Button
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    href={`intent://${domain}/verify/app?token=${encodeURIComponent(token)}#Intent;scheme=https;package=${appPackage};end`}
+                  >
+                    Open the {BRAND_NAME} app
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="large"
+                    fullWidth
+                    component={RouterLink}
+                    to={`/auth/verify?token=${encodeURIComponent(token)}`}
+                  >
+                    Continue on the web
+                  </Button>
+                  <Typography variant="body2" color="text.secondary">
+                    Don&apos;t have the app? Install {BRAND_NAME} from Google Play, then request a
+                    new link from the app.
+                  </Typography>
+                </>
+              ) : (
+                <Typography variant="body1" color="text.secondary">
+                  This sign-in link is incomplete or has already been used. Request a new one from
+                  the app or from the{" "}
+                  <RouterLink to="/login" style={{ fontWeight: 600 }}>
+                    sign-in page
+                  </RouterLink>
+                  .
+                </Typography>
+              )}
+            </Stack>
+          </CardContent>
+        </Card>
+      </Stack>
     </Box>
   );
 }

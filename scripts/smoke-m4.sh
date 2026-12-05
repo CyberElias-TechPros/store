@@ -127,7 +127,7 @@ echo "== search page: SEO and pagination =="
 S=$(search "q=tote")
 contains "search results are noindex" "$S" "noindex"
 S=$(search "")
-contains "an unfiltered /search browses the catalogue" "$S" "Browse products"
+contains "an unfiltered /search browses the catalogue" "$S" "Browse the market"
 P1=$(search "sort=newest&page=1"); P2=$(search "sort=newest&page=2")
 check "page 2 differs from page 1" "true" "$([[ "$P1" != "$P2" ]] && echo true || echo false)"
 contains "pagination renders page links" "$P1" "Page 1 of"

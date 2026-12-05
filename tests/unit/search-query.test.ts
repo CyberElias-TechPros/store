@@ -118,6 +118,7 @@ describe("parseSearchFilters", () => {
       q: "ankara",
       fts: '"ankara"*',
       category: "bags",
+      group: null,
       city: "Lagos",
       state: null,
       country: null,
@@ -127,6 +128,13 @@ describe("parseSearchFilters", () => {
       sort: "price_asc",
       page: 3,
     });
+  });
+
+  it("accepts a market group only when it is one of ours", () => {
+    expect(parseSearchFilters(new URLSearchParams("group=jobs")).group).toBe("jobs");
+    expect(parseSearchFilters(new URLSearchParams("group=vehicles")).group).toBe("vehicles");
+    expect(parseSearchFilters(new URLSearchParams("group=weapons")).group).toBeNull();
+    expect(parseSearchFilters(new URLSearchParams("group=a' OR 1=1--")).group).toBeNull();
   });
 
   it("defaults to relevance with a query and newest without one", () => {

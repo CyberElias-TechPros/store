@@ -6,6 +6,17 @@ import { dedupeSlug, slugPrefixRange, slugify } from "~/lib/domain/slug";
 import { uuidv7 } from "~/lib/domain/ids";
 import { canAccessStore } from "~/modules/auth/guards";
 import { checkStorePlanLimits } from "~/modules/monetization/plans";
+import {
+  kindCopy,
+  parseAttributes,
+  sanitizeAttributes,
+  serializeAttributes,
+  toListingKind,
+  type Attributes,
+  type ListingKind,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
 import type { CreateProductInput, PatchProductInput } from "./schema";
 
 export type ProductRow = typeof products.$inferSelect;
@@ -17,6 +28,13 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
       id: products.id,
       storeId: products.storeId,
       ownerUserId: merchants.ownerUserId,
+      // The kind and pricing columns, so a patch can re-derive them without a
+      // second read.
+      categoryId: products.categoryId,
+      listingType: products.listingType,
+      priceType: products.priceType,
+      pricePeriod: products.pricePeriod,
+      attributesJson: products.attributesJson,
     })
     .from(products)
     .innerJoin(stores, eq(products.storeId, stores.id))
@@ -75,16 +93,45 @@ export async function getOwnedStoreIdForUser(db: Database, userId: string): Prom
 async function assertCategoryExists(
   db: Database,
   categoryId: string | null | undefined,
-): Promise<void> {
-  if (!categoryId) return;
+): Promise<{ kind: ListingKind } | null> {
+  if (!categoryId) return null;
   const rows = await db
-    .select({ id: categories.id })
+    .select({ id: categories.id, kind: categories.kind })
     .from(categories)
     .where(eq(categories.id, categoryId))
     .limit(1);
   if (!rows[0]) {
     throw new ApiError(400, "CATEGORY_NOT_FOUND", "That category does not exist.");
   }
+  return { kind: toListingKind(rows[0].kind) };
+}
+
+/**
+ * What a listing *is* comes from its category: pick "Cars" and it is a vehicle
+ * listing whatever the client said. Only a listing with no category keeps the
+ * client's `listingType` (older apps send "goods").
+ */
+function resolveKind(
+  category: { kind: ListingKind } | null,
+  requested: ListingKind | undefined,
+): ListingKind {
+  return category?.kind ?? requested ?? "goods";
+}
+
+/**
+ * The pricing columns, made consistent with the kind: a negotiable listing
+ * stores no period, and a kind that has no periods (goods) stores none either.
+ */
+function normalizePricing(
+  kind: ListingKind,
+  priceType: PriceType,
+  pricePeriod: PricePeriod | null,
+): { priceType: PriceType; pricePeriod: PricePeriod | null } {
+  // The period survives "negotiable": an asking rent of ₦1.5m a year that is
+  // open to discussion is still a yearly figure.
+  const allowed = kindCopy(kind).periods;
+  const period = pricePeriod && allowed.includes(pricePeriod) ? pricePeriod : null;
+  return { priceType, pricePeriod: period };
 }
 
 export async function createProduct(
@@ -105,7 +152,9 @@ export async function createProduct(
     throw new ApiError(409, "PLAN_LIMIT_REACHED", limit.error);
   }
 
-  await assertCategoryExists(db, input.categoryId);
+  const category = await assertCategoryExists(db, input.categoryId);
+  const kind = resolveKind(category, input.listingType);
+  const pricing = normalizePricing(kind, input.priceType, input.pricePeriod);
 
   const slug = await dedupeProductSlug(db, input.name);
   const id = uuidv7();
@@ -122,7 +171,10 @@ export async function createProduct(
     categoryId: input.categoryId ?? null,
     stockStatus: input.stockStatus,
     status: input.status,
-    listingType: input.listingType,
+    listingType: kind,
+    priceType: pricing.priceType,
+    pricePeriod: pricing.pricePeriod,
+    attributesJson: serializeAttributes(sanitizeAttributes(kind, input.attributes)),
     publishedAt: input.status === "published" ? now : null,
   });
 
@@ -146,6 +198,10 @@ export type ProductListItem = {
   slug: string;
   priceMinor: number;
   currency: string;
+  priceType: PriceType;
+  pricePeriod: PricePeriod | null;
+  listingType: ListingKind;
+  attributes: Attributes;
   /** Needed by the edit form — omitting it would clear the category on save. */
   categoryId: string | null;
   description: string | null;
@@ -158,12 +214,17 @@ export type ProductListItem = {
 };
 
 function toListItem(row: ProductRow, images: string[]): ProductListItem {
+  const listingType = toListingKind(row.listingType);
   return {
     id: row.id,
     name: row.name,
     slug: row.slug,
     priceMinor: row.priceMinor,
     currency: row.currency,
+    priceType: row.priceType,
+    pricePeriod: row.pricePeriod,
+    listingType,
+    attributes: parseAttributes(listingType, row.attributesJson),
     categoryId: row.categoryId,
     description: row.description,
     stockStatus: row.stockStatus,
@@ -238,12 +299,44 @@ export async function patchProduct(
   productId: string,
   patch: PatchProductInput,
 ): Promise<void> {
-  await requireOwnedProduct(db, userId, productId);
-  if (patch.categoryId !== undefined) await assertCategoryExists(db, patch.categoryId);
+  const current = await requireOwnedProduct(db, userId, productId);
+
+  // The kind follows the category. When the category changes (or the client
+  // sends one explicitly) the kind is re-derived; otherwise the stored kind
+  // stands — a patch that only toggles stock must not reset anything.
+  let kind = toListingKind(current.listingType);
+  if (patch.categoryId !== undefined) {
+    const category = await assertCategoryExists(db, patch.categoryId);
+    kind = resolveKind(category, patch.listingType ?? kind);
+  } else if (patch.listingType !== undefined && !current.categoryId) {
+    kind = patch.listingType;
+  }
 
   const updates: Partial<ProductRow> = { updatedAt: new Date() };
+  if (kind !== current.listingType) updates.listingType = kind;
   if (patch.name !== undefined) updates.name = patch.name;
   if (patch.priceMinor !== undefined) updates.priceMinor = patch.priceMinor;
+  if (
+    patch.priceType !== undefined ||
+    patch.pricePeriod !== undefined ||
+    kind !== current.listingType
+  ) {
+    const pricing = normalizePricing(
+      kind,
+      patch.priceType ?? current.priceType,
+      patch.pricePeriod === undefined ? current.pricePeriod : patch.pricePeriod,
+    );
+    updates.priceType = pricing.priceType;
+    updates.pricePeriod = pricing.pricePeriod;
+  }
+  if (patch.attributes !== undefined) {
+    updates.attributesJson = serializeAttributes(sanitizeAttributes(kind, patch.attributes));
+  } else if (kind !== current.listingType) {
+    // A listing re-homed to another kind keeps only the details that kind knows.
+    updates.attributesJson = serializeAttributes(
+      sanitizeAttributes(kind, parseAttributes(current.listingType, current.attributesJson)),
+    );
+  }
   if (patch.categoryId !== undefined) updates.categoryId = patch.categoryId;
   if (patch.stockStatus !== undefined) updates.stockStatus = patch.stockStatus;
   if (patch.description !== undefined) updates.description = patch.description;
@@ -327,12 +420,15 @@ export async function duplicateProduct(
   return createProduct(db, userId, {
     name: source.name,
     priceMinor: source.priceMinor,
+    priceType: source.priceType,
+    pricePeriod: source.pricePeriod,
     currency: source.currency,
     categoryId: source.categoryId ?? undefined,
     stockStatus: source.stockStatus,
     status: "draft",
-    listingType: source.listingType,
+    listingType: toListingKind(source.listingType),
     description: source.description ?? undefined,
+    attributes: parseAttributes(source.listingType, source.attributesJson),
     images,
   });
 }

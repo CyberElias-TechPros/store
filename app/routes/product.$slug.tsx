@@ -11,6 +11,13 @@ import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatLocation } from "~/lib/location/countries";
 import { formatMoney } from "~/lib/domain/money";
+import {
+  availabilityLabel,
+  displayAttributes,
+  formatListingPrice,
+  kindCopy,
+} from "~/modules/listings/kinds";
+import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
 import { variantUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
@@ -70,8 +77,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   }
 
   const origin = new URL(request.url).origin;
-  const priceLabel = formatMoney(product.priceMinor, product.currency);
+  // "₦35,000", "From ₦5,000", "₦150,000/month" or "Negotiable" — the one
+  // formatter every surface uses, so the page and the chat message agree.
+  const priceLabel = formatListingPrice(product);
   const productUrl = `${origin}/product/${product.slug}`;
+  const kind = product.listingType;
+  const copy = kindCopy(kind);
 
   // Tracked when the signing key is present; a direct wa.me link when it is not.
   // A missing secret degrades attribution, it does not 500 the storefront.
@@ -84,6 +95,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
           productName: product.name,
           priceLabel,
           productUrl,
+          kind,
         }),
       ) ?? `/go/whatsapp/unavailable`);
 
@@ -135,7 +147,10 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const initialVariant = variants.find((variant) => variant.id === requestedVariant?.id) ?? null;
   const initialSelection = {
     priceMinor: initialVariant?.priceMinor ?? product.priceMinor,
-    priceLabel: formatMoney(initialVariant?.priceMinor ?? product.priceMinor, product.currency),
+    priceLabel:
+      initialVariant?.priceMinor != null
+        ? formatMoney(initialVariant.priceMinor, product.currency)
+        : priceLabel,
     inStock:
       product.stockStatus === "in_stock" &&
       (initialVariant?.stockStatus ?? "in_stock") === "in_stock",
@@ -170,7 +185,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // Derived from the template, never typed twice: if the wording changes, this
   // line changes with it.
   const messagePreview =
-    buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl })
+    buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl, kind })
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean)[0] ?? "";
@@ -189,6 +204,10 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     reviewEligibility,
     messagePreview,
     priceLabel,
+    /** The kind's words for this page: labels, the button, the truth rows. */
+    copy,
+    /** The kind's facts, display-ready — "Bedrooms: 3", "Transmission: Automatic". */
+    details: displayAttributes(kind, product.attributes),
     canonical,
     ogImage,
     /** Every gallery photo, absolutised — schema.org `Product.image` accepts a
@@ -215,8 +234,13 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   const title = `${product.name} — ${priceLabel} | ${product.storeTitle}`;
   const description =
     product.description?.trim().slice(0, 155) ||
-    `${product.name} for ${priceLabel} from ${product.storeTitle}` +
-      `${product.storeCity ? ` in ${product.storeCity}` : ""}. Message the seller on WhatsApp.`;
+    listingMetaDescription({
+      kind: product.listingType,
+      name: product.name,
+      priceLabel,
+      storeTitle: product.storeTitle,
+      city: product.storeCity,
+    });
 
   return [
     ...siteMeta({ origin, type: "product", image: ogImage, imageAlt: product.name }),
@@ -230,84 +254,45 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     { property: "og:description", content: description },
     { property: "og:url", content: canonical },
     {
-      "script:ld+json": {
-        "@context": "https://schema.org",
-        "@type": "Product",
+      // Product, Vehicle, RealEstateListing, Service or JobPosting — the type
+      // follows the kind (src/modules/seo/listing-jsonld.ts). Real data only:
+      // the seller is the store, the rating appears once a human has reviewed,
+      // and a negotiable listing with no asking price publishes no offer.
+      "script:ld+json": listingJsonLd({
+        kind: product.listingType,
         name: product.name,
-        // The platform's own identifier for the item: factual, and it gives
-        // price-comparison crawlers a stable key.
-        sku: product.id,
+        id: product.id,
         description,
-        ...(imageUrls.length > 0 ? { image: imageUrls } : {}),
-        brand: { "@type": "Brand", name: product.storeTitle },
-        // Real data only: the seller is the store this product belongs to.
-        seller: { "@type": "Store", name: product.storeTitle, url: storeUrl },
-        // `aggregateRating` appears only when a human has published a review.
-        // This is the one piece of markup where inventing a number is both a
-        // Google manual-action risk and a lie to the shopper, so it is derived
-        // from `product_rating_summary`, which only counts published rows.
-        ...(ratingSummary.count > 0 && ratingSummary.average !== null
-          ? {
-              aggregateRating: {
-                "@type": "AggregateRating",
-                ratingValue: ratingSummary.average.toFixed(1),
-                reviewCount: ratingSummary.count,
-                bestRating: 5,
-                worstRating: 1,
-              },
-            }
-          : {}),
-        ...(product.categoryName ? { category: product.categoryName } : {}),
-        offers: {
-          "@type": "Offer",
-          url: canonical,
-          price: (product.priceMinor / 100).toFixed(2),
-          priceCurrency: product.currency,
-          // New goods, for goods listings only: a service or a job is not an
-          // item with a condition, and claiming NewCondition for one is a
-          // misdescription in structured data.
-          ...(product.listingType === "goods"
-            ? { itemCondition: "https://schema.org/NewCondition" }
-            : {}),
-          availability:
-            product.stockStatus === "in_stock"
-              ? "https://schema.org/InStock"
-              : "https://schema.org/OutOfStock",
-          // No `priceValidUntil`: prices here have no expiry, and Google treats
-          // a date that passes as a stale-offer signal. Better to omit it than
-          // to invent one and have the rich result drop a live listing.
-          seller: { "@type": "Organization", name: product.storeTitle, url: storeUrl },
+        url: canonical,
+        images: imageUrls,
+        priceMinor: product.priceMinor,
+        currency: product.currency,
+        priceType: product.priceType,
+        pricePeriod: product.pricePeriod,
+        available: product.stockStatus === "in_stock",
+        attributes: product.attributes,
+        categoryName: product.categoryName,
+        publishedAt: product.publishedAt,
+        store: {
+          title: product.storeTitle,
+          url: storeUrl,
+          city: product.storeCity,
+          state: product.storeState,
+          country: product.storeCountry,
         },
+        rating: ratingSummary,
         // One `Offer` per variation, which is how Google documents a product
-        // whose sizes differ in price or availability. The parent `offers` above
-        // stays as the "from" price so the page is valid even if a parser only
-        // reads the first offer.
-        ...(variants.length > 0
-          ? {
-              hasVariant: variants
-                .filter((variant) => variant.options.length > 0)
-                .slice(0, 200)
-                .map((variant) => ({
-                  "@type": "Product",
-                  name: `${product.name} — ${variant.options.map((o: { value: string }) => o.value).join(", ")}`,
-                  sku: variant.sku ?? variant.id,
-                  ...(variant.imageKey
-                    ? { image: `${origin}${variantUrl(variant.imageKey, "medium")}` }
-                    : {}),
-                  offers: {
-                    "@type": "Offer",
-                    url: canonical,
-                    price: ((variant.priceMinor ?? product.priceMinor) / 100).toFixed(2),
-                    priceCurrency: product.currency,
-                    availability:
-                      variant.stockStatus === "in_stock"
-                        ? "https://schema.org/InStock"
-                        : "https://schema.org/OutOfStock",
-                  },
-                })),
-            }
-          : {}),
-      },
+        // whose sizes differ in price or availability.
+        variants: variants
+          .filter((variant) => variant.options.length > 0)
+          .map((variant) => ({
+            name: `${product.name} — ${variant.options.map((o: { value: string }) => o.value).join(", ")}`,
+            sku: variant.sku ?? variant.id,
+            image: variant.imageKey ? `${origin}${variantUrl(variant.imageKey, "medium")}` : null,
+            priceMinor: variant.priceMinor ?? product.priceMinor,
+            available: variant.stockStatus === "in_stock",
+          })),
+      }),
     },
     {
       // The heading and the description, read aloud: "Barakuda, eight thousand
@@ -351,6 +336,8 @@ export default function ProductPage() {
     ratingSummary,
     reviews,
     reviewEligibility,
+    copy,
+    details,
   } = data;
   const [activeIndex, setActiveIndex] = useState(0);
   const images = product.images;
@@ -413,9 +400,9 @@ export default function ProductPage() {
           ]}
         />
 
-        <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-12">
           {/* ── Gallery ──────────────────────────────────────── */}
-          <div>
+          <div className="min-w-0">
             <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-card shadow-card">
               {activeKey ? (
                 <img
@@ -427,7 +414,7 @@ export default function ProductPage() {
                   loading="eager"
                   fetchPriority={activeIndex === 0 ? "high" : "auto"}
                   decoding="async"
-                  className="size-full object-contain"
+                  className="size-full max-w-full object-contain"
                 />
               ) : (
                 <span className="grid place-items-center text-ink-muted/35" aria-hidden="true">
@@ -437,7 +424,7 @@ export default function ProductPage() {
             </div>
 
             {images.length > 1 ? (
-              <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
+              <div className="no-scrollbar mt-3 flex max-w-full gap-2 overflow-x-auto pb-1">
                 {images.map((key, index) => (
                   <button
                     key={key}
@@ -469,14 +456,14 @@ export default function ProductPage() {
           </div>
 
           {/* ── Buy box ──────────────────────────────────────── */}
-          <div>
+          <div className="min-w-0">
             {/* `data-speakable` is the selector the JSON-LD references. A
                 speakable block pointing at markup that does not exist reads as
                 silence — the failure is invisible in a browser and total in a
                 voice assistant. */}
             <h1
               data-speakable
-              className="font-display text-3xl leading-tight font-extrabold tracking-tight text-ink sm:text-4xl"
+              className="font-display text-3xl leading-tight font-extrabold tracking-tight break-words text-ink sm:text-4xl"
             >
               {product.name}
             </h1>
@@ -499,7 +486,7 @@ export default function ProductPage() {
                   className={cx("size-1.5 rounded-full", inStock ? "bg-green" : "bg-ink-muted/60")}
                   aria-hidden="true"
                 />
-                {inStock ? "In stock" : "Out of stock"}
+                {availabilityLabel(product.listingType, inStock)}
               </span>
               {/* The average, next to the price, where a shopper compares it.
                   Absent until a review is published: a "0.0" badge would make a
@@ -514,6 +501,22 @@ export default function ProductPage() {
                 </RouterLink>
               ) : null}
             </div>
+
+            {/* The kind's facts, where a buyer compares them with the price:
+                year and mileage for a car, bedrooms for a flat, the employment
+                type for a job. Only rows the vendor filled in. */}
+            {details.length > 0 ? (
+              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-card border border-line bg-card p-4 sm:grid-cols-3">
+                {details.map((row) => (
+                  <div key={row.key} className="min-w-0">
+                    <dt className="text-[11px] font-bold tracking-wide text-ink-muted uppercase">
+                      {row.label}
+                    </dt>
+                    <dd className="mt-0.5 truncate text-sm font-semibold text-ink">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
 
             {/* Variations sit between "what it costs" and "who sells it",
                 because choosing a size to see its price is the decision the page
@@ -585,7 +588,10 @@ export default function ProductPage() {
                 same promise. */}
             <div className="mt-4">
               <WhatsAppButton href={waHrefForSelection} fullWidth>
-                Order on WhatsApp — message pre-written
+                {/* Sold, taken, filled or fully booked: the honest button is a
+                    question, not an order — and the tracked link's message
+                    asks that question (src/modules/enquiries/service.ts). */}
+                {inStock ? copy.cta : `${copy.unavailableCta} on WhatsApp`}
               </WhatsAppButton>
               {/* The tap hands the buyer to a stranger's chat; the sentence
                   under the button is the platform's only chance to say what
@@ -600,7 +606,9 @@ export default function ProductPage() {
                   item, its price and its link — you just press send.
                 </>
               ) : (
-                <>Opens a chat with {product.storeTitle}, prefilled with this product.</>
+                <>
+                  Opens a chat with {product.storeTitle}, prefilled with this {copy.noun}.
+                </>
               )}{" "}
               {BRAND_NAME} never handles the money.
             </p>
@@ -616,11 +624,8 @@ export default function ProductPage() {
               <div className="flex gap-3">
                 <TruckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
                 <div>
-                  <dt className="text-[13px] font-bold text-ink">Delivery &amp; payment</dt>
-                  <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
-                    Agreed in the chat: transfer, cash on delivery, or pickup — however the two of
-                    you already do it.
-                  </dd>
+                  <dt className="text-[13px] font-bold text-ink">{copy.terms.title}</dt>
+                  <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">{copy.terms.body}</dd>
                 </div>
               </div>
               <div className="flex gap-3">
@@ -628,10 +633,10 @@ export default function ProductPage() {
                 <div>
                   <dt className="text-[13px] font-bold text-ink">Buyer safety</dt>
                   <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
-                    {BRAND_NAME} never holds your money and takes no commission.{" "}
+                    {BRAND_NAME} never holds your money and takes no commission. {copy.safety}{" "}
                     <RouterLink
                       to={`/report/${product.slug}`}
-                      className="font-bold text-clay-deep-deep underline-offset-4 hover:underline"
+                      className="font-bold text-clay-deep underline-offset-4 hover:underline"
                     >
                       Report this listing
                     </RouterLink>{" "}
@@ -672,7 +677,7 @@ export default function ProductPage() {
                 See all
               </RouterLink>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {related.map((item) => (
                 <ChatCard key={item.id} product={item} />
               ))}

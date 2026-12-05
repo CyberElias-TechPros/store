@@ -130,8 +130,16 @@ absent "healthz does not print the admin email" "$HEALTH" "admin@store.test"
 # claims to detect, so these are the shapes an actual leak takes: an indented
 # frame, the V8/async frame prefixes, a server-side absolute path, and the names
 # of the framework's own error plumbing.
+#
+# Not in the list: "ErrorResponse". Since the 404 page became a real page (the
+# root `Layout` renders the error boundary inside the document shell, with
+# scripts), react-router's hydration payload names the thrown Response as
+# `["ErrorResponse", "Product not found", 404, "Not Found"]` — status, status
+# text and our own sentence, which is exactly what the visible page says. A
+# serialised *stack* would appear as a `"stack"` entry, so that is asserted
+# instead, together with the router's default error screen text.
 NOTFOUND=$(curl -s -A "$UA" "$BASE/product/definitely-not-here-$TS")
-for signature in "    at " "at Object." "at async " "file:///" "node:internal" "ErrorResponse" "getInternalRouterError"; do
+for signature in "    at " "at Object." "at async " "file:///" "node:internal" "getInternalRouterError" '"stack"' "Unexpected Application Error" "💿"; do
   absent "404 body has no stack trace ('$signature')" "$NOTFOUND" "$signature"
 done
 absent "404 body names no file paths" "$NOTFOUND" "/home/user"
@@ -179,7 +187,12 @@ TOKEN=$(printf '%s' "$PDP" | grep -oE '/go/whatsapp/[A-Za-z0-9._-]+' | head -1 |
 LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" "$BASE/go/whatsapp/$TOKEN")
 contains "valid token redirects to wa.me" "$LOC" "https://wa.me/"
 PROD_ID=$(echo "$TOKEN" | cut -d. -f1); NONCE=$(echo "$TOKEN" | cut -d. -f2); SIG=$(echo "$TOKEN" | cut -d. -f3)
-check "tampered signature → 404"   "404" "$(status "$BASE/go/whatsapp/$PROD_ID.$NONCE.$(printf '%s' "$SIG" | sed 's/./0/2')")"
+# Flip one hex digit of the signature to a value it does not already have. The
+# previous `sed 's/./0/2'` wrote a 0 over the second digit, which one time in
+# sixteen *was* a 0 — the "tampered" token was the real one, it redirected, and
+# the gate failed on a coin toss.
+[[ "${SIG:1:1}" == "0" ]] && TAMPERED_SIG="${SIG:0:1}1${SIG:2}" || TAMPERED_SIG="${SIG:0:1}0${SIG:2}"
+check "tampered signature → 404"   "404" "$(status "$BASE/go/whatsapp/$PROD_ID.$NONCE.$TAMPERED_SIG")"
 check "another product's id → 404" "404" "$(status "$BASE/go/whatsapp/00000000-0000-0000-0000-000000000000.$NONCE.$SIG")"
 check "truncated token → 404"      "404" "$(status "$BASE/go/whatsapp/$PROD_ID.$NONCE")"
 check "empty token → 404"          "404" "$(status "$BASE/go/whatsapp/")"
@@ -254,7 +267,8 @@ check "SQL-ish search returns 200"      "200" "$(status "$BASE/search?q=%27%20OR
 check "search cannot dump the catalogue" "ok" "$(python3 -c "
 import subprocess,re
 h=subprocess.run(['curl','-s','-A','$UA','$BASE/search?q=%27%20OR%201%3D1'],capture_output=True,text=True).stdout
-m=re.search(r'([0-9]+)<!-- --> <!-- -->products', h) or re.search(r'([0-9]+) products', h)
+h=h.replace('<!-- -->','')
+m=re.search(r'([0-9]+) (?:products|listings|results)\\b', h)
 print('ok' if (m and int(m.group(1)) < 60) else 'leak: '+(m.group(1) if m else 'unparsed'))")"
 check "FTS special chars do not 500"    "200" "$(status "$BASE/search?q=%22%20NEAR%2F2%20%28")"
 check "huge page number is clamped"     "200" "$(status "$BASE/search?q=a&page=999999")"

@@ -5,6 +5,7 @@ import { ApiError, badRequest } from "~/lib/http";
 import { uuidv7 } from "~/lib/domain/ids";
 import type { CreateStoreInput } from "./schema";
 import type { AuthUser } from "~/modules/auth/session";
+import { resolveStoreLocation } from "~/modules/locations/service";
 
 export async function isSlugTaken(db: Database, slug: string): Promise<boolean> {
   const rows = await db
@@ -69,6 +70,16 @@ export async function createStoreForUser(
     });
   }
 
+  // One place, spelled one way: whatever the vendor picked or typed becomes
+  // the canonical city/state (and their ids) before the row is written.
+  const location = await resolveStoreLocation(db, {
+    country: input.country,
+    cityId: input.cityId ?? null,
+    city: input.city ?? null,
+    stateId: input.stateId ?? null,
+    state: input.state ?? null,
+  });
+
   const slug = await dedupeSlugAsync(db, input.slug);
   const storeId = uuidv7();
   await db.insert(stores).values({
@@ -78,9 +89,11 @@ export async function createStoreForUser(
     title: input.businessName,
     description: input.description ?? null,
     address: input.address ?? null,
-    city: input.city ?? null,
-    state: input.state ?? null,
-    country: input.country,
+    city: location.city,
+    state: location.state,
+    country: location.country,
+    cityId: location.cityId,
+    stateId: location.stateId,
     postalCode: input.postalCode ?? null,
     currency: input.currency ?? "NGN",
     whatsappE164: input.whatsappE164,

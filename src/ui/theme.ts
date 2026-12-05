@@ -92,12 +92,40 @@ export const theme = createTheme({
   typography: {
     fontFamily: BODY,
     // The display face carries every heading, exactly as it does on the
-    // storefront; MUI's h-variants are the dashboard's headings.
-    h1: { fontFamily: DISPLAY, fontWeight: 800, letterSpacing: "-0.02em" },
-    h2: { fontFamily: DISPLAY, fontWeight: 800, letterSpacing: "-0.02em" },
-    h3: { fontFamily: DISPLAY, fontWeight: 800, letterSpacing: "-0.02em" },
-    h4: { fontFamily: DISPLAY, fontWeight: 800, letterSpacing: "-0.02em" },
-    h5: { fontFamily: DISPLAY, fontWeight: 700, letterSpacing: "-0.015em" },
+    // storefront; MUI's h-variants are the dashboard's headings. The large
+    // variants step down on phones (`clamp` tracks the viewport between the
+    // two sizes) — MUI's defaults are fixed pixels, and a 2.125rem h4 on a
+    // 320px screen is four words to a line.
+    h1: {
+      fontFamily: DISPLAY,
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
+      fontSize: "clamp(2.25rem, 1.5rem + 3.5vw, 4rem)",
+    },
+    h2: {
+      fontFamily: DISPLAY,
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
+      fontSize: "clamp(1.875rem, 1.3rem + 2.5vw, 3rem)",
+    },
+    h3: {
+      fontFamily: DISPLAY,
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
+      fontSize: "clamp(1.625rem, 1.2rem + 1.8vw, 2.5rem)",
+    },
+    h4: {
+      fontFamily: DISPLAY,
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
+      fontSize: "clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem)",
+    },
+    h5: {
+      fontFamily: DISPLAY,
+      fontWeight: 700,
+      letterSpacing: "-0.015em",
+      fontSize: "clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem)",
+    },
     h6: { fontFamily: DISPLAY, fontWeight: 700, letterSpacing: "-0.015em" },
     subtitle1: { fontWeight: 600 },
     subtitle2: { fontWeight: 600, color: INK_2 },
@@ -205,6 +233,42 @@ export const theme = createTheme({
     MuiTooltip: {
       styleOverrides: {
         tooltip: { backgroundColor: INK, color: PAPER, fontWeight: 600 },
+      },
+    },
+    /* Dialogs are sheets on a phone: nearly edge to edge, pinned to the bottom
+       where a thumb is, with the actions stacked when they will not fit. The
+       desktop geometry is untouched. */
+    MuiDialog: {
+      styleOverrides: {
+        container: {
+          "@media (max-width: 599.95px)": { alignItems: "flex-end" },
+        },
+        paper: {
+          "@media (max-width: 599.95px)": {
+            margin: 8,
+            width: "calc(100% - 16px)",
+            maxWidth: "calc(100% - 16px)",
+            maxHeight: "calc(100dvh - 16px)",
+            borderRadius: 24,
+          },
+        },
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          flexWrap: "wrap",
+          gap: 8,
+          padding: "12px 20px 16px",
+          "& > :not(style) ~ :not(style)": { marginLeft: 0 },
+        },
+      },
+    },
+    /* Tabs are tapped with a thumb far more often than clicked: 44px tall,
+       and in the sentence case the rest of the system uses. */
+    MuiTab: {
+      styleOverrides: {
+        root: { textTransform: "none", fontWeight: 700, minHeight: 44 },
       },
     },
   },

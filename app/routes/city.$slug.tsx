@@ -8,7 +8,8 @@ import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { buildSearchHref } from "~/modules/search/query";
 import {
-  findCityBySlug,
+  findCityPage,
+  listAreasWithProducts,
   listCitiesWithProducts,
   listStoresInCity,
 } from "~/modules/storefront/cities";
@@ -24,18 +25,33 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
 
   // Cities are resolved from the live set, so a city with nothing published
   // 404s instead of rendering an empty page Google would call thin content.
+  // A metro page (Lagos) carries its areas (Lekki, Ikeja…); an area has a page
+  // of its own only while something is published there.
   const cities = await listCitiesWithProducts(db);
-  const city = findCityBySlug(cities, params.slug ?? "");
-  if (!city) throw new Response("City not found", { status: 404, statusText: "Not Found" });
+  const page = await findCityPage(db, cities, params.slug ?? "");
+  if (!page) throw new Response("City not found", { status: 404, statusText: "Not Found" });
+  const { summary: city, place } = page;
 
-  const [productRows, storeRows] = await Promise.all([
-    listPublishedProducts(db, { city: city.city, limit: 48 }),
-    listStoresInCity(db, city.city, 24),
+  const [productRows, storeRows, areas] = await Promise.all([
+    listPublishedProducts(db, { cityId: city.cityId, city: city.city, limit: 48 }),
+    listStoresInCity(db, city, 24),
+    city.cityId ? listAreasWithProducts(db, city.cityId) : Promise.resolve([]),
   ]);
 
   const url = new URL(request.url);
   return {
     city,
+    place: place
+      ? {
+          stateName: place.stateName,
+          countryCode: place.countryCode,
+          metroName: place.metroName,
+          metroSlug: place.metroSlug,
+          latitude: place.latitude,
+          longitude: place.longitude,
+        }
+      : null,
+    areas,
     products: productRows,
     stores: storeRows,
     navigation: await listNavigation(db),
@@ -78,7 +94,20 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         about: {
           "@type": "Place",
           name: city.city,
-          address: { "@type": "PostalAddress", addressCountry: "NG" },
+          address: {
+            "@type": "PostalAddress",
+            ...(loaderData.place?.stateName ? { addressRegion: loaderData.place.stateName } : {}),
+            addressCountry: loaderData.place?.countryCode ?? "NG",
+          },
+          ...(loaderData.place?.latitude != null && loaderData.place.longitude != null
+            ? {
+                geo: {
+                  "@type": "GeoCoordinates",
+                  latitude: loaderData.place.latitude,
+                  longitude: loaderData.place.longitude,
+                },
+              }
+            : {}),
         },
       },
     },
@@ -94,7 +123,13 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 export default function CityPage() {
   const data = useLoaderData<LoaderData>();
-  const { city, stores, products, searchHref } = data;
+  const { city, place, areas, stores, products, searchHref } = data;
+  /** "Lagos, Nigeria" / "Lekki, Lagos, Nigeria" — where this place sits. */
+  const placeLine = place
+    ? [place.metroName, place.stateName !== (place.metroName ?? city.city) ? place.stateName : null]
+        .filter(Boolean)
+        .join(", ")
+    : null;
   /** Other cities with live stock, from the same navigation rows the header
    *  rail renders — no extra query, and the two can never disagree. */
   const otherCities = (data.navigation?.cities ?? [])
@@ -115,19 +150,48 @@ export default function CityPage() {
         tabIndex={-1}
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
       >
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: data.city.city }]} />
+        <Breadcrumbs
+          items={[
+            { label: "Home", to: "/" },
+            ...(place?.metroName && place.metroSlug
+              ? [{ label: place.metroName, to: `/city/${place.metroSlug}` }]
+              : []),
+            { label: data.city.city },
+          ]}
+        />
         <div className="rounded-sheet border border-line bg-card p-6 shadow-card sm:p-8">
           <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
             <StoreIcon className="size-4" aria-hidden="true" />
-            City
+            {place?.metroName ? "Area" : "City"}
           </p>
           <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
             {city.city}
           </h1>
           <p className="tabular mt-2 text-sm text-ink-muted">
+            {placeLine ? <>{placeLine} · </> : null}
             {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"} · {city.productCount}{" "}
             live {city.productCount === 1 ? "item" : "items"}
           </p>
+
+          {/* The areas of a metro with something for sale. A buyer in Lekki
+              wants Lekki first; the metro page is where they find that out. */}
+          {areas.length > 0 ? (
+            <p className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
+              <span className="text-xs font-extrabold tracking-[0.12em] text-ink-muted uppercase">
+                Areas
+              </span>
+              {areas.map((area) => (
+                <RouterLink
+                  key={area.slug}
+                  to={`/city/${area.slug}`}
+                  className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-paper px-3 py-1 font-semibold text-ink-2 underline-offset-4 transition-colors hover:border-green/45 hover:text-green"
+                >
+                  {area.name}
+                  <span className="tabular text-xs text-ink-muted">{area.productCount}</span>
+                </RouterLink>
+              ))}
+            </p>
+          ) : null}
 
           {/* Sibling markets. A city page is a landing page in its own right
               (local-seo), and landing pages must not be islands: the next
@@ -157,7 +221,7 @@ export default function CityPage() {
             <h2 className="font-display text-xl font-extrabold sm:text-2xl">
               Sellers in {city.city}
             </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {stores.map((store) => (
                 <StoreCard
                   key={store.slug}
@@ -217,7 +281,7 @@ export default function CityPage() {
               />
             </div>
           ) : (
-            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {products.map((product) => (
                 <ChatCard key={product.id} product={product} />
               ))}

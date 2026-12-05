@@ -15,8 +15,9 @@
  * in the application uses `db.transaction()` (drizzle's D1 session has none),
  * so a remote libSQL connection needs no transaction support beyond `batch`.
  *
- * Seed: only the launch categories (see `database/seed/001-categories.sql`,
- * `INSERT OR IGNORE`, so re-running is a no-op). The demo storefront stays a
+ * Seed: the launch categories (`database/seed/001-categories.sql`, `INSERT OR
+ * IGNORE`) and the canonical places (`004-locations.sql`, upserts) — both
+ * reference data, both no-ops on a second run. The demo storefront stays a
  * local-only seed — production should start empty.
  *
  * Cost note: every statement is an HTTPS round trip to Turso's edge, so the
@@ -62,6 +63,14 @@ const MIGRATIONS = import.meta.glob("../../migrations/*.sql", {
 }) as Record<string, string>;
 
 const CATEGORY_SEEDS = import.meta.glob("../../database/seed/001-categories.sql", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+/** Countries, states, Nigerian places and aliases — reference data every
+ *  deployment needs before the first vendor picks a city. Idempotent upserts. */
+const LOCATION_SEEDS = import.meta.glob("../../database/seed/004-locations.sql", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -230,6 +239,14 @@ async function seedCategories(client: Client): Promise<void> {
   console.log("[db] seeded launch categories");
 }
 
+/** Seed the canonical places into an empty `countries` table. */
+async function seedLocations(client: Client): Promise<void> {
+  const countRows = await client.execute("SELECT count(*) FROM countries");
+  if (Number(countRows.rows[0]?.[0] ?? 0) > 0) return;
+  for (const [, sql] of sortedEntries(LOCATION_SEEDS)) await client.executeMultiple(sql);
+  console.log("[db] seeded locations");
+}
+
 /**
  * Open the Turso database, migrating and seeding on first use. Returns the
  * object to expose as `env.DB`. Memoisation is the caller's job (see
@@ -243,6 +260,7 @@ export async function openTursoDatabase(
   const client = createClient({ url, authToken, intMode: "number" });
   await migrate(client);
   await seedCategories(client);
+  await seedLocations(client);
   console.log(`[db] Turso/libSQL backend at ${url}`);
   return new LibsqlD1Database(client);
 }

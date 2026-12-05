@@ -1,7 +1,25 @@
 import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "~/lib/db";
-import { categories, enquiries, merchants, productImages, products, stores } from "~/lib/db/schema";
+import {
+  categories,
+  cities,
+  enquiries,
+  merchants,
+  productImages,
+  products,
+  stores,
+} from "~/lib/db/schema";
 import { normalizeCityFilter } from "./search";
+import { cityFilterSql, placeScopeSql } from "~/modules/locations/service";
+import {
+  parseAttributes,
+  toListingKind,
+  type Attributes,
+  type ListingKind,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
 
 /** Public storefront queries. Everything here filters to published rows only. */
 
@@ -41,8 +59,10 @@ export type PublicProductSummary = {
   name: string;
   priceMinor: number;
   currency: string;
+  priceType: PriceType;
+  pricePeriod: PricePeriod | null;
   stockStatus: "in_stock" | "out_of_stock";
-  listingType: "goods" | "service" | "job";
+  listingType: ListingKind;
   storeSlug: string;
   storeTitle: string;
   storeCity: string | null;
@@ -53,6 +73,8 @@ export type PublicProductSummary = {
 
 export type PublicProduct = PublicProductSummary & {
   description: string | null;
+  /** The kind's own details (year, bedrooms, employment type…), already sanitised. */
+  attributes: Attributes;
   categoryName: string | null;
   categorySlug: string | null;
   storeId: string;
@@ -70,6 +92,8 @@ const SUMMARY_COLUMNS = {
   name: products.name,
   priceMinor: products.priceMinor,
   currency: products.currency,
+  priceType: products.priceType,
+  pricePeriod: products.pricePeriod,
   stockStatus: products.stockStatus,
   listingType: products.listingType,
   storeSlug: stores.slug,
@@ -119,6 +143,10 @@ export async function getPublishedProductById(db: Database, productId: string) {
       productName: products.name,
       priceMinor: products.priceMinor,
       currency: products.currency,
+      priceType: products.priceType,
+      pricePeriod: products.pricePeriod,
+      listingType: products.listingType,
+      stockStatus: products.stockStatus,
       storeId: stores.id,
       storeSlug: stores.slug,
       storeTitle: stores.title,
@@ -139,6 +167,7 @@ export async function getPublishedProductBySlug(
     .select({
       ...SUMMARY_COLUMNS,
       description: products.description,
+      attributesJson: products.attributesJson,
       viewCount: products.viewCount,
       waClicks: products.waClicks,
       publishedAt: products.publishedAt,
@@ -163,7 +192,15 @@ export async function getPublishedProductBySlug(
     .orderBy(asc(productImages.sortOrder));
   const images = imageRows.map((i) => i.r2Key);
 
-  return { ...row, image: images[0] ?? null, images };
+  const { attributesJson, ...rest } = row;
+  const listingType = toListingKind(rest.listingType);
+  return {
+    ...rest,
+    listingType,
+    attributes: parseAttributes(listingType, attributesJson),
+    image: images[0] ?? null,
+    images,
+  };
 }
 
 export async function listPublishedProducts(
@@ -173,7 +210,11 @@ export async function listPublishedProducts(
     categorySlug?: string;
     /** Case-insensitive substring filter within the listing. */
     q?: string | null;
+    /** A city as typed in a URL ("Lagos", "PH", "port-harcourt") — resolved
+     *  through the canonical places, areas of a metro included. */
     city?: string | null;
+    /** A canonical place id; wins over `city` when both are given. */
+    cityId?: number | null;
     limit?: number;
     excludeProductId?: string;
   } = {},
@@ -184,9 +225,12 @@ export async function listPublishedProducts(
   if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
 
   const city = normalizeCityFilter(opts.city);
-  // Case/space insensitive: vendors type their own city name, and city pages
-  // merge "Lagos" with "lagos " onto one slug.
-  if (city) conditions.push(sql`lower(trim(${stores.city})) = lower(trim(${city}))`);
+  if (opts.cityId) conditions.push(placeScopeSql(sql`${stores.cityId}`, opts.cityId));
+  else if (city) {
+    conditions.push(
+      cityFilterSql(city, { cityId: sql`${stores.cityId}`, city: sql`${stores.city}` }),
+    );
+  }
 
   const needle = opts.q?.trim().toLowerCase();
   if (needle) {
@@ -228,8 +272,10 @@ export async function listPublishedProducts(
     name: r.name,
     priceMinor: r.priceMinor,
     currency: r.currency,
+    priceType: r.priceType,
+    pricePeriod: r.pricePeriod,
     stockStatus: r.stockStatus,
-    listingType: r.listingType,
+    listingType: toListingKind(r.listingType),
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,
     storeCity: r.storeCity,
@@ -256,14 +302,25 @@ export async function countStoreProducts(db: Database, storeId: string): Promise
   return rows[0]?.total ?? 0;
 }
 
-export async function listCategoriesWithCounts(
-  db: Database,
-): Promise<Array<{ id: string; slug: string; name: string; productCount: number }>> {
+export type CategoryWithCount = {
+  id: string;
+  slug: string;
+  name: string;
+  kind: ListingKind;
+  groupSlug: string;
+  groupName: string;
+  productCount: number;
+};
+
+export async function listCategoriesWithCounts(db: Database): Promise<CategoryWithCount[]> {
   const rows = await db
     .select({
       id: categories.id,
       slug: categories.slug,
       name: categories.name,
+      kind: categories.kind,
+      groupSlug: categories.groupSlug,
+      groupName: categories.groupName,
       sortOrder: categories.sortOrder,
       /** Reachable products only — the same predicate the shelf itself uses, so
        *  a chip that says 16 opens a shelf holding 16. A plain `count()` here
@@ -281,18 +338,32 @@ export async function listCategoriesWithCounts(
     id: r.id,
     slug: r.slug,
     name: r.name,
+    kind: toListingKind(r.kind),
+    groupSlug: r.groupSlug,
+    groupName: r.groupName,
     productCount: r.productCount,
   }));
 }
 
-/** Cities that have at least one published store (homepage filter). */
+const storeCity = alias(cities, "store_city");
+const metroCity = alias(cities, "metro_city");
+
+/**
+ * Cities that have at least one published store (homepage / category filter).
+ * Counted at the metro level — a store in Lekki counts for Lagos — so the
+ * filter offers "Lagos (12)" rather than Lagos, Lekki, Ikeja and Yaba as four
+ * rival options. Legacy free-text cities appear under their own text.
+ */
 export async function listCities(db: Database): Promise<Array<{ city: string; count: number }>> {
+  const canonical = sql<string>`COALESCE(${metroCity.name}, ${storeCity.name}, ${stores.city})`;
   const rows = await db
-    .select({ city: stores.city, count: count(stores.id) })
+    .select({ city: canonical, count: count(stores.id) })
     .from(stores)
+    .leftJoin(storeCity, eq(storeCity.id, stores.cityId))
+    .leftJoin(metroCity, eq(metroCity.id, storeCity.metroId))
     .where(and(eq(stores.status, "published"), isNotNull(stores.city)))
-    .groupBy(stores.city)
-    .orderBy(desc(count(stores.id)), asc(stores.city))
+    .groupBy(sql`lower(trim(${canonical}))`)
+    .orderBy(desc(count(stores.id)), asc(canonical))
     .limit(40);
 
   return rows.flatMap((r) => (r.city ? [{ city: r.city, count: r.count }] : []));

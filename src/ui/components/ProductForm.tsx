@@ -7,6 +7,7 @@ import {
   CircularProgress,
   Grid,
   IconButton,
+  ListSubheader,
   MenuItem,
   Stack,
   Switch,
@@ -15,13 +16,38 @@ import {
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { slugify } from "~/lib/domain/slug";
-import { formatMoney, toMinorUnits } from "~/lib/domain/money";
+import { toMinorUnits } from "~/lib/domain/money";
+import {
+  PERIOD_LABELS,
+  availabilityLabel,
+  groupCategories,
+  isListingKind,
+  isPricePeriod,
+  isPriceType,
+  kindCopy,
+  listingPriceParts,
+  sanitizeAttributes,
+  toListingKind,
+  type AttributeSpec,
+  type Attributes,
+  type ListingKind,
+  type PricePeriod,
+  type PriceType,
+} from "~/modules/listings/kinds";
 import { createProductImageVariants } from "~/ui/image-pipeline";
 import { HEIC_DECODE_MESSAGE, IMAGE_FILE_ACCEPT, isHeicLike } from "./accept";
 import { variantUrl } from "~/modules/products/images";
 import { useToast } from "./Toast";
 
-type Category = { id: string; slug: string; name: string };
+type Category = {
+  id: string;
+  slug: string;
+  name: string;
+  /** goods | vehicle | property | service | job — decides the form's words and fields. */
+  kind?: string | null;
+  groupSlug?: string | null;
+  groupName?: string | null;
+};
 
 export type ProductFormInitial = {
   id: string;
@@ -32,7 +58,17 @@ export type ProductFormInitial = {
   stockStatus: "in_stock" | "out_of_stock";
   description: string | null;
   images: string[];
+  listingType?: string | null;
+  priceType?: PriceType | null;
+  pricePeriod?: PricePeriod | null;
+  attributes?: Attributes | null;
 };
+
+const PRICE_TYPE_OPTIONS: ReadonlyArray<{ value: PriceType; label: string }> = [
+  { value: "fixed", label: "Exact price" },
+  { value: "from", label: "Starting from" },
+  { value: "negotiable", label: "Negotiable" },
+];
 
 type Props = {
   mode: "create" | "edit";
@@ -49,10 +85,13 @@ const MAX_IMAGES = 4;
 type Draft = {
   name: string;
   price: string;
+  priceType: PriceType;
+  pricePeriod: PricePeriod | "";
   categoryId: string;
   stockStatus: "in_stock" | "out_of_stock";
   description: string;
   images: string[];
+  attributes: Attributes;
 };
 
 /** Draft state plus a flag telling the UI it restored an unfinished post. */
@@ -61,12 +100,24 @@ type DraftState = Draft & { restored: boolean };
 const EMPTY_DRAFT: DraftState = {
   name: "",
   price: "",
+  priceType: "fixed",
+  pricePeriod: "",
   categoryId: "",
   stockStatus: "in_stock",
   description: "",
   images: [],
+  attributes: {},
   restored: false,
 };
+
+function draftAttributes(value: unknown): Attributes {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Attributes = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw === "string") out[key] = raw;
+  }
+  return out;
+}
 
 /** SSR-safe: reads the autosaved draft and last-used category once, on the client. */
 function readDraftState(): DraftState {
@@ -80,10 +131,13 @@ function readDraftState(): DraftState {
     return {
       name: parsed.name,
       price: parsed.price ?? "",
+      priceType: isPriceType(parsed.priceType) ? parsed.priceType : "fixed",
+      pricePeriod: isPricePeriod(parsed.pricePeriod) ? parsed.pricePeriod : "",
       categoryId: parsed.categoryId || lastCategory,
       stockStatus: parsed.stockStatus === "out_of_stock" ? "out_of_stock" : "in_stock",
       description: parsed.description ?? "",
       images: Array.isArray(parsed.images) ? parsed.images : [],
+      attributes: draftAttributes(parsed.attributes),
       restored: true,
     };
   } catch {
@@ -120,15 +174,98 @@ function isDecodeFailure(error: unknown): boolean {
 }
 
 /**
+ * One field of a kind's details — a select, a number with its unit, a date or
+ * free text — driven entirely by the `AttributeSpec` so a new kind is a data
+ * change, not a form change.
+ */
+function AttributeField({
+  spec,
+  value,
+  onChange,
+}: {
+  spec: AttributeSpec;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  if (spec.type === "select") {
+    return (
+      <TextField
+        label={spec.label}
+        select
+        fullWidth
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        helperText={spec.hint ?? " "}
+      >
+        <MenuItem value="">
+          <em>Not stated</em>
+        </MenuItem>
+        {(spec.options ?? []).map((option) => (
+          <MenuItem key={option.value} value={option.value}>
+            {option.label}
+          </MenuItem>
+        ))}
+      </TextField>
+    );
+  }
+  if (spec.type === "date") {
+    return (
+      <TextField
+        label={spec.label}
+        type="date"
+        fullWidth
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        helperText={spec.hint ?? " "}
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
+    );
+  }
+  const numeric = spec.type === "number";
+  return (
+    <TextField
+      label={spec.label}
+      fullWidth
+      value={value}
+      onChange={(e) => onChange(numeric ? e.target.value.replace(/\D/g, "") : e.target.value)}
+      placeholder={spec.placeholder}
+      helperText={spec.hint ?? " "}
+      slotProps={{
+        htmlInput: numeric ? { inputMode: "numeric", maxLength: 9 } : { maxLength: 120 },
+        input: spec.unit
+          ? {
+              endAdornment: (
+                <Typography component="span" color="text.secondary" sx={{ ml: 0.5 }}>
+                  {spec.unit}
+                </Typography>
+              ),
+            }
+          : undefined,
+      }}
+    />
+  );
+}
+
+/**
  * The 30-second posting form (plan §8):
  * name → photo (processed in background while you type) → price → category →
  * stock (defaults ON) → Publish. Drafts persist to localStorage.
+ *
+ * The same form posts a handbag, a Corolla, a two-bedroom flat, a plumber's
+ * call-out or a cashier vacancy: the chosen category decides the listing's
+ * kind, and the kind (see `kindCopy`) decides the labels, the price controls
+ * and which detail fields appear. Nothing here is per-kind except the data.
  */
 export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Props) {
   const { show } = useToast();
 
   const [name, setName] = useState(initial?.name ?? "");
-  const [price, setPrice] = useState(initial ? (initial.priceMinor / 100).toString() : "");
+  const [price, setPrice] = useState(
+    initial && initial.priceMinor > 0 ? (initial.priceMinor / 100).toString() : "",
+  );
+  const [priceType, setPriceType] = useState<PriceType>(initial?.priceType ?? "fixed");
+  const [pricePeriod, setPricePeriod] = useState<PricePeriod | "">(initial?.pricePeriod ?? "");
+  const [attributes, setAttributes] = useState<Attributes>(initial?.attributes ?? {});
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [stockStatus, setStockStatus] = useState<"in_stock" | "out_of_stock">(
     initial?.stockStatus ?? "in_stock",
@@ -154,6 +291,9 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
       if (draft.restored) {
         setName(draft.name);
         setPrice(draft.price);
+        setPriceType(draft.priceType);
+        setPricePeriod(draft.pricePeriod);
+        setAttributes(draft.attributes);
         setDescription(draft.description);
         setImages(draft.images);
         setShowRestored(true);
@@ -168,10 +308,61 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     if (mode !== "create") return;
     if (!name.trim() && !price.trim() && !description.trim() && images.length === 0) return;
     const timer = setTimeout(() => {
-      saveDraft({ name, price, categoryId, stockStatus, description, images });
+      saveDraft({
+        name,
+        price,
+        priceType,
+        pricePeriod,
+        categoryId,
+        stockStatus,
+        description,
+        images,
+        attributes,
+      });
     }, 500);
     return () => clearTimeout(timer);
-  }, [mode, name, price, categoryId, stockStatus, description, images]);
+  }, [
+    mode,
+    name,
+    price,
+    priceType,
+    pricePeriod,
+    categoryId,
+    stockStatus,
+    description,
+    images,
+    attributes,
+  ]);
+
+  // The category decides what this listing is; an edit of an uncategorised row
+  // keeps the kind it was saved with.
+  const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
+  // Narrowed with a type guard rather than `toListingKind()` on purpose: the
+  // result then aliases a prop (or a literal), which the React Compiler knows is
+  // immutable. A value returned from an opaque call is assumed mutable, and a
+  // handler that passes it on reads as "mutates render state" to the linter.
+  const rawKind = selectedCategory?.kind ?? (categoryId ? "goods" : initial?.listingType);
+  const kind: ListingKind = isListingKind(rawKind) ? rawKind : "goods";
+  const copy = kindCopy(kind);
+  const groupedCategories = useMemo(() => groupCategories(categories), [categories]);
+
+  // A period only means something for kinds that quote one, and only one of
+  // that kind's own periods.
+  const effectivePeriod: PricePeriod | null =
+    pricePeriod && copy.periods.includes(pricePeriod) ? pricePeriod : null;
+
+  function changeCategory(nextId: string) {
+    const nextKind = toListingKind(
+      categories.find((c) => c.id === nextId)?.kind ?? (nextId ? "goods" : kind),
+    );
+    setCategoryId(nextId);
+    if (nextKind !== kind) {
+      // A different kind quotes prices differently and has different details;
+      // what was typed for a handbag does not describe a flat.
+      setPricePeriod(kindCopy(nextKind).defaultPeriod ?? "");
+      setAttributes({});
+    }
+  }
 
   const priceMinor = useMemo(() => {
     try {
@@ -182,7 +373,12 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     }
   }, [price]);
 
-  const valid = name.trim().length >= 2 && priceMinor !== null && priceMinor > 0 && uploading === 0;
+  const priceOk =
+    priceType === "negotiable"
+      ? priceMinor === null || priceMinor >= 0
+      : priceMinor !== null && priceMinor > 0;
+  const valid = name.trim().length >= 2 && priceOk && uploading === 0;
+  const priceMinorToSave = priceMinor ?? 0;
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -240,9 +436,10 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
   }
 
   async function submit() {
-    if (!valid || priceMinor === null) return;
+    if (!valid) return;
     setSubmitting(true);
     setError(null);
+    const details = sanitizeAttributes(kind, attributes);
     try {
       if (mode === "create") {
         const res = await fetch("/api/v1/products", {
@@ -250,7 +447,11 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: name.trim(),
-            priceMinor,
+            priceMinor: priceMinorToSave,
+            priceType,
+            pricePeriod: effectivePeriod ?? undefined,
+            listingType: kind,
+            attributes: details,
             categoryId: categoryId || undefined,
             stockStatus,
             status: "published",
@@ -278,7 +479,11 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: name.trim(),
-            priceMinor,
+            priceMinor: priceMinorToSave,
+            priceType,
+            pricePeriod: effectivePeriod,
+            listingType: kind,
+            attributes: details,
             categoryId: categoryId || null,
             stockStatus,
             description: description.trim() || null,
@@ -301,7 +506,14 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     }
   }
 
-  const categoryName = categories.find((c) => c.id === categoryId)?.name ?? null;
+  const categoryName = selectedCategory?.name ?? null;
+  const previewPrice = listingPriceParts({
+    priceMinor: priceMinorToSave,
+    currency: "NGN",
+    priceType,
+    pricePeriod: effectivePeriod,
+  });
+  const available = stockStatus === "in_stock";
 
   return (
     <Grid container spacing={3} sx={{ alignItems: "flex-start" }}>
@@ -327,13 +539,13 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
               {error ? <Alert severity="error">{error}</Alert> : null}
 
               <TextField
-                label="Product name"
+                label={copy.nameLabel}
                 required
                 fullWidth
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ladies Leather Handbag"
+                placeholder={copy.namePlaceholder}
                 helperText={
                   name.length >= 2 && mode === "create" ? `store/product/${slugify(name)}` : " "
                 }
@@ -399,87 +611,176 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                   {uploading > 0 ? <CircularProgress size={24} /> : null}
                 </Stack>
                 <Typography variant="caption" color="text.secondary">
-                  Camera or gallery · up to {MAX_IMAGES} · auto-compressed to WebP. The first photo
-                  is the cover, and the cover is what Google and WhatsApp previews show.
+                  Camera or gallery · up to {MAX_IMAGES} · auto-compressed to WebP.{" "}
+                  {copy.photosHint}
                 </Typography>
               </Box>
 
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  label="Price"
-                  required
-                  fullWidth
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ""))}
-                  placeholder="35000"
-                  slotProps={{
-                    input: {
-                      startAdornment: (
-                        <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
-                          ₦
-                        </Typography>
-                      ),
-                    },
-                  }}
-                  helperText={
-                    priceMinor !== null && priceMinor > 0
-                      ? `Saves as ${priceMinor} minor units`
-                      : "Numbers only"
-                  }
-                />
-                <TextField
-                  label="Category"
-                  required
-                  fullWidth
-                  select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  slotProps={{
-                    select: {
-                      MenuProps: {
-                        slotProps: {
-                          paper: {
-                            style: { maxHeight: 280 },
-                          },
+              {/* The category comes before the price: it decides what the
+                  listing is, and therefore how the price is asked for. */}
+              <TextField
+                label="Category"
+                required
+                fullWidth
+                select
+                value={categoryId}
+                onChange={(e) => changeCategory(e.target.value)}
+                helperText={
+                  selectedCategory
+                    ? `Listed as a ${copy.noun} under ${selectedCategory.groupName ?? "Shop"}`
+                    : "Pick the shelf this belongs on — it decides the fields below"
+                }
+                slotProps={{
+                  select: {
+                    MenuProps: {
+                      slotProps: {
+                        paper: {
+                          style: { maxHeight: 320 },
                         },
                       },
                     },
-                  }}
-                >
-                  <MenuItem value="">
-                    <em>Select…</em>
-                  </MenuItem>
-                  {categories.map((c) => (
+                  },
+                }}
+              >
+                <MenuItem value="">
+                  <em>Select…</em>
+                </MenuItem>
+                {groupedCategories.flatMap(({ group, categories: members }) => [
+                  <ListSubheader
+                    key={`group-${group.slug}`}
+                    sx={{ fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" }}
+                  >
+                    {group.name}
+                  </ListSubheader>,
+                  ...members.map((c) => (
                     <MenuItem key={c.id} value={c.id}>
                       {c.name}
                     </MenuItem>
-                  ))}
-                </TextField>
-              </Stack>
+                  )),
+                ])}
+              </TextField>
+
+              <Box>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <TextField
+                    label={copy.priceLabel}
+                    required={priceType !== "negotiable"}
+                    fullWidth
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ""))}
+                    placeholder={copy.pricePlaceholder}
+                    slotProps={{
+                      htmlInput: { inputMode: "decimal", "aria-describedby": "price-hint" },
+                      input: {
+                        startAdornment: (
+                          <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
+                            ₦
+                          </Typography>
+                        ),
+                      },
+                    }}
+                  />
+                  <TextField
+                    label="Price is"
+                    fullWidth
+                    select
+                    value={priceType}
+                    onChange={(e) => setPriceType(e.target.value as PriceType)}
+                  >
+                    {PRICE_TYPE_OPTIONS.map((option) => (
+                      <MenuItem key={option.value} value={option.value}>
+                        {option.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {copy.periods.length > 0 ? (
+                    <TextField
+                      label="Quoted"
+                      fullWidth
+                      select
+                      value={effectivePeriod ?? ""}
+                      onChange={(e) => setPricePeriod(e.target.value as PricePeriod | "")}
+                    >
+                      <MenuItem value="">One-off / total</MenuItem>
+                      {copy.periods.map((period) => (
+                        <MenuItem key={period} value={period}>
+                          {PERIOD_LABELS[period]}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  ) : null}
+                </Stack>
+                {/* One hint for the whole pricing row instead of a cramped
+                    three-line caption squeezed under the narrow amount field. */}
+                <Typography
+                  id="price-hint"
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.75, mx: 1.75 }}
+                >
+                  {priceType === "negotiable"
+                    ? "Optional — an asking price helps buyers decide to chat"
+                    : copy.priceHint}
+                </Typography>
+              </Box>
 
               <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
                 <Box>
-                  <Typography variant="subtitle2">In stock</Typography>
+                  <Typography variant="subtitle2">{copy.availableLabel}</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    Customers see availability instantly
+                    {copy.availabilityHint}
                   </Typography>
                 </Box>
                 <Switch
-                  checked={stockStatus === "in_stock"}
+                  checked={available}
                   onChange={(e) => setStockStatus(e.target.checked ? "in_stock" : "out_of_stock")}
-                  slotProps={{ input: { "aria-label": "In stock" } }}
+                  slotProps={{ input: { "aria-label": copy.availableLabel } }}
                 />
               </Stack>
 
+              {copy.attributes.length > 0 ? (
+                <Box>
+                  <Typography variant="subtitle2" gutterBottom>
+                    {copy.detailsHeading}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: "block", mb: 1.5 }}
+                  >
+                    All optional — every one you fill in is a question nobody has to ask in the
+                    chat.
+                  </Typography>
+                  <Grid container spacing={2}>
+                    {copy.attributes.map((spec) => (
+                      <Grid key={spec.key} size={{ xs: 12, sm: 6 }}>
+                        <AttributeField
+                          spec={spec}
+                          value={attributes[spec.key] ?? ""}
+                          onChange={(value) =>
+                            setAttributes((prev) => {
+                              const next = { ...prev };
+                              if (value) next[spec.key] = value;
+                              else delete next[spec.key];
+                              return next;
+                            })
+                          }
+                        />
+                      </Grid>
+                    ))}
+                  </Grid>
+                </Box>
+              ) : null}
+
               <TextField
-                label="Description (optional)"
+                label={copy.descriptionLabel}
                 fullWidth
                 multiline
                 minRows={2}
                 maxRows={6}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                helperText="Size, material, what is included — the questions your chat answers ten times a day."
+                helperText={copy.descriptionHint}
               />
 
               {/* Three exits, each labelled with its consequence: a form whose
@@ -583,18 +884,46 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                   fontFamily: (t) => t.typography.h1.fontFamily,
                   boxShadow: "0 2px 10px rgb(11 36 28 / 0.28)",
                   fontVariantNumeric: "tabular-nums",
+                  textAlign: "right",
+                  lineHeight: 1.15,
                 }}
               >
-                {priceMinor != null ? formatMoney(priceMinor, "NGN") : "₦—"}
+                {previewPrice.amount ? (
+                  <>
+                    {previewPrice.prefix ? (
+                      <Box component="span" sx={{ fontSize: "0.7em", mr: 0.5 }}>
+                        {previewPrice.prefix}
+                      </Box>
+                    ) : null}
+                    {previewPrice.amount}
+                    {previewPrice.suffix ? (
+                      <Box component="span" sx={{ fontSize: "0.7em" }}>
+                        {previewPrice.suffix}
+                      </Box>
+                    ) : null}
+                    {previewPrice.negotiable ? (
+                      <Box
+                        component="span"
+                        sx={{ display: "block", fontSize: "0.62em", opacity: 0.85 }}
+                      >
+                        negotiable
+                      </Box>
+                    ) : null}
+                  </>
+                ) : priceType === "negotiable" ? (
+                  "Negotiable"
+                ) : (
+                  "₦—"
+                )}
               </Box>
             </Box>
             <CardContent sx={{ pb: 1.5 }}>
               <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>
-                {name.trim() || "Your product name"}
+                {name.trim() || `Your ${copy.noun} name`}
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {categoryName ? `${categoryName} · ` : ""}
-                {stockStatus === "in_stock" ? "in stock" : "sold out"}
+                {availabilityLabel(kind, available).toLowerCase()}
               </Typography>
             </CardContent>
             <Box
@@ -614,7 +943,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
               }}
             >
               <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "#073b2cb3" }} />
-              Chat to buy
+              {available ? copy.shortCta : copy.unavailableCta}
             </Box>
           </Card>
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>

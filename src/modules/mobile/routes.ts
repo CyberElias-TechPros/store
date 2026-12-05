@@ -5,6 +5,7 @@ import { sha256Hex } from "~/lib/crypto";
 import { getDb } from "~/lib/db";
 import { formatMoney } from "~/lib/domain/money";
 import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
+import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
 import { requireUserFromRequest, sessionTokenFromRequest } from "~/modules/auth/guards";
 import { createEmailSender } from "~/modules/auth/mailer";
 import {
@@ -21,7 +22,7 @@ import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 import {
-  findCityBySlug,
+  findCityPage,
   listCitiesWithProducts,
   listStoresInCity,
 } from "~/modules/storefront/cities";
@@ -96,7 +97,16 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       ok({
         brand: { name: BRAND_NAME, domain: BRAND_DOMAIN },
         supportEmail: c.env.SUPPORT_EMAIL ?? SUPPORT_EMAIL,
-        categories,
+        categories: categories.map((category) => ({
+          id: category.id,
+          slug: category.slug,
+          name: category.name,
+          productCount: category.productCount,
+          kind: category.kind,
+          group: { slug: category.groupSlug, name: category.groupName },
+        })),
+        /** The sections categories sit under, in display order. */
+        groups: CATEGORY_GROUPS,
         cities,
         stats,
       }),
@@ -184,11 +194,12 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
   .get("/cities/:slug", async (c) => {
     const db = getDb(c.env);
     const origin = new URL(c.req.url).origin;
-    const city = findCityBySlug(await listCitiesWithProducts(db), c.req.param("slug"));
+    const page = await findCityPage(db, await listCitiesWithProducts(db), c.req.param("slug"));
+    const city = page?.summary ?? null;
     if (!city) throw notFound("City not found.");
     const [stores, products] = await Promise.all([
-      listStoresInCity(db, city.city),
-      listPublishedProducts(db, { city: city.city, limit: 24 }),
+      listStoresInCity(db, city),
+      listPublishedProducts(db, { cityId: city.cityId, city: city.city, limit: 24 }),
     ]);
     const storeCards: ApiStoreCard[] = stores.map((s) => ({
       slug: s.slug,

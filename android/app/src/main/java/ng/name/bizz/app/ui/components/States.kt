@@ -147,7 +147,7 @@ fun MetaText(vararg parts: String?) {
 }
 
 @Composable
-fun StockBadge(inStock: Boolean) {
+fun StockBadge(inStock: Boolean, label: String? = null) {
     val bg = if (inStock) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer
     val fg = if (inStock) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onErrorContainer
     Surface(
@@ -155,7 +155,9 @@ fun StockBadge(inStock: Boolean) {
         color = bg,
     ) {
         Text(
-            text = if (inStock) "In stock" else "Sold out",
+            // The server words availability per kind ("Open"/"Filled" for a job,
+            // "Available"/"Taken" for a property); the goods words are the fallback.
+            text = label ?: if (inStock) "In stock" else "Sold out",
             style = MaterialTheme.typography.labelSmall,
             color = fg,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

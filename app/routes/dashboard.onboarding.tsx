@@ -9,6 +9,7 @@ import {
   CircularProgress,
   FormControlLabel,
   Grid,
+  ListSubheader,
   MenuItem,
   Stack,
   TextField,
@@ -19,9 +20,10 @@ import { Link as RouterLink, redirect, useLoaderData, useNavigate } from "react-
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { categories } from "~/lib/db/schema";
-import { asc } from "drizzle-orm";
-import { COUNTRIES } from "~/lib/location/countries";
+import { listCategoryOptions } from "~/modules/categories/service";
+import { groupCategories } from "~/modules/listings/kinds";
+import { EMPTY_LOCATION, LocationPicker, type LocationValue } from "~/ui/components/LocationPicker";
+import { toWhatsAppE164 } from "~/lib/location/phone";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
 import { slugify } from "~/lib/domain/slug";
@@ -30,7 +32,6 @@ import {
   buildStoreWhatsAppMessage,
   normalizeWhatsAppNumber,
 } from "~/modules/enquiries/message";
-import { listCities } from "~/modules/storefront/service";
 import { inkPanel } from "~/ui/theme";
 import { useToast } from "~/ui/components/Toast";
 import { LOGO_FILE_ACCEPT } from "~/ui/components/accept";
@@ -68,15 +69,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (!user) return redirect("/login");
   const stores = await listStoresForUser(db, user.id);
   if (stores.length > 0) return redirect("/dashboard");
-  // Suggestions, not a whitelist: a vendor in a city nobody sells in yet has to
-  // be able to type it, and that city page is created by their store existing.
-  const categoryRows = await db
-    .select({ id: categories.id, slug: categories.slug, name: categories.name })
-    .from(categories)
-    .orderBy(asc(categories.sortOrder));
+  const categoryRows = await listCategoryOptions(db);
   return {
     userId: user.id,
-    cities: (await listCities(db)).map((c) => c.city),
     categories: categoryRows,
   };
 }
@@ -84,7 +79,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
 type ApiBody<T> =
   { success: true; data: T } | { success: false; error: { code: string; message: string } };
 
-type Category = { id: string; slug: string; name: string };
+type Category = {
+  id: string;
+  slug: string;
+  name: string;
+  kind?: string | null;
+  groupSlug?: string | null;
+  groupName?: string | null;
+};
 
 const STEPS = [
   { label: "Your business", hint: "the name buyers see in every chat" },
@@ -101,18 +103,19 @@ async function postJson<T>(url: string, payload: unknown): Promise<ApiBody<T>> {
 }
 
 export default function Onboarding() {
-  const { cities, categories: initialCategories } = useLoaderData<typeof loader>();
+  const { categories: initialCategories } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const { show } = useToast();
 
   const [step, setStep] = useState(0);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const groupedCategories = useMemo(() => groupCategories(categories), [categories]);
 
   const [businessName, setBusinessName] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [country, setCountry] = useState("NG");
-  const [state, setState] = useState("");
-  const [city, setCity] = useState("");
+  const [location, setLocation] = useState<LocationValue>(EMPTY_LOCATION);
+  const country = location.country;
+  const city = location.cityName;
   const [address, setAddress] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -171,14 +174,10 @@ export default function Onboarding() {
     return () => clearTimeout(timer);
   }, [slug, customSlug]);
 
-  // The same conversion the storefront uses, so the number saved here is the
-  // number a buyer's chat opens. Nigerian numbers typed with a leading 0 are
-  // the common case; anything else is taken as already international.
-  const whatsappE164 = useMemo(() => {
-    const digits = whatsapp.replace(/[^\d]/g, "");
-    if (!digits) return "";
-    return digits.startsWith("0") ? `+234${digits.slice(1)}` : `+${digits}`;
-  }, [whatsapp]);
+  // The same conversion the settings page uses, so the number saved here is
+  // the number a buyer's chat opens. National numbers — with or without the
+  // trunk 0 — take the dial code of the country chosen above.
+  const whatsappE164 = useMemo(() => toWhatsAppE164(whatsapp, country), [whatsapp, country]);
   const whatsappValid =
     whatsappE164 !== "" &&
     normalizeWhatsAppNumber(whatsappE164) !== null &&
@@ -230,7 +229,9 @@ export default function Onboarding() {
         businessName: businessName.trim(),
         slug,
         country,
-        state: state.trim() || undefined,
+        ...(location.stateId ? { stateId: location.stateId } : {}),
+        state: location.stateName.trim() || undefined,
+        ...(location.cityId ? { cityId: location.cityId } : {}),
         city: city.trim(),
         address: address.trim() || undefined,
         postalCode: postalCode.trim() || undefined,
@@ -260,7 +261,7 @@ export default function Onboarding() {
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Set up my store
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -272,7 +273,11 @@ export default function Onboarding() {
       {/* Progress in words. A stepper widget with two dots asks the vendor to
           interpret a diagram; "Step 1 of 2" and the name of the step do not. */}
       <Box sx={{ mb: 3 }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{ alignItems: "center", mb: 1, flexWrap: "wrap", rowGap: 0.5 }}
+        >
           <Chip
             size="small"
             color="primary"
@@ -334,19 +339,19 @@ export default function Onboarding() {
                     helperText="This is the name buyers see in the chat message, and the one on your shop card. You can change it later; the link follows you."
                   />
                   <TextField
-                    label="What do you sell?"
+                    label="What do you sell or offer?"
                     required
                     fullWidth
                     select
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
-                    helperText="One category now — it decides which shelf your items appear on."
+                    helperText="Goods, a vehicle, property, a service or a job — one category now; every listing picks its own."
                     slotProps={{
                       select: {
                         MenuProps: {
                           slotProps: {
                             paper: {
-                              style: { maxHeight: 280 },
+                              style: { maxHeight: 320 },
                             },
                           },
                         },
@@ -356,11 +361,23 @@ export default function Onboarding() {
                     <MenuItem value="">
                       <em>Select a category</em>
                     </MenuItem>
-                    {categories.map((c) => (
-                      <MenuItem key={c.id} value={c.id}>
-                        {c.name}
-                      </MenuItem>
-                    ))}
+                    {groupedCategories.flatMap(({ group, categories: members }) => [
+                      <ListSubheader
+                        key={`group-${group.slug}`}
+                        sx={{
+                          fontWeight: 800,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        {group.name}
+                      </ListSubheader>,
+                      ...members.map((c) => (
+                        <MenuItem key={c.id} value={c.id}>
+                          {c.name}
+                        </MenuItem>
+                      )),
+                    ])}
                   </TextField>
                   <Box sx={{ textAlign: "right" }}>
                     <Button
@@ -375,47 +392,10 @@ export default function Onboarding() {
                 </Stack>
               ) : (
                 <Stack spacing={2.5}>
-                  <TextField
-                    select
-                    label="Country"
-                    required
-                    fullWidth
-                    value={country}
-                    onChange={(e) => {
-                      setCountry(e.target.value);
-                      setState("");
-                    }}
-                  >
-                    {COUNTRIES.map((c) => (
-                      <MenuItem key={c.code} value={c.code}>
-                        {c.flag} {c.name} ({c.currency})
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <TextField
-                    label="State / Province"
-                    fullWidth
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                    placeholder="e.g. Lagos, California, Greater London"
-                  />
-                  <TextField
-                    label="City"
-                    required
-                    fullWidth
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Lagos"
-                    helperText="Shoppers filter by city. Type your own if it is not listed — your store creates that city page."
-                    slotProps={{
-                      htmlInput: { list: "onboarding-cities" },
-                    }}
-                  />
-                  <datalist id="onboarding-cities">
-                    {cities.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
+                  {/* One canonical place per store: the picker searches the
+                      real city/area list (aliases included), so "PH" and
+                      "Port-Harcourt" land on the same Port Harcourt page. */}
+                  <LocationPicker value={location} onChange={setLocation} />
                   <TextField
                     label="Street Address (optional)"
                     fullWidth
@@ -436,11 +416,11 @@ export default function Onboarding() {
                     fullWidth
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value)}
-                    placeholder="8012345678"
+                    placeholder="08012345678"
                     helperText={
                       whatsappValid
                         ? `Buyers' chats will open ${whatsappE164} with the item and price already typed.`
-                        : "Include country code or national number."
+                        : "Your local number (08012345678) or international (+2348012345678)."
                     }
                     error={whatsapp.length > 0 && !whatsappValid}
                   />
@@ -466,7 +446,18 @@ export default function Onboarding() {
                     slotProps={{
                       input: {
                         startAdornment: (
-                          <Typography component="span" color="text.secondary" sx={{ mr: 0.5 }}>
+                          <Typography
+                            component="span"
+                            color="text.secondary"
+                            sx={{
+                              mr: 0.5,
+                              whiteSpace: "nowrap",
+                              // Inside the field from `sm`; on a phone the
+                              // prefix would leave ~90px to type in, so the
+                              // helper text carries the full address instead.
+                              display: { xs: "none", sm: "inline" },
+                            }}
+                          >
                             {BRAND_DOMAIN}/store/
                           </Typography>
                         ),
@@ -543,7 +534,11 @@ export default function Onboarding() {
                     </Button>
                   </Stack>
 
-                  <Stack direction="row" spacing={1.5} sx={{ justifyContent: "space-between" }}>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    sx={{ justifyContent: "space-between", flexWrap: "wrap", rowGap: 1 }}
+                  >
                     <Button variant="text" onClick={() => setStep(0)} disabled={submitting}>
                       ← Back
                     </Button>

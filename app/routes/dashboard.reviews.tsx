@@ -159,7 +159,7 @@ export default function DashboardReviews() {
   return (
     <Stack spacing={2.5}>
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 700 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
           Reviews
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -174,6 +174,9 @@ export default function DashboardReviews() {
       <Tabs
         value={tab}
         onChange={(_, value: "pending" | "published" | "all") => setTab(value)}
+        variant="scrollable"
+        scrollButtons={false}
+        allowScrollButtonsMobile
         sx={{ borderBottom: 1, borderColor: "divider" }}
       >
         <Tab
@@ -222,7 +225,7 @@ export default function DashboardReviews() {
                       label={STATUS_LABEL[review.status] ?? review.status}
                     />
                     <Typography variant="caption" color="text.secondary" sx={{ ml: "auto" }}>
-                      {new Date(review.createdAt).toLocaleDateString(undefined, {
+                      {new Date(review.createdAt).toLocaleDateString("en-NG", {
                         year: "numeric",
                         month: "short",
                         day: "numeric",
@@ -272,7 +275,7 @@ export default function DashboardReviews() {
                         onChange={(event) => setReplyDraft(event.target.value.slice(0, 1000))}
                         helperText="Shown under this review on your storefront. Leave empty to remove it."
                       />
-                      <Stack direction="row" spacing={1}>
+                      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                         <Button
                           size="small"
                           variant="contained"

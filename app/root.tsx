@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import "@fontsource-variable/bricolage-grotesque/index.css";
 import "@fontsource-variable/instrument-sans/index.css";
@@ -51,16 +52,25 @@ export const links = () => [
 ];
 
 /**
- * Root layout. Emotion styles collected during SSR are injected into <head>
+ * Document shell. Emotion styles collected during SSR are injected into <head>
  * by entry.server.tsx (extractCritical); on the client emotion inserts via
  * useInsertionEffect as usual.
+ *
+ * This is the route module's `Layout` export rather than the default component
+ * so that the `ErrorBoundary` below renders *inside* it. A root component that
+ * owns `<html>` is replaced wholesale when it errors, and the 404 page used to
+ * ship without a head — no stylesheet, no viewport meta — which on a phone is
+ * an unstyled page laid out at 980px and zoomed out to fit.
  */
-export const App = withEmotionCache(() => {
+export const Layout = withEmotionCache(({ children }: { children: ReactNode }) => {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* `viewport-fit=cover` lets the ink header and the bottom sheets paint
+            under a notch instead of leaving a white band beside it; the safe-
+            area insets are then honoured in app.css. */}
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <Meta />
         <Links />
       </head>
@@ -75,9 +85,7 @@ export const App = withEmotionCache(() => {
         </a>
         <ThemeProvider theme={theme}>
           <CssBaseline />
-          <ToastProvider>
-            <Outlet />
-          </ToastProvider>
+          <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>
         <ScrollRestoration />
         <Scripts />
@@ -86,7 +94,9 @@ export const App = withEmotionCache(() => {
   );
 });
 
-export default App;
+export default function App() {
+  return <Outlet />;
+}
 
 /**
  * Root error boundary — every 404 and every unhandled throw lands here.

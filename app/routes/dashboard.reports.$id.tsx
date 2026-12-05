@@ -15,7 +15,7 @@ import { useState } from "react";
 import { Link, redirect, useLoaderData } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { guardLoader, requireAdminConsole } from "../guards";
-import { timeAgo } from "~/lib/domain/time";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import { formatMoney } from "~/lib/domain/money";
 import {
   applyEnforcement,
@@ -143,17 +143,25 @@ export default function ReportDetail() {
             <Chip
               size="small"
               color={STATUS_COLORS[report.status] ?? "default"}
-              label={`${report.status}${
-                !isOpen && report.resolvedAt ? ` · ${timeAgo(report.resolvedAt)}` : ""
-              }`}
+              label={
+                <>
+                  {report.status}
+                  {!isOpen && report.resolvedAt ? (
+                    <>
+                      {" · "}
+                      <TimeAgo value={report.resolvedAt} />
+                    </>
+                  ) : null}
+                </>
+              }
             />
             <Chip size="small" variant="outlined" label={REASON_LABELS[report.reason]} />
             <Typography variant="caption" color="text.secondary">
-              filed {timeAgo(report.createdAt)}
+              filed <TimeAgo value={report.createdAt} />
             </Typography>
           </Stack>
 
-          <Typography variant="h6" component="h1" sx={{ fontWeight: 800 }}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>
             {report.targetName}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -235,7 +243,7 @@ export default function ReportDetail() {
               <Typography variant="body2">Sold by {target.storeTitle}</Typography>
             ) : null}
             <Typography variant="body2" color="text.secondary">
-              Listed {timeAgo(target.createdAt)}
+              Listed <TimeAgo value={target.createdAt} />
             </Typography>
 
             {/* Honest about what the link does: a hidden listing 404s publicly,
@@ -278,7 +286,11 @@ export default function ReportDetail() {
             <Chip
               size="small"
               variant="outlined"
-              label={`first filed ${timeAgo(precedent.firstReportAt)}`}
+              label={
+                <>
+                  first filed <TimeAgo value={precedent.firstReportAt} />
+                </>
+              }
             />
           ) : null}
         </Stack>
@@ -326,7 +338,11 @@ export default function ReportDetail() {
             <Stack spacing={1}>
               {isOpen ? (
                 <>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={{ xs: 0.75, sm: 1.5 }}
+                    sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                  >
                     <Button
                       type="submit"
                       name="intent"
@@ -335,7 +351,7 @@ export default function ReportDetail() {
                       color="error"
                       size="small"
                       disabled={!reasonGiven}
-                      sx={{ minWidth: 190, justifyContent: "flex-start" }}
+                      sx={{ minWidth: { sm: 190 }, justifyContent: "flex-start", flexShrink: 0 }}
                     >
                       {isStore ? "Suspend store" : "Hide listing"}
                     </Button>
@@ -345,7 +361,11 @@ export default function ReportDetail() {
                         : "Gone from its page, search, category, city, store page and sitemaps — instantly. Nothing is deleted: the vendor sees it marked hidden and can republish it once corrected."}
                     </Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={{ xs: 0.75, sm: 1.5 }}
+                    sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                  >
                     <Button
                       type="submit"
                       name="intent"
@@ -353,7 +373,7 @@ export default function ReportDetail() {
                       variant="outlined"
                       size="small"
                       disabled={!reasonGiven}
-                      sx={{ minWidth: 190, justifyContent: "flex-start" }}
+                      sx={{ minWidth: { sm: 190 }, justifyContent: "flex-start", flexShrink: 0 }}
                     >
                       Dismiss — no violation
                     </Button>
@@ -364,7 +384,11 @@ export default function ReportDetail() {
                   </Stack>
                 </>
               ) : (
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={{ xs: 0.75, sm: 1.5 }}
+                  sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                >
                   <Button
                     type="submit"
                     name="intent"
@@ -372,7 +396,7 @@ export default function ReportDetail() {
                     variant="outlined"
                     size="small"
                     disabled={!reasonGiven}
-                    sx={{ minWidth: 190, justifyContent: "flex-start" }}
+                    sx={{ minWidth: { sm: 190 }, justifyContent: "flex-start", flexShrink: 0 }}
                   >
                     {isStore ? "Reinstate store" : "Publish again"}
                   </Button>
@@ -401,7 +425,7 @@ export default function ReportDetail() {
 
       {/* ── Trail ────────────────────────────────────────────────── */}
       <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
             Trail for this {isStore ? "store" : "listing"}
           </Typography>
@@ -417,9 +441,14 @@ export default function ReportDetail() {
         ) : (
           <Stack spacing={1} divider={<Divider flexItem />} sx={{ mt: 1.5 }}>
             {history.map((entry) => (
-              <Stack key={entry.id} direction="row" spacing={1} sx={{ alignItems: "baseline" }}>
+              <Stack
+                key={entry.id}
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "baseline", flexWrap: "wrap", rowGap: 0.5 }}
+              >
                 <Typography variant="caption" color="text.secondary" sx={{ minWidth: 74 }}>
-                  {timeAgo(entry.createdAt)}
+                  <TimeAgo value={entry.createdAt} />
                 </Typography>
                 <Chip
                   size="small"
@@ -431,7 +460,7 @@ export default function ReportDetail() {
                   }
                   label={entry.action}
                 />
-                <Typography variant="body2">
+                <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                   {entry.actorEmail ?? "system"}
                   {entry.reason ? ` — “${entry.reason}”` : " — no reason given"}
                 </Typography>

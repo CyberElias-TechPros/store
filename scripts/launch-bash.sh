@@ -533,12 +533,14 @@ contains "homepage ships the shared social tags"        "$HOME_H" 'property="og:
 contains "homepage declares the large Twitter card"    "$HOME_H" 'content="summary_large_image"'
 contains "homepage og:image is absolute (scrapers need it)" "$HOME_H" "content=\"$BASE/og-image.png\""
 contains "homepage links the web manifest"             "$HOME_H" 'rel="manifest"'
-# Navigation: before this row existed, categories and cities were only linked
-# from homepage sections — a shopper (or crawler) on any deep page had no way
-# sideways. The header browse nav and the footer browse columns are the fix,
-# and entity pages pair a visible breadcrumb trail with their BreadcrumbList
-# JSON-LD (Google asks for markup that mirrors what a person can see).
-contains "homepage header offers the category browse nav" "$HOME_H" 'aria-label="Browse categories"'
+# Navigation: a shopper (or crawler) on any deep page needs a way sideways.
+# The footer browse columns are on every public page, the homepage lays the
+# market out by section, the category page carries its own category rail, and
+# entity pages pair a visible breadcrumb trail with their BreadcrumbList
+# JSON-LD (Google asks for markup that mirrors what a person can see). The
+# header deliberately carries no browse strip: it cost a third of a phone
+# screen on every page for links the footer already had.
+contains "homepage lays the market out by section"      "$HOME_H" 'aria-label="Browse the market"'
 contains "homepage footer offers browse columns"       "$HOME_H" 'aria-label="Browse"'
 contains "homepage links a favicon"                    "$HOME_H" 'rel="icon"'
 check "the share card is served as image/png" "image/png" "$(curl -s -o /dev/null -w '%{content_type}' -A "$UA" "$BASE/og-image.png")"
@@ -553,8 +555,10 @@ if [[ -n "$PROD_SLUG" && -n "$STORE_SLUG" && -n "$CAT_SLUG" ]]; then
   contains "product page shows a visible breadcrumb trail" "$PROD_H" 'aria-label="Breadcrumb"'
   contains "category page shows a visible breadcrumb trail" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Breadcrumb"'
   contains "store page shows a visible breadcrumb trail" "$(page "$BASE/store/$STORE_SLUG")" 'aria-label="Breadcrumb"'
-  contains "category page offers the browse nav" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Browse categories"'
-  contains "product page carries Product markup"        "$PROD_H" '"@type":"Product"'
+  contains "category page offers the category rail" "$(page "$BASE/category/$CAT_SLUG")" 'aria-label="Browse categories"'
+  # The type follows the listing's kind: Product, Product+Vehicle,
+  # RealEstateListing, Service or JobPosting (src/modules/seo/listing-jsonld.ts).
+  check "product page carries listing markup for its kind" "yes" "$(printf '%s' "$PROD_H" | grep -qE '"@type":("Product"|\["Product","Vehicle"\]|"RealEstateListing"|"Service"|"JobPosting")' && echo yes || echo no)"
   contains "store page carries BreadcrumbList markup"   "$(page "$BASE/store/$STORE_SLUG")" "BreadcrumbList"
   contains "category page carries BreadcrumbList markup" "$(page "$BASE/category/$CAT_SLUG")" "BreadcrumbList"
   contains "policy pages keep the shared social tags"   "$(page "$BASE/privacy")" 'property="og:site_name"'
@@ -731,9 +735,13 @@ if [[ -n "$DESIGN_SLUG" ]]; then
 
   DESIGN_STORE=$(printf '%s' "$DESIGN_RENDER" | grep -oE 'href="/store/[a-z0-9-]+"' | head -1 | sed 's|.*/store/||; s|"||')
   STORE_RENDER=$(page "$BASE/store/$DESIGN_STORE")
-  contains "a seller's shelf ends in a chat bubble" "$STORE_RENDER" "Chat to buy"
+  # The bubble's verb follows the listing kind (src/modules/listings/kinds.ts):
+  # goods "Chat to buy", vehicles "Chat to ask", property "Chat to enquire",
+  # services "Chat to book", jobs "Chat to apply". Which store this section
+  # lands on depends on sitemap order, so any of them is the pass.
+  check "a seller's shelf ends in a chat bubble" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE 'Chat to (buy|ask|enquire|book|apply)' && echo yes || echo no)"
   contains "a seller's shelf carries the WhatsApp hand-off" "$STORE_RENDER" 'href="/go/whatsapp/'
-  contains "a seller's shelf shows the live inventory count" "$STORE_RENDER" "live items"
+  check "a seller's shelf shows the live inventory count" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE '[0-9][0-9,]* live items?' && echo yes || echo no)"
 
   # Sold-out stock is not removed from the shelf, it is re-pointed at a restock
   # question. Find a listing that is actually out of stock rather than naming
@@ -1001,7 +1009,9 @@ check "no merchants left without an owner" "0" "$(purgev orphan_merchants)"
 check "no stores left without a merchant"  "0" "$(purgev orphan_stores)"
 rm -f /tmp/m6-backup.log
 rm -f "$PURGE_JSON" "$JAR_A" "$JAR_B" "$JAR_C" "$JAR_ADMIN" "$JAR_SHOPPER" /tmp/m6-rehearsal.log
-check "the seeded corpus is untouched" "3" "$(d1v "SELECT COUNT(*) AS n FROM stores WHERE id LIKE '00000000-0000-4000-8000-%'" "n")"
+# Three goods stores from 002-storefront.sql plus the two market-section stores
+# (vehicles/property and services/jobs) from 003-market-sections.sql.
+check "the seeded corpus is untouched" "5" "$(d1v "SELECT COUNT(*) AS n FROM stores WHERE id LIKE '00000000-0000-4000-8000-%'" "n")"
 
 echo
 echo "======================================"

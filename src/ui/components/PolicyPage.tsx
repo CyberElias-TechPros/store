@@ -93,35 +93,42 @@ function Block({ block }: { block: PolicyBlock }) {
   // A policy table is prose in a grid: it has to stay readable, so it scrolls
   // rather than crushing its columns.
   return (
-    <div className="mb-6 overflow-x-auto rounded-2xl border border-line bg-card shadow-card">
-      <table className="w-full min-w-[34rem] text-left text-sm">
-        <thead className="bg-paper text-xs tracking-[0.08em] text-ink-muted uppercase">
-          <tr>
-            {block.head.map((cell) => (
-              <th key={cell} scope="col" className="px-4 py-3 font-semibold">
-                <RichText text={cell} />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row) => (
-            <tr key={row[0]?.slice(0, 48)} className="border-t border-line/70 align-top">
-              {row.map((cell, index) => (
-                <td
-                  key={`${index}-${cell.slice(0, 32)}`}
-                  className={cx(
-                    "px-4 py-3 leading-relaxed text-ink-2",
-                    index === 0 && "font-semibold text-ink",
-                  )}
-                >
+    <div className="mb-6">
+      {/* The table is wider than a phone on purpose (see the file comment), so
+          say so: a clipped column with no hint reads as a broken page. */}
+      <p className="mb-2 text-xs font-bold text-ink-muted md:hidden" aria-hidden="true">
+        Swipe sideways to see the whole table →
+      </p>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-card shadow-card">
+        <table className="w-full min-w-[34rem] text-left text-sm">
+          <thead className="bg-paper text-xs tracking-[0.08em] text-ink-muted uppercase">
+            <tr>
+              {block.head.map((cell) => (
+                <th key={cell} scope="col" className="px-4 py-3 font-semibold">
                   <RichText text={cell} />
-                </td>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {block.rows.map((row) => (
+              <tr key={row[0]?.slice(0, 48)} className="border-t border-line/70 align-top">
+                {row.map((cell, index) => (
+                  <td
+                    key={`${index}-${cell.slice(0, 32)}`}
+                    className={cx(
+                      "px-4 py-3 leading-relaxed text-ink-2",
+                      index === 0 && "font-semibold text-ink",
+                    )}
+                  >
+                    <RichText text={cell} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -169,10 +176,10 @@ export function PolicyPage({ policy }: { policy: Policy }) {
           </div>
         ) : null}
 
-        <div className="mt-10 grid gap-10 lg:grid-cols-[14rem_1fr]">
+        <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-[14rem_minmax(0,1fr)]">
           {/* Sticky section nav. `no-scrollbar` because an overflowing sidebar
               showing a thin grey scrollbar looks like a rendering bug. */}
-          <nav aria-label="Sections" className="lg:sticky lg:top-24 lg:self-start">
+          <nav aria-label="Sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
             <ol className="no-scrollbar flex gap-2 overflow-x-auto lg:flex-col lg:gap-1 lg:overflow-visible">
               {policy.sections.map((section, index) => (
                 <li key={section.heading} className="shrink-0">
@@ -192,7 +199,7 @@ export function PolicyPage({ policy }: { policy: Policy }) {
 
           {/* `max-w-3xl` is the reading measure: wider than this and a line runs
               past the point where an eye can find the next one. */}
-          <div className="max-w-3xl">
+          <div className="max-w-3xl min-w-0">
             {policy.sections.map((section) => (
               <section
                 key={section.heading}

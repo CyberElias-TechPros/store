@@ -5,7 +5,8 @@ import { guardLoader, requireAdminConsole } from "../guards";
 import { ApiError } from "~/lib/http";
 import { decideAppeal, listAppeals, type AppealStatus } from "~/modules/moderation/appeals";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { timeAgo } from "~/lib/domain/time";
+import { ShieldIcon } from "~/ui/components/icons";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 
 export const meta: MetaFunction = () => [{ title: "Appeals — console" }];
 
@@ -65,14 +66,14 @@ export default function AppealsPage() {
     <Stack spacing={3}>
       {error ? <Alert severity="error">{error}</Alert> : null}
       <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Appeals
         </Typography>
         <Typography variant="body2" color="text.secondary">
           Merchants contesting a hiding or a suspension. Overturning republishes the target and
           writes the decision to the audit log in one transaction.
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+        <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap", rowGap: 1 }}>
           {(["open", "upheld", "overturned"] as const).map((s) => (
             <Button
               key={s}
@@ -89,7 +90,7 @@ export default function AppealsPage() {
 
       {appeals.length === 0 ? (
         <EmptyState
-          icon={<span aria-hidden>⚖️</span>}
+          icon={<ShieldIcon className="size-7" />}
           title={`No ${status} appeals`}
           description="When a merchant contests an enforcement, it lands here with the listing, the store and their words."
         />
@@ -102,7 +103,7 @@ export default function AppealsPage() {
                   <Chip size="small" label={a.targetType} variant="outlined" />
                   <Typography sx={{ fontWeight: 700 }}>{a.targetName}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    · {a.storeTitle} · {timeAgo(a.createdAt)}
+                    · {a.storeTitle} · <TimeAgo value={a.createdAt} />
                   </Typography>
                 </Stack>
                 <Typography
