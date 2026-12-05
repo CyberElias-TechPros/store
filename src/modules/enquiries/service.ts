@@ -7,6 +7,7 @@ import { formatMoney } from "~/lib/domain/money";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
+import { sendEnquiryPush } from "./fcm";
 import { verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
 
@@ -76,6 +77,12 @@ async function findVariantForProduct(
 export async function resolveWhatsAppRedirect(
   db: Database,
   ctx: ClickContext,
+  /**
+   * The worker env, passed through so a counted enquiry can push the store
+   * owner. Optional so existing callers that don't care about push keep
+   * compiling; when absent the redirect happens and no push is sent.
+   */
+  env?: unknown,
 ): Promise<WhatsAppRedirect> {
   const payload = await verifyEnquiryToken(ctx.token, ctx.secret);
   const product = await getPublishedProductById(db, payload.productId);
@@ -144,6 +151,14 @@ export async function resolveWhatsAppRedirect(
     .update(stores)
     .set({ waClicks: sql`${stores.waClicks} + 1` })
     .where(eq(stores.id, product.storeId));
+
+  // A real, new enquiry is worth a push to the owner's phones. Fire it without
+  // awaiting: the 302 must not sit behind a Google round-trip, and `fcm.ts` is
+  // already written to swallow every failure on its own. `void` keeps the
+  // redirect latency untouched even though nothing here catches the promise.
+  if (env != null) {
+    void sendEnquiryPush(db, env, product.storeId, product.productName).catch(() => {});
+  }
 
   return { url, productId: product.productId, storeId: product.storeId, counted: true };
 }

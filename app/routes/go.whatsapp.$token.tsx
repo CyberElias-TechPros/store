@@ -23,17 +23,23 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { protocol } = new URL(request.url);
 
   try {
-    const result = await resolveWhatsAppRedirect(db, {
-      token: params.token ?? "",
-      secret: getSigningKey(env),
-      origin: new URL(request.url).origin,
-      referrerHost: referrerHost(headers.get("Referer")),
-      count: !isBot(headers.get("User-Agent")),
-      // The picker appends `?variant=` to this link as a shopper changes size,
-      // so the message the vendor receives names the combination. Validated
-      // against the product's real rows inside the service.
-      variantHandle: new URL(request.url).searchParams.get("variant"),
-    });
+    const result = await resolveWhatsAppRedirect(
+      db,
+      {
+        token: params.token ?? "",
+        secret: getSigningKey(env),
+        origin: new URL(request.url).origin,
+        referrerHost: referrerHost(headers.get("Referer")),
+        count: !isBot(headers.get("User-Agent")),
+        // The picker appends `?variant=` to this link as a shopper changes size,
+        // so the message the vendor receives names the combination. Validated
+        // against the product's real rows inside the service.
+        variantHandle: new URL(request.url).searchParams.get("variant"),
+      },
+      // The env reaches the service so a counted enquiry can push the store
+      // owner. The push is fire-and-forget; it never delays this redirect.
+      env,
+    );
 
     // This redirect is the only proof the platform has that a real person
     // opened the chat about this product — the `enquiries` row is written

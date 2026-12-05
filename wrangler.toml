@@ -30,8 +30,16 @@ crons = ["17 0 * * *"]
 # To change the banner in production, edit here and `wrangler deploy` — no app
 # release, no store review. Set these in the Vercel dashboard too, or that
 # deployment will serve the compiled-in defaults (see server/env.ts).
+# --- FCM push (enquiries) ---------------------------------------------------
+# The project id FCM messages are POSTed under, set below in [vars]. The
+# private key is a secret, not a var, so it lives in `wrangler secret put
+# FIREBASE_ADMIN_PRIVATE_KEY` (production) / `.dev.vars` (local) — see
+# .dev.vars.example. Omit it and pushes are skipped; the WhatsApp redirect
+# never depends on them.
 [vars]
 APP_STORE_URL = "https://galaxystore.samsung.com/detail/ng.name.bizz"
+# FCM push project id (see the comment block above). Plain var, not a secret.
+FIREBASE_PROJECT_ID = "bizz-name-ng"
 # 0 = no gate. Raise only after a newer build is actually live in Galaxy Store,
 # or every install is locked out with nowhere to update to.
 MIN_APP_VERSION_CODE = "0"
