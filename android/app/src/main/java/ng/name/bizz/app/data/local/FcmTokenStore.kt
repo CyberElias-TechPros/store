@@ -9,14 +9,14 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+private val Context.fcmDataStore: DataStore<Preferences> by preferencesDataStore(name = "bizz_fcm")
+
 /**
  * Stores the Firebase Cloud Messaging registration token so the app can
  * send it to the backend and receive targeted push notifications for new
  * enquiries instead of polling every 15 minutes.
  */
 class FcmTokenStore(private val context: Context) {
-    private val Context.fcmDataStore: DataStore<Preferences> by preferencesDataStore(name = "bizz_fcm")
-
     val token: Flow<String?> = context.fcmDataStore.data.map { prefs -> prefs[KEY] }
 
     suspend fun saveToken(token: String) {

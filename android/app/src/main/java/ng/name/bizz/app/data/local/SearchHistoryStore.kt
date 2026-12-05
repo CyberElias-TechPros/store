@@ -9,14 +9,14 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+private val Context.searchHistoryDataStore: DataStore<Preferences> by preferencesDataStore(name = "bizz_search_history")
+
 /**
  * Recent search queries — shown as chips on the Search tab so users can
  * re-run a past search without retyping. Stored as a comma-separated string
  * in DataStore (capped at 10 entries, most recent first).
  */
 class SearchHistoryStore(private val context: Context) {
-    private val Context.searchHistoryDataStore: DataStore<Preferences> by preferencesDataStore(name = "bizz_search_history")
-
     val history: Flow<List<String>> = context.searchHistoryDataStore.data.map { prefs ->
         prefs[KEY]?.let { raw -> raw.split(",").filter { it.isNotEmpty() } } ?: emptyList()
     }

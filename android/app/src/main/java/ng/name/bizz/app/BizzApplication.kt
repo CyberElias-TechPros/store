@@ -73,11 +73,22 @@ class BizzApplication : Application() {
         // Firebase Cloud Messaging: register for push notifications and send
         // the FCM token to the backend so the vendor can receive real-time
         // enquiry alerts instead of only polling.
-        FirebaseApp.initializeApp(this)
-        container.appScope.launch {
-            val token = Tasks.await(FirebaseMessaging.getInstance().token)
-            container.fcmTokenStore.saveToken(token)
-            runCatching { container.api.registerFcmToken(token) }
+        try {
+            FirebaseApp.initializeApp(this)
+        } catch (_: Exception) {
+        }
+        container.appScope.launch(Dispatchers.IO) {
+            try {
+                if (FirebaseApp.getApps(this@BizzApplication).isNotEmpty()) {
+                    val token: String? = Tasks.await<String>(FirebaseMessaging.getInstance().token)
+                    if (!token.isNullOrBlank()) {
+                        container.fcmTokenStore.saveToken(token)
+                        runCatching { container.api.registerFcmToken(token) }
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("BizzApplication", "FCM token registration skipped or failed: ${error.message}")
+            }
         }
 
         val workRequest = PeriodicWorkRequestBuilder<ng.name.bizz.app.worker.EnquiryPollWorker>(
