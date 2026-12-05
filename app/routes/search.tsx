@@ -378,19 +378,34 @@ export default function SearchPage() {
             written.
           */}
           <aside className="order-last lg:order-none">
-            <details className="group lg:hidden">
-              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-card border border-line bg-card px-4 py-3.5 text-sm font-bold shadow-card [&::-webkit-details-marker]:hidden">
+            {/*
+              ONE form, not two.
+
+              An earlier version of this change rendered `FilterForm` twice —
+              once inside the mobile `<details>`, once in the desktop rail — with
+              a `hidden` wrapper on each. That duplicates every control in the
+              accessibility tree: two search boxes with the same accessible name,
+              two category selects, and a browser test that quite correctly
+              refused to guess which "Search products" it was meant to fill. It
+              also put the hidden copy in the tab order on some browsers.
+
+              So: one `<details>` that is *forced open* from `lg` up. `display:
+              contents` on the wrapper keeps `<summary>` from adding a box to the
+              desktop layout, and the summary itself is `lg:hidden`. `open={true}`
+              is the server-rendered value; `onToggle` is deliberately absent, so
+              a person's choice on mobile is never overridden — on a desktop the
+              summary is invisible and unreachable anyway.
+            */}
+            <details open className="group contents lg:block">
+              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-card border border-line bg-card px-4 py-3.5 text-sm font-bold shadow-card [&::-webkit-details-marker]:hidden lg:hidden">
                 <SlidersIcon className="size-4 shrink-0 text-green" />
                 Filters &amp; sort
                 <ChevronDownIcon className="ml-auto size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
               </summary>
-              <div className="mt-3">
+              <div className="mt-3 lg:mt-0">
                 <FilterForm />
               </div>
             </details>
-            <div className="hidden lg:block">
-              <FilterForm />
-            </div>
           </aside>
 
           {/* ── Results ──────────────────────────────────────── */}
