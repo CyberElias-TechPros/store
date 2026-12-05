@@ -48,6 +48,10 @@ jobs:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
 
       - name: Unit tests + debug APK
+        env:
+          # Google Sign-In needs the *web* OAuth client id. Absent, the button
+          # is hidden at runtime rather than failing at the tap.
+          BIZZ_GOOGLE_WEB_CLIENT_ID: ${{ secrets.BIZZ_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -o pipefail
           ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug 2>&1 | tee build-log.txt
@@ -58,6 +62,7 @@ jobs:
           BIZZ_KEYSTORE_PASSWORD: ${{ secrets.BIZZ_KEYSTORE_PASSWORD }}
           BIZZ_KEY_ALIAS: ${{ secrets.BIZZ_KEY_ALIAS }}
           BIZZ_KEY_PASSWORD: ${{ secrets.BIZZ_KEY_PASSWORD }}
+          BIZZ_GOOGLE_WEB_CLIENT_ID: ${{ secrets.BIZZ_GOOGLE_WEB_CLIENT_ID }}
         run: |
           if [ -n "$BIZZ_KEYSTORE_BASE64" ]; then
             echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"

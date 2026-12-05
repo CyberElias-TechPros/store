@@ -1,8 +1,10 @@
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { BRAND_DOMAIN, BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import { bootstrapAdminEmail } from "~/lib/config";
 import { sha256Hex } from "~/lib/crypto";
 import { getDb } from "~/lib/db";
+import { users } from "~/lib/db/schema";
 import { formatMoney } from "~/lib/domain/money";
 import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
 import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
@@ -14,7 +16,16 @@ import {
   requestMagicLink,
   upsertUserByEmail,
 } from "~/modules/auth/magic-link";
-import { requestMagicLinkSchema, verifyMagicLinkSchema } from "~/modules/auth/schema";
+import {
+  firebaseExchangeSchema,
+  requestMagicLinkSchema,
+  verifyMagicLinkSchema,
+} from "~/modules/auth/schema";
+import {
+  FirebaseTokenError,
+  verifyFirebaseIdToken,
+  type FirebaseIdentity,
+} from "~/modules/auth/firebase";
 import { createSession, listStoresForUser, revokeSession } from "~/modules/auth/session";
 import { buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
@@ -288,6 +299,74 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     }
 
     const user = await upsertUserByEmail(db, result.email, {
+      bootstrapAdminEmail: bootstrapAdminEmail(c.env),
+    });
+    if (!user) throw new ApiError(403, "SUSPENDED", "This account is suspended.");
+
+    const userAgent = c.req.header("User-Agent");
+    const session = await createSession(db, user.id, {
+      userAgentHash: userAgent ? await sha256Hex(userAgent) : undefined,
+    });
+    return c.json(
+      ok({
+        sessionToken: session.token,
+        expiresAt: session.expiresAt.toISOString(),
+        user,
+      }),
+    );
+  })
+
+  /**
+   * Sign in with a Firebase ID token — the app's email/password and Google
+   * Sign-In path.
+   *
+   * The app hands Firebase the credential and gets an ID token; this route
+   * proves that token came from our project and turns it into the same 30-day
+   * session the magic link issues. Deliberately *not* a parallel auth system:
+   * one `users` row, one session table, one set of guards.
+   */
+  .post("/auth/firebase", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = firebaseExchangeSchema.safeParse(body);
+    if (!parsed.success) throw badRequest("Invalid sign-in token.");
+
+    const limit = checkIpLimit("mobileAuthPerIp", c.req.raw);
+    if (!limit.ok) return rateLimited(limit.retryAfter);
+
+    let identity: FirebaseIdentity;
+    try {
+      identity = await verifyFirebaseIdToken(parsed.data.idToken, c.env);
+    } catch (error) {
+      if (error instanceof FirebaseTokenError) {
+        // 401 for a bad token, 403 only when the token is valid but unusable —
+        // so the app can tell "sign in again" from "this account needs work".
+        const status = error.code === "NO_EMAIL" || error.code === "UNVERIFIED" ? 403 : 401;
+        throw new ApiError(status, `FIREBASE_${error.code}`, error.message);
+      }
+      console.error("Firebase token verification failed:", error);
+      throw new ApiError(401, "FIREBASE_INVALID", "Invalid sign-in token.");
+    }
+
+    // Google and Firebase both hand back verified addresses. An unverified
+    // password sign-up has not proven it owns the mailbox, so it must not be
+    // allowed to claim an existing account — only to create a fresh one.
+    const db = getDb(c.env);
+    if (!identity.emailVerified) {
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, identity.email))
+        .limit(1);
+      if (existing.length > 0) {
+        throw new ApiError(
+          403,
+          "FIREBASE_UNVERIFIED",
+          "Verify your email address before signing in to this account.",
+        );
+      }
+    }
+
+    const user = await upsertUserByEmail(db, identity.email, {
       bootstrapAdminEmail: bootstrapAdminEmail(c.env),
     });
     if (!user) throw new ApiError(403, "SUSPENDED", "This account is suspended.");

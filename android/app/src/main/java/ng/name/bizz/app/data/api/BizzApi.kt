@@ -183,6 +183,16 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun exchange(token: String): SessionResponse =
         execute(post("api/v1/mobile/auth/exchange", jsonBody(ExchangeRequest(token))))
 
+    /**
+     * Trade a Firebase ID token (email/password or Google) for a Bizz session.
+     *
+     * The server verifies the token's signature and audience against our
+     * Firebase project before issuing a session, so this is not "trust the
+     * client" — an unsigned or foreign token is a 401.
+     */
+    suspend fun exchangeFirebase(idToken: String): SessionResponse =
+        execute(post("api/v1/mobile/auth/firebase", jsonBody(FirebaseExchangeRequest(idToken))))
+
     suspend fun me(): MeResponse = execute(get("api/v1/mobile/auth/me"))
 
     suspend fun logout() {

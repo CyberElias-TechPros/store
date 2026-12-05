@@ -12,3 +12,5 @@ stitch_bizz_mobile_ui_design/
 # Generated from the open location dataset (scripts/locations/build.mjs).
 src/lib/location/countries.generated.ts
 database/seed/locations/
+android/app/google-services.json
+firestore.rules

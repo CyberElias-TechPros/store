@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // Must come last: it reads android/app/google-services.json and
+    // generates the string resources FirebaseApp needs at boot.
+    alias(libs.plugins.google.services)
 }
 
 /**
@@ -76,6 +79,20 @@ android {
         // reading the PackageManager at runtime.
         buildConfigField("int", "VERSION_CODE", "$bizzVersionCode")
         buildConfigField("String", "APP_LINK_HOST", "\"${bizzBaseUrl.removePrefix("https://").removePrefix("http://")}\"")
+        /**
+         * The **web** OAuth client id from the Firebase project, used by Google
+         * Sign-In. Google mints the ID token against this client; the Android
+         * client only proves package + signature. Supplied by
+         * `-PbizzGoogleWebClientId=…` or the `BIZZ_GOOGLE_WEB_CLIENT_ID` env var
+         * so the id is not baked into a public repository.
+         *
+         * Empty means the Google button is disabled at runtime with a clear
+         * message rather than crashing the sign-in screen.
+         */
+        val googleWebClientId = (project.findProperty("bizzGoogleWebClientId") as String?)
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("BIZZ_GOOGLE_WEB_CLIENT_ID").orEmpty()
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     signingConfigs {
@@ -161,6 +178,7 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
@@ -171,6 +189,16 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.firebase.messaging)
+
+    // Firebase. The BoM governs versions for every artifact below.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+
+    // Google Sign-In through Credential Manager.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

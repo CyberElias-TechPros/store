@@ -1,0 +1,25 @@
+{
+  "projects": {
+    "default": "bizz-name-ng"
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Bizz",
+        "supportEmail": "info@techpros.com.ng",
+        "authorizedRedirectUris": [
+          "https://bizz-name-ng.firebaseapp.com/__/auth/handler",
+          "https://bizz.name.ng/__/auth/handler"
+        ]
+      }
+    }
+  },
+  "emulator": {
+    "auth": { "port": 9099 },
+    "firestore": { "port": 8080 }
+  }
+}

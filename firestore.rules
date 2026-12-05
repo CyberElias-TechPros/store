@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Prototype Security Rules for Bizz.
+//
+// Read this before widening anything here.
+//
+// The design decision that shapes this file: **Firestore is not the system of
+// record.** Products, stores, orders and points live in D1/Turso behind
+// bizz.name.ng, which is the only writer. The app talks to that HTTP API, not
+// to Firestore, so no current client needs read or write access at all.
+//
+// That makes the correct rule set "deny everything". A rule opened today for a
+// feature that is still being planned is a rule nobody remembers to close.
+// When Firestore gains a real collection (notification inbox, vendor drafts),
+// add a rule for that collection explicitly and keep the rest denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Per-user notification inbox (not yet implemented). Kept as the shape to
+    // copy when it lands: a user may read only their own document, and only
+    // the server may write — a client that can write its own inbox row can
+    // forge a "you have been paid" message.
+    //
+    // match /users/{uid}/notifications/{docId} {
+    //   allow read: if request.auth != null && request.auth.uid == uid;
+    //   allow write: if false;
+    // }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

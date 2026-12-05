@@ -13,6 +13,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import ng.name.bizz.BuildConfig
 import ng.name.bizz.app.data.api.BizzApi
+import ng.name.bizz.app.data.auth.EmailLinkStore
+import ng.name.bizz.app.data.auth.FirebaseAuthRepository
 import ng.name.bizz.app.data.config.RemoteConfigStore
 import ng.name.bizz.app.data.local.FavoritesStore
 import ng.name.bizz.app.data.local.FcmTokenStore
@@ -41,7 +43,20 @@ class AppContainer(private val app: Application) {
     val searchHistory by lazy { ng.name.bizz.app.data.local.SearchHistoryStore(app) }
     val fcmTokenStore by lazy { ng.name.bizz.app.data.local.FcmTokenStore(app) }
     val api by lazy { BizzApi(baseUrl, session) }
-    val signIn by lazy { SignInCoordinator(api, session) }
+
+    /** Firebase Authentication — email/password, Google, and email link. */
+    val firebaseAuth by lazy { FirebaseAuthRepository(app) }
+
+    /** Remembers which address a Firebase sign-in link went to. */
+    val emailLink by lazy { EmailLinkStore(app) }
+
+    /**
+     * Web OAuth client id for Google Sign-In, from the build (not committed).
+     * Blank disables the Google button rather than failing at tap time.
+     */
+    val googleWebClientId: String = BuildConfig.GOOGLE_WEB_CLIENT_ID
+
+    val signIn by lazy { SignInCoordinator(api, session, firebaseAuth, emailLink) }
     val network by lazy { NetworkMonitor(app) }
 
     /**
