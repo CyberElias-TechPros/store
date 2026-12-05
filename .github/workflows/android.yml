@@ -86,6 +86,27 @@ jobs:
           keytool -list -v -keystore "$RUNNER_TEMP/bizz-release.jks" -alias "$BIZZ_KEY_ALIAS" -storepass "$BIZZ_KEYSTORE_PASSWORD" \
             | grep -i "SHA256:" | head -n1 | tee release-sha256.txt
 
+          # The APK's certificate must be the one Android is told to trust, or
+          # every App Link quietly opens a browser. Compare it with the file
+          # served from public/.well-known/ and with the value baked into
+          # android/scripts/assetlinks.sh — a mismatch here is fatal, because it
+          # ships a build whose links cannot verify.
+          signing_sha=$(grep -oE '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}' release-sha256.txt | head -n1 | tr 'a-f' 'A-F')
+          declared_sha=$(grep -oE 'RELEASE_SHA256="[^"]+"' android/scripts/assetlinks.sh | head -n1 | cut -d'"' -f2 | tr 'a-f' 'A-F')
+          served_sha=$(grep -oE '"([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}"' public/.well-known/assetlinks.json | head -n1 | tr -d '"' | tr 'a-f' 'A-F')
+
+          echo "signing : $signing_sha"
+          echo "script  : $declared_sha"
+          echo "assetlnk: $served_sha"
+
+          if [ "$signing_sha" != "$declared_sha" ] || [ "$signing_sha" != "$served_sha" ]; then
+            echo "::error::Signing certificate does not match assetlinks.json. App Links will not verify."
+            echo "Update public/.well-known/assetlinks.json and RELEASE_SHA256 in android/scripts/assetlinks.sh,"
+            echo "then re-add the fingerprint in the Firebase console."
+            exit 1
+          fi
+          echo "Fingerprint matches assetlinks.json and assetlinks.sh."
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
