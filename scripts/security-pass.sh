@@ -174,6 +174,22 @@ check "vendor cannot POST enforcement → 404"      "404" "$(curl -s -o /dev/nul
 # Promoting yourself by writing role into an API body must not work.
 curl -s -o /dev/null -X PATCH -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"role\":\"admin\"}" "$AUTH_BASE/api/v1/stores/$SID_A"
 check "mass-assigning role does not promote" "vendor" "$(d1v "SELECT role FROM users WHERE email='$EMAIL_A'" "role")"
+# Every console page added in the admin build-out is its own entry point, and a
+# page that forgets the gate is invisible until someone guesses the URL. Check
+# them as a list so a new one that is missed is obvious.
+for admin_page in console stores listings users review-moderation payments system; do
+  check "vendor cannot open /dashboard/$admin_page → 404" "404" "$(status_b "$BASE/dashboard/$admin_page" "$JAR_A")"
+done
+# The console's own mutations must be refused for a vendor too, not just hidden:
+# a form POST is the thing an attacker actually sends.
+check "vendor cannot suspend a store via the console → 404" "404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/stores" --data-urlencode "storeId=$SID_A" --data-urlencode "intent=suspend")"
+check "vendor cannot promote themselves via the console → 404" "404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/users" --data-urlencode "userId=$(d1v "SELECT id FROM users WHERE email='$EMAIL_A'" "id")" --data-urlencode "intent=promote")"
+# And the promotion above must not have happened.
+check "console POST did not promote the vendor" "vendor" "$(d1v "SELECT role FROM users WHERE email='$EMAIL_A'" "role")"
+# The account is still usable: a refused console action must not suspend anyone.
+check "refused console POST left the account active" "active" "$(d1v "SELECT status FROM users WHERE email='$EMAIL_A'" "status")"
 curl -s -o /dev/null -X PATCH -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"viewCount\":999999,\"waClicks\":999999,\"status\":\"published\"}" "$AUTH_BASE/api/v1/products/$PID_A"
 # Not 0: this script views the product page while testing headers and links, so
 # the honest assertion is that a client cannot *set* the counter.

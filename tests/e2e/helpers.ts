@@ -104,7 +104,16 @@ export async function seedStorefront(opts: {
           categoryId,
           stockStatus: input.stockStatus ?? "in_stock",
           status: input.status ?? "published",
-          ...(input.description ? { description: input.description } : {}),
+          /*
+           * A published listing needs a description a buyer can read (the
+           * publish gate enforced from PR #34), so the fixture supplies one by
+           * default. Tests that care about the wording still pass their own;
+           * tests that only care about search ranking do not have to know the
+           * rule exists. Drafts are exempt, which is why only they can omit it.
+           */
+          description:
+            input.description ??
+            `${name} — a seeded fixture listing with a description long enough to satisfy the publish gate.`,
         },
       })
       .then((r) => r.json() as Promise<Envelope<{ product: { id: string; slug: string } }>>);
