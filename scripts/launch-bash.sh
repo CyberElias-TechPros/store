@@ -735,7 +735,11 @@ if [[ -n "$DESIGN_SLUG" ]]; then
 
   DESIGN_STORE=$(printf '%s' "$DESIGN_RENDER" | grep -oE 'href="/store/[a-z0-9-]+"' | head -1 | sed 's|.*/store/||; s|"||')
   STORE_RENDER=$(page "$BASE/store/$DESIGN_STORE")
-  contains "a seller's shelf ends in a chat bubble" "$STORE_RENDER" "Chat to buy"
+  # The bubble's verb follows the listing kind (src/modules/listings/kinds.ts):
+  # goods "Chat to buy", vehicles "Chat to ask", property "Chat to enquire",
+  # services "Chat to book", jobs "Chat to apply". Which store this section
+  # lands on depends on sitemap order, so any of them is the pass.
+  check "a seller's shelf ends in a chat bubble" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE 'Chat to (buy|ask|enquire|book|apply)' && echo yes || echo no)"
   contains "a seller's shelf carries the WhatsApp hand-off" "$STORE_RENDER" 'href="/go/whatsapp/'
   check "a seller's shelf shows the live inventory count" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE '[0-9][0-9,]* live items?' && echo yes || echo no)"
 
