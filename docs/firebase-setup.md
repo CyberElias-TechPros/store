@@ -13,7 +13,8 @@ Firebase Console → project **bizz-name-ng** → *Authentication* → *Sign-in 
 
 | Provider | Action |
 |---|---|
-| **Email/Password** | Enable. Leave "Email link (passwordless)" **off** — we have our own link flow. |
+| **Email/Password** | Enable — required as the base provider. |
+| **Email link (passwordless)** | Enable. It lives under the same "Email/Password" row in the console. Our own magic link still exists alongside it. |
 | **Google** | Enable. Set the support email, then save. |
 
 `firebase.json` in the repo also declares both, so
@@ -104,6 +105,28 @@ works. Nothing crashes.
 
 ---
 
+## 3c. Authorized domains and the Android fingerprint (you, console)
+
+Email-link sign-in fails with a misleading "invalid" error if either is missing.
+
+1. **Authentication → Settings → Authorized domains**: add `bizz.name.ng` if it
+   is not already there. The `continueUrl` in `ActionCodeSettings` must be on
+   an authorized domain.
+2. **Project settings → Your apps → Android**: add the **release** SHA-256.
+   Firebase Hosting serves `/.well-known/assetlinks.json` for
+   `bizz-name-ng.firebaseapp.com` only once the fingerprint is present — and
+   without it the App Link filter in `AndroidManifest.xml` never verifies, so
+   the email opens a browser instead of the app.
+
+Quick check once deployed:
+
+```bash
+curl -s https://bizz-name-ng.firebaseapp.com/.well-known/assetlinks.json
+```
+
+It must include `ng.name.bizz` and your release fingerprint. If it returns a
+404 or Google's default placeholder, step 2 has not taken effect.
+
 ## 4. Customise the email templates (you, console)
 
 Authentication → *Templates*. Firebase sends these itself, so **they cost
@@ -113,6 +136,7 @@ nothing against your Resend quota** — which is the whole point of this work.
 |---|---|---|
 | Password reset | Action URL → `https://bizz.name.ng/reset-password` | Otherwise the link goes to the default Firebase handler page |
 | Email verification | Action URL → `https://bizz.name.ng/verify-email` | Same |
+| **Email link sign-in** | Leave the link alone — `handleCodeInApp` overrides it | The SDK builds this URL; editing it breaks the `oobCode` |
 | Sender name | `Bizz` | Trust — an unfamiliar sender is marked spam |
 
 Approved sender domains matter here: a link in an email from a domain you
@@ -137,6 +161,7 @@ on stored users, not requests.
                  ┌─────────────────────────────┐
   email+password │  Firebase SDK (on device)   │──┐
   Google Sign-In │  → ID token (JWT, RS256)    │  │
+  email link     │  (link clicked → same token)│  │
                  └─────────────────────────────┘  │
                                                    ├─→ POST /api/v1/mobile/auth/firebase
                  ┌─────────────────────────────┐  │    verify signature + aud + iss
@@ -150,6 +175,23 @@ on stored users, not requests.
 There is **one** `users` table and **one** session model. The Firebase `uid`
 is not stored — email is the join key, so an account created by magic link an
 hour ago is the same account Google sign-in finds tomorrow.
+
+### Email link: three paths, one rule
+
+The address a sign-in link was sent to is **never** carried in the URL. Firebase
+requires it to complete the sign-in, and the docs warn that putting it in the
+redirect "may enable session injections". So:
+
+| Situation | What happens |
+|---|---|
+| Link opened on the phone that requested it | Address found in `EmailLinkStore`; sign-in completes silently |
+| Link opened on another phone | Nothing stored → app asks for the address; Firebase rejects it if it does not match |
+| Link opened on the web | `/sign-in-email-link` reads `localStorage`; asks if absent |
+| Address older than 1 hour | Treated as absent (Firebase's links expire at 1h anyway) |
+| Link already used | `auth/action-code-expired` → "expired or already used" |
+
+On Android the click never reaches a browser: Firebase addresses the mail to the
+app, and the `__/auth/links` intent filter in the manifest claims it.
 
 ### What the server refuses
 
