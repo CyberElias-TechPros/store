@@ -25,6 +25,7 @@ export type ConfigEnv = {
   GMAIL_SMTP_PASS?: string;
   GMAIL_SMTP_FROM?: string;
   RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
   RESEND_FROM?: string;
   PAYSTACK_SECRET_KEY?: string;

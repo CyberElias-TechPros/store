@@ -50,6 +50,7 @@ async function open(): Promise<CloudflareEnvironment> {
     GMAIL_SMTP_PASS: secret("GMAIL_SMTP_PASS"),
     GMAIL_SMTP_FROM: secret("GMAIL_SMTP_FROM"),
     RESEND_API_KEY: secret("RESEND_API_KEY"),
+    BREVO_API_KEY: secret("BREVO_API_KEY"),
     EMAIL_FROM: secret("EMAIL_FROM"),
     RESEND_FROM: secret("RESEND_FROM"),
     PAYSTACK_SECRET_KEY: secret("PAYSTACK_SECRET_KEY"),
@@ -62,6 +63,14 @@ async function open(): Promise<CloudflareEnvironment> {
     TURNSTILE_SECRET_KEY: secret("TURNSTILE_SECRET_KEY"),
     SUPPORT_EMAIL: secret("SUPPORT_EMAIL"),
     ADMIN_EMAIL: secret("ADMIN_EMAIL"),
+    // Public Firebase *Web* app config, read by `/login` (Google sign-in) and by
+    // the reset/verify pages. Public by design — the API key ships in the bundle
+    // — but they must be named here, because this object is an allowlist and a
+    // Vercel variable that is not listed is invisible to the app.
+    VITE_FIREBASE_API_KEY: secret("VITE_FIREBASE_API_KEY"),
+    VITE_FIREBASE_PROJECT_ID: secret("VITE_FIREBASE_PROJECT_ID"),
+    VITE_FIREBASE_APP_ID: secret("VITE_FIREBASE_APP_ID"),
+    VITE_FIREBASE_AUTH_DOMAIN: secret("VITE_FIREBASE_AUTH_DOMAIN"),
     // Remote config (`/api/v1/mobile/config`). Without these the Vercel
     // deployment serves the built-in defaults: no announcement, gate off. They
     // are not secrets, but they must be listed here — this object is an

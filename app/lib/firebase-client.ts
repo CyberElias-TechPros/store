@@ -95,3 +95,86 @@ export async function completeOob(
   }
   await auth.applyActionCode(auth.getAuth(), oobCode);
 }
+
+/**
+ * Google sign-in for the browser.
+ *
+ * Deliberately returns the *server's* answer rather than the Firebase user: the
+ * only thing the page needs to know is whether a session cookie was set, and
+ * keeping the Firebase object out of component state means nothing downstream
+ * can accidentally treat an unverified Firebase account as a signed-in user.
+ */
+export type GoogleSignInResult = { ok: true } | { ok: false; code: string; message: string };
+
+export async function signInWithGoogle(config: FirebaseWebConfig): Promise<GoogleSignInResult> {
+  const auth = await authWith(config);
+  const { GoogleAuthProvider, getAuth, signInWithPopup } = auth;
+
+  let idToken: string;
+  try {
+    const provider = new GoogleAuthProvider();
+    // Always let the person choose, rather than silently reusing whichever
+    // Google account the browser last used — vendors often run two.
+    provider.setCustomParameters({ prompt: "select_account" });
+    const credential = await signInWithPopup(getAuth(), provider);
+    idToken = await credential.user.getIdToken();
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code ?? "";
+    // A closed popup is not an error worth shouting about: the person changed
+    // their mind. Everything else is.
+    if (code.includes("popup-closed-by-user") || code.includes("cancelled-popup-request")) {
+      return { ok: false, code: "CANCELLED", message: "" };
+    }
+    if (code.includes("popup-blocked")) {
+      return {
+        ok: false,
+        code: "POPUP_BLOCKED",
+        message:
+          "Your browser blocked the sign-in window. Allow pop-ups for this site and try again.",
+      };
+    }
+    if (code.includes("unauthorized-domain")) {
+      return {
+        ok: false,
+        code: "UNAUTHORIZED_DOMAIN",
+        message: "Google sign-in is not configured for this address yet. Use the email link below.",
+      };
+    }
+    return {
+      ok: false,
+      code: "GOOGLE_FAILED",
+      message: "Google sign-in did not complete. You can use the email link instead.",
+    };
+  }
+
+  // The session is created by our own server, never by Firebase alone: this is
+  // the exchange that proves the ID token came from our project and turns it
+  // into the same HttpOnly cookie the magic link issues.
+  try {
+    const response = await fetch("/api/v1/auth/firebase", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ idToken }),
+    });
+    if (response.ok) return { ok: true };
+
+    const payload = (await response.json().catch(() => null)) as {
+      error?: { code?: string; message?: string };
+    } | null;
+    return {
+      ok: false,
+      code: payload?.error?.code ?? "EXCHANGE_FAILED",
+      message:
+        payload?.error?.code === "SUSPENDED"
+          ? "This account cannot sign in right now."
+          : (payload?.error?.message ?? "Could not complete sign-in. Try the email link below."),
+    };
+  } catch {
+    return {
+      ok: false,
+      code: "NETWORK",
+      message: "Could not reach the server. Check your connection and try again.",
+    };
+  }
+}

@@ -1,10 +1,9 @@
-import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { BRAND_DOMAIN, BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import { bootstrapAdminEmail } from "~/lib/config";
 import { sha256Hex } from "~/lib/crypto";
 import { getDb } from "~/lib/db";
-import { fcmTokens, users } from "~/lib/db/schema";
+import { fcmTokens } from "~/lib/db/schema";
 import { uuidv7 } from "~/lib/domain/ids";
 import { formatMoney } from "~/lib/domain/money";
 import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
@@ -28,6 +27,7 @@ import {
   verifyFirebaseIdToken,
   type FirebaseIdentity,
 } from "~/modules/auth/firebase";
+import { signInWithFirebaseIdentity } from "~/modules/auth/firebase-signin";
 import { createSession, listStoresForUser, revokeSession } from "~/modules/auth/session";
 import { buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
@@ -349,39 +349,18 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       throw new ApiError(401, "FIREBASE_INVALID", "Invalid sign-in token.");
     }
 
-    // Google and Firebase both hand back verified addresses. An unverified
-    // password sign-up has not proven it owns the mailbox, so it must not be
-    // allowed to claim an existing account — only to create a fresh one.
+    // The linking rules live in `auth/firebase-signin` because the web fills the
+    // same session into a cookie — see `/api/v1/auth/firebase`.
     const db = getDb(c.env);
-    if (!identity.emailVerified) {
-      const existing = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, identity.email))
-        .limit(1);
-      if (existing.length > 0) {
-        throw new ApiError(
-          403,
-          "FIREBASE_UNVERIFIED",
-          "Verify your email address before signing in to this account.",
-        );
-      }
-    }
-
-    const user = await upsertUserByEmail(db, identity.email, {
+    const session = await signInWithFirebaseIdentity(db, identity, {
+      userAgent: c.req.header("User-Agent"),
       bootstrapAdminEmail: bootstrapAdminEmail(c.env),
-    });
-    if (!user) throw new ApiError(403, "SUSPENDED", "This account is suspended.");
-
-    const userAgent = c.req.header("User-Agent");
-    const session = await createSession(db, user.id, {
-      userAgentHash: userAgent ? await sha256Hex(userAgent) : undefined,
     });
     return c.json(
       ok({
         sessionToken: session.token,
         expiresAt: session.expiresAt.toISOString(),
-        user,
+        user: session.user,
       }),
     );
   })

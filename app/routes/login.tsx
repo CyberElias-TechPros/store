@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   data,
   Form,
@@ -11,7 +11,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { cx } from "~/ui/cx";
 import { Wordmark } from "~/ui/components/SiteHeader";
-import { AlertIcon, CheckIcon, InfoIcon } from "~/ui/components/icons";
+import { AlertIcon, CheckIcon, GoogleMark, InfoIcon } from "~/ui/components/icons";
 import { createEmailSender } from "~/modules/auth/mailer";
 import { requestMagicLink } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
@@ -22,6 +22,11 @@ import {
 import { getDb } from "~/lib/db";
 import { cloudflareContext } from "../cloudflare";
 import { CompanyLine } from "~/ui/components/CompanyLine";
+import {
+  firebaseWebConfig,
+  signInWithGoogle,
+  type FirebaseWebConfig,
+} from "../lib/firebase-client";
 
 export const meta: MetaFunction = () => [
   { title: `Sign in — ${BRAND_NAME}` },
@@ -37,7 +42,8 @@ const LINK_ERRORS: Record<string, string> = {
   suspended: "This account cannot sign in right now.",
 };
 
-export async function loader({ request }: LoaderFunctionArgs) {
+export async function loader({ request, context }: LoaderFunctionArgs) {
+  const { env } = context.get(cloudflareContext);
   const url = new URL(request.url);
   const params = url.searchParams;
   // `/login?ref=CODE` is the invite link from the Points page. The code is
@@ -60,6 +66,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
       // tapped a stale email link must be told why they are looking at a form again.
       linkError: LINK_ERRORS[params.get("error") ?? ""] ?? null,
       referralCode,
+      // `null` when the Firebase *Web* app is not configured. The page renders
+      // no Google button at all in that case, instead of a button that fails on
+      // click — the email link is the method that always works.
+      firebase: firebaseWebConfig(env as unknown as Record<string, string | undefined>),
     },
     { headers },
   );
@@ -87,13 +97,78 @@ export async function action({ request, context }: ActionFunctionArgs) {
   return { sent: true, email: parsed.data.email, devLink: result.devLink ?? null };
 }
 
+/**
+ * "Send it again", with a cooldown.
+ *
+ * The cooldown is not politeness: the endpoint is rate-limited per address, so
+ * an impatient double-click would return 429 and read as "broken". Sixty
+ * seconds is below the server's window, so the button never invites a request
+ * the server is going to refuse.
+ *
+ * It posts the same form as the first request rather than calling the API, so
+ * the resent mail is byte-for-byte the one the first attempt would have sent.
+ */
+function ResendButton({ email }: { email: string }) {
+  const [seconds, setSeconds] = useState(0);
+  const navigation = useNavigation();
+  const sending = navigation.state === "submitting";
+
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const timer = window.setInterval(() => setSeconds((s) => (s <= 1 ? 0 : s - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [seconds]);
+
+  const blocked = sending || seconds > 0;
+
+  return (
+    <Form
+      method="post"
+      onSubmit={() => setSeconds(60)}
+      className="contents"
+      aria-label="Send the sign-in link again"
+    >
+      <input type="hidden" name="email" value={email} />
+      <button
+        type="submit"
+        disabled={blocked}
+        className={cx(
+          "press text-sm font-bold underline-offset-4",
+          blocked ? "cursor-not-allowed text-ink-muted/60" : "text-green hover:underline",
+        )}
+      >
+        {sending ? "Sending…" : seconds > 0 ? `Send again in ${seconds}s` : "Send it again"}
+      </button>
+    </Form>
+  );
+}
+
 export default function Login() {
-  const { accountDeleted, linkError, referralCode } = useLoaderData<typeof loader>();
+  const { accountDeleted, linkError, referralCode, firebase } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const sending = navigation.state === "submitting";
   const [email, setEmail] = useState("");
   const [retry, setRetry] = useState(false);
+  const [googleState, setGoogleState] = useState<"idle" | "working">("idle");
+  const [googleError, setGoogleError] = useState<string | null>(null);
+
+  async function handleGoogle() {
+    if (!firebase || googleState === "working") return;
+    setGoogleState("working");
+    setGoogleError(null);
+    const result = await signInWithGoogle(firebase as FirebaseWebConfig);
+    if (result.ok) {
+      // Full navigation, not a client-side transition: the session now exists as
+      // an HttpOnly cookie, and a hard load guarantees every loader — including
+      // the dashboard's — reads it rather than reusing cached route data.
+      window.location.assign("/dashboard");
+      return;
+    }
+    setGoogleState("idle");
+    // A closed popup is a change of mind, not an error to report.
+    if (result.code !== "CANCELLED" && result.message) setGoogleError(result.message);
+  }
 
   const sent = Boolean(actionData && "sent" in actionData && actionData.sent) && !retry;
   const displayEmail = (actionData && "email" in actionData && actionData.email) || email;
@@ -207,75 +282,141 @@ export default function Login() {
                   </div>
                 ) : null}
 
-                <button
-                  type="button"
-                  onClick={() => setRetry(true)}
-                  className="press text-sm font-bold text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-                >
-                  Use a different email
-                </button>
+                {/*
+                  Spam is the real failure mode of a magic link on a new domain,
+                  and "it didn't arrive" is the moment someone gives up. Saying
+                  so up front costs one line and prevents a support email.
+                */}
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  It can take a minute. If it is not there, check your spam folder — mail from a new
+                  sender often lands there the first time.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setRetry(true)}
+                    className="press text-sm font-bold text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+                  >
+                    Use a different email
+                  </button>
+                  <ResendButton email={displayEmail} />
+                </div>
               </div>
             ) : (
-              <Form method="post" noValidate className="mt-6 space-y-4">
-                {error ? (
-                  <div
-                    className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
-                    role="alert"
-                    aria-live="assertive"
-                  >
-                    <AlertIcon
-                      className="mt-0.5 size-4 shrink-0 text-clay-deep"
-                      aria-hidden="true"
-                    />
-                    <p className="text-sm leading-relaxed text-ink-2">{error}</p>
+              <>
+                {/*
+                  Google first, email second. The order is the recommendation:
+                  one tap beats typing an address and then leaving the site to
+                  open an inbox. It only appears when a Firebase *Web* app is
+                  configured — `firebase` is null otherwise, and a button that
+                  cannot work is worse than no button.
+                */}
+                {firebase ? (
+                  <div className="mt-6 space-y-4">
+                    <button
+                      type="button"
+                      onClick={handleGoogle}
+                      disabled={googleState === "working"}
+                      className={cx(
+                        "press flex w-full items-center justify-center gap-3 rounded-full border border-line px-5 py-3 text-sm font-bold transition-colors",
+                        googleState === "working"
+                          ? "cursor-not-allowed bg-line text-ink-muted"
+                          : "bg-card text-ink hover:border-ink/30",
+                      )}
+                    >
+                      <GoogleMark className="size-4 shrink-0" />
+                      {googleState === "working" ? "Opening Google…" : "Continue with Google"}
+                    </button>
+
+                    {googleError ? (
+                      <div
+                        className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
+                        role="alert"
+                      >
+                        <AlertIcon
+                          className="mt-0.5 size-4 shrink-0 text-clay-deep"
+                          aria-hidden="true"
+                        />
+                        <p className="text-sm leading-relaxed text-ink-2">{googleError}</p>
+                      </div>
+                    ) : null}
+
+                    <div className="flex items-center gap-3" aria-hidden="true">
+                      <span className="h-px flex-1 bg-line" />
+                      <span className="text-xs font-bold tracking-[0.08em] text-ink-muted uppercase">
+                        or
+                      </span>
+                      <span className="h-px flex-1 bg-line" />
+                    </div>
                   </div>
                 ) : null}
 
-                <div>
-                  <label
-                    htmlFor="email"
-                    className="mb-1.5 block text-xs font-extrabold tracking-[0.08em] text-ink-2 uppercase"
-                  >
-                    Your email
-                  </label>
-                  <input
-                    id="email"
-                    name="email"
-                    type="email"
-                    required
-                    autoFocus
-                    autoComplete="email"
-                    placeholder="you@yourshop.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className={field}
-                  />
-                  <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-                    We only use it to sign you in and to reach you about your store. No password is
-                    ever stored — the privacy page says exactly what is.
-                  </p>
-                </div>
-
-                {/* Green, not WhatsApp green: this button sends an email. The
-                    reserved hue may only ever mean "this opens a chat". */}
-                <button
-                  type="submit"
-                  disabled={sending}
-                  className={cx(
-                    "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
-                    sending
-                      ? "cursor-not-allowed bg-line text-ink-muted"
-                      : "bg-green text-paper shadow-card hover:bg-green-deep",
-                  )}
+                <Form
+                  method="post"
+                  noValidate
+                  className={firebase ? "mt-4 space-y-4" : "mt-6 space-y-4"}
                 >
-                  {sending ? "Sending…" : "Email me a sign-in link"}
-                </button>
+                  {error ? (
+                    <div
+                      className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
+                      role="alert"
+                      aria-live="assertive"
+                    >
+                      <AlertIcon
+                        className="mt-0.5 size-4 shrink-0 text-clay-deep"
+                        aria-hidden="true"
+                      />
+                      <p className="text-sm leading-relaxed text-ink-2">{error}</p>
+                    </div>
+                  ) : null}
 
-                <p className="text-center text-xs leading-relaxed text-ink-muted">
-                  First time here? The same link creates your account — there is nothing else to
-                  fill in.
-                </p>
-              </Form>
+                  <div>
+                    <label
+                      htmlFor="email"
+                      className="mb-1.5 block text-xs font-extrabold tracking-[0.08em] text-ink-2 uppercase"
+                    >
+                      Your email
+                    </label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      required
+                      autoFocus
+                      autoComplete="email"
+                      placeholder="you@yourshop.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={field}
+                    />
+                    <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                      We only use it to sign you in and to reach you about your store. No password
+                      is ever stored — the privacy page says exactly what is.
+                    </p>
+                  </div>
+
+                  {/* Green, not WhatsApp green: this button sends an email. The
+                    reserved hue may only ever mean "this opens a chat". */}
+                  <button
+                    type="submit"
+                    disabled={sending}
+                    className={cx(
+                      "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
+                      sending
+                        ? "cursor-not-allowed bg-line text-ink-muted"
+                        : "bg-green text-paper shadow-card hover:bg-green-deep",
+                    )}
+                  >
+                    {sending ? "Sending…" : "Email me a sign-in link"}
+                  </button>
+
+                  <p className="text-center text-xs leading-relaxed text-ink-muted">
+                    First time here? The same link creates your account — there is nothing else to
+                    fill in.
+                  </p>
+                </Form>
+              </>
             )}
           </div>
         </div>
