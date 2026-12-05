@@ -2,6 +2,7 @@ import { and, asc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, merchants, productImages, products, stores } from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
+import { MIN_DESCRIPTION_LENGTH } from "~/modules/products/completeness";
 import { dedupeSlug, slugPrefixRange, slugify } from "~/lib/domain/slug";
 import { uuidv7 } from "~/lib/domain/ids";
 import { canAccessStore } from "~/modules/auth/guards";
@@ -28,6 +29,11 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
       id: products.id,
       storeId: products.storeId,
       ownerUserId: merchants.ownerUserId,
+      // The columns the publish guard needs. Without them, publishing would
+      // have to re-read the row it is about to update.
+      name: products.name,
+      description: products.description,
+      status: products.status,
       // The kind and pricing columns, so a patch can re-derive them without a
       // second read.
       categoryId: products.categoryId,
@@ -150,6 +156,13 @@ export async function createProduct(
   const limit = await checkStorePlanLimits(db, storeId, { addingProduct: true });
   if (!limit.ok) {
     throw new ApiError(409, "PLAN_LIMIT_REACHED", limit.error);
+  }
+
+  // Same rule as patchProduct: a product may be *created* as a draft with no
+  // description, but not published that way. Drafts are how a vendor saves
+  // half-finished work.
+  if (input.status === "published") {
+    assertPublishable({ name: input.name, description: input.description });
   }
 
   const category = await assertCategoryExists(db, input.categoryId);
@@ -293,6 +306,28 @@ export async function getProductForUser(
   return toListItem(row, images);
 }
 
+/**
+ * Refuse a publish whose description tells a buyer nothing.
+ *
+ * Deliberately narrow: it checks length, not quality. Judging quality would
+ * mean guessing at the vendor's business, and the whole point of this feature
+ * is to advise rather than rewrite. The richer `listingIssues` in
+ * `completeness.ts` drives the *prompts*; this only blocks the one case where
+ * a listing is actively harmful — live, searchable and empty.
+ */
+export function assertPublishable(listing: {
+  name: string;
+  description: string | null | undefined;
+}): void {
+  const description = (listing.description ?? "").trim();
+  if (description.length >= MIN_DESCRIPTION_LENGTH) return;
+  throw new ApiError(
+    400,
+    "DESCRIPTION_REQUIRED",
+    `Add a description of at least ${MIN_DESCRIPTION_LENGTH} characters before publishing.`,
+  );
+}
+
 export async function patchProduct(
   db: Database,
   userId: string,
@@ -343,12 +378,25 @@ export async function patchProduct(
   if (patch.status !== undefined) {
     updates.status = patch.status;
     if (patch.status === "published") {
-      const current = await db
+      // Publishing is the moment a listing becomes findable, so it is the
+      // moment a description stops being optional: a card with no description
+      // cannot be found in search and tells a stranger nothing.
+      //
+      // Enforced only on the transition *into* published. A listing that is
+      // already live can still be edited — blocking an edit to a live product
+      // would strand a vendor who wants to fix a typo, or unpublish it.
+      if (current.status !== "published") {
+        assertPublishable({
+          name: patch.name ?? current.name,
+          description: patch.description === undefined ? current.description : patch.description,
+        });
+      }
+      const publishedAtRow = await db
         .select({ publishedAt: products.publishedAt })
         .from(products)
         .where(eq(products.id, productId))
         .limit(1);
-      if (!current[0]?.publishedAt) updates.publishedAt = new Date();
+      if (!publishedAtRow[0]?.publishedAt) updates.publishedAt = new Date();
     }
   }
 
