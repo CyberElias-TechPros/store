@@ -4,6 +4,7 @@ import type { Database } from "~/lib/db";
 import type { PublicProductSummary } from "~/modules/storefront/service";
 import { SEARCH_PAGE_SIZE, type SearchFilters, type SortKey } from "./query";
 import { isPricePeriod, isPriceType, toListingKind } from "~/modules/listings/kinds";
+import { cityFilterSql, stateFilterSql } from "~/modules/locations/service";
 
 /**
  * Full-text product search over the FTS5 index (migrations/0002_products_fts.sql).
@@ -102,8 +103,23 @@ function buildConditions(filters: SearchFilters): SQL {
 
   if (filters.category) conditions.push(sql`c.slug = ${filters.category}`);
   if (filters.group) conditions.push(sql`c.group_slug = ${filters.group}`);
-  if (filters.city) conditions.push(sql`s.city = ${filters.city}`);
-  if (filters.state) conditions.push(sql`s.state = ${filters.state}`);
+  // Place filters resolve through the canonical location tables, so "PH",
+  // "port-harcourt" and "Port Harcourt" are one filter, and "Lagos" includes
+  // Lekki, Ikeja and the rest of the metro.
+  if (filters.city) {
+    conditions.push(
+      cityFilterSql(filters.city, { cityId: sql`s.city_id`, city: sql`s.city` }, filters.country),
+    );
+  }
+  if (filters.state) {
+    conditions.push(
+      stateFilterSql(
+        filters.state,
+        { stateId: sql`s.state_id`, state: sql`s.state` },
+        filters.country,
+      ),
+    );
+  }
   if (filters.country) conditions.push(sql`s.country = ${filters.country}`);
   if (filters.inStockOnly) conditions.push(sql`p.stock_status = 'in_stock'`);
   if (filters.minPriceMinor != null)

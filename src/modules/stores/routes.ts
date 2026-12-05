@@ -10,12 +10,19 @@ import { listStoresForUser } from "~/modules/auth/session";
 import { checkSlugSchema, createStoreSchema, e164Schema } from "./schema";
 import { rewardReferrerForStoreOpened } from "~/modules/monetization/points";
 import { checkSlugAvailability, createStoreForUser } from "./service";
+import { resolveStoreLocation } from "~/modules/locations/service";
 
 export const patchStoreSchema = z
   .object({
     title: z.string().trim().min(2).max(100),
     description: z.string().trim().max(1000).nullable(),
+    /** Location: a canonical `cityId` wins; `city` text is resolved against the
+     *  same places; `null` city clears it. The state follows the city. */
+    cityId: z.number().int().positive().nullable(),
+    stateId: z.number().int().positive().nullable(),
     city: z.string().trim().min(2).max(80).nullable(),
+    state: z.string().trim().max(80).nullable(),
+    address: z.string().trim().max(300).nullable(),
     whatsappE164: e164Schema,
     logoKey: z.string().min(1).max(300).nullable(),
     deliveryTerms: z.string().trim().max(400).nullable(),
@@ -77,7 +84,39 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (Object.keys(parsed.data).length === 0) {
       throw new ApiError(400, "EMPTY_PATCH", "Nothing to update.");
     }
-    await db.update(stores).set(parsed.data).where(eq(stores.id, store.id));
+    const { cityId, stateId, city, state, ...rest } = parsed.data;
+    const patch: Partial<typeof stores.$inferInsert> = { ...rest };
+    if (
+      cityId !== undefined ||
+      stateId !== undefined ||
+      city !== undefined ||
+      state !== undefined
+    ) {
+      const [current] = await db
+        .select({
+          country: stores.country,
+          city: stores.city,
+          state: stores.state,
+          stateId: stores.stateId,
+        })
+        .from(stores)
+        .where(eq(stores.id, store.id))
+        .limit(1);
+      const location = await resolveStoreLocation(db, {
+        country: current?.country ?? "NG",
+        cityId: cityId ?? null,
+        // A picked city wins. Typed text (or null, to clear) replaces the old
+        // text; a patch that only touches the state keeps the city it had.
+        city: cityId != null ? null : city === undefined ? (current?.city ?? null) : city,
+        stateId: stateId !== undefined ? stateId : (current?.stateId ?? null),
+        state: state === undefined ? (current?.state ?? null) : state,
+      });
+      patch.city = location.city;
+      patch.state = location.state;
+      patch.cityId = location.cityId;
+      patch.stateId = location.stateId;
+    }
+    await db.update(stores).set(patch).where(eq(stores.id, store.id));
     return c.json(ok({ updated: true }));
   })
 

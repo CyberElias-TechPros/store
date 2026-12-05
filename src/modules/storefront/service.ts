@@ -1,7 +1,17 @@
 import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "~/lib/db";
-import { categories, enquiries, merchants, productImages, products, stores } from "~/lib/db/schema";
+import {
+  categories,
+  cities,
+  enquiries,
+  merchants,
+  productImages,
+  products,
+  stores,
+} from "~/lib/db/schema";
 import { normalizeCityFilter } from "./search";
+import { cityFilterSql, placeScopeSql } from "~/modules/locations/service";
 import {
   parseAttributes,
   toListingKind,
@@ -200,7 +210,11 @@ export async function listPublishedProducts(
     categorySlug?: string;
     /** Case-insensitive substring filter within the listing. */
     q?: string | null;
+    /** A city as typed in a URL ("Lagos", "PH", "port-harcourt") — resolved
+     *  through the canonical places, areas of a metro included. */
     city?: string | null;
+    /** A canonical place id; wins over `city` when both are given. */
+    cityId?: number | null;
     limit?: number;
     excludeProductId?: string;
   } = {},
@@ -211,9 +225,12 @@ export async function listPublishedProducts(
   if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
 
   const city = normalizeCityFilter(opts.city);
-  // Case/space insensitive: vendors type their own city name, and city pages
-  // merge "Lagos" with "lagos " onto one slug.
-  if (city) conditions.push(sql`lower(trim(${stores.city})) = lower(trim(${city}))`);
+  if (opts.cityId) conditions.push(placeScopeSql(sql`${stores.cityId}`, opts.cityId));
+  else if (city) {
+    conditions.push(
+      cityFilterSql(city, { cityId: sql`${stores.cityId}`, city: sql`${stores.city}` }),
+    );
+  }
 
   const needle = opts.q?.trim().toLowerCase();
   if (needle) {
@@ -328,14 +345,25 @@ export async function listCategoriesWithCounts(db: Database): Promise<CategoryWi
   }));
 }
 
-/** Cities that have at least one published store (homepage filter). */
+const storeCity = alias(cities, "store_city");
+const metroCity = alias(cities, "metro_city");
+
+/**
+ * Cities that have at least one published store (homepage / category filter).
+ * Counted at the metro level — a store in Lekki counts for Lagos — so the
+ * filter offers "Lagos (12)" rather than Lagos, Lekki, Ikeja and Yaba as four
+ * rival options. Legacy free-text cities appear under their own text.
+ */
 export async function listCities(db: Database): Promise<Array<{ city: string; count: number }>> {
+  const canonical = sql<string>`COALESCE(${metroCity.name}, ${storeCity.name}, ${stores.city})`;
   const rows = await db
-    .select({ city: stores.city, count: count(stores.id) })
+    .select({ city: canonical, count: count(stores.id) })
     .from(stores)
+    .leftJoin(storeCity, eq(storeCity.id, stores.cityId))
+    .leftJoin(metroCity, eq(metroCity.id, storeCity.metroId))
     .where(and(eq(stores.status, "published"), isNotNull(stores.city)))
-    .groupBy(stores.city)
-    .orderBy(desc(count(stores.id)), asc(stores.city))
+    .groupBy(sql`lower(trim(${canonical}))`)
+    .orderBy(desc(count(stores.id)), asc(canonical))
     .limit(40);
 
   return rows.flatMap((r) => (r.city ? [{ city: r.city, count: r.count }] : []));

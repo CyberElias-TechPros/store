@@ -22,7 +22,7 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { listCategoryOptions } from "~/modules/categories/service";
 import { groupCategories } from "~/modules/listings/kinds";
-import { COUNTRIES } from "~/lib/location/countries";
+import { EMPTY_LOCATION, LocationPicker, type LocationValue } from "~/ui/components/LocationPicker";
 import { toWhatsAppE164 } from "~/lib/location/phone";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
@@ -32,7 +32,6 @@ import {
   buildStoreWhatsAppMessage,
   normalizeWhatsAppNumber,
 } from "~/modules/enquiries/message";
-import { listCities } from "~/modules/storefront/service";
 import { inkPanel } from "~/ui/theme";
 import { useToast } from "~/ui/components/Toast";
 import { LOGO_FILE_ACCEPT } from "~/ui/components/accept";
@@ -70,12 +69,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (!user) return redirect("/login");
   const stores = await listStoresForUser(db, user.id);
   if (stores.length > 0) return redirect("/dashboard");
-  // Suggestions, not a whitelist: a vendor in a city nobody sells in yet has to
-  // be able to type it, and that city page is created by their store existing.
   const categoryRows = await listCategoryOptions(db);
   return {
     userId: user.id,
-    cities: (await listCities(db)).map((c) => c.city),
     categories: categoryRows,
   };
 }
@@ -107,7 +103,7 @@ async function postJson<T>(url: string, payload: unknown): Promise<ApiBody<T>> {
 }
 
 export default function Onboarding() {
-  const { cities, categories: initialCategories } = useLoaderData<typeof loader>();
+  const { categories: initialCategories } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const { show } = useToast();
 
@@ -117,9 +113,9 @@ export default function Onboarding() {
 
   const [businessName, setBusinessName] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [country, setCountry] = useState("NG");
-  const [state, setState] = useState("");
-  const [city, setCity] = useState("");
+  const [location, setLocation] = useState<LocationValue>(EMPTY_LOCATION);
+  const country = location.country;
+  const city = location.cityName;
   const [address, setAddress] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -233,7 +229,9 @@ export default function Onboarding() {
         businessName: businessName.trim(),
         slug,
         country,
-        state: state.trim() || undefined,
+        ...(location.stateId ? { stateId: location.stateId } : {}),
+        state: location.stateName.trim() || undefined,
+        ...(location.cityId ? { cityId: location.cityId } : {}),
         city: city.trim(),
         address: address.trim() || undefined,
         postalCode: postalCode.trim() || undefined,
@@ -394,47 +392,10 @@ export default function Onboarding() {
                 </Stack>
               ) : (
                 <Stack spacing={2.5}>
-                  <TextField
-                    select
-                    label="Country"
-                    required
-                    fullWidth
-                    value={country}
-                    onChange={(e) => {
-                      setCountry(e.target.value);
-                      setState("");
-                    }}
-                  >
-                    {COUNTRIES.map((c) => (
-                      <MenuItem key={c.code} value={c.code}>
-                        {c.flag} {c.name} ({c.currency})
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <TextField
-                    label="State / Province"
-                    fullWidth
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                    placeholder="e.g. Lagos, California, Greater London"
-                  />
-                  <TextField
-                    label="City"
-                    required
-                    fullWidth
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Lagos"
-                    helperText="Shoppers filter by city. Type your own if it is not listed — your store creates that city page."
-                    slotProps={{
-                      htmlInput: { list: "onboarding-cities" },
-                    }}
-                  />
-                  <datalist id="onboarding-cities">
-                    {cities.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
+                  {/* One canonical place per store: the picker searches the
+                      real city/area list (aliases included), so "PH" and
+                      "Port-Harcourt" land on the same Port Harcourt page. */}
+                  <LocationPicker value={location} onChange={setLocation} />
                   <TextField
                     label="Street Address (optional)"
                     fullWidth

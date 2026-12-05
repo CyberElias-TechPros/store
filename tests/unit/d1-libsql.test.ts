@@ -79,6 +79,15 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
       .first<{ n: number }>();
     expect(groups?.n).toBe(6);
 
+    // The canonical places are reference data: seeded on first connect, with
+    // Port Harcourt reachable from the spellings vendors use.
+    const places = await opened
+      .prepare(
+        "SELECT (SELECT count(*) FROM countries) AS countries, (SELECT count(*) FROM states WHERE country_code = 'NG' AND parent_id IS NULL) AS ng_states, (SELECT name FROM cities WHERE id = (SELECT city_id FROM city_aliases WHERE country_code = 'NG' AND key = 'ph')) AS ph",
+      )
+      .first<{ countries: number; ng_states: number; ph: string }>();
+    expect(places).toMatchObject({ countries: 250, ng_states: 37, ph: "Port Harcourt" });
+
     // Every table the app reads exists, including the FTS5 index and its triggers.
     const tables = await opened
       .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger') ORDER BY name")

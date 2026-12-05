@@ -18,9 +18,14 @@ export const createStoreSchema = z.object({
   businessName: z.string().trim().min(2).max(100),
   slug: slugSchema,
   address: z.string().trim().max(300).optional(),
+  /** A canonical place id from /api/v1/locations — the preferred way to say
+   *  where the store is. `city`/`state` text is resolved against the same data
+   *  and only kept as typed when nothing matches. */
+  cityId: z.number().int().positive().optional(),
+  stateId: z.number().int().positive().optional(),
   city: z.string().trim().min(2).max(80).optional(),
   state: z.string().trim().max(80).optional(),
-  country: z.string().trim().length(2).default("NG"),
+  country: z.string().trim().length(2).toUpperCase().default("NG"),
   postalCode: z.string().trim().max(20).optional(),
   currency: z.string().trim().length(3).default("NGN"),
   whatsappE164: e164Schema,

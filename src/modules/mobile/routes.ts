@@ -22,7 +22,7 @@ import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 import {
-  findCityBySlug,
+  findCityPage,
   listCitiesWithProducts,
   listStoresInCity,
 } from "~/modules/storefront/cities";
@@ -194,11 +194,12 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
   .get("/cities/:slug", async (c) => {
     const db = getDb(c.env);
     const origin = new URL(c.req.url).origin;
-    const city = findCityBySlug(await listCitiesWithProducts(db), c.req.param("slug"));
+    const page = await findCityPage(db, await listCitiesWithProducts(db), c.req.param("slug"));
+    const city = page?.summary ?? null;
     if (!city) throw notFound("City not found.");
     const [stores, products] = await Promise.all([
-      listStoresInCity(db, city.city),
-      listPublishedProducts(db, { city: city.city, limit: 24 }),
+      listStoresInCity(db, city),
+      listPublishedProducts(db, { cityId: city.cityId, city: city.city, limit: 24 }),
     ]);
     const storeCards: ApiStoreCard[] = stores.map((s) => ({
       slug: s.slug,

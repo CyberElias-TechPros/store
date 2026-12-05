@@ -28,6 +28,7 @@ import {
   revokeSession,
 } from "~/modules/auth/session";
 import { CopyButton } from "~/ui/components/CopyButton";
+import { LocationPicker, type LocationValue } from "~/ui/components/LocationPicker";
 import { LOGO_FILE_ACCEPT } from "~/ui/components/accept";
 import { useToast } from "~/ui/components/Toast";
 
@@ -104,7 +105,11 @@ export default function Settings() {
       slug: string;
       title: string;
       description: string | null;
+      address: string | null;
       city: string | null;
+      state: string | null;
+      cityId: number | null;
+      stateId: number | null;
       whatsappE164: string;
       country: string;
       logoKey: string | null;
@@ -120,7 +125,14 @@ export default function Settings() {
 
   const [title, setTitle] = useState(store.title);
   const [description, setDescription] = useState(store.description ?? "");
-  const [city, setCity] = useState(store.city ?? "");
+  const [location, setLocation] = useState<LocationValue>({
+    country: store.country,
+    stateId: store.stateId,
+    stateName: store.state ?? "",
+    cityId: store.cityId,
+    cityName: store.city ?? "",
+  });
+  const [address, setAddress] = useState(store.address ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
@@ -152,7 +164,13 @@ export default function Settings() {
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim() || null,
-          city: city.trim() || null,
+          // The place as picked (id) or typed (text); the server derives the
+          // canonical names from the id and resolves the text when it can.
+          cityId: location.cityId,
+          city: location.cityName.trim() || null,
+          stateId: location.stateId,
+          state: location.stateName.trim() || null,
+          address: address.trim() || null,
           deliveryTerms: deliveryTerms.trim() || null,
           paymentTerms: paymentTerms.trim() || null,
           whatsappE164: e164,
@@ -243,11 +261,22 @@ export default function Settings() {
               onChange={(e) => setDescription(e.target.value)}
               helperText="What you sell, delivery areas, opening hours"
             />
+            {/* The country stays put: it decides the currency and how the
+                WhatsApp number is read. State and city come from the canonical
+                place list so this store counts under one spelling of its city. */}
+            <LocationPicker
+              value={location}
+              onChange={setLocation}
+              showCountry={false}
+              cityRequired={false}
+            />
             <TextField
-              label="City"
+              label="Street address (optional)"
               fullWidth
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              helperText="Shown on your store page under your city."
+              slotProps={{ htmlInput: { maxLength: 300 } }}
             />
             {/* The trade terms, editable where everything else about the store
                 is editable. They render above the chat button on the store

@@ -1,0 +1,769 @@
+{
+  "_readme": [
+    "Curated layer on top of the open dataset, keyed by ISO country code.",
+    "aliases: canonical place name -> spellings people actually type. Matching ignores case,",
+    "         spaces, hyphens, dots and apostrophes, so only list variants that differ by more",
+    "         than that (PH, Portharcout, Oshogbo) — 'Port-Harcourt' is already covered.",
+    "states:  state code -> display name override where the dataset's official name is not what anyone says (Abuja Federal Capital Territory -> FCT).",
+    "metros:  city -> the LGAs and areas that are part of it. A store in Lekki stays in Lekki",
+    "         but shows on the Lagos page and in a 'Lagos' filter. Use Name@STATE to pick a",
+    "         member from another state (Mararaba@NA -> Abuja).",
+    "extra:   well-known areas the dataset does not have. Ids are ours (>= 9000000) and must",
+    "         never change once shipped; coordinates are approximate centres."
+  ],
+  "NG": {
+    "states": {
+      "FC": "FCT"
+    },
+    "aliases": {
+      "Port Harcourt": [
+        "PH",
+        "PHC",
+        "PH City",
+        "Port Harcourt City",
+        "Port Harcout",
+        "Port Hacourt",
+        "Port Harcort",
+        "Port Hartcourt",
+        "Port Harcourt Rivers",
+        "Port Harcourt Rivers State",
+        "Pitakwa"
+      ],
+      "Lagos": ["Lagos City", "Lagos Nigeria", "Lagos State", "Eko", "Lasgidi", "Lag"],
+      "Abuja": ["FCT", "FCT Abuja", "Abuja FCT", "Federal Capital Territory", "Abj"],
+      "Abuja Municipal": ["AMAC", "Abuja Municipal Area Council"],
+      "Benin City": ["Benin", "Benin-City Edo", "Benin Edo"],
+      "Ibadan": ["Ib", "Ibadan Oyo", "Ibadan Oyo State"],
+      "Kano": ["Kano City", "Kano State"],
+      "Kaduna": ["Kaduna City", "Kaduna State"],
+      "Enugu": ["Enugu City", "Coal City", "Enugu State"],
+      "Owerri": ["Owerre"],
+      "Calabar": ["Calabar City", "Calabar Cross River"],
+      "Warri": ["Warri Delta", "Warri City"],
+      "Jos": ["Jos City", "Jos Plateau", "J-Town"],
+      "Maiduguri": ["Yerwa"],
+      "Osogbo": ["Oshogbo", "Osogbo Osun"],
+      "Ilesa": ["Ilesha"],
+      "Ile-Ife": ["Ife"],
+      "Ogbomoso": ["Ogbomosho"],
+      "Shagamu": ["Sagamu"],
+      "Yenagoa": ["Yenegoa"],
+      "Ikeja": ["Ikeja GRA", "Ikeja Lagos"],
+      "Victoria Island": ["VI", "Victoria Island Lagos", "Vic Island"],
+      "Lekki": [
+        "Lekki Phase 1",
+        "Lekki Phase One",
+        "Lekki Phase 2",
+        "Lekki Lagos",
+        "Lekki-Epe",
+        "Lekki Epe Expressway"
+      ],
+      "Ibeju-Lekki": ["Ibeju"],
+      "Ikorodu": ["Ikorodu Town", "Ikorodu Lagos"],
+      "Festac": ["Festac Town"],
+      "Amuwo-Odofin": ["Amuwo"],
+      "Lagos Mainland": ["Mainland"],
+      "Ojodu Berger": ["Ojodu", "Berger"],
+      "Ipaja": ["Iyana Ipaja"],
+      "Abule Egba": ["Abule-Egba Lagos"],
+      "Wuse": ["Wuse 2", "Wuse II", "Wuse Zone 2", "Wuse Zone 5", "Wuse Abuja"],
+      "Garki": ["Garki 2", "Garki II", "Garki Abuja"],
+      "Gwarinpa": ["Gwarimpa", "Gwarinpa Estate"],
+      "Kubwa": ["Kubwa Abuja"],
+      "Obio/Akpor": ["Obio Akpor LGA"],
+      "Rumuokoro": ["Rumokoro"],
+      "Ado-Ekiti": ["Ado Ekiti Ekiti"],
+      "Birnin Kebbi": ["Birnin-Kebbi Kebbi", "B/Kebbi"],
+      "Ikot Ekpene": ["Ikot-Ekpene Akwa Ibom"],
+      "Uyo": ["Uyo Akwa Ibom"],
+      "Asaba": ["Asaba Delta"],
+      "Aba": ["Aba Abia", "Enyimba City"],
+      "Zaria": ["Zaria City", "Zazzau"],
+      "Akure": ["Akure Ondo"],
+      "Abeokuta": ["Abeokuta Ogun"],
+      "Ilorin": ["Ilorin Kwara"],
+      "Minna": ["Minna Niger"],
+      "Lokoja": ["Lokoja Kogi"],
+      "Makurdi": ["Makurdi Benue"],
+      "Sokoto": ["Sokoto City"],
+      "Katsina": ["Katsina City"],
+      "Bauchi": ["Bauchi City"],
+      "Gombe": ["Gombe City"],
+      "Yola": ["Yola Adamawa"],
+      "Jalingo": ["Jalingo Taraba"],
+      "Damaturu": ["Damaturu Yobe"],
+      "Dutse": ["Dutse Jigawa"],
+      "Lafia": ["Lafia Nasarawa"],
+      "Gusau": ["Gusau Zamfara"],
+      "Awka": ["Awka Anambra"],
+      "Umuahia": ["Umuahia Abia"],
+      "Abakaliki": ["Abakaliki Ebonyi"]
+    },
+    "metros": {
+      "Lagos": [
+        "Ikeja",
+        "Lekki",
+        "Yaba",
+        "Surulere",
+        "Victoria Island",
+        "Lagos Island",
+        "Lagos Mainland",
+        "Eti-Osa",
+        "Ibeju-Lekki",
+        "Oshodi-Isolo",
+        "Alimosho",
+        "Agege",
+        "Ifako-Ijaiye",
+        "Kosofe",
+        "Mushin",
+        "Shomolu",
+        "Apapa",
+        "Amuwo-Odofin",
+        "Ajeromi-Ifelodun",
+        "Ojo",
+        "Ikorodu",
+        "Ebute Ikorodu",
+        "Bariga",
+        "Festac",
+        "Igando",
+        "Idimu",
+        "Ipaja",
+        "Ogba",
+        "Ojota",
+        "Ebute Metta",
+        "Abule Egba",
+        "Ojodu Berger",
+        "Ijora",
+        "Makoko",
+        "Isheri-Olofin",
+        "Ajah",
+        "Ikoyi",
+        "Gbagada",
+        "Magodo",
+        "Maryland",
+        "Isolo",
+        "Oshodi",
+        "Ikotun",
+        "Ketu",
+        "Ajegunle",
+        "Sangotedo",
+        "Satellite Town",
+        "Ogudu",
+        "Egbeda@LA",
+        "Ilupeju",
+        "Okota",
+        "Ikota",
+        "Ojuelegba"
+      ],
+      "Abuja": [
+        "Abuja Municipal",
+        "Garki",
+        "Wuse",
+        "Maitama",
+        "Asokoro",
+        "Gwarinpa",
+        "Kubwa",
+        "Bwari",
+        "Karu@FC",
+        "Gwagwalada",
+        "Kuje",
+        "Jikwoyi",
+        "Zuba",
+        "Kurunduma",
+        "Jabi",
+        "Utako",
+        "Lugbe",
+        "Nyanya",
+        "Wuye",
+        "Jahi",
+        "Life Camp",
+        "Lokogoma",
+        "Durumi",
+        "Gudu",
+        "Apo",
+        "Dutse Alhaji",
+        "Dei-Dei",
+        "Katampe",
+        "Galadimawa",
+        "Kado",
+        "Mpape",
+        "Mararaba@NA",
+        "Masaka@NA"
+      ],
+      "Port Harcourt": [
+        "Obio/Akpor",
+        "Rumuokoro",
+        "Eleme",
+        "Onne",
+        "Oyigbo",
+        "Rumuola",
+        "Woji",
+        "Trans Amadi",
+        "Eliozu",
+        "Choba",
+        "Rukpokwu",
+        "Elelenwo",
+        "Rumuigbo",
+        "Rumuodara",
+        "Eneka",
+        "Ada George",
+        "D-Line",
+        "Port Harcourt GRA",
+        "Diobu",
+        "Alakahia",
+        "Igwuruta",
+        "Rumuokwuta",
+        "Rumuodomaya",
+        "Mile 3",
+        "Borokiri"
+      ],
+      "Ibadan": [
+        "Ibadan North",
+        "Ibadan North East",
+        "Ibadan North West",
+        "Ibadan South East",
+        "Ibadan South West",
+        "Akinyele",
+        "Egbeda@OY",
+        "Ido",
+        "Lagelu",
+        "Oluyole",
+        "Ona-Ara",
+        "Bodija",
+        "Moniya",
+        "Ojoo"
+      ],
+      "Kano": [
+        "Kano Municipal",
+        "Fagge",
+        "Dala",
+        "Gwale",
+        "Tarauni",
+        "Nasarawa@KN",
+        "Kumbotso",
+        "Ungogo"
+      ],
+      "Benin City": ["Oredo", "Egor", "Ikpoba-Okha", "Ugbowo"],
+      "Warri": ["Uvwie", "Warri South", "Udu", "Effurun"],
+      "Enugu": ["Enugu East", "Enugu North", "Enugu South"],
+      "Aba": ["Aba North", "Aba South", "Osisioma Ngwa"],
+      "Onitsha": ["Onitsha North", "Onitsha South", "Nkpor"],
+      "Owerri": ["Owerri-Municipal", "Owerri North", "Owerri West"],
+      "Calabar": ["Calabar-Municipal", "Calabar South"],
+      "Kaduna": ["Kaduna North", "Kaduna South", "Chikun", "Igabi"],
+      "Jos": ["Jos North", "Jos South", "Bukuru"],
+      "Ilorin": ["Ilorin East", "Ilorin South", "Ilorin West"],
+      "Akure": ["Akure South", "Akure North"],
+      "Abeokuta": ["Abeokuta North", "Abeokuta South"],
+      "Zaria": ["Sabon-Gari"],
+      "Oyo": ["Oyo East", "Oyo West", "Atiba"],
+      "Ogbomoso": ["Ogbomosho North", "Ogbomosho South"],
+      "Ile-Ife": ["Ife Central", "Ife East", "Modakeke"],
+      "Osogbo": ["Olorunda"],
+      "Awka": ["Awka South", "Awka North"],
+      "Umuahia": ["Umuahia North", "Umuahia South"],
+      "Nnewi": ["Nnewi North"],
+      "Yola": ["Yola North", "Yola South", "Jimeta"],
+      "Sokoto": ["Sokoto North", "Sokoto South"],
+      "Minna": ["Chanchaga", "Bosso"],
+      "Maiduguri": ["Jere"],
+      "Asaba": ["Oshimili South"],
+      "Ughelli": ["Ughelli North"]
+    },
+    "extra": [
+      {
+        "id": 9000001,
+        "name": "Ajah",
+        "state": "LA",
+        "lat": 6.4698,
+        "lng": 3.5852
+      },
+      {
+        "id": 9000002,
+        "name": "Ikoyi",
+        "state": "LA",
+        "lat": 6.4541,
+        "lng": 3.4316
+      },
+      {
+        "id": 9000003,
+        "name": "Gbagada",
+        "state": "LA",
+        "lat": 6.5536,
+        "lng": 3.3892
+      },
+      {
+        "id": 9000004,
+        "name": "Magodo",
+        "state": "LA",
+        "lat": 6.6176,
+        "lng": 3.3801
+      },
+      {
+        "id": 9000005,
+        "name": "Maryland",
+        "state": "LA",
+        "lat": 6.57,
+        "lng": 3.366
+      },
+      {
+        "id": 9000006,
+        "name": "Isolo",
+        "state": "LA",
+        "lat": 6.534,
+        "lng": 3.32
+      },
+      {
+        "id": 9000007,
+        "name": "Oshodi",
+        "state": "LA",
+        "lat": 6.556,
+        "lng": 3.34
+      },
+      {
+        "id": 9000008,
+        "name": "Ikotun",
+        "state": "LA",
+        "lat": 6.552,
+        "lng": 3.269
+      },
+      {
+        "id": 9000009,
+        "name": "Ketu",
+        "state": "LA",
+        "lat": 6.595,
+        "lng": 3.387
+      },
+      {
+        "id": 9000010,
+        "name": "Ajegunle",
+        "state": "LA",
+        "lat": 6.457,
+        "lng": 3.333
+      },
+      {
+        "id": 9000011,
+        "name": "Sangotedo",
+        "state": "LA",
+        "lat": 6.468,
+        "lng": 3.625
+      },
+      {
+        "id": 9000012,
+        "name": "Satellite Town",
+        "state": "LA",
+        "lat": 6.45,
+        "lng": 3.265
+      },
+      {
+        "id": 9000013,
+        "name": "Ogudu",
+        "state": "LA",
+        "lat": 6.582,
+        "lng": 3.394
+      },
+      {
+        "id": 9000014,
+        "name": "Egbeda",
+        "state": "LA",
+        "lat": 6.59,
+        "lng": 3.29
+      },
+      {
+        "id": 9000015,
+        "name": "Ilupeju",
+        "state": "LA",
+        "lat": 6.552,
+        "lng": 3.356
+      },
+      {
+        "id": 9000016,
+        "name": "Okota",
+        "state": "LA",
+        "lat": 6.51,
+        "lng": 3.317
+      },
+      {
+        "id": 9000017,
+        "name": "Ikota",
+        "state": "LA",
+        "lat": 6.448,
+        "lng": 3.556
+      },
+      {
+        "id": 9000018,
+        "name": "Ojuelegba",
+        "state": "LA",
+        "lat": 6.509,
+        "lng": 3.364
+      },
+      {
+        "id": 9000101,
+        "name": "Jabi",
+        "state": "FC",
+        "lat": 9.065,
+        "lng": 7.425
+      },
+      {
+        "id": 9000102,
+        "name": "Utako",
+        "state": "FC",
+        "lat": 9.069,
+        "lng": 7.444
+      },
+      {
+        "id": 9000103,
+        "name": "Lugbe",
+        "state": "FC",
+        "lat": 8.972,
+        "lng": 7.365
+      },
+      {
+        "id": 9000104,
+        "name": "Nyanya",
+        "state": "FC",
+        "lat": 9.029,
+        "lng": 7.575
+      },
+      {
+        "id": 9000105,
+        "name": "Wuye",
+        "state": "FC",
+        "lat": 9.045,
+        "lng": 7.448
+      },
+      {
+        "id": 9000106,
+        "name": "Jahi",
+        "state": "FC",
+        "lat": 9.095,
+        "lng": 7.45
+      },
+      {
+        "id": 9000107,
+        "name": "Life Camp",
+        "state": "FC",
+        "lat": 9.09,
+        "lng": 7.43
+      },
+      {
+        "id": 9000108,
+        "name": "Lokogoma",
+        "state": "FC",
+        "lat": 8.987,
+        "lng": 7.47
+      },
+      {
+        "id": 9000109,
+        "name": "Durumi",
+        "state": "FC",
+        "lat": 9.021,
+        "lng": 7.477
+      },
+      {
+        "id": 9000110,
+        "name": "Gudu",
+        "state": "FC",
+        "lat": 9.005,
+        "lng": 7.469
+      },
+      {
+        "id": 9000111,
+        "name": "Apo",
+        "state": "FC",
+        "lat": 8.995,
+        "lng": 7.492
+      },
+      {
+        "id": 9000112,
+        "name": "Dutse Alhaji",
+        "state": "FC",
+        "lat": 9.137,
+        "lng": 7.375
+      },
+      {
+        "id": 9000113,
+        "name": "Dei-Dei",
+        "state": "FC",
+        "lat": 9.107,
+        "lng": 7.308
+      },
+      {
+        "id": 9000114,
+        "name": "Katampe",
+        "state": "FC",
+        "lat": 9.1,
+        "lng": 7.47
+      },
+      {
+        "id": 9000115,
+        "name": "Galadimawa",
+        "state": "FC",
+        "lat": 8.989,
+        "lng": 7.428
+      },
+      {
+        "id": 9000116,
+        "name": "Kado",
+        "state": "FC",
+        "lat": 9.08,
+        "lng": 7.433
+      },
+      {
+        "id": 9000117,
+        "name": "Mpape",
+        "state": "FC",
+        "lat": 9.112,
+        "lng": 7.487
+      },
+      {
+        "id": 9000120,
+        "name": "Mararaba",
+        "state": "NA",
+        "lat": 9.016,
+        "lng": 7.623
+      },
+      {
+        "id": 9000121,
+        "name": "Masaka",
+        "state": "NA",
+        "lat": 8.975,
+        "lng": 7.687
+      },
+      {
+        "id": 9000201,
+        "name": "Rumuola",
+        "state": "RI",
+        "lat": 4.839,
+        "lng": 7.006
+      },
+      {
+        "id": 9000202,
+        "name": "Woji",
+        "state": "RI",
+        "lat": 4.83,
+        "lng": 7.053
+      },
+      {
+        "id": 9000203,
+        "name": "Trans Amadi",
+        "state": "RI",
+        "lat": 4.805,
+        "lng": 7.038
+      },
+      {
+        "id": 9000204,
+        "name": "Eliozu",
+        "state": "RI",
+        "lat": 4.88,
+        "lng": 7.025
+      },
+      {
+        "id": 9000205,
+        "name": "Choba",
+        "state": "RI",
+        "lat": 4.892,
+        "lng": 6.9
+      },
+      {
+        "id": 9000206,
+        "name": "Rukpokwu",
+        "state": "RI",
+        "lat": 4.913,
+        "lng": 6.993
+      },
+      {
+        "id": 9000207,
+        "name": "Elelenwo",
+        "state": "RI",
+        "lat": 4.83,
+        "lng": 7.085
+      },
+      {
+        "id": 9000208,
+        "name": "Rumuigbo",
+        "state": "RI",
+        "lat": 4.857,
+        "lng": 6.993
+      },
+      {
+        "id": 9000209,
+        "name": "Rumuodara",
+        "state": "RI",
+        "lat": 4.862,
+        "lng": 7.029
+      },
+      {
+        "id": 9000210,
+        "name": "Eneka",
+        "state": "RI",
+        "lat": 4.899,
+        "lng": 7.041
+      },
+      {
+        "id": 9000211,
+        "name": "Ada George",
+        "state": "RI",
+        "lat": 4.832,
+        "lng": 6.978
+      },
+      {
+        "id": 9000212,
+        "name": "D-Line",
+        "state": "RI",
+        "lat": 4.806,
+        "lng": 7.01
+      },
+      {
+        "id": 9000213,
+        "name": "Port Harcourt GRA",
+        "state": "RI",
+        "lat": 4.815,
+        "lng": 7.021
+      },
+      {
+        "id": 9000214,
+        "name": "Diobu",
+        "state": "RI",
+        "lat": 4.79,
+        "lng": 6.995
+      },
+      {
+        "id": 9000215,
+        "name": "Alakahia",
+        "state": "RI",
+        "lat": 4.887,
+        "lng": 6.926
+      },
+      {
+        "id": 9000216,
+        "name": "Igwuruta",
+        "state": "RI",
+        "lat": 4.954,
+        "lng": 7.03
+      },
+      {
+        "id": 9000217,
+        "name": "Rumuokwuta",
+        "state": "RI",
+        "lat": 4.846,
+        "lng": 6.994
+      },
+      {
+        "id": 9000218,
+        "name": "Rumuodomaya",
+        "state": "RI",
+        "lat": 4.876,
+        "lng": 7.003
+      },
+      {
+        "id": 9000219,
+        "name": "Mile 3",
+        "state": "RI",
+        "lat": 4.802,
+        "lng": 6.993
+      },
+      {
+        "id": 9000220,
+        "name": "Borokiri",
+        "state": "RI",
+        "lat": 4.753,
+        "lng": 7.03
+      },
+      {
+        "id": 9000301,
+        "name": "Effurun",
+        "state": "DE",
+        "lat": 5.554,
+        "lng": 5.782
+      },
+      {
+        "id": 9000401,
+        "name": "Bodija",
+        "state": "OY",
+        "lat": 7.43,
+        "lng": 3.91
+      },
+      {
+        "id": 9000402,
+        "name": "Moniya",
+        "state": "OY",
+        "lat": 7.533,
+        "lng": 3.917
+      },
+      {
+        "id": 9000403,
+        "name": "Ojoo",
+        "state": "OY",
+        "lat": 7.468,
+        "lng": 3.92
+      },
+      {
+        "id": 9000501,
+        "name": "Ota",
+        "state": "OG",
+        "lat": 6.692,
+        "lng": 3.232
+      },
+      {
+        "id": 9000502,
+        "name": "Mowe",
+        "state": "OG",
+        "lat": 6.813,
+        "lng": 3.44
+      },
+      {
+        "id": 9000503,
+        "name": "Ibafo",
+        "state": "OG",
+        "lat": 6.765,
+        "lng": 3.43
+      },
+      {
+        "id": 9000504,
+        "name": "Arepo",
+        "state": "OG",
+        "lat": 6.709,
+        "lng": 3.387
+      },
+      {
+        "id": 9000505,
+        "name": "Magboro",
+        "state": "OG",
+        "lat": 6.724,
+        "lng": 3.398
+      },
+      {
+        "id": 9000506,
+        "name": "Agbara",
+        "state": "OG",
+        "lat": 6.512,
+        "lng": 3.105
+      },
+      {
+        "id": 9000601,
+        "name": "Ugbowo",
+        "state": "ED",
+        "lat": 6.398,
+        "lng": 5.616
+      },
+      {
+        "id": 9000701,
+        "name": "Ikare-Akoko",
+        "state": "ON",
+        "lat": 7.526,
+        "lng": 5.76
+      }
+    ],
+    "extraAliases": {
+      "Ota": ["Sango Ota", "Sango", "Otta", "Sango Otta"],
+      "Effurun": ["Warri-Effurun"],
+      "Ikare-Akoko": ["Ikare"],
+      "Port Harcourt GRA": ["GRA Port Harcourt", "GRA Phase 2 Port Harcourt", "PH GRA"],
+      "Mararaba": ["New Nyanya"],
+      "Bodija": ["New Bodija", "Old Bodija"],
+      "Ajah": ["Ajah Lagos", "Ajah Lekki"],
+      "Ikoyi": ["Ikoyi Lagos"]
+    }
+  }
+}

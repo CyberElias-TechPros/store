@@ -349,6 +349,29 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
             {PLATFORM_NOT_A_PARTY}
           </p>
           <TrademarkNotice tone="dark" className="mx-auto max-w-3xl" />
+          {/* ODbL attribution for the place data behind city pages and filters
+              (scripts/locations/build.mjs). The licence asks for exactly this. */}
+          <p className="mx-auto max-w-3xl text-xs leading-relaxed text-paper/60">
+            Country, state and city names from the{" "}
+            <a
+              href="https://github.com/dr5hn/countries-states-cities-database"
+              rel="license noopener noreferrer"
+              target="_blank"
+              className="underline underline-offset-4 hover:text-wa"
+            >
+              Countries States Cities Database
+            </a>
+            , © its contributors, used under the{" "}
+            <a
+              href="https://opendatacommons.org/licenses/odbl/1-0/"
+              rel="license noopener noreferrer"
+              target="_blank"
+              className="underline underline-offset-4 hover:text-wa"
+            >
+              Open Database License
+            </a>
+            .
+          </p>
           <p className="text-xs text-paper/60">
             {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
           </p>

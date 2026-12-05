@@ -9,3 +9,6 @@ worker-configuration.d.ts
 package-lock.json
 *.md
 stitch_bizz_mobile_ui_design/
+# Generated from the open location dataset (scripts/locations/build.mjs).
+src/lib/location/countries.generated.ts
+database/seed/locations/

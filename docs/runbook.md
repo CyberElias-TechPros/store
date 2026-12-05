@@ -414,6 +414,63 @@ Two habits that make these trustworthy: authenticate against the **dev** server
 adding route files, because a server started before they existed does not discover
 them.
 
+## 14. Places: cities, states and the vendor who typed "PH"
+
+Store locations are canonical rows, not free text. `countries`, `states`,
+`cities` (with `slug`, a normalised `key`, and `metro_id` linking an area such
+as Lekki to its city, Lagos) and `city_aliases` ("PH", "Portharcourt",
+"Oshogbo"…) are seeded from `database/seed/004-locations.sql`; a store carries
+`city_id`/`state_id` next to the text it shows. The data comes from the
+[Countries States Cities Database](https://github.com/dr5hn/countries-states-cities-database)
+(ODbL 1.0 — the attribution in the site footer is a licence condition, keep it),
+pinned to one commit in `scripts/locations/build.mjs`, plus a curated Nigerian
+layer in `scripts/locations/aliases.json`: aliases, metro links, and the areas
+people actually trade from (Ajah, Gbagada, Wuse 2, Rumuola…) that the dataset
+lacks.
+
+**A vendor's city shows the wrong spelling, or two spellings of one place both
+have a city page.** Add the spelling under `aliases` (or `extraAliases` for a
+curated area) in `aliases.json`, then:
+
+```bash
+npm run locations:build                         # regenerates seed 004 + countries.generated.ts
+npm run db:seed:locations:local                 # local D1; upserts, re-runnable
+npx wrangler d1 execute store-prod --remote --file=database/seed/004-locations.sql
+# Turso: node --env-file=.env.local scripts/turso.mjs seed-locations
+```
+
+The seed ends with the store backfill, so stores whose text now matches get
+their `city_id` on the same run. To re-run only the backfill (after fixing a
+row by hand, say): `database/maintenance/backfill-store-locations.sql`.
+
+**Which typed cities are still unmatched?** `listUnresolvedCities` in
+`src/modules/locations/service.ts`, or directly:
+
+```sql
+SELECT country, city, state, count(*) AS stores FROM stores
+WHERE city_id IS NULL AND city IS NOT NULL AND trim(city) <> ''
+GROUP BY 1, lower(city), 3 ORDER BY stores DESC;
+```
+
+Each row is either a new alias, a new `extra` area (give it the metro it
+belongs to and coordinates), or a vendor who typed their street into the city
+box — fix the store with `PATCH /api/v1/stores/:id {"cityId": …}` or an UPDATE.
+
+**A market outside Nigeria opens.** The committed seed carries every country
+and state but only Nigerian cities. `npm run locations:build -- --world` writes
+`database/seed/locations/<CC>.sql` (git-ignored, ~18 MB for all 222 countries that publish cities);
+load the countries you need: `wrangler d1 execute … --file=database/seed/locations/GH.sql`
+or `scripts/turso.mjs seed-locations GH KE`. Until then vendors there keep free
+text with a recognised state, and `/city/<slug>` pages come from whatever they
+typed — slugs for non-Nigerian cities end in the country code (`accra-gh`).
+
+**Updating the dataset itself.** Change the pinned `SOURCE_SHA` in
+`scripts/locations/build.mjs`, delete `.cache/locations/`, rebuild, and read the
+diff of `004-locations.sql`: ids are stable across releases, so a diff should be
+additions and renamed rows, never a renumbering. The unit test
+`tests/unit/locations.test.ts` checks the key function, the alias layer and the
+store backfill against the generated seed.
+
 ## First deploy
 
 Not yet done. The repository has no production Cloudflare resources; `wrangler.toml`
@@ -421,12 +478,13 @@ carries a placeholder `database_id`.
 
 1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create
    the R2 bucket (`store-media-prod`) and update its binding.
-2. `npx wrangler d1 migrations apply store-prod --remote` — all five migrations
-   (0000–0004), in order. `migrations/0002_products_fts.sql` is hand-written and absent from
+2. `npx wrangler d1 migrations apply store-prod --remote` — every migration in
+   `migrations/` (0000–0010), in order. `migrations/0002_products_fts.sql` is hand-written and absent from
    `meta/`; drizzle-kit cannot model FTS5 virtual tables or triggers, so
    `npm run db:generate` must never be allowed to renumber or regenerate it.
-3. Seed **categories only** (`database/seed/001-categories.sql` — 48 categories in six
-   groups; re-running it upserts, so new categories can ship this way).
+3. Seed the **reference data only**: `database/seed/001-categories.sql` (48 categories
+   in six groups) and `database/seed/004-locations.sql` (countries, states, Nigerian
+   places and aliases — §14). Both upsert, so re-running them ships new rows.
    `002-storefront.sql` and `003-market-sections.sql` are demo data — five fake
    vendors and 43 listings — and must not reach production.
 4. `wrangler secret put` for `TOKEN_SIGNING_KEY` (32+ random characters),
@@ -462,9 +520,9 @@ database behind the D1 shim. Checklist, in order:
    Vercel project (Production + Preview). Applying the migrations yourself
    first avoids two cold-starting instances racing over `CREATE TABLE`:
    `TURSO_DATABASE_URL=… TURSO_AUTH_TOKEN=… npm run db:migrate:turso`, then
-   `npm run db:seed:turso` (categories only — never `002-storefront.sql`) and
-   `npm run db:status:turso` to see row counts. The server also migrates on
-   first connect; both paths share the `d1_migrations` bookkeeping.
+   `npm run db:seed:turso` (categories and places — never `002-storefront.sql`) and
+   `npm run db:status:turso` to see row counts. The server also migrates and seeds
+   both on first connect; all paths share the `d1_migrations` bookkeeping.
 2. **Redeploy.** Env vars apply to the *next* build: Vercel → Deployments →
    ⋯ → Redeploy (or push a commit). Every env change ends with a redeploy.
 3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`
