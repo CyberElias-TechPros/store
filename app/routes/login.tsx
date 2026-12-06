@@ -3,6 +3,7 @@ import {
   data,
   Form,
   Link as RouterLink,
+  redirect,
   useActionData,
   useLoaderData,
   useNavigation,
@@ -17,6 +18,7 @@ import { verifyTurnstile } from "~/modules/auth/turnstile";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 import { requestMagicLink } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
+import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import {
   normalizeReferralCode,
   serializeReferralCookie,
@@ -50,6 +52,19 @@ const LINK_ERRORS: Record<string, string> = {
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const url = new URL(request.url);
+
+  // Someone already signed in has no business on the sign-in form.
+  //
+  // Without this, a second visit to /login shows the form again to a person
+  // holding a perfectly good session — which reads as "it did not work", and
+  // is the most common way to land back here after Google sign-in: the popup
+  // closes, the hard navigation to /dashboard happens, and if anything sends
+  // them home first they find a login form waiting for them.
+  const sessionUser = await getUserForSession(
+    getDb(env),
+    parseSessionCookie(request.headers.get("Cookie")),
+  );
+  if (sessionUser) return redirect("/dashboard");
   const params = url.searchParams;
   // `/login?ref=CODE` is the invite link from the Points page. The code is
   // parked in a cookie now because the magic-link email lands on
