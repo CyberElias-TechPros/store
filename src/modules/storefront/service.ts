@@ -52,6 +52,11 @@ export type PublicStore = {
   deliveryTerms: string | null;
   paymentTerms: string | null;
   kingschatUserId: string | null;
+  /** Structured delivery; `deliverySummary` turns these into one line. */
+  deliversTo: "nationwide" | "local" | "pickup" | null;
+  deliveryFeeMinor: number | null;
+  deliveryEtaDays: number | null;
+  deliveryAreas: string | null;
 };
 
 export type PublicProductSummary = {
@@ -139,6 +144,10 @@ export async function getPublishedStoreBySlug(
     deliveryTerms: row.deliveryTerms,
     paymentTerms: row.paymentTerms,
     kingschatUserId: row.kingschatUserId,
+    deliversTo: row.deliversTo,
+    deliveryFeeMinor: row.deliveryFeeMinor,
+    deliveryEtaDays: row.deliveryEtaDays,
+    deliveryAreas: row.deliveryAreas,
   };
 }
 

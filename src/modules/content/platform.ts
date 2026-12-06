@@ -75,7 +75,7 @@ export const STATUS_VS_STORE: ReadonlyArray<
 export const WHAT_BIZZ_NEVER_DOES: ReadonlyArray<{ title: string; body: string }> = [
   {
     title: "It never touches the money",
-    body: "There is no cart, no checkout and no payment integration. You and the buyer agree transfer, cash on delivery or pickup in your own chat, exactly as you do today.",
+    body: "There is no checkout and no payment integration — the platform holds nothing. You and the buyer agree transfer, cash on delivery or pickup in your own chat, and the buyer can still ask about several items in one message. What the site does now is count stock and show a sale price honestly; it still does not take a payment.",
   },
   {
     title: "It never reads the chat",

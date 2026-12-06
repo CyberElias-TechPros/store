@@ -243,6 +243,18 @@ export const stores = sqliteTable(
     /** How this store expects to be paid — the sentence the advance-payment
      *  warning tells buyers to compare the chat against. */
     paymentTerms: text("payment_terms"),
+    /**
+     * Where this store delivers: "nationwide", "local", "pickup", or null when
+     * the vendor has not said. A fixed vocabulary, not prose, so the storefront
+     * can show it as a badge and search can filter on it.
+     */
+    deliversTo: text("delivers_to", { enum: ["nationwide", "local", "pickup"] }),
+    /** Flat delivery fee in minor units, or null for "ask in the chat". */
+    deliveryFeeMinor: integer("delivery_fee_minor"),
+    /** Typical delivery time in days, or null when the vendor has not said. */
+    deliveryEtaDays: integer("delivery_eta_days"),
+    /** The places covered, in the vendor's own words, when not nationwide. */
+    deliveryAreas: text("delivery_areas"),
     /** Paid plan tier (`0004_monetization_gamification.sql`). Defaults to the
      *  free "Starter" tier; see `monetization/plans.ts` for what each allows. */
     plan: text("plan", { enum: ["free", "pro", "business"] })

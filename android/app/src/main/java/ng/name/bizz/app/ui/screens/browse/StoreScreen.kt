@@ -207,6 +207,26 @@ fun StoreScreen(
                                 }
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     store.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                    // Structured delivery first, then the
+                                    // vendor's prose: the badge answers "do
+                                    // they come here, and what does it cost"
+                                    // before the caveats arrive.
+                                    store.delivery?.let { delivery ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                delivery.headline,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            delivery.areas?.takeIf { it.isNotBlank() }?.let {
+                                                Text(
+                                                    it,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
                                     store.deliveryTerms?.takeIf { it.isNotBlank() }?.let { Text("Delivery: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     store.paymentTerms?.takeIf { it.isNotBlank() }?.let { Text("Payment: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     Button(

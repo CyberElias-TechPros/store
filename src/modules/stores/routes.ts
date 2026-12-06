@@ -28,6 +28,15 @@ export const patchStoreSchema = z
     deliveryTerms: z.string().trim().max(400).nullable(),
     paymentTerms: z.string().trim().max(400).nullable(),
     /**
+     * Structured delivery. Each is independent and nullable, and null means
+     * "the vendor has not said" — which is different from "free" and from
+     * "nowhere", and is why the summary function refuses to invent a line.
+     */
+    deliversTo: z.enum(["nationwide", "local", "pickup"]).nullable(),
+    deliveryFeeMinor: z.number().int().min(0).max(100_000_000).nullable(),
+    deliveryEtaDays: z.number().int().min(0).max(90).nullable(),
+    deliveryAreas: z.string().trim().max(200).nullable(),
+    /**
      * Opt-in to KingsChat notifications: the vendor pastes their KingsChat user
      * id, and the platform messages them when an enquiry arrives. Null clears
      * it. Deliberately not a phone number and not an email — the id is what the

@@ -8,6 +8,7 @@ import {
   type PriceType,
 } from "~/modules/listings/kinds";
 import { isVariantKey, variantUrl } from "~/modules/products/images";
+import { deliverySummary } from "~/modules/stores/delivery";
 import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { formatMoney } from "~/lib/domain/money";
 import type {
@@ -88,6 +89,13 @@ export type ApiStoreDetail = ApiStoreCard & {
   viewCount: number;
   deliveryTerms: string | null;
   paymentTerms: string | null;
+  /**
+   * The delivery badge, already worded — "Delivers nationwide · ₦2,500 · in 3
+   * days" — and null when the vendor has said nothing. Pre-wording it here is
+   * the same decision as prices: the sentence is a rule, and two clients each
+   * building it from parts would eventually word it differently.
+   */
+  delivery: { headline: string; areas: string | null; scope: string | null } | null;
   createdAt: string;
 };
 
@@ -253,6 +261,7 @@ export function toStoreDetail(
     viewCount: store.viewCount,
     deliveryTerms: store.deliveryTerms,
     paymentTerms: store.paymentTerms,
+    delivery: deliverySummary(store),
     createdAt: store.createdAt.toISOString(),
     productCount,
     webUrl: storeWebUrl(origin, store.slug),
@@ -326,6 +335,7 @@ export function toProductDetail(
           ),
           viewCount: 0,
           deliveryTerms: null,
+          delivery: null,
           paymentTerms: null,
           createdAt: new Date(0).toISOString(),
           productCount: opts.storeProductCount,

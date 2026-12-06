@@ -26,11 +26,12 @@ import {
 } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { SHELF_PAGE_SIZE, ProductShelf } from "~/ui/components/ProductShelf";
+import { deliverySummary } from "~/modules/stores/delivery";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
-import { ChatIcon, GridIcon, MapPinIcon, PackageIcon } from "~/ui/components/icons";
+import { ChatIcon, GridIcon, MapPinIcon, PackageIcon, TruckIcon } from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -236,6 +237,9 @@ export default function StorePage() {
   // array is what the append request returns too, so both pages of cards are
   // keyed identically.
   const chatLinksById = Object.fromEntries(chatLinks.map((link) => [link.id, link.href]));
+  // Null when the vendor has not said how they deliver — most have not, and an
+  // empty row saying "Delivery: ask" on every shop is worse than silence.
+  const delivery = deliverySummary(store);
   const initials = store.title
     .split(/\s+/)
     .slice(0, 2)
@@ -333,6 +337,21 @@ export default function StorePage() {
                     that starts the conversation where money gets discussed.
                     Empty fields render nothing — the warning below covers
                     every store, terms or no terms. */}
+                {/* Structured delivery first, then the vendor's own words. The
+                    badge answers "do they come here and what does it cost"
+                    before the prose does, and the prose is where the caveats
+                    live ("except during rains"), so both belong. */}
+                {delivery ? (
+                  <div className="mt-1 flex w-full flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-green-soft px-3 py-1 text-xs font-bold text-green">
+                      <TruckIcon className="size-3.5" aria-hidden="true" />
+                      {delivery.headline}
+                    </span>
+                    {delivery.areas ? (
+                      <span className="text-xs font-semibold text-ink-2">{delivery.areas}</span>
+                    ) : null}
+                  </div>
+                ) : null}
                 {store.deliveryTerms || store.paymentTerms ? (
                   <dl className="mt-1 w-full space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed">
                     <dt className="font-semibold tracking-[0.08em] text-ink-muted uppercase">

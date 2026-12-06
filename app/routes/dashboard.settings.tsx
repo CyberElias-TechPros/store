@@ -6,11 +6,13 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  MenuItem,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
+import { DELIVERY_SCOPE_OPTIONS } from "~/modules/stores/delivery";
 import { useState } from "react";
 import { eq } from "drizzle-orm";
 import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
@@ -117,6 +119,11 @@ export default function Settings() {
       paymentTerms: string | null;
       /** Opt-in: the vendor's KingsChat user id, or null if they have not. */
       kingschatUserId: string | null;
+      /** Structured delivery; all null until the vendor says. */
+      deliversTo: "nationwide" | "local" | "pickup" | null;
+      deliveryFeeMinor: number | null;
+      deliveryEtaDays: number | null;
+      deliveryAreas: string | null;
       /** Null for stores created before the clickwrap was recorded. */
       rulesAcceptedAt: Date | null;
     };
@@ -139,6 +146,18 @@ export default function Settings() {
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
   const [kingschatUserId, setKingschatUserId] = useState(store.kingschatUserId ?? "");
+  // The scope is the switch: choosing one reveals the fee and the ETA, because
+  // "₦2,500" means nothing until the vendor says where it delivers.
+  const [deliversTo, setDeliversTo] = useState<"" | "nationwide" | "local" | "pickup">(
+    store.deliversTo ?? "",
+  );
+  const [deliveryFee, setDeliveryFee] = useState(
+    store.deliveryFeeMinor !== null ? (store.deliveryFeeMinor / 100).toString() : "",
+  );
+  const [deliveryEta, setDeliveryEta] = useState(
+    store.deliveryEtaDays !== null ? String(store.deliveryEtaDays) : "",
+  );
+  const [deliveryAreas, setDeliveryAreas] = useState(store.deliveryAreas ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
   /** The number exactly as it will be saved and as buyers' chats will open it.
    *  National formats (with or without the trunk 0) take the store's own
@@ -180,6 +199,18 @@ export default function Settings() {
           // Null clears the opt-in. A vendor who removes this stops being
           // messaged there; nothing already queued is affected.
           kingschatUserId: kingschatUserId.trim() || null,
+          // Clearing the scope clears the numbers with it: a fee with no scope
+          // is a number with no meaning, and the server would store it forever.
+          deliversTo: deliversTo || null,
+          deliveryFeeMinor:
+            deliversTo && deliveryFee.trim()
+              ? Math.max(0, Math.round(Number(deliveryFee.replace(/[^\d.]/g, "")) * 100))
+              : null,
+          deliveryEtaDays:
+            deliversTo && deliveryEta.trim()
+              ? Math.min(90, Math.max(0, Number.parseInt(deliveryEta, 10)))
+              : null,
+          deliveryAreas: deliversTo === "local" ? deliveryAreas.trim() || null : null,
           whatsappE164: e164,
         }),
       });
@@ -300,8 +331,62 @@ export default function Settings() {
             {/* The trade terms, editable where everything else about the store
                 is editable. They render above the chat button on the store
                 page — the place a buyer decides whether a chat is safe. */}
+            {/* Structured delivery. The scope is required to reveal the rest:
+                a fee with no scope is a number about nothing, and the store
+                page refuses to show a delivery line until the vendor says
+                where. Empty (the default) means the badge does not appear at
+                all, which is honest for a vendor who has not decided. */}
             <TextField
-              label="How you deliver"
+              label="Delivery"
+              fullWidth
+              select
+              value={deliversTo}
+              onChange={(e) =>
+                setDeliversTo(e.target.value as "" | "nationwide" | "local" | "pickup")
+              }
+              helperText="Where your buyers are, roughly. Leave blank if you have not decided."
+            >
+              <MenuItem value="">
+                <em>Not saying</em>
+              </MenuItem>
+              {DELIVERY_SCOPE_OPTIONS.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            {deliversTo ? (
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  label="Delivery fee (₦)"
+                  fullWidth
+                  value={deliveryFee}
+                  onChange={(e) => setDeliveryFee(e.target.value.replace(/[^\d.]/g, ""))}
+                  helperText="Empty means you agree it in the chat. 0 means free."
+                  slotProps={{ htmlInput: { inputMode: "decimal" } }}
+                />
+                <TextField
+                  label="How many days"
+                  fullWidth
+                  value={deliveryEta}
+                  onChange={(e) => setDeliveryEta(e.target.value.replace(/[^\d]/g, ""))}
+                  helperText="Buyers plan around this. Empty means you have not said."
+                  slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                />
+              </Stack>
+            ) : null}
+            {deliversTo === "local" ? (
+              <TextField
+                label="Which areas"
+                fullWidth
+                value={deliveryAreas}
+                onChange={(e) => setDeliveryAreas(e.target.value)}
+                helperText="The towns, areas or estates you actually reach."
+                slotProps={{ htmlInput: { maxLength: 200 } }}
+              />
+            ) : null}
+            <TextField
+              label="More about delivery (optional)"
               fullWidth
               multiline
               minRows={2}

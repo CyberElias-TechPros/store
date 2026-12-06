@@ -147,6 +147,14 @@ data class StoreDetail(
     val isVerified: Boolean = false,
 )
 
+/** "Delivers nationwide · ₦2,500 · in 3 days", worded by the server. */
+@Serializable
+data class DeliverySummary(
+    val headline: String = "",
+    val areas: String? = null,
+    val scope: String? = null,
+)
+
 @Serializable
 data class WhatsAppLink(val url: String? = null, val tracked: Boolean = false)
 

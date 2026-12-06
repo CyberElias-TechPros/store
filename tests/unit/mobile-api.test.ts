@@ -134,6 +134,10 @@ describe("toStoreDetail", () => {
       deliveryTerms: null,
       paymentTerms: null,
       kingschatUserId: null,
+      deliversTo: null,
+      deliveryFeeMinor: null,
+      deliveryEtaDays: null,
+      deliveryAreas: null,
     };
     const detail = toStoreDetail(ORIGIN, store, 7);
     expect(detail.logoUrl).toBe("https://bizz.name.ng/media/logos/abc.jpg");
