@@ -83,8 +83,13 @@ FIREBASE_ADMIN_CLIENT_EMAIL=<name>@bizz-name-ng.iam.gserviceaccount.com
 ```
 
 Both are **secrets**, both go on **Vercel**, and both were missing from the
-allowlist until this branch — which meant push failed silently. The private key
-must be one line with literal `\n`, not real newlines.
+allowlist until this branch — which meant push failed silently.
+
+The private key is forgiving now: raw PEM, the escaped-`\n` single-line form
+that the JSON file uses, that same form wrapped in quotes, or base64 of the
+whole thing all work. The simplest reliable method is to copy the value of
+`private_key` from the JSON file **including its surrounding quotes** and paste
+it in as-is — the leading `"` and trailing `"` are stripped automatically.
 
 `FIREBASE_PROJECT_ID` is a plain var and already in `wrangler.toml [vars]`.
 
