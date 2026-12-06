@@ -1,6 +1,8 @@
 import { variantUrl } from "~/modules/products/images";
 import type { PublicProductSummary } from "~/modules/storefront/service";
 import { availabilityLabel, kindCopy, listingPriceParts } from "~/modules/listings/kinds";
+import { saleDisplay, stockBadge } from "~/modules/products/stock";
+import { formatMoney } from "~/lib/domain/money";
 import { cx } from "~/ui/cx";
 import { ImageIcon, MapPinIcon } from "./icons";
 
@@ -67,6 +69,15 @@ export function ChatCard({
   const aboveFold = typeof index === "number" && index < 4;
   const copy = kindCopy(product.listingType);
   const price = listingPriceParts(product);
+  // A genuine sale only: `saleDisplay` refuses a "was" price that is not
+  // strictly higher, so a stale row can never render a fake discount.
+  const sale = saleDisplay(product);
+  // The count, when it is low enough to matter — and nothing at all when the
+  // vendor is not counting, because invented urgency is a dark pattern.
+  const stock = stockBadge(
+    { stockStatus: product.stockStatus, stockQuantity: product.stockQuantity },
+    { availableLabel: copy.availableLabel, unavailableLabel: copy.unavailableLabel },
+  );
 
   return (
     <div
@@ -120,7 +131,26 @@ export function ChatCard({
             )}
           >
             <PriceStickerText parts={price} />
+            {sale.wasMinor !== null ? (
+              // The old price has to be legible enough to be checkable, or the
+              // discount is just a claim. Same sticker, thinner ink.
+              <span className="ml-1.5 align-middle text-[11px] font-semibold text-ink/55 line-through">
+                {formatMoney(sale.wasMinor, product.currency)}
+              </span>
+            ) : null}
           </span>
+
+          {sale.percentOff !== null ? (
+            <span className="absolute top-3 left-3 rounded-full bg-clay px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">
+              <span className="tabular">-{sale.percentOff}%</span>
+            </span>
+          ) : stock.tone === "low" ? (
+            // Only shown when there is no sale badge competing for the corner,
+            // and only for a listing the vendor actually counted.
+            <span className="absolute top-3 left-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper">
+              {stock.label}
+            </span>
+          ) : null}
 
           {out ? (
             <span className="absolute top-3 left-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">

@@ -19,6 +19,7 @@ import {
   type PriceType,
 } from "~/modules/listings/kinds";
 import type { CreateProductInput, PatchProductInput } from "./schema";
+import { applyStock, normalizeCompareAt } from "./stock";
 
 export type ProductRow = typeof products.$inferSelect;
 
@@ -173,6 +174,14 @@ export async function createProduct(
   const id = uuidv7();
   const now = new Date();
 
+  // Resolve the status/quantity pair together so a listing cannot be created
+  // claiming "in stock" while its count is zero.
+  const stock = applyStock({
+    stockStatus: input.stockStatus,
+    stockQuantity: input.stockQuantity,
+  });
+  const compareAt = normalizeCompareAt(input.priceMinor, input.compareAtPriceMinor);
+
   await db.insert(products).values({
     id,
     storeId,
@@ -182,7 +191,9 @@ export async function createProduct(
     priceMinor: input.priceMinor,
     currency: input.currency,
     categoryId: input.categoryId ?? null,
-    stockStatus: input.stockStatus,
+    stockStatus: stock.stockStatus,
+    stockQuantity: stock.stockQuantity,
+    compareAtPriceMinor: compareAt,
     status: input.status,
     listingType: kind,
     priceType: pricing.priceType,
@@ -373,7 +384,46 @@ export async function patchProduct(
     );
   }
   if (patch.categoryId !== undefined) updates.categoryId = patch.categoryId;
-  if (patch.stockStatus !== undefined) updates.stockStatus = patch.stockStatus;
+
+  // Stock is a pair, so changing either half must re-resolve both. Sending only
+  // a quantity (the common "sold one, now 4" case) has to move the status too,
+  // and sending only the toggle must not silently drop a count the vendor kept.
+  if (patch.stockStatus !== undefined || patch.stockQuantity !== undefined) {
+    const currentQty = await db
+      .select({ stockStatus: products.stockStatus, stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    const stock = applyStock({
+      stockStatus: patch.stockStatus === undefined ? currentQty[0]?.stockStatus : patch.stockStatus,
+      stockQuantity:
+        patch.stockQuantity === undefined ? currentQty[0]?.stockQuantity : patch.stockQuantity,
+    });
+    updates.stockStatus = stock.stockStatus;
+    updates.stockQuantity = stock.stockQuantity;
+  }
+
+  // A "was" price is meaningful only next to the price it is compared with.
+  if (patch.priceMinor !== undefined || patch.compareAtPriceMinor !== undefined) {
+    const currentPrice = await db
+      .select({
+        priceMinor: products.priceMinor,
+        compareAtPriceMinor: products.compareAtPriceMinor,
+      })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    const price =
+      patch.priceMinor === undefined ? (currentPrice[0]?.priceMinor ?? 0) : patch.priceMinor;
+    const was =
+      patch.compareAtPriceMinor === undefined
+        ? (currentPrice[0]?.compareAtPriceMinor ?? null)
+        : patch.compareAtPriceMinor;
+    // Re-normalised, not just stored: raising the price above the old "was"
+    // figure must clear it, or the page advertises a discount that is an
+    // increase.
+    updates.compareAtPriceMinor = normalizeCompareAt(price, was);
+  }
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.status !== undefined) {
     updates.status = patch.status;
@@ -473,6 +523,10 @@ export async function duplicateProduct(
     currency: source.currency,
     categoryId: source.categoryId ?? undefined,
     stockStatus: source.stockStatus,
+    // A duplicate keeps the count and the sale, so "clone this listing" is one
+    // tap rather than a full re-entry.
+    stockQuantity: source.stockQuantity ?? null,
+    compareAtPriceMinor: source.compareAtPriceMinor ?? null,
     status: "draft",
     listingType: toListingKind(source.listingType),
     description: source.description ?? undefined,

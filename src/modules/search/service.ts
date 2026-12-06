@@ -39,6 +39,8 @@ type SearchRow = {
   price_minor: number;
   currency: string;
   stock_status: "in_stock" | "out_of_stock";
+  stock_quantity: number | null;
+  compare_at_price_minor: number | null;
   listing_type: string;
   price_type: string;
   price_period: string | null;
@@ -150,7 +152,7 @@ function buildFromWhere(filters: SearchFilters): SQL {
 
 const SELECT_COLUMNS = sql`
   p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status, p.listing_type,
-  p.price_type, p.price_period,
+  p.price_type, p.price_period, p.stock_quantity, p.compare_at_price_minor,
   s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
   s.state AS store_state, s.country AS store_country,
   (
@@ -185,6 +187,8 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
       priceMinor: row.price_minor,
       currency: row.currency,
       stockStatus: row.stock_status,
+      stockQuantity: row.stock_quantity ?? null,
+      compareAtPriceMinor: row.compare_at_price_minor ?? null,
       listingType: toListingKind(row.listing_type),
       priceType: isPriceType(row.price_type) ? row.price_type : "fixed",
       pricePeriod: isPricePeriod(row.price_period) ? row.price_period : null,

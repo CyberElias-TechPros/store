@@ -22,6 +22,8 @@ const summary: PublicProductSummary = {
   priceType: "fixed",
   pricePeriod: null,
   stockStatus: "in_stock",
+  stockQuantity: null,
+  compareAtPriceMinor: null,
   listingType: "goods",
   storeSlug: "mary-fashion",
   storeTitle: "Mary Fashion",
@@ -130,6 +132,7 @@ describe("toStoreDetail", () => {
       createdAt: new Date("2026-12-01T10:00:00Z"),
       deliveryTerms: null,
       paymentTerms: null,
+      kingschatUserId: null,
     };
     const detail = toStoreDetail(ORIGIN, store, 7);
     expect(detail.logoUrl).toBe("https://bizz.name.ng/media/logos/abc.jpg");

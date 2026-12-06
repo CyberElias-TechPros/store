@@ -8,6 +8,8 @@ import {
   type PriceType,
 } from "~/modules/listings/kinds";
 import { isVariantKey, variantUrl } from "~/modules/products/images";
+import { saleDisplay, stockBadge } from "~/modules/products/stock";
+import { formatMoney } from "~/lib/domain/money";
 import type {
   PublicProduct,
   PublicProductSummary,
@@ -41,6 +43,14 @@ export type ApiProductCard = {
   priceType: PriceType;
   pricePeriod: PricePeriod | null;
   stockStatus: "in_stock" | "out_of_stock";
+  /** How many are left, or null when the vendor is not counting. */
+  stockQuantity: number | null;
+  /**
+   * The struck-through original price and the discount percentage, only when
+   * there is a genuine sale. Both null is the ordinary case.
+   */
+  compareAtPriceLabel: string | null;
+  percentOff: number | null;
   /** What the listing is — goods, vehicle, property, service or job. */
   listingType: ListingKind;
   /** The availability flag in the kind's own words ("In stock", "Open", "Taken"…). */
@@ -155,6 +165,14 @@ export function storeWebUrl(origin: string, slug: string): string {
 }
 
 export function toProductCard(origin: string, product: PublicProductSummary): ApiProductCard {
+  // One calculation, so the struck-through price and the percentage can never
+  // disagree with each other or with the price they sit next to.
+  const sale = saleDisplay({
+    priceMinor: product.priceMinor,
+    compareAtPriceMinor: product.compareAtPriceMinor,
+    currency: product.currency,
+    priceType: product.priceType,
+  });
   return {
     id: product.id,
     slug: product.slug,
@@ -165,8 +183,18 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     priceType: product.priceType,
     pricePeriod: product.pricePeriod,
     stockStatus: product.stockStatus,
+    stockQuantity: product.stockQuantity,
+    compareAtPriceLabel:
+      sale.wasMinor === null ? null : formatMoney(sale.wasMinor, product.currency),
+    percentOff: sale.percentOff,
     listingType: product.listingType,
-    availabilityLabel: availabilityLabel(product.listingType, product.stockStatus === "in_stock"),
+    availabilityLabel: stockBadge(
+      { stockStatus: product.stockStatus, stockQuantity: product.stockQuantity },
+      {
+        availableLabel: availabilityLabel(product.listingType, true),
+        unavailableLabel: availabilityLabel(product.listingType, false),
+      },
+    ).label,
     ctaLabel:
       product.stockStatus === "in_stock"
         ? kindCopy(product.listingType).shortCta
