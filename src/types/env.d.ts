@@ -32,6 +32,14 @@ interface Env {
    * project id and app id, `firebaseWebConfig()` returns null and every
    * Firebase-backed screen degrades rather than throwing.
    */
+  /**
+   * FCM push credentials. The service-account key signs the OAuth JWT that is
+   * exchanged for a Firebase messaging bearer; pushes are skipped when it is
+   * absent, so a WhatsApp redirect never depends on them.
+   */
+  FIREBASE_ADMIN_PRIVATE_KEY?: string;
+  FIREBASE_ADMIN_CLIENT_EMAIL?: string;
+  FIREBASE_PROJECT_ID?: string;
   VITE_FIREBASE_API_KEY?: string;
   VITE_FIREBASE_PROJECT_ID?: string;
   VITE_FIREBASE_APP_ID?: string;
