@@ -378,6 +378,38 @@ data class ProductPatch(
     val images: List<String>? = null,
 )
 
+/**
+ * The reasons the moderation queue understands. Kept as strings rather than an
+ * enum so a server that adds one does not crash an older build — the app only
+ * ever sends the six it knows, and shows the labels below.
+ */
+object ReportReasons {
+    val all = listOf(
+        "counterfeit" to "Counterfeit or fake",
+        "prohibited-item" to "Prohibited item",
+        "offensive-content" to "Offensive content",
+        "wrong-category" to "Wrong category",
+        "scam-or-fraud" to "Scam or fraud",
+        "other" to "Something else",
+    )
+}
+
+@Serializable
+data class ReportInput(
+    val targetType: String,
+    val targetId: String,
+    val reason: String,
+    val note: String? = null,
+)
+
+@Serializable
+data class ReportResult(
+    val id: String = "",
+    /** False when this exact report already existed — not an error. */
+    val created: Boolean = true,
+    val targetName: String = "",
+)
+
 @Serializable
 data class IdSlug(val id: String, val slug: String)
 

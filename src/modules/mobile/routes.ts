@@ -52,6 +52,16 @@ import {
   listPublishedProducts,
 } from "~/modules/storefront/service";
 import { listStorefrontVariants } from "~/modules/products/service";
+import { createReport, REPORT_REASONS } from "~/modules/moderation/service";
+import { z } from "zod";
+
+/** The report form's body — the same reasons the website offers. */
+const reportSchema = z.object({
+  targetType: z.enum(["product", "store"]),
+  targetId: z.string().min(1).max(64),
+  reason: z.enum(REPORT_REASONS),
+  note: z.string().trim().max(1_000).optional().nullable(),
+});
 import {
   absoluteUrl,
   productWebUrl,
@@ -190,6 +200,34 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     await bumpProductView(db, product.productId);
     await bumpStoreView(db, product.storeId);
     return c.json(ok({ counted: true }));
+  })
+
+  /**
+   * Report a listing or a shop, from the app.
+   *
+   * Unauthenticated on purpose, exactly like the web form: a buyer who has just
+   * seen something counterfeit should not have to make an account before they
+   * can say so, and requiring one loses precisely the reports that matter. The
+   * protections are the ones the web form already uses — a per-IP limit, and
+   * `createReport` de-duplicating the same reason against the same target, so
+   * one annoyed person cannot bury a seller.
+   *
+   * A repeat report returns `created: false` with the original id rather than
+   * an error: the reporter did their part, and telling them "you already
+   * reported this" invites them to try again.
+   */
+  .post("/reports", async (c) => {
+    const db = getDb(c.env);
+    const limit = checkIpLimit("reportPerIp", c.req.raw);
+    if (!limit.ok) return rateLimited(limit.retryAfter);
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = reportSchema.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Pick a reason and say what is wrong.");
+    }
+    const result = await createReport(db, parsed.data);
+    return c.json(ok(result), result.created ? 201 : 200);
   })
 
   .get("/stores/:slug", async (c) => {

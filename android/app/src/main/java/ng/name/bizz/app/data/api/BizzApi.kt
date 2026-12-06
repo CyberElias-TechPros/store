@@ -253,6 +253,17 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
 
     suspend fun categories(): List<Category> = execute<CategoriesResponse>(get("api/v1/categories")).categories
 
+    /**
+     * Report a listing or a shop.
+     *
+     * No auth required, which matches the web form: a buyer who has just seen
+     * something counterfeit should not have to make an account first. The
+     * server de-duplicates by target and reason, so a second report is
+     * harmless — it returns the original.
+     */
+    suspend fun report(input: ReportInput): ReportResult =
+        execute(post("api/v1/mobile/reports", jsonBody(input)))
+
     /** The three WebP variants of one photo → the base key the product form stores. */
     suspend fun uploadProductImage(variants: ImageVariants): String {
         val body = MultipartBody.Builder()

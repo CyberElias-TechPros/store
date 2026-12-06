@@ -19,9 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -56,6 +61,7 @@ import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductGrid
+import ng.name.bizz.app.ui.components.ReportSheet
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.components.VerifiedBadge
@@ -78,6 +84,36 @@ fun StoreScreen(
     val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
     val savedIds = remember(favorites) { favorites.map { it.id }.toSet() }
     val context = LocalContext.current
+    // Reporting a *shop* is a different accusation from reporting an item — it
+    // is about the seller's whole conduct — which is why the web has two forms
+    // and so does this screen.
+    val loadedStore = (state as? UiState.Success<StoreResponse>)?.data?.store
+    var reporting by remember { mutableStateOf(false) }
+    var reportedMessage by remember { mutableStateOf<String?>(null) }
+    if (reporting && loadedStore != null) {
+        ReportSheet(
+            container = container,
+            targetType = "store",
+            targetId = loadedStore.id,
+            targetName = loadedStore.title,
+            onDismiss = { reporting = false },
+            onReported = { already ->
+                reporting = false
+                reportedMessage = if (already) {
+                    "You had already reported this shop — thank you."
+                } else {
+                    "Reported. A moderator will look at it."
+                }
+            },
+        )
+    }
+    reportedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { reportedMessage = null },
+            confirmButton = { TextButton(onClick = { reportedMessage = null }) { Text("OK") } },
+            text = { Text(message) },
+        )
+    }
 
     val loadedStoreSlug = (state as? UiState.Success<StoreResponse>)?.data?.store?.slug
     DisposableEffect(loadedStoreSlug) {
@@ -98,6 +134,11 @@ fun StoreScreen(
                 actions = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    if (loadedStore != null) {
+                        IconButton(onClick = { reporting = true }) {
+                            Icon(Icons.Default.Flag, contentDescription = "Report this shop")
+                        }
                     }
                 },
             )

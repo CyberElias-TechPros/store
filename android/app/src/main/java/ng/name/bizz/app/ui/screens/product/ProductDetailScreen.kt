@@ -25,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -37,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +78,7 @@ import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductCard as ProductCardView
 import ng.name.bizz.app.ui.components.SectionTitle
+import ng.name.bizz.app.ui.components.ReportSheet
 import ng.name.bizz.app.ui.components.StockBadge
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
@@ -104,6 +108,39 @@ fun ProductDetailScreen(
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
     val savedIds = favorites.map { it.id }.toSet()
+    var reporting by remember { mutableStateOf(false) }
+    var reportedMessage by remember { mutableStateOf<String?>(null) }
+
+    val successForReport = (state as? UiState.Success<ProductDetailResponse>)?.data?.product
+    if (reporting && successForReport != null) {
+        ReportSheet(
+            container = container,
+            targetType = "product",
+            targetId = successForReport.id,
+            targetName = successForReport.name,
+            onDismiss = { reporting = false },
+            onReported = { already ->
+                reporting = false
+                reportedMessage = if (already) {
+                    "You had already reported this — thank you."
+                } else {
+                    "Reported. A moderator will look at it."
+                }
+            },
+        )
+    }
+    // A plain alert rather than a snackbar: the report request is asynchronous
+    // and the buyer may have already navigated back, and losing the "we got it"
+    // is the one thing that makes people report twice.
+    reportedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { reportedMessage = null },
+            confirmButton = {
+                TextButton(onClick = { reportedMessage = null }) { Text("OK") }
+            },
+            text = { Text(message) },
+        )
+    }
 
     val loadedSlug = (state as? UiState.Success<ProductDetailResponse>)?.data?.product?.slug
     DisposableEffect(loadedSlug) {
@@ -136,6 +173,14 @@ fun ProductDetailScreen(
                         successProduct?.let { p ->
                             IconButton(onClick = { Links.share(context, "${p.name} — ${p.priceLabel}\n${p.webUrl}") }) {
                                 Icon(Icons.Default.Share, contentDescription = "Share")
+                            }
+                            // Report lives beside Share, not buried in a menu:
+                            // the buyer who needs it is looking at something
+                            // wrong and should not have to hunt. On the web this
+                            // is a link in the page footer, which is exactly the
+                            // place nobody finds it from a phone.
+                            IconButton(onClick = { reporting = true }) {
+                                Icon(Icons.Default.Flag, contentDescription = "Report this listing")
                             }
                         }
                     }
