@@ -308,7 +308,7 @@ export default function CategoryPage() {
                       : null;
                   return (
                     <Fragment key={product.id}>
-                      <ChatCard product={product} />
+                      <ChatCard product={product} index={index} />
                       {seller ? (
                         <StoreCard
                           store={{

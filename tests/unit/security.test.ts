@@ -52,6 +52,14 @@ describe("Content-Security-Policy", () => {
     expect(frameSrc).toContain("accounts.google.com");
   });
 
+  it("allows the auth-domain frame that signInWithRedirect needs", () => {
+    // The popup path talks to accounts.google.com; the redirect path bounces
+    // through <project>.firebaseapp.com/__/auth/handler in a frame. Without
+    // this the redirect flow fails with a CSP violation and no explanation.
+    const frameSrc = csp.split("; ").find((d) => d.startsWith("frame-src")) ?? "";
+    expect(frameSrc).toContain("firebaseapp.com");
+  });
+
   it("still refuses to be framed by anyone else", () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
