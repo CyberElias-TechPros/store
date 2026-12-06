@@ -91,8 +91,30 @@ export type ApiStoreDetail = ApiStoreCard & {
   createdAt: string;
 };
 
+/**
+ * One size/colour combination.
+ *
+ * `available` is already resolved against the product *and* the combination —
+ * a product marked out of stock makes every variant unavailable, and a client
+ * that only looked at `variant.stockStatus` would offer "Chat to buy" on a size
+ * it cannot sell.
+ */
+export type ApiVariant = {
+  id: string;
+  sku: string | null;
+  /** Display-ready pairs, in the order the vendor defined the axes. */
+  options: Array<{ name: string; value: string }>;
+  /** Its own price, or the product's — already resolved, already formatted. */
+  priceMinor: number;
+  priceLabel: string;
+  available: boolean;
+  image: ApiImageUrls | null;
+};
+
 export type ApiProductDetail = ApiProductCard & {
   description: string | null;
+  /** Empty for a product without variations, which is most of them. */
+  variants: ApiVariant[];
   /** The kind's details, display-ready: [{ key, label, value }]. */
   details: Array<{ key: string; label: string; value: string }>;
   category: { slug: string; name: string } | null;
@@ -241,13 +263,40 @@ export function toProductDetail(
   origin: string,
   product: PublicProduct,
   store: PublicStore | null,
-  opts: { storeProductCount: number; whatsappUrl: string | null; whatsappTracked: boolean },
+  opts: {
+    storeProductCount: number;
+    whatsappUrl: string | null;
+    whatsappTracked: boolean;
+    /** From `listStorefrontVariants` — the same rows the website renders. */
+    variants?: Array<{
+      id: string;
+      sku: string | null;
+      options: Array<{ name: string; value: string }>;
+      priceMinor: number | null;
+      stockStatus: "in_stock" | "out_of_stock";
+      imageKey: string | null;
+    }>;
+  },
 ): ApiProductDetail {
   const card = toProductCard(origin, product);
   const webUrl = productWebUrl(origin, product.slug);
   const base: ApiProductDetail = {
     ...card,
     description: product.description,
+    // A variant's own price only exists when the vendor set one; otherwise the
+    // combination costs what the product costs, which is what most shops do.
+    variants: (opts.variants ?? []).map((variant) => {
+      const priceMinor = variant.priceMinor ?? product.priceMinor;
+      return {
+        id: variant.id,
+        sku: variant.sku,
+        options: variant.options,
+        priceMinor,
+        priceLabel: formatMoney(priceMinor, product.currency),
+        available: product.stockStatus === "in_stock" && variant.stockStatus === "in_stock",
+        image: variant.imageKey ? imageUrls(origin, variant.imageKey) : null,
+      };
+    }),
     details: displayAttributes(product.listingType, product.attributes),
     category: product.categorySlug
       ? { slug: product.categorySlug, name: product.categoryName ?? product.categorySlug }

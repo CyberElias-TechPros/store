@@ -3,8 +3,6 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { asc, eq } from "drizzle-orm";
-import { productImages, productVariants } from "~/lib/db/schema";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta, speakableJsonLd } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
@@ -34,7 +32,6 @@ import { sessionTokenFromRequest } from "~/modules/auth/guards";
 import {
   findVariantByHandle,
   matchVariant,
-  parseOptionsJson,
   selectionFromSearch,
   variantSlug,
 } from "~/modules/products/variants";
@@ -47,6 +44,7 @@ import {
   getPublishedProductBySlug,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { listStorefrontVariants } from "~/modules/products/service";
 import { cx } from "~/ui/cx";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
@@ -107,28 +105,9 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // One round trip for everything the page reads *about* the product. The
   // variation rows carry their image's storage key through a left join so the
   // gallery can swap photos without a second query when a shopper picks a colour.
-  const variantRows = await db
-    .select({
-      id: productVariants.id,
-      sku: productVariants.sku,
-      optionsJson: productVariants.optionsJson,
-      priceMinor: productVariants.priceMinor,
-      stockStatus: productVariants.stockStatus,
-      imageKey: productImages.r2Key,
-    })
-    .from(productVariants)
-    .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
-    .where(eq(productVariants.productId, product.id))
-    .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt));
-
-  const variants = variantRows.map((row) => ({
-    id: row.id,
-    sku: row.sku,
-    options: parseOptionsJson(row.optionsJson),
-    priceMinor: row.priceMinor,
-    stockStatus: row.stockStatus as "in_stock" | "out_of_stock",
-    imageKey: row.imageKey,
-  }));
+  // One reader for both clients: `listStorefrontVariants` is what the mobile API
+  // uses too, so a size sold out on the website is sold out in the app.
+  const variants = await listStorefrontVariants(db, product.id);
 
   // A shared link can name a combination: `?variant=AWD-XL-IND` (SKU or slug) or
   // `?opt_Size=XL&opt_Colour=Indigo`. Resolved here rather than in the component

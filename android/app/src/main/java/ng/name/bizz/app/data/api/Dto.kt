@@ -150,6 +150,22 @@ data class StoreDetail(
 @Serializable
 data class WhatsAppLink(val url: String? = null, val tracked: Boolean = false)
 
+/** One size/colour combination, already resolved against the product's stock. */
+@Serializable
+data class ProductVariant(
+    val id: String,
+    val sku: String? = null,
+    val options: List<VariantOption> = emptyList(),
+    val priceMinor: Long = 0,
+    val priceLabel: String = "",
+    /** False when the product is sold out *or* this combination is. */
+    val available: Boolean = true,
+    val image: ImageUrls? = null,
+)
+
+@Serializable
+data class VariantOption(val name: String, val value: String)
+
 @Serializable
 data class ProductDetail(
     val id: String,
@@ -171,6 +187,8 @@ data class ProductDetail(
     val ctaLabel: String? = null,
     val image: ImageUrls = ImageUrls(),
     val description: String? = null,
+    /** Empty for a listing that does not vary, which is most of them. */
+    val variants: List<ProductVariant> = emptyList(),
     /** The kind's own facts (year, bedrooms, employment type…), in display order. */
     val details: List<ProductDetailRow> = emptyList(),
     val category: CategoryRef? = null,

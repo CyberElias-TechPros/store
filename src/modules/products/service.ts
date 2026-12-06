@@ -1,6 +1,13 @@
 import { and, asc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { categories, merchants, productImages, products, stores } from "~/lib/db/schema";
+import {
+  categories,
+  merchants,
+  productImages,
+  productVariants,
+  products,
+  stores,
+} from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
 import { MIN_DESCRIPTION_LENGTH } from "~/modules/products/completeness";
 import { dedupeSlug, slugPrefixRange, slugify } from "~/lib/domain/slug";
@@ -20,6 +27,7 @@ import {
 } from "~/modules/listings/kinds";
 import type { CreateProductInput, PatchProductInput } from "./schema";
 import { applyStock, normalizeCompareAt } from "./stock";
+import { parseOptionsJson, type VariantOption } from "./variants";
 
 export type ProductRow = typeof products.$inferSelect;
 
@@ -540,4 +548,51 @@ export async function duplicateProduct(
     attributes: parseAttributes(source.listingType, source.attributesJson),
     images,
   });
+}
+
+/** One published variation, as both storefronts need it. */
+export type StorefrontVariant = {
+  id: string;
+  sku: string | null;
+  options: VariantOption[];
+  priceMinor: number | null;
+  stockStatus: "in_stock" | "out_of_stock";
+  imageKey: string | null;
+};
+
+/**
+ * The variations of a product, exactly as a storefront reads them.
+ *
+ * The web product page and the mobile API both need this, and they were about
+ * to grow one each — the shape is small enough that a copy looks harmless,
+ * right up to the day one of them gains the count per variation and the app
+ * silently shows the old one. Shared, the two clients cannot disagree about a
+ * size being sold out.
+ */
+export async function listStorefrontVariants(
+  db: Database,
+  productId: string,
+): Promise<StorefrontVariant[]> {
+  const rows = await db
+    .select({
+      id: productVariants.id,
+      sku: productVariants.sku,
+      optionsJson: productVariants.optionsJson,
+      priceMinor: productVariants.priceMinor,
+      stockStatus: productVariants.stockStatus,
+      imageKey: productImages.r2Key,
+    })
+    .from(productVariants)
+    .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
+    .where(eq(productVariants.productId, productId))
+    .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt));
+
+  return rows.map((row) => ({
+    id: row.id,
+    sku: row.sku,
+    options: parseOptionsJson(row.optionsJson),
+    priceMinor: row.priceMinor,
+    stockStatus: row.stockStatus as "in_stock" | "out_of_stock",
+    imageKey: row.imageKey,
+  }));
 }

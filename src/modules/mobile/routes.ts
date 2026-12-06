@@ -51,6 +51,7 @@ import {
   listCategoriesWithCounts,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { listStorefrontVariants } from "~/modules/products/service";
 import {
   absoluteUrl,
   productWebUrl,
@@ -141,13 +142,16 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (!product) throw notFound("Product not found.");
 
     const store = await getPublishedStoreBySlug(db, product.storeSlug);
-    const [storeProductCount, related] = await Promise.all([
+    const [storeProductCount, related, variants] = await Promise.all([
       store ? countStoreProducts(db, store.id) : Promise.resolve(0),
       listPublishedProducts(db, {
         storeId: product.storeId,
         excludeProductId: product.id,
         limit: 8,
       }),
+      // The same reader the website uses — a size sold out on one client is
+      // sold out on both, because there is only one answer.
+      listStorefrontVariants(db, product.id),
     ]);
 
     // Same tracked click-to-chat link the product page mints; the app opens it
@@ -171,6 +175,7 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
           storeProductCount,
           whatsappUrl,
           whatsappTracked: tracked.tracked,
+          variants,
         }),
         related: related.map((item) => toProductCard(origin, item)),
       }),

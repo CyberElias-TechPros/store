@@ -6,6 +6,7 @@ import {
   productWebUrl,
   storeWebUrl,
   toProductCard,
+  toProductDetail,
   toProductPage,
   toStoreDetail,
 } from "~/modules/mobile/serialize";
@@ -164,5 +165,95 @@ describe("parseBearerToken (Android app sessions)", () => {
     expect(parseBearerToken("")).toBeNull();
     expect(parseBearerToken(null)).toBeNull();
     expect(parseBearerToken(undefined)).toBeNull();
+  });
+});
+
+describe("variations in the mobile payload", () => {
+  /*
+   * The bug this closes: a product page offered "Chat to buy" on a size that
+   * was sold out, because nothing resolved the *combination's* stock against
+   * the product's. The website had the picker; the app had nothing at all.
+   *
+   * The rule is one sentence — a combination is available only when the
+   * product is *and* the combination is — and it now lives in one place, so
+   * the two clients cannot disagree about whether a size exists.
+   */
+  async function detail(
+    overrides: Partial<Parameters<typeof toProductDetail>[1]> = {},
+    variants: NonNullable<Parameters<typeof toProductDetail>[3]["variants"]> = [
+      {
+        id: "v-1",
+        sku: "TOTE-IND",
+        options: [{ name: "Colour", value: "Indigo" }],
+        priceMinor: null,
+        stockStatus: "in_stock",
+        imageKey: null,
+      },
+      {
+        id: "v-2",
+        sku: "TOTE-OCH",
+        options: [{ name: "Colour", value: "Ochre" }],
+        priceMinor: 4_000_000,
+        stockStatus: "out_of_stock",
+        imageKey: null,
+      },
+    ],
+  ) {
+    const { toProductDetail } = await import("~/modules/mobile/serialize");
+    return toProductDetail(
+      ORIGIN,
+      {
+        ...summary,
+        description: null,
+        images: [],
+        attributes: {},
+        categoryName: null,
+        categorySlug: null,
+        storeId: "s-1",
+        storeLogoKey: null,
+        storeWhatsappE164: "+2348012345678",
+        viewCount: 0,
+        waClicks: 0,
+        publishedAt: null,
+        ...overrides,
+      },
+      null,
+      {
+        storeProductCount: 0,
+        whatsappUrl: null,
+        whatsappTracked: false,
+        variants,
+      },
+    );
+  }
+
+  it("carries each combination, its own price, and its availability", async () => {
+    const payload = await detail();
+    expect(payload.variants).toHaveLength(2);
+    const [indigo, ochre] = payload.variants;
+    // No own price means the product's price — not zero, and not null.
+    expect(indigo.priceMinor).toBe(3500000);
+    expect(indigo.priceLabel).toContain("35,000");
+    expect(indigo.available).toBe(true);
+    expect(ochre.available).toBe(false);
+    expect(ochre.priceMinor).toBe(4_000_000);
+  });
+
+  it("makes every combination unavailable when the product is", async () => {
+    // A sold-out product with one combination still marked in stock is the
+    // exact disagreement this closes: the shop cannot sell it whatever the
+    // row says.
+    const payload = await detail({ stockStatus: "out_of_stock" });
+    expect(payload.variants.every((variant) => !variant.available)).toBe(true);
+  });
+
+  it("is empty — not missing — for a listing without variations", async () => {
+    // No variation rows, which is every listing that does not vary: the key
+    // must still be present and empty, so a client never has to tell
+    // `undefined` from `[]`.
+    const payload = await detail({}, []);
+    // `[]` rather than `undefined`: the Kotlin DTO defaults to `emptyList()`,
+    // and a client should not have to tell those two apart.
+    expect(payload.variants).toEqual([]);
   });
 });
