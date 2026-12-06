@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { sendEnquiryPush } from "~/modules/enquiries/fcm";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { normalizePem, sendEnquiryPush } from "~/modules/enquiries/fcm";
 import { importPKCS8 } from "jose";
 import type { Database } from "~/lib/db";
 
@@ -186,5 +186,43 @@ describe("jose PKCS8 import", () => {
     const key = await importPKCS8(pem, "RS256");
     expect(key).toBeTruthy();
     expect((key as CryptoKey).type).toBe("private");
+  });
+});
+
+/**
+ * The private key arrives from a hosting dashboard, not from a file. Every
+ * dashboard mangles it slightly differently, and the failure if it is mangled
+ * is a push that silently never sends — so the accepted shapes are pinned here.
+ */
+describe("normalizePem", () => {
+  let realPem: string;
+  beforeAll(async () => {
+    realPem = await makeKeyPem();
+  });
+
+  it("accepts a well-formed PEM unchanged", () => {
+    expect(normalizePem(realPem)).toContain("-----BEGIN PRIVATE KEY-----");
+    expect(normalizePem(realPem)).toContain("\n");
+  });
+
+  it("turns escaped \\n into real newlines", () => {
+    const escaped = realPem.replace(/\n/g, "\\n");
+    expect(escaped).not.toContain("\n");
+    expect(normalizePem(escaped)).toBe(realPem);
+  });
+
+  it("strips the quotes a JSON value arrives wrapped in", () => {
+    const asInFile = `"${realPem.replace(/\n/g, "\\n")}"`;
+    expect(normalizePem(asInFile)).toBe(realPem);
+  });
+
+  it("decodes base64 of a whole PEM", () => {
+    const b64 = Buffer.from(realPem).toString("base64");
+    expect(normalizePem(b64)).toBe(realPem);
+  });
+
+  it("returns empty for an empty value", () => {
+    expect(normalizePem("")).toBe("");
+    expect(normalizePem("   ")).toBe("");
   });
 });
