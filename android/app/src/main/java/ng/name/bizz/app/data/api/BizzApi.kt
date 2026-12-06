@@ -247,6 +247,10 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun checkSlug(slug: String): SlugCheck =
         execute(post("api/v1/stores/check-slug", jsonBody(SlugRequest(slug))))
 
+    /** The vendor's inbox: who asked about what, newest first. */
+    suspend fun vendorRequests(days: Int = 14): List<VendorRequest> =
+        execute<VendorRequestsResponse>(get("api/v1/mobile/vendor/requests", "days" to days.toString())).requests
+
     /** Edit the shop's own settings — the app had no way to do this at all. */
     suspend fun patchStore(id: String, patch: StorePatch) {
         execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(patch)))

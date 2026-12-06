@@ -84,6 +84,8 @@ fun AccountScreen(
      *  opens the public page — one is "look at my shop", the other is "change
      *  it", and they used to be the same gesture. */
     onOpenStoreSettings: () -> Unit = {},
+    /** The vendor inbox: people who tapped to chat. */
+    onOpenRequests: () -> Unit = {},
     onOpenPointsHub: () -> Unit = {},
 ) {
     val session by container.session.session.collectAsState(initial = container.session.current)
@@ -153,14 +155,21 @@ fun AccountScreen(
                     // A durable way in. The header opens the public page; this
                     // is where the vendor fixes a typo, changes their WhatsApp
                     // number or turns KingsChat notifications on.
-                    Row(
+                    // Three actions, two rows: at phone width three buttons in
+                    // a row truncate to "Shop set…", "Reque…", "Add pro…".
+                    Column(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(onClick = onOpenStoreSettings, modifier = Modifier.weight(1f)) {
-                            Text("Shop settings")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onOpenRequests, modifier = Modifier.weight(1f)) {
+                                Text("Requests")
+                            }
+                            OutlinedButton(onClick = onOpenStoreSettings, modifier = Modifier.weight(1f)) {
+                                Text("Shop settings")
+                            }
                         }
-                        OutlinedButton(onClick = onAddProduct, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = onAddProduct, modifier = Modifier.fillMaxWidth()) {
                             Text("Add product")
                         }
                     }

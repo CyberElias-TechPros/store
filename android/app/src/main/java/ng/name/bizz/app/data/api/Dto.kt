@@ -415,6 +415,21 @@ data class ReportResult(
     val targetName: String = "",
 )
 
+/** One person who tapped to chat, and the reply already worded for them. */
+@Serializable
+data class VendorRequest(
+    val id: String,
+    val productName: String? = null,
+    val productSlug: String? = null,
+    /** A `wa.me` link to the vendor's own number, with the item named. */
+    val replyUrl: String? = null,
+    val referrerHost: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class VendorRequestsResponse(val requests: List<VendorRequest> = emptyList())
+
 @Serializable
 data class IdSlug(val id: String, val slug: String)
 

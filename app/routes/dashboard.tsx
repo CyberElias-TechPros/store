@@ -9,6 +9,7 @@ import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modu
 import { getVendorRange } from "~/modules/analytics/series";
 import type { VendorRange } from "~/modules/analytics/series";
 import { getVendorTotals } from "~/modules/storefront/service";
+import { listVendorRequests } from "~/modules/enquiries/service";
 import { inkPanel } from "~/ui/theme";
 import type { VendorTotals } from "~/modules/storefront/service";
 
@@ -34,6 +35,15 @@ export type DashboardLoaderData = {
     logoKey: string | null;
     createdAt: Date;
   }>;
+  /** The vendor's inbox, newest first — see `dashboard.requests`. */
+  requests: Array<{
+    id: string;
+    productName: string | null;
+    productSlug: string | null;
+    replyUrl: string | null;
+    referrerHost: string | null;
+    createdAt: Date;
+  }>;
 };
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
@@ -49,13 +59,26 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     getVendorRange(db, user.id),
   ]);
 
+  // Loaded here rather than in the child route so the nav can show a count: a
+  // vendor who has a request waiting should see that from any dashboard page,
+  // not only after they think to open the inbox.
+  const requests = await listVendorRequests(db, user.id);
+
   const origin = new URL(request.url).origin;
-  return { user, origin, totals, range, stores: storeRows } satisfies DashboardLoaderData;
+  return {
+    user,
+    origin,
+    totals,
+    range,
+    stores: storeRows,
+    requests,
+  } satisfies DashboardLoaderData;
 }
 
 const NAV = [
   { to: "/dashboard", label: "Overview", end: true },
   { to: "/dashboard/products", label: "Products", end: false },
+  { to: "/dashboard/requests", label: "Requests", end: false },
   { to: "/dashboard/reviews", label: "Reviews", end: false },
   { to: "/dashboard/settings", label: "Settings", end: false },
 ];

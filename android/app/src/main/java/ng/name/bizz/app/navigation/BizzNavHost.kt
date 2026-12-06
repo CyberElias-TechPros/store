@@ -18,6 +18,7 @@ import ng.name.bizz.app.ui.screens.search.SearchScreen
 import ng.name.bizz.app.ui.screens.vendor.PointsHubScreen
 import ng.name.bizz.app.ui.screens.vendor.ProductFormScreen
 import ng.name.bizz.app.ui.screens.vendor.StoreFormScreen
+import ng.name.bizz.app.ui.screens.vendor.RequestsScreen
 import ng.name.bizz.app.ui.screens.vendor.StoreSettingsScreen
 import ng.name.bizz.app.ui.screens.vendor.VendorStorefrontScreen
 
@@ -61,6 +62,7 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
                 onEditProduct = { id -> navController.navigate(Routes.productForm(id)) },
                 onOpenStoreForm = { navController.navigate(Routes.STORE_FORM) },
                 onOpenStoreSettings = { navController.navigate(Routes.STORE_SETTINGS) },
+                onOpenRequests = { navController.navigate(Routes.REQUESTS) },
                 onOpenStorefront = { navController.navigate(Routes.VENDOR_STOREFRONT) },
                 onOpenPointsHub = { navController.navigate(Routes.POINTS_HUB) },
             )
@@ -101,6 +103,9 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
                 productId = entry.arguments?.getString("productId"),
                 onBack = { navController.popBackStack() },
             )
+        }
+        composable(Routes.REQUESTS) {
+            RequestsScreen(container = container, onBack = { navController.popBackStack() })
         }
         composable(Routes.STORE_SETTINGS) {
             StoreSettingsScreen(container = container, onBack = { navController.popBackStack() })

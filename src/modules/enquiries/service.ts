@@ -1,9 +1,10 @@
-import { sql, eq } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { enquiries, productVariants, products, stores } from "~/lib/db/schema";
+import { enquiries, merchants, productVariants, products, stores } from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
 import { uuidv7 } from "~/lib/domain/ids";
 import { formatMoney } from "~/lib/domain/money";
+import { BRAND_NAME } from "~/lib/brand";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
@@ -161,4 +162,74 @@ export async function resolveWhatsAppRedirect(
   }
 
   return { url, productId: product.productId, storeId: product.storeId, counted: true };
+}
+
+/** One line of a vendor's inbox: who got in touch, about what, and how to answer. */
+export type VendorRequest = {
+  id: string;
+  /** Null when the listing has since been deleted — the enquiry survives it. */
+  productName: string | null;
+  productSlug: string | null;
+  /** Pre-written message that names the item, so replying is one tap. */
+  replyUrl: string | null;
+  referrerHost: string | null;
+  createdAt: Date;
+};
+
+/**
+ * The vendor's inbox: every enquiry from the last `days`, newest first.
+ *
+ * This is the answer to the question the dashboard's "latest clicks" card
+ * cannot answer — "what should I do now?". A click is a lead that is decaying
+ * minute by minute, and the vendor reaches it from a phone, so the useful shape
+ * is not a log; it is a list of people to reply to, each with the reply already
+ * addressed and worded.
+ *
+ * Not an order system, and deliberately: the platform never sees the chat, so
+ * it cannot know whether an enquiry became a sale. What it *can* know is that
+ * somebody asked, about which item, and when — and that is enough to be useful
+ * without pretending to be more.
+ */
+export async function listVendorRequests(
+  db: Database,
+  userId: string,
+  opts: { days?: number; limit?: number; now?: number } = {},
+): Promise<VendorRequest[]> {
+  const days = opts.days ?? 14;
+  const limit = opts.limit ?? 100;
+  const since = new Date((opts.now ?? Date.now()) - days * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      id: enquiries.id,
+      productName: products.name,
+      productSlug: products.slug,
+      referrerHost: enquiries.referrerHost,
+      createdAt: enquiries.createdAt,
+      whatsappE164: stores.whatsappE164,
+    })
+    .from(enquiries)
+    .innerJoin(stores, eq(enquiries.storeId, stores.id))
+    .innerJoin(merchants, eq(stores.merchantId, merchants.id))
+    .leftJoin(products, eq(enquiries.productId, products.id))
+    .where(and(eq(merchants.ownerUserId, userId), gte(enquiries.createdAt, since)))
+    .orderBy(desc(enquiries.createdAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    productName: row.productName,
+    productSlug: row.productSlug,
+    // The vendor is answering their own WhatsApp number, so the "reply" is the
+    // same number the buyer's chat opened — pre-worded with the item so the
+    // vendor does not have to remember which listing this was.
+    replyUrl: buildWaMeUrl(
+      row.whatsappE164,
+      row.productName
+        ? `Hello — you asked about "${row.productName}" on ${BRAND_NAME}. Yes, it is still available.`
+        : `Hello — you asked about an item on ${BRAND_NAME}. How can I help?`,
+    ),
+    referrerHost: row.referrerHost,
+    createdAt: row.createdAt,
+  }));
 }

@@ -30,6 +30,9 @@ object Routes {
 
     /** Edit the shop that already exists — distinct from onboarding. */
     const val STORE_SETTINGS = "store-settings"
+
+    /** People who tapped to chat — the vendor inbox. */
+    const val REQUESTS = "requests"
     const val VENDOR_STOREFRONT = "vendor-storefront"
     const val POINTS_HUB = "points-hub"
 

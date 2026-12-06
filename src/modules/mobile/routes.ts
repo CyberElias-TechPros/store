@@ -52,6 +52,7 @@ import {
   listPublishedProducts,
 } from "~/modules/storefront/service";
 import { listStorefrontVariants } from "~/modules/products/service";
+import { listVendorRequests } from "~/modules/enquiries/service";
 import { createReport, REPORT_REASONS } from "~/modules/moderation/service";
 import { z } from "zod";
 
@@ -441,6 +442,33 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
    * the install and survives sign-out, so deleting it there would silently
    * kill push until the next cold start re-registered it.
    */
+  /**
+   * The vendor's inbox, for the app.
+   *
+   * Same reader as the dashboard's Requests page, so the two clients agree
+   * about what a request is. The reply URL is minted per row and points at the
+   * vendor's own WhatsApp number with the item named in the message — the app
+   * just opens it, which is the whole interaction.
+   */
+  .get("/vendor/requests", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const days = Number.parseInt(c.req.query("days") ?? "14", 10);
+    const requests = await listVendorRequests(db, user.id, {
+      // Clamped rather than trusted: a hand-edited ?days=100000 would ask D1
+      // for the vendor's entire history on every screen open.
+      days: Number.isFinite(days) ? Math.min(90, Math.max(1, days)) : 14,
+    });
+    return c.json(
+      ok({
+        requests: requests.map((request) => ({
+          ...request,
+          createdAt: request.createdAt.toISOString(),
+        })),
+      }),
+    );
+  })
+
   .post("/fcm/register", async (c) => {
     const db = getDb(c.env);
     const user = await requireUserFromRequest(db, c.req.raw);
