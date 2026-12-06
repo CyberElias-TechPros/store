@@ -260,7 +260,7 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       db,
       email,
       new URL(c.req.url).origin,
-      createEmailSender(c.env),
+      createEmailSender(c.env, { origin: new URL(c.req.url).origin }),
       {
         exposeDevLink: import.meta.env.MODE !== "production",
         verifyPath: APP_VERIFY_PATH,
