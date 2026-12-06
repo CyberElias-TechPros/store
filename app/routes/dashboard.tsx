@@ -107,7 +107,23 @@ export default function DashboardLayout() {
     window.location.href = "/login";
   }
 
-  const items = user.role === "admin" ? [...NAV, ...ADMIN_NAV] : hasStore ? NAV : [];
+  /**
+   * A vendor who has not opened a shop yet still gets the navigation.
+   *
+   * This used to be `hasStore ? NAV : []`, so a brand-new sign-in — which is
+   * exactly the moment someone is least sure the product worked — landed on a
+   * near-blank page with a single button and no way to tell whether they were
+   * signed in at all. The Products, Reviews and Settings links would lead to an
+   * empty shell at that point, so they are dropped until there is a shop to
+   * manage; Overview and the Onboarding step stay, which is what makes the page
+   * read as "you are in, here is your next step" rather than "nothing here".
+   */
+  const items =
+    user.role === "admin"
+      ? [...NAV, ...ADMIN_NAV]
+      : hasStore
+        ? NAV
+        : NAV.filter((item) => item.to === "/dashboard" || item.to === "/dashboard/onboarding");
 
   const navButtonSx = {
     justifyContent: { xs: "center", md: "flex-start" },

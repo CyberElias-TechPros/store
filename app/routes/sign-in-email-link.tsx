@@ -142,6 +142,17 @@ export default function SignInEmailLink() {
       }
       localStorage.removeItem(EMAIL_FOR_SIGN_IN_KEY);
       setPhase({ kind: "done" });
+      // Go where the sign-in is *for*. Stopping on a screen that says "you are
+      // signed in" with a link to click makes the person do the last step of a
+      // flow they already finished — and if they close the tab instead, it
+      // looks like nothing happened. The hard navigation (not a client-side
+      // transition) guarantees every loader, including the dashboard's, reads
+      // the new HttpOnly cookie rather than reusing cached route data.
+      //
+      // A short beat first, so the confirmation is not a flash of text that
+      // never gets read: `prefers-reduced-motion` users skip it entirely.
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      window.setTimeout(() => window.location.assign("/dashboard"), reduced ? 0 : 1200);
     } catch {
       setPhase({ kind: "error", message: "Network problem. Check your connection and retry." });
     }
@@ -223,11 +234,12 @@ export default function SignInEmailLink() {
 
       {phase.kind === "done" && (
         <>
-          <p className="text-neutral-700">
-            You are signed in. Your store, products and points are the same ones the app shows.
-          </p>
+          <p className="text-neutral-700">You are signed in. Taking you to your dashboard…</p>
+          {/* Still a real link, not only a timer: if the redirect is blocked,
+              interrupted, or simply slower than the person, this is the way
+              out, and it works with JavaScript disabled. */}
           <a className="font-medium underline" href="/dashboard">
-            Go to your dashboard
+            Go now
           </a>
         </>
       )}

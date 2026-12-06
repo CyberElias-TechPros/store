@@ -3,6 +3,7 @@ import {
   data,
   Form,
   Link as RouterLink,
+  redirect,
   useActionData,
   useLoaderData,
   useNavigation,
@@ -13,10 +14,10 @@ import { cx } from "~/ui/cx";
 import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, GoogleMark, InfoIcon } from "~/ui/components/icons";
 import { createEmailSender } from "~/modules/auth/mailer";
-import { verifyTurnstile } from "~/modules/auth/turnstile";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 import { requestMagicLink } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
+import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import {
   normalizeReferralCode,
   serializeReferralCookie,
@@ -24,7 +25,6 @@ import {
 import { getDb } from "~/lib/db";
 import { cloudflareContext } from "../cloudflare";
 import { CompanyLine } from "~/ui/components/CompanyLine";
-import { Turnstile } from "~/ui/components/Turnstile";
 import {
   EMAIL_LINK_CONTINUE_PATH,
   firebaseWebConfig,
@@ -50,6 +50,19 @@ const LINK_ERRORS: Record<string, string> = {
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const url = new URL(request.url);
+
+  // Someone already signed in has no business on the sign-in form.
+  //
+  // Without this, a second visit to /login shows the form again to a person
+  // holding a perfectly good session — which reads as "it did not work", and
+  // is the most common way to land back here after Google sign-in: the popup
+  // closes, the hard navigation to /dashboard happens, and if anything sends
+  // them home first they find a login form waiting for them.
+  const sessionUser = await getUserForSession(
+    getDb(env),
+    parseSessionCookie(request.headers.get("Cookie")),
+  );
+  if (sessionUser) return redirect("/dashboard");
   const params = url.searchParams;
   // `/login?ref=CODE` is the invite link from the Points page. The code is
   // parked in a cookie now because the magic-link email lands on
@@ -75,9 +88,6 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       // no Google button at all in that case, instead of a button that fails on
       // click — the email link is the method that always works.
       firebase: firebaseWebConfig(env as unknown as Record<string, string | undefined>),
-      // Null when Turnstile is not configured, in which case the widget renders
-      // nothing and the server's `verifyTurnstile` passes with no token.
-      turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null,
     },
     { headers },
   );
@@ -100,9 +110,9 @@ export async function action({ request, context }: ActionFunctionArgs) {
   // captcha guarded an endpoint the web form never called. Anyone could submit
   // any address, repeatedly, and burn the daily email allowance doing it.
   //
-  // Order matters: rate limits first, because they are cheap and they protect
-  // the mail quota; Turnstile last, because each check spends a round trip to
-  // Cloudflare and a rate-limited caller should not get that far.
+  // These run before any send. They are the whole defence now that the CAPTCHA
+  // is gone — see the note below — so a caller who is over the limit never
+  // reaches the mailer, and never spends a round trip to it.
   const normalized = parsed.data.email.trim().toLowerCase();
   for (const decision of [
     // Per address — the limit that protects one person from being mail-bombed.
@@ -120,41 +130,36 @@ export async function action({ request, context }: ActionFunctionArgs) {
     }
   }
 
-  // ── Turnstile, with a way out when it is *our* fault ─────────────────────
+  // ── No CAPTCHA here, on purpose ──────────────────────────────────────────
   //
-  // A misconfigured widget is indistinguishable from a bot at this layer: both
-  // send no token. Without this branch a wrong sitekey made sign-in impossible
-  // for every real vendor, with a console warning as the only clue — which is
-  // exactly what happened in production (Cloudflare 400020).
+  // Sign-in used to sit behind Cloudflare Turnstile, and it was the only place
+  // in the product that did. The Android app's twin of this endpoint has never
+  // had one, for a reason written in that route: there is no widget in the app,
+  // and the factor that actually authenticates is the inbox. The web form was
+  // the odd one out, and it was the odd one out in the worse direction — a
+  // gate that fails closed, opaquely, in front of the only door into the
+  // product.
   //
-  // The escape is narrow on purpose:
+  // It failed that way in production for real: a wrong site key (Cloudflare
+  // 400020) turned every sign-in attempt into "That human check did not pass",
+  // with no way for the person on the page to tell an outage from their own
+  // mistake. A login gate must not be able to do that.
   //
-  //   - it needs `?captcha=off`, which nobody arrives at by accident;
-  //   - it only applies when a secret is configured AND the page also has a
-  //     site key, i.e. the widget was meant to be shown and did not work;
-  //   - the rate limits above have already run, and the per-address limit is
-  //     what stops anyone being mail-bombed through it;
-  //   - it is logged, so it is visible rather than silent.
+  // What protects this endpoint instead, and did all along:
   //
-  // It deliberately does NOT weaken the API route. That endpoint is the one
-  // machines call; a human-only workaround has no business there.
-  const captchaBypassed = new URL(request.url).searchParams.get("captcha") === "off";
-  const turnstileOk = await verifyTurnstile(
-    env.TURNSTILE_SECRET_KEY,
-    String(formData.get("cf-turnstile-response") ?? "") || undefined,
-  );
-  if (!turnstileOk && !captchaBypassed) {
-    return { error: "That human check did not pass. Please try again." };
-  }
-  if (!turnstileOk && captchaBypassed) {
-    console.warn(
-      "[login] Turnstile bypass used — the widget is not issuing tokens. Fix TURNSTILE_SITE_KEY.",
-    );
-  }
+  //   - `magicLinkPerEmail` — 3 per address per hour. This is the limit that
+  //     stops one person being mail-bombed, and it is the one that matters.
+  //   - `magicLinkPerIp` — 60 per IP per hour. Cost control on sends.
+  //   - The endpoint answers `sent: true` whether or not the address has an
+  //     account, so there is nothing to enumerate.
+  //
+  // Removing the widget does not widen any of that. `TURNSTILE_SECRET_KEY` and
+  // `TURNSTILE_SITE_KEY` are now unread by this route and can be deleted from
+  // the environment whenever convenient.
 
   const db = getDb(env);
   const url = new URL(request.url);
-  const mailer = createEmailSender(env);
+  const mailer = createEmailSender(env, { origin: url.origin });
   const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {
     // Same rule as the API route: outside production the link is shown on the
     // page, because the console mailer only prints it to the server log.
@@ -213,15 +218,13 @@ function ResendButton({ email }: { email: string }) {
 }
 
 export default function Login() {
-  const { accountDeleted, linkError, referralCode, firebase, turnstileSiteKey } =
-    useLoaderData<typeof loader>();
+  const { accountDeleted, linkError, referralCode, firebase } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const sending = navigation.state === "submitting";
   const [email, setEmail] = useState("");
   const [retry, setRetry] = useState(false);
   const [googleState, setGoogleState] = useState<"idle" | "working">("idle");
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
   /**
    * Set once Firebase has accepted the send. Firebase delivers the mail, so the
@@ -243,8 +246,8 @@ export default function Login() {
    *
    * The fallback exists rather than being dead code: if Firebase is not
    * configured (no web config at all), or it refuses, the form submits to the
-   * server action, which sends through Resend/Brevo behind Turnstile and the
-   * rate limits. A person who hits a Firebase outage can still sign in.
+   * server action, which sends through Resend/Brevo behind the rate limits.
+   * A person who hits a Firebase outage can still sign in.
    */
   async function handleEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (!firebase || sendFallback) return; // let the native form post happen
@@ -541,23 +544,11 @@ export default function Login() {
                     </p>
                   </div>
 
-                  {/*
-                    The token rides along as `cf-turnstile-response`, which is the
-                    field name Turnstile's own form convention uses and the name
-                    the action reads. Rendered only when a site key exists, so a
-                    local checkout with no Turnstile configured looks as it did.
-                  */}
-                  <Turnstile siteKey={turnstileSiteKey} theme="light" onToken={setTurnstileToken} />
-
                   {/* Green, not WhatsApp green: this button sends an email. The
                     reserved hue may only ever mean "this opens a chat". */}
                   <button
                     type="submit"
-                    disabled={
-                      sending ||
-                      firebaseWorking ||
-                      (turnstileSiteKey !== null && turnstileToken === null && sendFallback)
-                    }
+                    disabled={sending || firebaseWorking}
                     className={cx(
                       "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
                       sending

@@ -85,9 +85,13 @@ describe("auditConfig", () => {
     expect(smtp?.problem).not.toContain("GMAIL_SMTP_USER");
   });
 
-  it("treats Turnstile as one unit: a public site key alone is no protection", () => {
-    const issues = auditConfig({ TURNSTILE_SITE_KEY: "site" }, true);
-    expect(issues.find((i) => i.key === "TURNSTILE_*")?.severity).toBe("warning");
+  it("does not ask for Turnstile, because sign-in no longer uses it", () => {
+    // Sign-in is email-only now; the CAPTCHA was removed from both the form and
+    // the API (see app/routes/login.tsx and the mobile twin). A config audit
+    // that still demanded the keys would send someone to create a Cloudflare
+    // widget that nothing reads.
+    const issues = auditConfig({}, true);
+    expect(issues.find((i) => i.key === "TURNSTILE_*")).toBeUndefined();
   });
 });
 

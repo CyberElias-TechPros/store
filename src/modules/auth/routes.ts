@@ -12,7 +12,6 @@ import {
   serializeSessionCookie,
 } from "./session";
 import { sessionTokenFromRequest } from "./guards";
-import { verifyTurnstile } from "./turnstile";
 import { FirebaseTokenError, verifyFirebaseIdToken, type FirebaseIdentity } from "./firebase";
 import { signInWithFirebaseIdentity } from "./firebase-signin";
 import { firebaseExchangeSchema } from "./schema";
@@ -61,17 +60,15 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
       }
     }
 
-    const turnstileOk = await verifyTurnstile(
-      c.env.TURNSTILE_SECRET_KEY,
-      parsed.data.turnstileToken,
-    );
-    if (!turnstileOk) {
-      throw new ApiError(400, "TURNSTILE_FAILED", "Captcha verification failed. Please retry.");
-    }
+    // No CAPTCHA here either — see the note in `app/routes/login.tsx`. The
+    // Android app calls this twin with `{ email }` and nothing else (its
+    // `MagicLinkRequest` has one field), so a configured secret made every
+    // mobile sign-in answer TURNSTILE_FAILED. The rate limits above are the
+    // defence, and they are the same ones the app has always relied on.
 
     const db = getDb(c.env);
     const url = new URL(c.req.url);
-    const mailer = createEmailSender(c.env);
+    const mailer = createEmailSender(c.env, { origin: new URL(c.req.url).origin });
     const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {
       // Dev links are only exposed outside production builds.
       exposeDevLink: import.meta.env.MODE !== "production",

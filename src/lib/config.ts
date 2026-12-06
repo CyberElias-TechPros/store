@@ -97,18 +97,6 @@ export function auditConfig(env: ConfigEnv, isProduction: boolean): ConfigIssue[
     });
   }
 
-  const turnstileMissing = (["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"] as const).filter(
-    (name) => !env[name],
-  );
-  if (turnstileMissing.length > 0) {
-    issues.push({
-      key: "TURNSTILE_*",
-      severity: severity("warning"),
-      problem: `${turnstileMissing.join(", ")} not set — public forms accept automated submissions.`,
-      fix: "wrangler secret put TURNSTILE_SECRET_KEY   # and TURNSTILE_SITE_KEY",
-    });
-  }
-
   // The policy pages print a contact address. If it is still the placeholder the
   // published privacy policy directs people to an inbox that does not exist — a
   // defect in the page rather than in the code, so warn rather than fail.
