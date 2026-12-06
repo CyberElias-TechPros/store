@@ -276,3 +276,38 @@ describe("sale price in structured data", () => {
     expect(offer.priceSpecification).toBeUndefined();
   });
 });
+
+describe("a buyer's message that already knows what they want", () => {
+  const base = {
+    productName: "Ankara tote",
+    priceLabel: "₦40,000",
+    productUrl: "https://bizz.name.ng/product/ankara-tote",
+    brand: "Bizz",
+    kind: "goods" as const,
+  };
+
+  it("leaves the ordinary message exactly as it was", async () => {
+    const { buildWhatsAppMessage } = await import("~/modules/enquiries/message");
+    const message = buildWhatsAppMessage(base);
+    // No stray blank lines from the optional fields: the template's shape is
+    // what the unit tests and the vendor's eyes are both used to.
+    expect(message).not.toContain("Qty:");
+    expect(message).not.toContain("Deliver to:");
+    // Two blank lines: one under the greeting, one before the closing question.
+    expect(message.split("\n").filter((line) => line === "")).toHaveLength(2);
+  });
+
+  it("states quantity and destination when the buyer gave them", async () => {
+    const { buildWhatsAppMessage } = await import("~/modules/enquiries/message");
+    const message = buildWhatsAppMessage({ ...base, quantity: 12, deliverTo: "Enugu" });
+    expect(message).toContain("Qty: 12");
+    expect(message).toContain("Deliver to: Enugu");
+    // Both sit above the link, so the vendor reads the specifics first.
+    expect(message.indexOf("Qty: 12")).toBeLessThan(message.indexOf(base.productUrl));
+  });
+
+  it("does not say 'Qty: 1' — that is the shop's voice, not the buyer's", async () => {
+    const { buildWhatsAppMessage } = await import("~/modules/enquiries/message");
+    expect(buildWhatsAppMessage({ ...base, quantity: 1 })).not.toContain("Qty:");
+  });
+});

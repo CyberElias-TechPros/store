@@ -48,6 +48,7 @@ import { listStorefrontVariants } from "~/modules/products/service";
 import { cx } from "~/ui/cx";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
+import { EnquiryDetails } from "~/ui/components/EnquiryDetails";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
@@ -360,8 +361,18 @@ export default function ProductPage() {
   // rides on it as a query parameter the redirect validates against real rows.
   // Rebuilt here rather than in the loader because the shopper can change their
   // mind after the page has rendered.
-  const waHrefForSelection = variantHandle
-    ? `${waHref}${waHref.includes("?") ? "&" : "?"}variant=${encodeURIComponent(variantHandle)}`
+  // Quantity and destination ride on the same tracked link, for the same
+  // reason `variant` does: the redirect owns the message template, and the
+  // values are re-validated there rather than trusted from here.
+  const [quantity, setQuantity] = useState<number | null>(null);
+  const [deliverTo, setDeliverTo] = useState<string | null>(null);
+  const extra = [
+    variantHandle ? `variant=${encodeURIComponent(variantHandle)}` : null,
+    quantity ? `qty=${quantity}` : null,
+    deliverTo ? `to=${encodeURIComponent(deliverTo)}` : null,
+  ].filter((part): part is string => part !== null);
+  const waHrefForSelection = extra.length
+    ? `${waHref}${waHref.includes("?") ? "&" : "?"}${extra.join("&")}`
     : waHref;
 
   return (
@@ -601,6 +612,17 @@ export default function ProductPage() {
                 bubble shape and the reserved wa hue are the styling half of the
                 same promise. */}
             <div className="mt-4">
+              {/* Optional, collapsed, and additive: the button works untouched
+                  for the ordinary one-item enquiry. Only a buyer who wants a
+                  dozen, or delivery somewhere else, opens it — and what they
+                  type goes into their own message, not into a cart. */}
+              <EnquiryDetails
+                currency={product.currency}
+                onChange={(details) => {
+                  setQuantity(details.quantity);
+                  setDeliverTo(details.deliverTo);
+                }}
+              />
               <WhatsAppButton href={waHrefForSelection} fullWidth>
                 {/* Sold, taken, filled or fully booked: the honest button is a
                     question, not an order — and the tracked link's message

@@ -39,6 +39,17 @@ export type ClickContext = {
    * size.
    */
   variantHandle?: string | null;
+  /**
+   * "How many?" and "where to?", as the buyer typed them before tapping.
+   *
+   * Parsed and clamped here rather than trusted: these arrive on a URL, so a
+   * hand-edited `?qty=999999999` must become a sane number or nothing at all,
+   * and a 4 KB `?to=` must not become a WhatsApp message. They are not stored —
+   * they go into the text the buyer is about to send, on the buyer's own
+   * screen, which they can still edit.
+   */
+  quantity?: string | null;
+  deliverTo?: string | null;
 };
 
 /**
@@ -100,6 +111,13 @@ export async function resolveWhatsAppRedirect(
 
   const productUrl = `${ctx.origin}/product/${product.productSlug}`;
   const kind = toListingKind(product.listingType);
+  // Digits only, clamped to a plausible order. `Number.parseInt("12abc")` is
+  // 12, which is fine — the URL is the buyer's own input and the message shows
+  // them exactly what it became.
+  const parsedQuantity = Number.parseInt((ctx.quantity ?? "").replace(/[^\d]/g, ""), 10);
+  const quantity =
+    Number.isFinite(parsedQuantity) && parsedQuantity > 1 ? Math.min(parsedQuantity, 999) : null;
+  const deliverTo = (ctx.deliverTo ?? "").trim().slice(0, 80) || null;
   // An unavailable listing is still a lead, but the honest opener is a question
   // about a restock, a similar car or the next opening — not an order for the
   // thing the page just said is gone.
@@ -116,6 +134,8 @@ export async function resolveWhatsAppRedirect(
         productUrl,
         variantLabel: variant ? variant.options.map((option) => option.value).join(", ") : null,
         kind,
+        quantity,
+        deliverTo,
       })
     : buildRestockMessage({ productName: product.productName, productUrl, kind });
   const url = buildWaMeUrl(product.whatsappE164, message);

@@ -35,6 +35,10 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
         // so the message the vendor receives names the combination. Validated
         // against the product's real rows inside the service.
         variantHandle: new URL(request.url).searchParams.get("variant"),
+        // Quantity and destination, when the buyer filled them in before
+        // tapping. Clamped inside the service — this is a URL, not a payload.
+        quantity: new URL(request.url).searchParams.get("qty"),
+        deliverTo: new URL(request.url).searchParams.get("to"),
       },
       // The env reaches the service so a counted enquiry can push the store
       // owner. The push is fire-and-forget; it never delays this redirect.
