@@ -16,6 +16,7 @@ import ng.name.bizz.app.data.api.Category
 import ng.name.bizz.app.data.api.ProductInput
 import ng.name.bizz.app.data.api.ProductPatch
 import ng.name.bizz.app.data.api.StoreInput
+import ng.name.bizz.app.data.api.StorePatch
 import ng.name.bizz.app.media.ProductImagePipeline
 import ng.name.bizz.app.util.Money
 import ng.name.bizz.app.util.Slug
