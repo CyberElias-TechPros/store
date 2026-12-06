@@ -1,5 +1,6 @@
 import { expect, request as playwrightRequest } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
+import { MIN_DESCRIPTION_LENGTH } from "../../src/modules/products/completeness";
 
 /**
  * Shared fixture: sign a vendor in through the real dev API and give them a
@@ -104,7 +105,21 @@ export async function seedStorefront(opts: {
           categoryId,
           stockStatus: input.stockStatus ?? "in_stock",
           status: input.status ?? "published",
-          ...(input.description ? { description: input.description } : {}),
+          /*
+           * A published listing needs a description of at least
+           * MIN_DESCRIPTION_LENGTH characters (the publish gate from PR #34).
+           * A test that passes its own wording keeps it, but only if it is
+           * actually long enough — "Handwoven cotton, fits a laptop" is 31
+           * characters and was rejected, which is a property of the *fixture*
+           * rather than of the thing under test. Short wording is topped up
+           * instead of replaced so the assertion still reads naturally.
+           */
+          description: (() => {
+            const filler = `${name} — a seeded fixture listing.`;
+            const given = (input.description ?? "").trim();
+            if (!given) return filler;
+            return given.length >= MIN_DESCRIPTION_LENGTH ? given : `${given} ${filler}`;
+          })(),
         },
       })
       .then((r) => r.json() as Promise<Envelope<{ product: { id: string; slug: string } }>>);

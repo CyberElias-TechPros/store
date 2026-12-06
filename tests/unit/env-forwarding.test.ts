@@ -39,3 +39,26 @@ describe("server/env.ts forwards the mobile config vars", () => {
     expect(unique.sort()).toEqual([...CONFIG_VARS].sort());
   });
 });
+
+/**
+ * The monetization routes take money. `PAYSTACK_SECRET_KEY` must be forwarded by
+ * the shim, or a payment initialises at Paystack and the webhook answers 503
+ * "Not configured" — the customer is charged and nothing is credited. That is
+ * the worst failure this app can have, so it is pinned separately from the
+ * config vars above.
+ */
+describe("server/env.ts forwards the payment key", () => {
+  it("names PAYSTACK_SECRET_KEY in the allowlist", () => {
+    const shim = readFileSync("server/env.ts", "utf8");
+    expect(shim).toContain('PAYSTACK_SECRET_KEY: secret("PAYSTACK_SECRET_KEY")');
+  });
+
+  it("reads the key through the typed env, not an index-signature cast", () => {
+    // `c.env as unknown as Record<…>` defeats the `Env` typing and hides a
+    // missing field from the compiler. The routes should reach the key the way
+    // every other module does.
+    const route = readFileSync("src/modules/monetization/routes.ts", "utf8");
+    expect(route).not.toContain("as unknown as Record<string, string | undefined>");
+    expect(route).toContain("PAYSTACK_SECRET_KEY");
+  });
+});

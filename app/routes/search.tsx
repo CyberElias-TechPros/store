@@ -109,6 +109,168 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   ];
 };
 
+/**
+ * The filter form, rendered twice: once inside the mobile `<details>` and once
+ * in the desktop rail. Two copies of the markup would drift, so it is one
+ * component — and there are no `id` attributes inside it, so having both in the
+ * DOM at once cannot produce duplicate ids for a label to point at.
+ */
+function FilterForm() {
+  const { filters, categories, cities } = useLoaderData<LoaderData>();
+  // "Has any filter" is the only thing this form needs to know about the chip
+  // list, and deriving it here avoids dragging the page's href builders in.
+  const hasAnyFilter = Boolean(
+    filters.q ||
+    filters.category ||
+    filters.group ||
+    filters.city ||
+    filters.inStockOnly ||
+    filters.minPriceMinor !== null ||
+    filters.maxPriceMinor !== null,
+  );
+
+  return (
+    <Form
+      method="get"
+      action="/search"
+      className="grid grid-cols-1 gap-4 rounded-card border border-line bg-card p-4 shadow-card sm:grid-cols-2 sm:p-5 lg:grid-cols-1"
+    >
+      <h2 className="flex items-center gap-2 font-display text-base font-extrabold sm:col-span-2 lg:col-span-1">
+        <SlidersIcon className="size-4 text-green" />
+        Filters
+      </h2>
+
+      <div className="relative sm:col-span-2 lg:col-span-1">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
+        <input
+          type="search"
+          name="q"
+          defaultValue={filters.q}
+          placeholder="Search handbags, phones, cars, flats, plumbers, jobs…"
+          aria-label="Search products"
+          className={cx(field, "w-full pl-10")}
+        />
+      </div>
+
+      {filters.group ? <input type="hidden" name="group" value={filters.group} /> : null}
+      <div className="relative">
+        <select
+          name="category"
+          defaultValue={filters.category ?? ""}
+          aria-label="Category"
+          className={cx(selectField, "w-full")}
+        >
+          <option value="">
+            {filters.group ? `All of ${groupBySlug(filters.group).name}` : "All categories"}
+          </option>
+          {/* Grouped the way the market is: Shop, Vehicles, Property,
+                Services, Digital, Jobs — a plain <optgroup>, so the
+                picker works before JavaScript and in every browser. */}
+          {groupCategories(
+            filters.group ? categories.filter((c) => c.groupSlug === filters.group) : categories,
+          ).map(({ group, categories: members }) => (
+            <optgroup key={group.slug} label={group.name}>
+              {members.map((category) => (
+                <option key={category.id} value={category.slug}>
+                  {category.name} ({category.productCount})
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+      </div>
+
+      <div className="relative">
+        <select
+          name="city"
+          defaultValue={filters.city ?? ""}
+          aria-label="City"
+          className={cx(selectField, "w-full")}
+        >
+          <option value="">All cities</option>
+          {cities.map((city) => (
+            <option key={city.slug} value={city.city}>
+              {city.city} ({city.productCount})
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+      </div>
+
+      <div className="relative">
+        <select
+          name="sort"
+          defaultValue={filters.sort}
+          aria-label="Sort by"
+          className={cx(selectField, "w-full")}
+        >
+          {(Object.keys(SORT_LABELS) as SortKey[]).map((sort) => (
+            <option key={sort} value={sort}>
+              {SORT_LABELS[sort]}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+      </div>
+
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
+        <input
+          type="checkbox"
+          name="in_stock"
+          value="1"
+          defaultChecked={filters.inStockOnly}
+          className="size-4 accent-green-deep"
+        />
+        Available only
+      </label>
+
+      <div className="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
+        <span aria-hidden="true">₦</span>
+        <input
+          type="number"
+          name="min"
+          min={0}
+          step={100}
+          inputMode="numeric"
+          placeholder="Min"
+          aria-label="Minimum price"
+          defaultValue={filters.minPriceMinor != null ? filters.minPriceMinor / 100 : ""}
+          className={cx(field, "w-full px-3")}
+        />
+        <span aria-hidden="true">–</span>
+        <input
+          type="number"
+          name="max"
+          min={0}
+          step={100}
+          inputMode="numeric"
+          placeholder="Max"
+          aria-label="Maximum price"
+          defaultValue={filters.maxPriceMinor != null ? filters.maxPriceMinor / 100 : ""}
+          className={cx(field, "w-full px-3")}
+        />
+      </div>
+
+      <button
+        type="submit"
+        className="press min-h-11 w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2 sm:col-span-2 lg:col-span-1"
+      >
+        Search
+      </button>
+
+      {hasAnyFilter ? (
+        <RouterLink
+          to="/search"
+          className="block text-center text-xs font-semibold text-green underline-offset-4 hover:underline sm:col-span-2 lg:col-span-1"
+        >
+          Clear all filters
+        </RouterLink>
+      ) : null}
+    </Form>
+  );
+}
+
 export default function SearchPage() {
   const { filters, results, categories, cities } = useLoaderData<LoaderData>();
 
@@ -200,154 +362,54 @@ export default function SearchPage() {
               A plain GET form: filtering works with JavaScript disabled, and the
               URL stays shareable — which is the entire point of a marketplace
               people discover through WhatsApp links. */}
-          <aside>
-            {/* One column on phones and in the desktop rail; two on a tablet,
-                where a single stack of six controls pushes the shelf a whole
-                screen down. */}
-            <Form
-              method="get"
-              action="/search"
-              className="grid grid-cols-1 gap-4 rounded-card border border-line bg-card p-4 shadow-card sm:grid-cols-2 sm:p-5 lg:grid-cols-1"
-            >
-              <h2 className="flex items-center gap-2 font-display text-base font-extrabold sm:col-span-2 lg:col-span-1">
-                <SlidersIcon className="size-4 text-green" />
-                Filters
-              </h2>
+          {/*
+            Phones see the goods first, not the form.
 
-              <div className="relative sm:col-span-2 lg:col-span-1">
-                <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
-                <input
-                  type="search"
-                  name="q"
-                  defaultValue={filters.q}
-                  placeholder="Search handbags, phones, cars, flats, plumbers, jobs…"
-                  aria-label="Search products"
-                  className={cx(field, "w-full pl-10")}
-                />
+            This used to be an always-open card stacked above the results, so a
+            shopper arriving from a WhatsApp link scrolled past six controls
+            before reaching a single item — on a page whose whole job is showing
+            items. Below `lg` the rail is now a collapsed `<details>`; on a
+            desktop it is unchanged.
+
+            `<details>` rather than a scripted sheet on purpose: it opens with
+            JavaScript disabled, the form inside it still submits, and it needs
+            no focus trap to be correct. The results column carries `order-first`
+            so the *visual* order flips while tab and heading order stay as
+            written.
+          */}
+          <aside className="order-last lg:order-none">
+            {/*
+              ONE form, not two.
+
+              An earlier version of this change rendered `FilterForm` twice —
+              once inside the mobile `<details>`, once in the desktop rail — with
+              a `hidden` wrapper on each. That duplicates every control in the
+              accessibility tree: two search boxes with the same accessible name,
+              two category selects, and a browser test that quite correctly
+              refused to guess which "Search products" it was meant to fill. It
+              also put the hidden copy in the tab order on some browsers.
+
+              So: one `<details>` that is *forced open* from `lg` up. `display:
+              contents` on the wrapper keeps `<summary>` from adding a box to the
+              desktop layout, and the summary itself is `lg:hidden`. `open={true}`
+              is the server-rendered value; `onToggle` is deliberately absent, so
+              a person's choice on mobile is never overridden — on a desktop the
+              summary is invisible and unreachable anyway.
+            */}
+            <details open className="group contents lg:block">
+              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-card border border-line bg-card px-4 py-3.5 text-sm font-bold shadow-card [&::-webkit-details-marker]:hidden lg:hidden">
+                <SlidersIcon className="size-4 shrink-0 text-green" />
+                Filters &amp; sort
+                <ChevronDownIcon className="ml-auto size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 lg:mt-0">
+                <FilterForm />
               </div>
-
-              {filters.group ? <input type="hidden" name="group" value={filters.group} /> : null}
-              <div className="relative">
-                <select
-                  name="category"
-                  defaultValue={filters.category ?? ""}
-                  aria-label="Category"
-                  className={cx(selectField, "w-full")}
-                >
-                  <option value="">
-                    {filters.group ? `All of ${groupBySlug(filters.group).name}` : "All categories"}
-                  </option>
-                  {/* Grouped the way the market is: Shop, Vehicles, Property,
-                      Services, Digital, Jobs — a plain <optgroup>, so the
-                      picker works before JavaScript and in every browser. */}
-                  {groupCategories(
-                    filters.group
-                      ? categories.filter((c) => c.groupSlug === filters.group)
-                      : categories,
-                  ).map(({ group, categories: members }) => (
-                    <optgroup key={group.slug} label={group.name}>
-                      {members.map((category) => (
-                        <option key={category.id} value={category.slug}>
-                          {category.name} ({category.productCount})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
-              </div>
-
-              <div className="relative">
-                <select
-                  name="city"
-                  defaultValue={filters.city ?? ""}
-                  aria-label="City"
-                  className={cx(selectField, "w-full")}
-                >
-                  <option value="">All cities</option>
-                  {cities.map((city) => (
-                    <option key={city.slug} value={city.city}>
-                      {city.city} ({city.productCount})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
-              </div>
-
-              <div className="relative">
-                <select
-                  name="sort"
-                  defaultValue={filters.sort}
-                  aria-label="Sort by"
-                  className={cx(selectField, "w-full")}
-                >
-                  {(Object.keys(SORT_LABELS) as SortKey[]).map((sort) => (
-                    <option key={sort} value={sort}>
-                      {SORT_LABELS[sort]}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
-              </div>
-
-              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
-                <input
-                  type="checkbox"
-                  name="in_stock"
-                  value="1"
-                  defaultChecked={filters.inStockOnly}
-                  className="size-4 accent-green-deep"
-                />
-                Available only
-              </label>
-
-              <div className="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
-                <span aria-hidden="true">₦</span>
-                <input
-                  type="number"
-                  name="min"
-                  min={0}
-                  step={100}
-                  inputMode="numeric"
-                  placeholder="Min"
-                  aria-label="Minimum price"
-                  defaultValue={filters.minPriceMinor != null ? filters.minPriceMinor / 100 : ""}
-                  className={cx(field, "w-full px-3")}
-                />
-                <span aria-hidden="true">–</span>
-                <input
-                  type="number"
-                  name="max"
-                  min={0}
-                  step={100}
-                  inputMode="numeric"
-                  placeholder="Max"
-                  aria-label="Maximum price"
-                  defaultValue={filters.maxPriceMinor != null ? filters.maxPriceMinor / 100 : ""}
-                  className={cx(field, "w-full px-3")}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="press min-h-11 w-full rounded-full bg-ink py-2.5 text-sm font-bold text-paper transition-colors hover:bg-ink-2 sm:col-span-2 lg:col-span-1"
-              >
-                Search
-              </button>
-
-              {activeChips.length > 0 ? (
-                <RouterLink
-                  to="/search"
-                  className="block text-center text-xs font-semibold text-green underline-offset-4 hover:underline sm:col-span-2 lg:col-span-1"
-                >
-                  Clear all filters
-                </RouterLink>
-              ) : null}
-            </Form>
+            </details>
           </aside>
 
           {/* ── Results ──────────────────────────────────────── */}
-          <div className="min-w-0">
+          <div className="order-first min-w-0 lg:order-none">
             <h1 className="font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
               {results.hasQuery
                 ? `Results for “${filters.q}”`
@@ -406,6 +468,30 @@ export default function SearchPage() {
                       : "Nothing has been published yet. Check back soon."
                   }
                   icon={<SearchIcon className="size-7" />}
+                  /* Real destinations, from data the loader already fetched —
+                     no extra query, and every one of them is guaranteed to have
+                     stock behind it. The city filter is dropped from the
+                     category links on purpose: a shopper who found nothing in
+                     Kano is better served seeing the category nationally than
+                     the same empty page in another city. */
+                  suggestions={[
+                    ...(filters.q
+                      ? [{ label: "Clear the search word", to: without({ q: null }) }]
+                      : []),
+                    ...categories
+                      .filter((c) => c.productCount > 0)
+                      .slice(0, 4)
+                      .map((c) => ({
+                        label: c.name,
+                        to: `/category/${c.slug}`,
+                        meta: String(c.productCount),
+                      })),
+                    ...cities.slice(0, 3).map((c) => ({
+                      label: c.city,
+                      to: `/city/${c.slug}`,
+                      meta: String(c.productCount),
+                    })),
+                  ].slice(0, 6)}
                   action={
                     activeChips.length > 0 ? (
                       <RouterLink

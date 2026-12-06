@@ -1,7 +1,8 @@
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from "@mui/material";
-import { Link as RouterLink, useRouteLoaderData } from "react-router";
+import { Link as RouterLink, redirect, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
-import type { MetaFunction } from "react-router";
+import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { requireDashboardUser } from "../guards";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { PackageIcon, StoreIcon } from "~/ui/components/icons";
 import { CopyButton } from "~/ui/components/CopyButton";
@@ -12,6 +13,20 @@ export const meta: MetaFunction = () => [
   { title: `Dashboard — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
+
+/**
+ * An administrator is not a merchant, so they do not belong on the vendor home.
+ *
+ * Before this, an admin who owned no shop was shown the vendor empty state —
+ * "Create your store" — which is the wrong offer: they came to moderate, and the
+ * page invited them to open a shop instead. The console is where an admin's day
+ * starts, so `/dashboard` hands them over to it.
+ */
+export async function loader(args: LoaderFunctionArgs) {
+  const { user } = await requireDashboardUser(args);
+  if (user.role === "admin") return redirect("/dashboard/console");
+  return null;
+}
 
 export default function DashboardHome() {
   const { stores, origin, totals, range } = useRouteLoaderData(

@@ -1,6 +1,7 @@
 import { Box, Button, Container, Typography } from "@mui/material";
 import { Link as RouterLink, NavLink, Outlet, redirect, useLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -59,11 +60,25 @@ const NAV = [
   { to: "/dashboard/settings", label: "Settings", end: false },
 ];
 
-/** Admin-only section. Vendors never see these links and get a 404 if they guess the URL. */
+/**
+ * Admin-only section. Vendors never see these links and get a 404 if they guess
+ * the URL.
+ *
+ * Ordered by how often a moderator needs it: the queue first, then the browse
+ * surfaces they reach for when a report does not explain the problem, then the
+ * two diagnostic pages at the bottom.
+ */
 const ADMIN_NAV = [
+  { to: "/dashboard/console", label: "Console", end: true },
   { to: "/dashboard/reports", label: "Reports", end: false },
   { to: "/dashboard/appeals", label: "Appeals", end: false },
+  { to: "/dashboard/review-moderation", label: "Reviews", end: false },
+  { to: "/dashboard/stores", label: "Stores", end: false },
+  { to: "/dashboard/listings", label: "Listings", end: false },
+  { to: "/dashboard/users", label: "Accounts", end: false },
+  { to: "/dashboard/payments", label: "Payments", end: false },
   { to: "/dashboard/audit", label: "Audit log", end: false },
+  { to: "/dashboard/system", label: "System health", end: false },
 ];
 
 /**
@@ -334,6 +349,18 @@ export default function DashboardLayout() {
         }}
       >
         <Outlet />
+
+        {/*
+          The company line, on every dashboard page too. A merchant console is
+          still a page of the same website, and the RC number is what makes the
+          platform's operator verifiable — a vendor handing over their business
+          details has more reason to check it than a shopper does, not less.
+          `mt-auto` pushes it to the bottom of the column so it reads as a
+          footer rather than another card in the page.
+        */}
+        <Box component="footer" sx={{ mt: "auto", pt: 6 }}>
+          <CompanyLine tone="light" />
+        </Box>
       </Container>
     </Box>
   );

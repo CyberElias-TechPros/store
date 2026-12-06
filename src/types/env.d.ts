@@ -9,6 +9,12 @@ interface Env {
   GMAIL_SMTP_PASS?: string;
   GMAIL_SMTP_FROM?: string;
   RESEND_API_KEY?: string;
+  /**
+   * Second email provider. Sign-in is email-only, so one provider is a single
+   * point of failure for the whole product; when set, a failed Resend send is
+   * retried through Brevo. Free tier 300/day vs Resend's 100.
+   */
+  BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
   RESEND_FROM?: string;
   PAYSTACK_SECRET_KEY?: string;
@@ -19,6 +25,30 @@ interface Env {
   R2_PUBLIC_URL?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  /**
+   * Public Firebase *Web* app config (not the Android one in
+   * `google-services.json`). Public by design — the API key ships inside every
+   * web bundle — so these are vars, not secrets. Without all three of api key,
+   * project id and app id, `firebaseWebConfig()` returns null and every
+   * Firebase-backed screen degrades rather than throwing.
+   */
+  /**
+   * FCM push credentials. The service-account key signs the OAuth JWT that is
+   * exchanged for a Firebase messaging bearer; pushes are skipped when it is
+   * absent, so a WhatsApp redirect never depends on them.
+   */
+  FIREBASE_ADMIN_PRIVATE_KEY?: string;
+  FIREBASE_ADMIN_CLIENT_EMAIL?: string;
+  FIREBASE_PROJECT_ID?: string;
+  FIREBASE_WEB_API_KEY?: string;
+  FIREBASE_WEB_PROJECT_ID?: string;
+  FIREBASE_WEB_APP_ID?: string;
+  FIREBASE_WEB_AUTH_DOMAIN?: string;
+  /** Pre-rename aliases, still read. See `app/lib/firebase-client.ts`. */
+  VITE_FIREBASE_API_KEY?: string;
+  VITE_FIREBASE_PROJECT_ID?: string;
+  VITE_FIREBASE_APP_ID?: string;
+  VITE_FIREBASE_AUTH_DOMAIN?: string;
   /** Overrides the public contact address printed on the policy pages. */
   SUPPORT_EMAIL?: string;
   /**

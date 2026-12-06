@@ -50,6 +50,7 @@ async function open(): Promise<CloudflareEnvironment> {
     GMAIL_SMTP_PASS: secret("GMAIL_SMTP_PASS"),
     GMAIL_SMTP_FROM: secret("GMAIL_SMTP_FROM"),
     RESEND_API_KEY: secret("RESEND_API_KEY"),
+    BREVO_API_KEY: secret("BREVO_API_KEY"),
     EMAIL_FROM: secret("EMAIL_FROM"),
     RESEND_FROM: secret("RESEND_FROM"),
     PAYSTACK_SECRET_KEY: secret("PAYSTACK_SECRET_KEY"),
@@ -62,6 +63,35 @@ async function open(): Promise<CloudflareEnvironment> {
     TURNSTILE_SECRET_KEY: secret("TURNSTILE_SECRET_KEY"),
     SUPPORT_EMAIL: secret("SUPPORT_EMAIL"),
     ADMIN_EMAIL: secret("ADMIN_EMAIL"),
+    // FCM push: the service-account credentials that sign the OAuth JWT for
+    // `/api/v1/mobile/*` enquiry pushes. `FIREBASE_PROJECT_ID` is a wrangler
+    // `[vars]` entry and is named below; these two are secrets.
+    //
+    // They were missing from this allowlist, which made push fail *silently* on
+    // Vercel: `fetchOAuthBearer` throws when the key is absent, and the caller
+    // fires the push with `.catch(() => {})` so a missing redirect never breaks
+    // an enquiry. Correct behaviour for a push — but it means an operator who
+    // set these in the Vercel dashboard saw no error and no notification, ever.
+    FIREBASE_ADMIN_PRIVATE_KEY: secret("FIREBASE_ADMIN_PRIVATE_KEY"),
+    FIREBASE_ADMIN_CLIENT_EMAIL: secret("FIREBASE_ADMIN_CLIENT_EMAIL"),
+    FIREBASE_PROJECT_ID: secret("FIREBASE_PROJECT_ID"),
+    // Public Firebase *Web* app config, read by `/login` (Google sign-in) and by
+    // the reset/verify pages. Public by design — the API key ships in the bundle
+    // — but they must be named here, because this object is an allowlist and a
+    // Vercel variable that is not listed is invisible to the app.
+    // Current names. Public client values — set them in the Vercel dashboard as
+    // type "Plain Text" (visibility: config), not "Secret": Vercel refuses
+    // `secret` on a `VITE_`-prefixed name, and these are shipped to the browser
+    // regardless.
+    FIREBASE_WEB_API_KEY: secret("FIREBASE_WEB_API_KEY"),
+    FIREBASE_WEB_PROJECT_ID: secret("FIREBASE_WEB_PROJECT_ID"),
+    FIREBASE_WEB_APP_ID: secret("FIREBASE_WEB_APP_ID"),
+    FIREBASE_WEB_AUTH_DOMAIN: secret("FIREBASE_WEB_AUTH_DOMAIN"),
+    // Pre-rename names, still honoured so an existing deployment keeps working.
+    VITE_FIREBASE_API_KEY: secret("VITE_FIREBASE_API_KEY"),
+    VITE_FIREBASE_PROJECT_ID: secret("VITE_FIREBASE_PROJECT_ID"),
+    VITE_FIREBASE_APP_ID: secret("VITE_FIREBASE_APP_ID"),
+    VITE_FIREBASE_AUTH_DOMAIN: secret("VITE_FIREBASE_AUTH_DOMAIN"),
     // Remote config (`/api/v1/mobile/config`). Without these the Vercel
     // deployment serves the built-in defaults: no announcement, gate off. They
     // are not secrets, but they must be listed here — this object is an

@@ -78,7 +78,12 @@ SID_B=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type:
 NOASSENT=$(curl -s -X POST "$AUTH_BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"businessName\":\"No Assent\",\"slug\":\"no-assent-$TS\",\"whatsappE164\":\"+234801234000\"}")
 check "store creation without clickwrap assent is refused" "VALIDATION_ERROR" "$(printf '%s' "$NOASSENT" | jqv "['error']['code']")"
 
-PID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"name\":\"Sec A Widget $TS\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
+# The description is not decoration: publishing above 40 characters is a hard
+# gate (DESCRIPTION_REQUIRED), so a fixture that omits it gets no product back
+# and every later check that needs a product id silently reads "None". It is
+# spelled out in full rather than generated so a failure points here.
+SEC_DESC="A plain widget used by the security pass to exercise product routes."
+PID_A=$(curl -s -X POST "$AUTH_BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"name\":\"Sec A Widget $TS\",\"description\":\"$SEC_DESC\",\"priceMinor\":1000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\"}" | jqv "['data']['product']['id']")
 SLUG_A=$(curl -s -b "$JAR_A" "$AUTH_BASE/api/v1/products/$PID_A" | jqv "['data']['product']['slug']")
 [[ "$SID_A" != "None" && "$SID_B" != "None" && "$PID_A" != "None" ]] && check "fixtures created" ok ok || check "fixtures created" ok "A=$SID_A B=$SID_B P=$PID_A"
 
@@ -174,6 +179,22 @@ check "vendor cannot POST enforcement → 404"      "404" "$(curl -s -o /dev/nul
 # Promoting yourself by writing role into an API body must not work.
 curl -s -o /dev/null -X PATCH -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"role\":\"admin\"}" "$AUTH_BASE/api/v1/stores/$SID_A"
 check "mass-assigning role does not promote" "vendor" "$(d1v "SELECT role FROM users WHERE email='$EMAIL_A'" "role")"
+# Every console page added in the admin build-out is its own entry point, and a
+# page that forgets the gate is invisible until someone guesses the URL. Check
+# them as a list so a new one that is missed is obvious.
+for admin_page in console stores listings users review-moderation payments system; do
+  check "vendor cannot open /dashboard/$admin_page → 404" "404" "$(status_b "$BASE/dashboard/$admin_page" "$JAR_A")"
+done
+# The console's own mutations must be refused for a vendor too, not just hidden:
+# a form POST is the thing an attacker actually sends.
+check "vendor cannot suspend a store via the console → 404" "404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/stores" --data-urlencode "storeId=$SID_A" --data-urlencode "intent=suspend")"
+check "vendor cannot promote themselves via the console → 404" "404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$BASE/dashboard/users" --data-urlencode "userId=$(d1v "SELECT id FROM users WHERE email='$EMAIL_A'" "id")" --data-urlencode "intent=promote")"
+# And the promotion above must not have happened.
+check "console POST did not promote the vendor" "vendor" "$(d1v "SELECT role FROM users WHERE email='$EMAIL_A'" "role")"
+# The account is still usable: a refused console action must not suspend anyone.
+check "refused console POST left the account active" "active" "$(d1v "SELECT status FROM users WHERE email='$EMAIL_A'" "status")"
 curl -s -o /dev/null -X PATCH -b "$JAR_A" -H 'Content-Type: application/json' -d "{\"viewCount\":999999,\"waClicks\":999999,\"status\":\"published\"}" "$AUTH_BASE/api/v1/products/$PID_A"
 # Not 0: this script views the product page while testing headers and links, so
 # the honest assertion is that a client cannot *set* the counter.

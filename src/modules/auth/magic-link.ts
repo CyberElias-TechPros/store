@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { magicLinks, users } from "~/lib/db/schema";
 import { randomToken, sha256Hex } from "~/lib/crypto";
+import { BRAND_NAME } from "~/lib/brand";
 import { uuidv7 } from "~/lib/domain/ids";
 import type { EmailSender } from "./mailer";
 
@@ -39,14 +40,19 @@ export async function requestMagicLink(
   const link = `${origin}${opts.verifyPath ?? WEB_VERIFY_PATH}?token=${token}`;
   const sent = await mailer.send({
     to: normalized,
-    subject: "Your sign-in link",
+    // The brand in the subject is not decoration. On Android — where most of
+    // these are opened — the subject is one of the two lines in the heads-up
+    // notification, and an unbranded "Your sign-in link" arriving from an
+    // unfamiliar sender is indistinguishable from a phishing attempt. Naming the
+    // site in the subject is what makes it recognisable at a glance.
+    subject: `Your ${BRAND_NAME} sign-in link`,
     text: [
-      "Sign in to your store:",
+      `Sign in to ${BRAND_NAME}:`,
       "",
       link,
       "",
       "This link expires in 30 minutes and can only be used once.",
-      "If you didn't request it, you can ignore this email.",
+      "If you didn't request it, you can ignore this email — nothing has changed.",
     ].join("\n"),
   });
 

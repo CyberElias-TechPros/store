@@ -543,9 +543,11 @@ database behind the D1 shim. Checklist, in order:
 3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`
    must stay `true` — then create a product on the site and reload after a
    minute: it must still be there (that is the whole point of Turso).
-4. **Images.** Still ephemeral on Vercel (`docs/vercel-preview.md` →
-   "Persisting"). Until an object store is wired in, a vendor's photos
-   disappear on cold start. Do not launch on Vercel alone before fixing this.
+4. **Images.** Ephemeral until the four `R2_*` values are set, then persistent
+   — the shim already talks to R2 over S3, so this is configuration, not code
+   (`docs/vercel-preview.md` → "Persisting: uploaded images"). Without them a
+   vendor's photos disappear on cold start, silently. `/healthz` →
+   `checks.mediaPersistent` must be `true` before launch.
 5. **Secrets.** `TOKEN_SIGNING_KEY`, `GMAIL_SMTP_*`, `TURNSTILE_*`,
    `SUPPORT_EMAIL` — same names as the Worker. The first admin is made with
    SQL against Turso: `UPDATE users SET role = 'admin' WHERE email = '…'`.

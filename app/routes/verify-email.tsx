@@ -3,6 +3,7 @@ import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
+import { CompanyLine } from "~/ui/components/CompanyLine";
 import { completeOob, firebaseWebConfig } from "../lib/firebase-client";
 
 /**
@@ -128,6 +129,8 @@ export default function VerifyEmail() {
       <Link className="text-sm font-medium underline" to="/login">
         Back to sign in
       </Link>
+
+      <CompanyLine tone="light" className="mt-4" />
     </main>
   );
 }

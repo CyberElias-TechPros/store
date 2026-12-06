@@ -29,13 +29,27 @@ let loaded: Promise<typeof import("firebase/auth")> | null = null;
 export function firebaseWebConfig(
   env: Record<string, string | undefined>,
 ): FirebaseWebConfig | null {
-  const apiKey = env.VITE_FIREBASE_API_KEY?.trim();
-  const projectId = env.VITE_FIREBASE_PROJECT_ID?.trim();
-  const appId = env.VITE_FIREBASE_APP_ID?.trim();
+  // `FIREBASE_WEB_*` is the current name. `VITE_FIREBASE_*` is still read
+  // because it is what earlier deploys and `.dev.vars` files use, and a rename
+  // that silently signs nobody in is worse than a slightly odd variable name.
+  //
+  // The old prefix was a mistake worth naming: it implied Vite inlined these
+  // into the bundle, which it never did — nothing reads
+  // `import.meta.env.VITE_FIREBASE_*` anywhere. They are read at request time
+  // from `process.env` on Vercel and from the Worker's bindings on Cloudflare.
+  // Vercel flags `VITE_`-prefixed variables as public framework vars that cannot
+  // be marked secret, which is correct, and the honest fix is a name that says
+  // what the value is rather than where it came from.
+  const read = (suffix: string): string | undefined =>
+    (env[`FIREBASE_WEB_${suffix}`] ?? env[`VITE_FIREBASE_${suffix}`])?.trim();
+
+  const apiKey = read("API_KEY");
+  const projectId = read("PROJECT_ID");
+  const appId = read("APP_ID");
   if (!apiKey || !projectId || !appId) return null;
   return {
     apiKey,
-    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || `${projectId}.firebaseapp.com`,
+    authDomain: read("AUTH_DOMAIN") || `${projectId}.firebaseapp.com`,
     projectId,
     appId,
   };
@@ -94,4 +108,167 @@ export async function completeOob(
     return;
   }
   await auth.applyActionCode(auth.getAuth(), oobCode);
+}
+
+/**
+ * Google sign-in for the browser.
+ *
+ * Deliberately returns the *server's* answer rather than the Firebase user: the
+ * only thing the page needs to know is whether a session cookie was set, and
+ * keeping the Firebase object out of component state means nothing downstream
+ * can accidentally treat an unverified Firebase account as a signed-in user.
+ */
+export type GoogleSignInResult = { ok: true } | { ok: false; code: string; message: string };
+
+export async function signInWithGoogle(config: FirebaseWebConfig): Promise<GoogleSignInResult> {
+  const auth = await authWith(config);
+  const { GoogleAuthProvider, getAuth, signInWithPopup } = auth;
+
+  let idToken: string;
+  try {
+    const provider = new GoogleAuthProvider();
+    // Always let the person choose, rather than silently reusing whichever
+    // Google account the browser last used — vendors often run two.
+    provider.setCustomParameters({ prompt: "select_account" });
+    const credential = await signInWithPopup(getAuth(), provider);
+    idToken = await credential.user.getIdToken();
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code ?? "";
+    // A closed popup is not an error worth shouting about: the person changed
+    // their mind. Everything else is.
+    if (code.includes("popup-closed-by-user") || code.includes("cancelled-popup-request")) {
+      return { ok: false, code: "CANCELLED", message: "" };
+    }
+    if (code.includes("popup-blocked")) {
+      return {
+        ok: false,
+        code: "POPUP_BLOCKED",
+        message:
+          "Your browser blocked the sign-in window. Allow pop-ups for this site and try again.",
+      };
+    }
+    if (code.includes("unauthorized-domain")) {
+      return {
+        ok: false,
+        code: "UNAUTHORIZED_DOMAIN",
+        message: "Google sign-in is not configured for this address yet. Use the email link below.",
+      };
+    }
+    return {
+      ok: false,
+      code: "GOOGLE_FAILED",
+      message: "Google sign-in did not complete. You can use the email link instead.",
+    };
+  }
+
+  // The session is created by our own server, never by Firebase alone: this is
+  // the exchange that proves the ID token came from our project and turns it
+  // into the same HttpOnly cookie the magic link issues.
+  try {
+    const response = await fetch("/api/v1/auth/firebase", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ idToken }),
+    });
+    if (response.ok) return { ok: true };
+
+    const payload = (await response.json().catch(() => null)) as {
+      error?: { code?: string; message?: string };
+    } | null;
+    return {
+      ok: false,
+      code: payload?.error?.code ?? "EXCHANGE_FAILED",
+      message:
+        payload?.error?.code === "SUSPENDED"
+          ? "This account cannot sign in right now."
+          : (payload?.error?.message ?? "Could not complete sign-in. Try the email link below."),
+    };
+  } catch {
+    return {
+      ok: false,
+      code: "NETWORK",
+      message: "Could not reach the server. Check your connection and try again.",
+    };
+  }
+}
+
+/** Where Firebase should send the person after they click the emailed link. */
+export const EMAIL_LINK_CONTINUE_PATH = "/sign-in-email-link";
+
+/** Key under which the in-flight address is remembered non-secretly. */
+export const EMAIL_FOR_SIGN_IN_KEY = "emailForSignIn";
+
+export type EmailLinkResult =
+  { ok: true; email: string } | { ok: false; code: string; message: string };
+
+/**
+ * Send the "sign in with email" link through Firebase.
+ *
+ * Why this rather than our own mailer, which already works:
+ *
+ * - **No domain verification.** Firebase sends from `noreply@<project>.firebaseapp.com`,
+ *   a domain it already owns. A custom sender needs the domain verified with
+ *   Resend first, and that is exactly the step that is still outstanding — it is
+ *   why the From name is not "Bizz" yet. This route cannot be blocked by it.
+ * - **No API key, no quota to watch.** It is not a third provider to configure
+ *   or a 100/day budget to spend; `FIREBASE_WEB_*` is already set for Google
+ *   sign-in, so this costs no new secrets.
+ * - **No server round trip.** Firebase delivers the mail, so the form does not
+ *   depend on our Worker reaching Resend during a sign-in attempt.
+ *
+ * The link lands on `/sign-in-email-link`, which already exchanges the resulting
+ * Firebase ID token for a Bizz session. That page is not new code — it was built
+ * for the Android flow and is simply the right destination for this one too.
+ *
+ * Semantics to hold on to: this resolves `ok: true` when Firebase *accepted* the
+ * request to send. It cannot know the mail arrived. If the address belongs to no
+ * account, the link creates one, exactly as our own magic link does.
+ */
+export async function sendEmailSignInLink(
+  config: FirebaseWebConfig,
+  email: string,
+  continueUrl: string,
+): Promise<EmailLinkResult> {
+  const auth = await authWith(config);
+  const { getAuth, sendSignInLinkToEmail } = auth;
+  try {
+    await sendSignInLinkToEmail(getAuth(), email, {
+      url: continueUrl,
+      handleCodeInApp: true,
+      // Kept for the Android flow: same link, and the app claims it before a
+      // browser sees it when the click comes from a device with Bizz installed.
+      android: { packageName: "ng.name.bizz", installApp: true },
+      iOS: { bundleId: "ng.name.bizz" },
+    });
+    // Firebase's own documented mechanism, and the reason it can be trusted:
+    // the address is read back from storage on the other side rather than being
+    // carried in a URL parameter, which would allow session injection.
+    window.localStorage.setItem(EMAIL_FOR_SIGN_IN_KEY, email);
+    return { ok: true, email };
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code ?? "";
+    if (code.includes("invalid-email") || code.includes("missing-email")) {
+      return { ok: false, code: "INVALID_EMAIL", message: "That email address looks wrong." };
+    }
+    if (code.includes("quota-exceeded")) {
+      return {
+        ok: false,
+        code: "QUOTA",
+        message: "We have sent a lot of links today. Try again in a little while.",
+      };
+    }
+    if (code.includes("unauthorized-continue-uri") || code.includes("invalid-continue-uri")) {
+      return {
+        ok: false,
+        code: "CONTINUE_URL",
+        message: "Sign-in is misconfigured for this domain. Please contact support.",
+      };
+    }
+    return {
+      ok: false,
+      code: "SEND_FAILED",
+      message: "Could not send the link. Check your connection and try again.",
+    };
+  }
 }

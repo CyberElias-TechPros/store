@@ -30,6 +30,11 @@ ADMIN_EMAIL=admin@store.test
 # APP_ANNOUNCEMENT_ACTION_LABEL=See points
 # APP_ANNOUNCEMENT_ACTION_ROUTE=points
 
+# Second email provider. Sign-in is email-only, so one provider is a single
+# point of failure for the whole product. When set, a failed Resend send is
+# retried through Brevo (free tier 300/day, vs Resend's 100).
+# BREVO_API_KEY=xkeysib-...
+
 # --- Firebase ---------------------------------------------------------------
 # Project id whose ID tokens we accept. Omit to use the compiled default
 # (bizz-name-ng). Set this only when running against a second project.
@@ -39,10 +44,23 @@ ADMIN_EMAIL=admin@store.test
 # codes in Firebase's emails. These are public client values (the API key is
 # shipped in every web bundle), but they still live in env so a staging deploy
 # can point at a staging project. Without them both pages say "not switched on".
-# VITE_FIREBASE_API_KEY=AIza...
-# VITE_FIREBASE_PROJECT_ID=bizz-name-ng
-# VITE_FIREBASE_APP_ID=1:171614619556:web:...
-# VITE_FIREBASE_AUTH_DOMAIN=bizz-name-ng.firebaseapp.com
+# The From address. Resend ignores the display name until the domain in it is
+# VERIFIED on the account — set this without verifying `bizz.name.ng` and mail
+# either fails or arrives from the provider's sandbox domain, which is the usual
+# reason a correct-looking setting still shows the wrong sender name.
+# EMAIL_FROM=Bizz <signin@bizz.name.ng>
+
+# Names are FIREBASE_WEB_*, not VITE_FIREBASE_*. They were never inlined by
+# Vite — nothing reads `import.meta.env` for them — so they are resolved at
+# request time and the old prefix only implied otherwise. The old names are
+# still read as a fallback, so an existing .dev.vars keeps working.
+# On Vercel set these as type **Plain Text** (visibility: config): Vercel rejects
+# a `secret` on a VITE_-prefixed name, and these are public client values that
+# ship to every browser anyway.
+# FIREBASE_WEB_API_KEY=AIza...
+# FIREBASE_WEB_PROJECT_ID=bizz-name-ng
+# FIREBASE_WEB_APP_ID=1:171614619556:web:...
+# FIREBASE_WEB_AUTH_DOMAIN=bizz-name-ng.firebaseapp.com
 
 # --- FCM push (enquiries) ---------------------------------------------------
 # Secret, NOT a var: the PKCS#8 service-account private key that signs the

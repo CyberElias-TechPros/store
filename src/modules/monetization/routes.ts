@@ -17,6 +17,26 @@ import {
 
 export const monetizationRoutes = new Hono<{ Bindings: CloudflareEnvironment }>();
 
+/**
+ * Read the Paystack key off the request env.
+ *
+ * The three casts this replaces (`c.env as unknown as Record<…>`) were both
+ * unchecked and inconsistent with the rest of the codebase: every other module
+ * reads `c.env.SOMETHING` with the `CloudflareEnvironment` type that
+ * `src/types/env.d.ts` merges into `Env`. Casting to an index signature defeats
+ * that typing and hides a missing field from the compiler.
+ *
+ * It also mattered at runtime. On Vercel, `env` is the allowlist built in
+ * `server/env.ts`; on Cloudflare it is the Worker bindings. Both carry the key
+ * when it is configured, but the cast made it impossible to tell from the code
+ * whether the key was reachable at all — and a payment that initialises and then
+ * never settles is the worst possible failure for this feature.
+ */
+function paystackKey(env: CloudflareEnvironment): string | null {
+  const key = env.PAYSTACK_SECRET_KEY?.trim();
+  return key ? key : null;
+}
+
 async function getAuthUser(c: {
   req: { header: (n: string) => string | undefined };
   env: CloudflareEnvironment;
@@ -141,8 +161,7 @@ monetizationRoutes.post("/paystack/initialize", async (c) => {
       { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
       401,
     );
-  const env = c.env as unknown as Record<string, string | undefined>;
-  const secretKey = env.PAYSTACK_SECRET_KEY;
+  const secretKey = paystackKey(c.env);
   if (!secretKey) {
     return c.json(
       { success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } },
@@ -193,8 +212,7 @@ monetizationRoutes.get("/paystack/verify", async (c) => {
       400,
     );
   }
-  const env = c.env as unknown as Record<string, string | undefined>;
-  const secretKey = env.PAYSTACK_SECRET_KEY;
+  const secretKey = paystackKey(c.env);
   if (!secretKey) {
     return c.json(
       { success: false, error: { code: "NOT_CONFIGURED", message: "Paystack is not configured" } },
@@ -224,8 +242,7 @@ monetizationRoutes.get("/paystack/verify", async (c) => {
 });
 
 monetizationRoutes.post("/paystack/webhook", async (c) => {
-  const env = c.env as unknown as Record<string, string | undefined>;
-  const secretKey = env.PAYSTACK_SECRET_KEY;
+  const secretKey = paystackKey(c.env);
   if (!secretKey) return c.text("Not configured", 503);
 
   const rawBody = await c.req.text();

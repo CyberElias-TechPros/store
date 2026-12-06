@@ -34,6 +34,8 @@ export async function loader({ context }: LoaderFunctionArgs) {
   const database = await probeDatabase(db);
 
   const missing = (key: string) => issues.some((issue) => issue.key === key);
+  const r2Complete = (e: typeof env) =>
+    Boolean(e.R2_ACCOUNT_ID && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_BUCKET_NAME);
   const status = !database ? "down" : hasCriticalIssue(issues) ? "degraded" : "ok";
 
   const body = {
@@ -42,8 +44,16 @@ export async function loader({ context }: LoaderFunctionArgs) {
     checks: {
       database,
       whatsappTracking: !missing("TOKEN_SIGNING_KEY"),
-      emailDelivery: !missing("GMAIL_SMTP_*"),
+      // Which route mail actually leaves by, not whether Gmail happens to be
+      // configured. Sign-in works if any one of these is present.
+      emailDelivery: Boolean(env.RESEND_API_KEY || env.BREVO_API_KEY) || !missing("GMAIL_SMTP_*"),
       botProtection: !missing("TURNSTILE_*"),
+      // Whether an uploaded photo will still be there tomorrow.
+      //
+      // Derived from the environment, not from the audit: the audit stays
+      // silent when *no* R2 value is set (a local checkout legitimately uses
+      // disk), so "no issue" must not be read as "storage is durable".
+      mediaPersistent: r2Complete(env),
     },
   };
 

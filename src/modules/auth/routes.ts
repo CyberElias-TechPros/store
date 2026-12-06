@@ -13,6 +13,10 @@ import {
 } from "./session";
 import { sessionTokenFromRequest } from "./guards";
 import { verifyTurnstile } from "./turnstile";
+import { FirebaseTokenError, verifyFirebaseIdToken, type FirebaseIdentity } from "./firebase";
+import { signInWithFirebaseIdentity } from "./firebase-signin";
+import { firebaseExchangeSchema } from "./schema";
+import { bootstrapAdminEmail } from "~/lib/config";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 
 type Vars = { user: NonNullable<Awaited<ReturnType<typeof getUserForSession>>> };
@@ -78,6 +82,64 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
     }
 
     return c.json(ok({ sent: true, ...(result.devLink ? { devLink: result.devLink } : {}) }));
+  })
+
+  /**
+   * Firebase sign-in **for the browser**.
+   *
+   * The Android app calls the twin of this at `/api/v1/mobile/auth/firebase`
+   * and keeps the returned token in its own storage. A website cannot do that:
+   * a token in `localStorage` is readable by any script that gets injected, so
+   * the browser gets the session in an **HttpOnly** cookie that JavaScript
+   * cannot read at all, and gets no token in the body.
+   *
+   * Everything else — which providers are trusted, how an email maps to an
+   * existing account, when an unverified address is refused — is the same code
+   * the app runs, imported rather than re-implemented, because two copies of
+   * an account-linking rule is how people end up with two accounts.
+   */
+  .post("/firebase", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = firebaseExchangeSchema.safeParse(body);
+    if (!parsed.success) throw badRequest("Invalid sign-in token.");
+
+    // Same bucket as the app: this is a credential-verification endpoint, and
+    // the cost of guessing at it should not depend on which client is asking.
+    const limit = checkIpLimit("mobileAuthPerIp", c.req.raw);
+    if (!limit.ok) {
+      return c.json(fail("RATE_LIMITED", "Too many attempts. Wait a few minutes and retry."), 429, {
+        "Retry-After": String(limit.retryAfter),
+      });
+    }
+
+    let identity: FirebaseIdentity;
+    try {
+      identity = await verifyFirebaseIdToken(parsed.data.idToken, c.env);
+    } catch (error) {
+      if (error instanceof FirebaseTokenError) {
+        // 401 for a token we do not trust, 403 only when the token is genuine
+        // but the account cannot be used yet — so the page can tell "try again"
+        // apart from "go and verify your address".
+        const status = error.code === "NO_EMAIL" || error.code === "UNVERIFIED" ? 403 : 401;
+        throw new ApiError(status, `FIREBASE_${error.code}`, error.message);
+      }
+      console.error("Firebase token verification failed:", error);
+      throw new ApiError(401, "FIREBASE_INVALID", "Invalid sign-in token.");
+    }
+
+    const db = getDb(c.env);
+    const session = await signInWithFirebaseIdentity(db, identity, {
+      userAgent: c.req.header("User-Agent"),
+      bootstrapAdminEmail: bootstrapAdminEmail(c.env),
+    });
+
+    const secure = new URL(c.req.url).protocol === "https:";
+    // The token is deliberately absent from the response body: the only copy
+    // lives in an HttpOnly cookie, which is what makes an XSS here unable to
+    // steal a session.
+    return c.json(ok({ user: session.user, expiresAt: session.expiresAt.toISOString() }), 200, {
+      "Set-Cookie": serializeSessionCookie(session.token, { secure }),
+    });
   })
 
   /** Current session (cookie or bearer — the Android app uses the latter). */

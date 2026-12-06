@@ -62,6 +62,60 @@ const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 let oauthCache: { token: string; expiresAt: number } | null = null;
 
 /**
+ * Turn whatever shape the key arrived in into real PEM.
+ *
+ * Every hosting dashboard has the same two obstacles, and this function exists
+ * because an environment variable cannot hold a multi-line value comfortably:
+ *
+ *   1. `firebase-adminsdk-….json` stores the key with the newlines **escaped**
+ *      as the two characters `\` and `n`, so a straight copy is one long line
+ *      that `importPKCS8` rejects as malformed.
+ *   2. Some dashboards (Vercel included) let you paste real newlines — but then
+ *      the value often arrives with surrounding quotes, or with the whole thing
+ *      base64-encoded.
+ *
+ * So all three forms are accepted: escaped `\n`, real newlines, optional
+ * surrounding quotes, and an optional base64 body. Being liberal here is not
+ * sloppiness — the failure mode of being strict is a push that silently never
+ * sends, which nobody can debug from the outside.
+ */
+export function normalizePem(raw: string): string {
+  let value = (raw ?? "").trim();
+  if (!value) return "";
+
+  // 1. One layer of surrounding quotes. In the service-account JSON the value
+  //    is quoted; pasted from there it arrives with the quotes still on.
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+
+  // 2. Escaped newlines → real ones. Deliberately *after* unquoting: the JSON
+  //    form is `"....\n...."`, and unescaping before stripping the quotes
+  //    leaves a stray quote glued to the armour.
+  value = value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n");
+  if (value.includes("BEGIN")) return value;
+
+  // 3. No armour. Either base64 of a whole PEM (which carries its own
+  //    BEGIN/END) or a bare body that needs re-armouring.
+  if (/^[A-Za-z0-9+/=\s]{64,}$/.test(value)) {
+    const compact = value.replace(/\s+/g, "");
+    const wrap = (body: string) => (body.match(/.{1,64}/g) ?? []).join("\n");
+    try {
+      const decoded = Buffer.from(compact, "base64").toString("utf8");
+      if (decoded.includes("BEGIN")) return decoded.replace(/\\n/g, "\n");
+      return `-----BEGIN PRIVATE KEY-----\n${wrap(decoded.replace(/\s+/g, ""))}\n-----END PRIVATE KEY-----\n`;
+    } catch {
+      return `-----BEGIN PRIVATE KEY-----\n${wrap(compact)}\n-----END PRIVATE KEY-----\n`;
+    }
+  }
+
+  return value;
+}
+
+/**
  * Build the service-account auth JWT and hand it to Google for a bearer.
  *
  * RS256 because a service account is a self-signed key pair Google recognises
@@ -71,7 +125,7 @@ async function fetchOAuthBearer(env: FcmEnv, projectId: string): Promise<string>
   const now = Date.now();
   if (oauthCache && oauthCache.expiresAt > now + 5_000) return oauthCache.token;
 
-  const privatePem = (env.FIREBASE_ADMIN_PRIVATE_KEY ?? "").trim();
+  const privatePem = normalizePem(env.FIREBASE_ADMIN_PRIVATE_KEY ?? "");
   if (!privatePem) {
     throw new Error("FIREBASE_ADMIN_PRIVATE_KEY is not set.");
   }

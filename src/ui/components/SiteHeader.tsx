@@ -7,6 +7,7 @@ import { groupCategories } from "~/modules/listings/kinds";
 import { TrademarkNotice } from "./SafetyNotice";
 import { PLATFORM_NOT_A_PARTY } from "~/modules/content/safety";
 import { SearchIcon, StoreIcon } from "./icons";
+import { CompanyLine } from "./CompanyLine";
 
 /**
  * Shared chrome for every public page — Market OS.
@@ -375,6 +376,11 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
           <p className="text-xs text-paper/60">
             {BRAND_NAME} · merchants publish once · customers enquire on WhatsApp
           </p>
+
+          {/* The company line, shared with every page that has no site chrome
+              of its own (sign-in, verify). One component so the RC number and
+              the ministry's name cannot be spelled two ways in two footers. */}
+          <CompanyLine tone="dark" />
         </div>
       </div>
     </footer>

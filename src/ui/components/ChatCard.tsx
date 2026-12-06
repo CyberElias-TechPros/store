@@ -73,8 +73,18 @@ export function ChatCard({
       >
         <div className="relative aspect-4/3 bg-paper-dim">
           {product.image ? (
+            // `srcset` because one 320w file cannot serve a 2-column grid on a
+            // 3x phone and a 4-column grid on a desktop. The phone needs ~510
+            // device pixels for a ~170 CSS-px card and was upscaling the 320w
+            // thumb — soft images on the screens most people use. `sizes`
+            // describes the slot, not the file.
             <img
               src={variantUrl(product.image, "thumb")}
+              srcSet={[
+                `${variantUrl(product.image, "thumb")} 320w`,
+                `${variantUrl(product.image, "medium")} 800w`,
+              ].join(", ")}
+              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
               alt={product.name}
               loading="lazy"
               decoding="async"
