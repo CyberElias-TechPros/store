@@ -115,7 +115,8 @@ export default function Settings() {
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
-      rulesAcceptedAt: Date;
+      /** Null for stores created before the clickwrap was recorded. */
+      rulesAcceptedAt: Date | null;
     };
     origin: string;
     error: string | null;
@@ -231,14 +232,26 @@ export default function Settings() {
         {/* Clickwrap has a receipt: the date the rules were accepted at store
             creation, so "I never agreed to that" is a question with an
             answer. */}
+        {/*
+          A null date is not a cosmetic gap. Stores created before the clickwrap
+          was recorded — including the seeded demo store — have no row value, and
+          calling `.toLocaleDateString()` on it threw, taking the whole settings
+          page down with a 500 for every vendor whose store predates it.
+        */}
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-          Merchant rules accepted{" "}
-          {store.rulesAcceptedAt.toLocaleDateString("en-NG", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
-          , at store creation.
+          {store.rulesAcceptedAt ? (
+            <>
+              Merchant rules accepted{" "}
+              {store.rulesAcceptedAt.toLocaleDateString("en-NG", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+              , at store creation.
+            </>
+          ) : (
+            <>Merchant rules apply to this store. The acceptance date was not recorded.</>
+          )}
         </Typography>
       </Box>
 
