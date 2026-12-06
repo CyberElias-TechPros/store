@@ -166,10 +166,18 @@ function ProductShelf({
   const items = [...products, ...(appended?.items ?? [])];
   const shownPage = appended?.page ?? page.page;
   const hasMore = shownPage < page.pageCount;
-  const nextHref = `?${new URLSearchParams({
-    ...(location.search ? Object.fromEntries(new URLSearchParams(location.search)) : {}),
-    page: String(shownPage + 1),
-  }).toString()}`;
+  // Every page link is built from the same query, so the shelf keeps whatever
+  // filters put the shopper here. Page 1 drops the parameter rather than
+  // leaving a `?page=1` behind, so the way back to the front of the shelf is
+  // the plain URL.
+  const hrefFor = (target: number) => {
+    const params = new URLSearchParams(location.search);
+    if (target <= 1) params.delete("page");
+    else params.set("page", String(target));
+    const query = params.toString();
+    return query ? `?${query}` : location.pathname;
+  };
+  const nextHref = hrefFor(shownPage + 1);
 
   async function showMore() {
     setLoading(true);
@@ -222,34 +230,101 @@ function ProductShelf({
               {items.length} of {page.total}
             </span>
           </a>
-        ) : items.length > 24 ? (
-          <p className="text-xs font-semibold text-ink-muted">
-            That is all {page.total} listings on the shelf.
-          </p>
         ) : null}
 
-        {failed ? (
-          <p className="max-w-sm text-center text-xs text-ink-2">
-            Could not load the next page here.{" "}
-            <a href={nextHref} className="font-bold text-green underline">
-              Open it directly
-            </a>
-            .
-          </p>
-        ) : null}
-
-        {/* The escape hatch to the real thing: filters, sorting, a proper pager. */}
-        {hasMore || items.length > 24 ? (
-          <RouterLink
-            to={`/search${location.search}`}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-green hover:underline"
-          >
-            Browse everything with filters
-            <ArrowRightIcon className="size-3.5" />
-          </RouterLink>
-        ) : null}
+        <ShelfFooter
+          shown={items.length}
+          shownPage={shownPage}
+          total={page.total}
+          pageCount={page.pageCount}
+          backHref={hrefFor(1)}
+          filtersHref={`/search${location.search}`}
+          failedHref={failed ? nextHref : null}
+        />
       </div>
     </>
+  );
+}
+
+/**
+ * Where the shelf ends: how much of it is behind you, the way back to its
+ * front, and the way out to the real pager.
+ *
+ * Split out of `ProductShelf` because this is the part that used to be
+ * conditional in a way nobody noticed: a page reached from a shared link, a
+ * refresh or a crawler has no append state, so page 2 of a 39-item shelf
+ * rendered fifteen listings and then simply stopped — no way back, no way on,
+ * and no way to reach the other twenty-four. It is plain markup with no hooks,
+ * which means the dead-end case can be asserted directly.
+ */
+export function ShelfFooter({
+  shown,
+  shownPage,
+  total,
+  pageCount,
+  backHref,
+  filtersHref,
+  failedHref,
+  FiltersLink = ShelfFiltersLink,
+}: {
+  shown: number;
+  shownPage: number;
+  total: number;
+  pageCount: number;
+  backHref: string;
+  filtersHref: string;
+  /** Set only when an append failed, so the message never lies. */
+  failedHref: string | null;
+  /** Defaults to the router link; a test swaps in a plain anchor. */
+  FiltersLink?: (props: { to: string }) => React.ReactElement;
+}) {
+  return (
+    <>
+      {/* On page 1 the grid itself is the answer, so this says nothing. Past it,
+          the count and the way back. A separate "that is all" message was here
+          and was unreachable: the shelf holds 24 rows a page, so the only state
+          that could trigger it was a single page of 24 or fewer. */}
+      {shownPage > 1 ? (
+        <p className="text-xs font-semibold text-ink-muted">
+          Showing {shown} of {total} listings · page {shownPage} of {pageCount}
+          {" — "}
+          <a href={backHref} className="font-bold text-green underline">
+            Back to the top of the shelf
+          </a>
+        </p>
+      ) : null}
+
+      {failedHref ? (
+        <p className="max-w-sm text-center text-xs text-ink-2">
+          Could not load the next page here.{" "}
+          <a href={failedHref} className="font-bold text-green underline">
+            Open it directly
+          </a>
+          .
+        </p>
+      ) : null}
+
+      {/* Unconditional: the shelf that most needs a way onward is the last one,
+          which is exactly where the old condition hid it. */}
+      <FiltersLink to={filtersHref} />
+    </>
+  );
+}
+
+/**
+ * Sits behind a name so the footer can be rendered outside a router. The
+ * assertion that matters is that this link is present at all; a `<Link>` needs
+ * router context and would make the dead-end case untestable.
+ */
+function ShelfFiltersLink({ to }: { to: string }) {
+  return (
+    <RouterLink
+      to={to}
+      className="inline-flex items-center gap-1.5 text-xs font-bold text-green hover:underline"
+    >
+      Browse everything with filters
+      <ArrowRightIcon className="size-3.5" />
+    </RouterLink>
   );
 }
 
