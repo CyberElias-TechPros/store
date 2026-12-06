@@ -106,8 +106,37 @@ implemented in `server/shims/d1-libsql.ts`:
 | `TURSO_AUTH_TOKEN` | Turso auth token paired with the URL |
 
 The runbook has the step-by-step (`docs/runbook.md` → "Vercel production").
-Media is still the `/tmp` preview bucket on Vercel: uploads survive only while
-the function instance is warm. Persistent images need an object store the
-function can reach over the network — R2's S3-compatible API is the natural
-one, and `server/shims/r2-fs.ts` is the seam to replace. Until then, the
-Cloudflare deployment is the one that keeps images.
+## Persisting: uploaded images
+
+Without object storage, uploads land in `/tmp`: visible while the function
+instance is warm, gone on the next cold start. Nothing errors, so the failure
+surfaces as a vendor reporting missing photos days later.
+
+**The bucket shim already speaks to R2 over its S3-compatible API** — there is
+nothing to implement. `server/shims/r2-fs.ts` checks for these four values on
+every operation and uses R2 when all of them are present, falling back to disk
+otherwise:
+
+| Variable | Where to find it |
+| --- | --- |
+| `R2_ACCOUNT_ID` | Cloudflare dashboard → R2 → account ID in the URL |
+| `R2_ACCESS_KEY_ID` | R2 → Manage R2 API Tokens → create a token |
+| `R2_SECRET_ACCESS_KEY` | Shown once, when the token is created |
+| `R2_BUCKET_NAME` | The bucket you created, e.g. `bizz-media` |
+
+Create the token with **Object Read & Write** on that one bucket. Add all four
+to Vercel as **Secret**, then redeploy.
+
+**All four or none.** A partial set is treated as "not configured" and silently
+returns to writing `/tmp`, which is worse than having none at all because the
+upload still appears to succeed. `/healthz` reports `checks.mediaPersistent`,
+and the config audit raises a `critical` issue naming the missing variable.
+Confirm with:
+
+```sh
+curl -s https://bizz.name.ng/healthz | jq '.checks.mediaPersistent'   # true
+```
+
+Upload a product photo, wait for a cold start (or redeploy), and reload — the
+photo must still be there. That reload, after a redeploy, is the only test that
+actually proves it.

@@ -31,6 +31,10 @@ export type ConfigEnv = {
   PAYSTACK_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  R2_ACCOUNT_ID?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  R2_BUCKET_NAME?: string;
 };
 
 /** Minimum length for the deep-link signing key (see getSigningKey). */
@@ -98,6 +102,32 @@ export function auditConfig(env: ConfigEnv, isProduction: boolean): ConfigIssue[
       severity: "warning",
       problem: `The policy pages publish ${support}, which cannot receive mail, so data-subject requests and abuse appeals have nowhere to land.`,
       fix: 'wrangler vars put SUPPORT_EMAIL "you@yourdomain"   # or edit src/lib/brand.ts',
+    });
+  }
+
+  // Object storage is what makes an uploaded photo outlive the server that
+  // received it. On the Cloudflare Worker that is the bound R2 bucket; on the
+  // Vercel preview it is these four values, and only these four — the shim
+  // treats a partial set as "not configured" and writes to /tmp instead.
+  //
+  // That fallback is the dangerous part: it looks like success. The upload
+  // returns, the page shows the photo, and it is gone by the next cold start.
+  // So a partial set is reported as a fault in its own right, naming which
+  // variable is missing rather than saying "R2 is misconfigured".
+  const r2 = [
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET_NAME",
+  ] as const;
+  const r2Set = r2.filter((name) => env[name]);
+  if (r2Set.length > 0 && r2Set.length < r2.length) {
+    const absent = r2.filter((name) => !env[name]);
+    issues.push({
+      key: "R2_*",
+      severity: severity("critical"),
+      problem: `${absent.join(", ")} missing while ${r2Set.join(", ")} ${r2Set.length === 1 ? "is" : "are"} set — object storage is treated as unconfigured, so uploads go to local disk and disappear on the next restart.`,
+      fix: "Set all four R2 values, or none of them.",
     });
   }
 
