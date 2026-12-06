@@ -27,6 +27,42 @@ let loaded: Promise<typeof import("firebase/auth")> | null = null;
  * from build-time env vars. Missing ones disable the page rather than throwing
  * a stack trace at a user who just clicked a link in their inbox.
  */
+/**
+ * Where Firebase serves the popup's `/__/auth/handler`.
+ *
+ * The value must be a domain Firebase **serves**, which means its own: either
+ * `<project>.firebaseapp.com` or a custom domain attached in Firebase Hosting.
+ * It is not the domain the app is deployed on — and setting it to that is a
+ * mistake with a very confusing symptom, because the URL looks right:
+ *
+ *     https://bizz.name.ng/__/auth/handler?apiKey=…&providerId=google.com
+ *
+ * That request looks like ours, so it reaches our router, which has no such
+ * route, and the person gets our 404 page inside Google's popup. Nothing in the
+ * console says "wrong authDomain".
+ *
+ * The guard below exists because that is exactly what happened: a stale
+ * `FIREBASE_WEB_AUTH_DOMAIN` from an earlier draft pointed at the site itself.
+ * Falling back to the project's own domain is always correct when the value
+ * names the app's host, so refusing it loses nothing and removes a class of
+ * failure that is otherwise debugged from a screenshot.
+ */
+function authDomainFor(projectId: string, configured: string | undefined): string {
+  const fallback = `${projectId}.firebaseapp.com`;
+  if (!configured) return fallback;
+  const host = configured.trim().toLowerCase();
+  // Firebase Hosting serves the handler; our own deployment never does.
+  const unusable = ["bizz.name.ng", "www.bizz.name.ng", "localhost"];
+  if (unusable.includes(host) || host.endsWith(".vercel.app")) {
+    console.warn(
+      `[firebase] FIREBASE_WEB_AUTH_DOMAIN is "${configured}", which Firebase does not serve. ` +
+        `Using ${fallback}. Fix the variable, or delete it.`,
+    );
+    return fallback;
+  }
+  return host;
+}
+
 export function firebaseWebConfig(
   env: Record<string, string | undefined>,
 ): FirebaseWebConfig | null {
@@ -60,7 +96,7 @@ export function firebaseWebConfig(
   if (!apiKey || !projectId) return null;
   return {
     apiKey,
-    authDomain: read("AUTH_DOMAIN") || `${projectId}.firebaseapp.com`,
+    authDomain: authDomainFor(projectId, read("AUTH_DOMAIN")),
     projectId,
     appId: read("APP_ID"),
   };
