@@ -419,7 +419,12 @@ export default function StorePage() {
           </div>
         ) : (
           <div className="mt-5">
-            <ProductShelf products={products} page={browsePage} waHrefs={chatLinksById} />
+            <ProductShelf
+              products={products}
+              page={browsePage}
+              waHrefs={chatLinksById}
+              routeId="routes/store.$slug"
+            />
           </div>
         )}
 

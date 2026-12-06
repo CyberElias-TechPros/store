@@ -570,6 +570,7 @@ export default function Home() {
             <ProductShelf
               products={products}
               page={browsePage}
+              routeId="routes/_index"
               endNote={() => <FiltersLink to="/search" />}
             />
           )}

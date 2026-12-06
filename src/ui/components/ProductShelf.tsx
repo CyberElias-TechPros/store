@@ -3,6 +3,7 @@ import { Link as RouterLink, useLocation } from "react-router";
 import type { PublicProductSummary } from "~/modules/storefront/service";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ArrowRightIcon } from "~/ui/components/icons";
+import { decodeShelfPage, shelfDataUrl } from "~/ui/shelf-page";
 
 /**
  * The shelf, extracted from the homepage so the store page can use it.
@@ -41,6 +42,7 @@ export function ProductShelf({
   products,
   page,
   waHrefs,
+  routeId,
   endNote,
 }: {
   products: ShelfProduct[];
@@ -52,6 +54,13 @@ export function ProductShelf({
    * has no per-store WhatsApp number and leaves this out.
    */
   waHrefs?: Record<string, string | null>;
+  /**
+   * The route whose loader answers for the next page — `routes/_index` on the
+   * homepage, `routes/store.$slug` on a shop. Passed in rather than guessed
+   * from the pathname, because guessing is how a shelf on a nested route ends
+   * up appending another page's rows.
+   */
+  routeId: string;
   /** Where the shelf ends. The homepage offers its way out to `/search`; a
    *  store page has nowhere wider to point and lets the default stand. */
   endNote?: (state: ShelfFooterState) => React.ReactNode;
@@ -115,18 +124,16 @@ export function ProductShelf({
     setFailed(false);
     try {
       const next = shownPage + 1;
-      const url = new URL(window.location.href);
+      const url = shelfDataUrl(location, routeId);
       url.searchParams.set("page", String(next));
       // The loader is the same function that renders the page, so this returns
       // only the new rows — no bespoke endpoint, no second source of truth.
-      const res = await fetch(url.toString());
+      // Read as its data, not its markup: see `shelf-page.ts` for why.
+      const res = await fetch(url);
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as {
-        products?: ShelfProduct[];
-        chatLinks?: Array<{ id: string; href: string | null }>;
-      };
+      const data = await decodeShelfPage(res, routeId);
       setAppended((prev) => ({
-        items: [...(prev?.items ?? []), ...(data.products ?? [])],
+        items: [...(prev?.items ?? []), ...((data.products ?? []) as ShelfProduct[])],
         // The appended rows are new listings, so their tracked links have to
         // come with them: without this, every card past the first page would
         // fall back to an untracked chat and the vendor's per-listing numbers
