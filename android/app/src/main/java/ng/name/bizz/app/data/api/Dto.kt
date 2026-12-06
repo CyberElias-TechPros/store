@@ -141,6 +141,8 @@ data class StoreDetail(
     val viewCount: Int = 0,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+    /** The delivery badge, already worded; null when the vendor has not said. */
+    val delivery: DeliverySummary? = null,
     val createdAt: String,
     val productCount: Int = 0,
     val webUrl: String,
