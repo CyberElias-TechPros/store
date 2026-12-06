@@ -79,6 +79,15 @@ async function open(): Promise<CloudflareEnvironment> {
     // the reset/verify pages. Public by design — the API key ships in the bundle
     // — but they must be named here, because this object is an allowlist and a
     // Vercel variable that is not listed is invisible to the app.
+    // Current names. Public client values — set them in the Vercel dashboard as
+    // type "Plain Text" (visibility: config), not "Secret": Vercel refuses
+    // `secret` on a `VITE_`-prefixed name, and these are shipped to the browser
+    // regardless.
+    FIREBASE_WEB_API_KEY: secret("FIREBASE_WEB_API_KEY"),
+    FIREBASE_WEB_PROJECT_ID: secret("FIREBASE_WEB_PROJECT_ID"),
+    FIREBASE_WEB_APP_ID: secret("FIREBASE_WEB_APP_ID"),
+    FIREBASE_WEB_AUTH_DOMAIN: secret("FIREBASE_WEB_AUTH_DOMAIN"),
+    // Pre-rename names, still honoured so an existing deployment keeps working.
     VITE_FIREBASE_API_KEY: secret("VITE_FIREBASE_API_KEY"),
     VITE_FIREBASE_PROJECT_ID: secret("VITE_FIREBASE_PROJECT_ID"),
     VITE_FIREBASE_APP_ID: secret("VITE_FIREBASE_APP_ID"),

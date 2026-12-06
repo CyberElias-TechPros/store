@@ -28,6 +28,20 @@ env var can be "set correctly" and still do nothing. When adding a variable:
 Then **redeploy** — Vercel applies environment changes to the next build, not
 the running one.
 
+## Secret or Plain Text?
+
+Vercel asks for a visibility on every variable and rejects two combinations:
+`secret` on a `VITE_`-prefixed name (correct — those are public framework vars),
+and `config` on a value you expect to stay hidden. Use this:
+
+| Type | Variables | Why |
+|---|---|---|
+| **Secret** | `TOKEN_SIGNING_KEY`, `RESEND_API_KEY`, `BREVO_API_KEY`, `TURSO_AUTH_TOKEN`, `TURNSTILE_SECRET_KEY`, `FIREBASE_ADMIN_PRIVATE_KEY`, `PAYSTACK_SECRET_KEY`, `GMAIL_SMTP_PASS`, `R2_SECRET_ACCESS_KEY` | Knowing one lets you sign links, send mail as the brand, or read/write the database |
+| **Plain Text** (`config`) | `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_PROJECT_ID`, `FIREBASE_WEB_APP_ID`, `FIREBASE_WEB_AUTH_DOMAIN`, `TURNSTILE_SITE_KEY`, `EMAIL_FROM`, `SUPPORT_EMAIL`, `TURSO_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL` | Public by design: the Firebase config ships in every browser bundle, the Turnstile site key is in the HTML, and the rest are addresses |
+
+`TURSO_DATABASE_URL` is Plain Text on purpose — it names a database, it does not
+authorise access to one. The auth token is the secret.
+
 ## For the three changes in this branch
 
 ### 1. Google sign-in
@@ -36,13 +50,20 @@ Set these on **Vercel** (public values — the API key ships inside the browser
 bundle, so they are vars, not secrets):
 
 ```
-VITE_FIREBASE_API_KEY=AIza...
-VITE_FIREBASE_PROJECT_ID=bizz-name-ng
-VITE_FIREBASE_APP_ID=1:171614619556:web:...
-VITE_FIREBASE_AUTH_DOMAIN=bizz-name-ng.firebaseapp.com
+FIREBASE_WEB_API_KEY=AIza...
+FIREBASE_WEB_PROJECT_ID=bizz-name-ng
+FIREBASE_WEB_APP_ID=1:171614619556:web:...
+FIREBASE_WEB_AUTH_DOMAIN=bizz-name-ng.firebaseapp.com
 ```
 
-All four are already named in `server/env.ts`. Without them the Google button
+All four are already named in `server/env.ts`. **Set them as type "Plain Text"
+(visibility: `config`), not "Secret".** Vercel rejects `secret` on a
+`VITE_`-prefixed name, and these are public client values that ship to every
+browser regardless — marking them secret would be a promise Vercel cannot keep.
+
+These used to be called `VITE_FIREBASE_*`. That prefix implied Vite inlined them
+into the bundle; it never did — nothing reads `import.meta.env` for them, and
+they are resolved at request time. The old names are still read as a fallback. Without them the Google button
 simply does not render and `/login` falls back to the email link — no error.
 
 **Also**: in the Firebase console → Authentication → Settings → **Authorized

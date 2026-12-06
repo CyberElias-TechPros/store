@@ -40,6 +40,11 @@ interface Env {
   FIREBASE_ADMIN_PRIVATE_KEY?: string;
   FIREBASE_ADMIN_CLIENT_EMAIL?: string;
   FIREBASE_PROJECT_ID?: string;
+  FIREBASE_WEB_API_KEY?: string;
+  FIREBASE_WEB_PROJECT_ID?: string;
+  FIREBASE_WEB_APP_ID?: string;
+  FIREBASE_WEB_AUTH_DOMAIN?: string;
+  /** Pre-rename aliases, still read. See `app/lib/firebase-client.ts`. */
   VITE_FIREBASE_API_KEY?: string;
   VITE_FIREBASE_PROJECT_ID?: string;
   VITE_FIREBASE_APP_ID?: string;

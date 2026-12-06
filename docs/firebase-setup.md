@@ -72,10 +72,10 @@ has ever been registered in the project.
 Project settings → *Your apps* → **Add app** → Web (`</>`). Copy:
 
 ```
-VITE_FIREBASE_API_KEY=AIza...
-VITE_FIREBASE_PROJECT_ID=bizz-name-ng
-VITE_FIREBASE_APP_ID=1:171614619556:web:...
-VITE_FIREBASE_AUTH_DOMAIN=bizz-name-ng.firebaseapp.com
+FIREBASE_WEB_API_KEY=AIza...
+FIREBASE_WEB_PROJECT_ID=bizz-name-ng
+FIREBASE_WEB_APP_ID=1:171614619556:web:...
+FIREBASE_WEB_AUTH_DOMAIN=bizz-name-ng.firebaseapp.com
 ```
 
 Set those in Vercel (project `store` → Settings → Environment Variables,

@@ -29,13 +29,27 @@ let loaded: Promise<typeof import("firebase/auth")> | null = null;
 export function firebaseWebConfig(
   env: Record<string, string | undefined>,
 ): FirebaseWebConfig | null {
-  const apiKey = env.VITE_FIREBASE_API_KEY?.trim();
-  const projectId = env.VITE_FIREBASE_PROJECT_ID?.trim();
-  const appId = env.VITE_FIREBASE_APP_ID?.trim();
+  // `FIREBASE_WEB_*` is the current name. `VITE_FIREBASE_*` is still read
+  // because it is what earlier deploys and `.dev.vars` files use, and a rename
+  // that silently signs nobody in is worse than a slightly odd variable name.
+  //
+  // The old prefix was a mistake worth naming: it implied Vite inlined these
+  // into the bundle, which it never did — nothing reads
+  // `import.meta.env.VITE_FIREBASE_*` anywhere. They are read at request time
+  // from `process.env` on Vercel and from the Worker's bindings on Cloudflare.
+  // Vercel flags `VITE_`-prefixed variables as public framework vars that cannot
+  // be marked secret, which is correct, and the honest fix is a name that says
+  // what the value is rather than where it came from.
+  const read = (suffix: string): string | undefined =>
+    (env[`FIREBASE_WEB_${suffix}`] ?? env[`VITE_FIREBASE_${suffix}`])?.trim();
+
+  const apiKey = read("API_KEY");
+  const projectId = read("PROJECT_ID");
+  const appId = read("APP_ID");
   if (!apiKey || !projectId || !appId) return null;
   return {
     apiKey,
-    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || `${projectId}.firebaseapp.com`,
+    authDomain: read("AUTH_DOMAIN") || `${projectId}.firebaseapp.com`,
     projectId,
     appId,
   };
