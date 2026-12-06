@@ -14,7 +14,8 @@ export type FirebaseWebConfig = {
   apiKey: string;
   authDomain: string;
   projectId: string;
-  appId: string;
+  /** Optional: only feeds Firebase's measurement header, never auth. */
+  appId?: string;
 };
 
 let loaded: Promise<typeof import("firebase/auth")> | null = null;
@@ -45,13 +46,23 @@ export function firebaseWebConfig(
 
   const apiKey = read("API_KEY");
   const projectId = read("PROJECT_ID");
-  const appId = read("APP_ID");
-  if (!apiKey || !projectId || !appId) return null;
+  // `appId` is deliberately NOT required, though the Firebase config snippet
+  // always includes it. In the SDK it is used for exactly one thing — the
+  // `X-Firebase-gmpid` measurement header — and it is guarded:
+  //
+  //     if (this.app.options.appId) headers["X-Firebase-gmpid"] = ...
+  //
+  // Auth identity is `apiKey` + `projectId`; the auth domain is derivable. So
+  // requiring it here made this function stricter than Firebase itself, and the
+  // cost of a missing value was total: `null` disables Google sign-in *and* the
+  // Firebase mail sender, silently, because the page only knows to hide a
+  // button. Missing instrumentation should not switch off authentication.
+  if (!apiKey || !projectId) return null;
   return {
     apiKey,
     authDomain: read("AUTH_DOMAIN") || `${projectId}.firebaseapp.com`,
     projectId,
-    appId,
+    appId: read("APP_ID"),
   };
 }
 
