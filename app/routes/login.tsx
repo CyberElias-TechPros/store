@@ -13,6 +13,8 @@ import { cx } from "~/ui/cx";
 import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, GoogleMark, InfoIcon } from "~/ui/components/icons";
 import { createEmailSender } from "~/modules/auth/mailer";
+import { verifyTurnstile } from "~/modules/auth/turnstile";
+import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
 import { requestMagicLink } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
 import {
@@ -22,6 +24,7 @@ import {
 import { getDb } from "~/lib/db";
 import { cloudflareContext } from "../cloudflare";
 import { CompanyLine } from "~/ui/components/CompanyLine";
+import { Turnstile } from "~/ui/components/Turnstile";
 import {
   firebaseWebConfig,
   signInWithGoogle,
@@ -70,6 +73,9 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       // no Google button at all in that case, instead of a button that fails on
       // click — the email link is the method that always works.
       firebase: firebaseWebConfig(env as unknown as Record<string, string | undefined>),
+      // Null when Turnstile is not configured, in which case the widget renders
+      // nothing and the server's `verifyTurnstile` passes with no token.
+      turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null,
     },
     { headers },
   );
@@ -82,7 +88,44 @@ export async function action({ request, context }: ActionFunctionArgs) {
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
   }
+
   const { env } = context.get(cloudflareContext);
+
+  // ── The same three checks the API route runs ────────────────────────────
+  //
+  // This form used to call `requestMagicLink` with none of them, so the page
+  // every real person signs in through was the *un*-protected path while the
+  // captcha guarded an endpoint the web form never called. Anyone could submit
+  // any address, repeatedly, and burn the daily email allowance doing it.
+  //
+  // Order matters: rate limits first, because they are cheap and they protect
+  // the mail quota; Turnstile last, because each check spends a round trip to
+  // Cloudflare and a rate-limited caller should not get that far.
+  const normalized = parsed.data.email.trim().toLowerCase();
+  for (const decision of [
+    // Per address — the limit that protects one person from being mail-bombed.
+    checkLimit("magicLinkPerEmail", normalized),
+    // Per IP — cost control. Skipped when there is no trustworthy IP, so
+    // IP-less clients do not all share one bucket.
+    checkIpLimit("magicLinkPerIp", request),
+  ]) {
+    if (!decision.ok) {
+      return {
+        error: `Too many sign-in requests. Try again in ${Math.ceil(decision.retryAfter / 60)} minute${
+          Math.ceil(decision.retryAfter / 60) === 1 ? "" : "s"
+        }.`,
+      };
+    }
+  }
+
+  const turnstileOk = await verifyTurnstile(
+    env.TURNSTILE_SECRET_KEY,
+    String(formData.get("cf-turnstile-response") ?? "") || undefined,
+  );
+  if (!turnstileOk) {
+    return { error: "That human check did not pass. Please try again." };
+  }
+
   const db = getDb(env);
   const url = new URL(request.url);
   const mailer = createEmailSender(env);
@@ -144,13 +187,15 @@ function ResendButton({ email }: { email: string }) {
 }
 
 export default function Login() {
-  const { accountDeleted, linkError, referralCode, firebase } = useLoaderData<typeof loader>();
+  const { accountDeleted, linkError, referralCode, firebase, turnstileSiteKey } =
+    useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const sending = navigation.state === "submitting";
   const [email, setEmail] = useState("");
   const [retry, setRetry] = useState(false);
   const [googleState, setGoogleState] = useState<"idle" | "working">("idle");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
 
   async function handleGoogle() {
@@ -396,11 +441,19 @@ export default function Login() {
                     </p>
                   </div>
 
+                  {/*
+                    The token rides along as `cf-turnstile-response`, which is the
+                    field name Turnstile's own form convention uses and the name
+                    the action reads. Rendered only when a site key exists, so a
+                    local checkout with no Turnstile configured looks as it did.
+                  */}
+                  <Turnstile siteKey={turnstileSiteKey} theme="light" onToken={setTurnstileToken} />
+
                   {/* Green, not WhatsApp green: this button sends an email. The
                     reserved hue may only ever mean "this opens a chat". */}
                   <button
                     type="submit"
-                    disabled={sending}
+                    disabled={sending || (turnstileSiteKey !== null && turnstileToken === null)}
                     className={cx(
                       "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
                       sending
@@ -483,10 +536,4 @@ export default function Login() {
       </div>
     </div>
   );
-}
-
-declare global {
-  interface Window {
-    turnstile?: { getResponse: () => string | undefined };
-  }
 }
