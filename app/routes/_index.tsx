@@ -1,4 +1,5 @@
-import { Link as RouterLink, useLoaderData } from "react-router";
+import { useState } from "react";
+import { Link as RouterLink, useLoaderData, useLocation } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -12,7 +13,7 @@ import {
   getMarketplaceStats,
   listCategoriesWithCounts,
   listCities,
-  listPublishedProducts,
+  listPublishedProductsPage,
 } from "~/modules/storefront/service";
 import { CATEGORY_GROUPS, kindCopy } from "~/modules/listings/kinds";
 import { buildSearchHref } from "~/modules/search/query";
@@ -41,28 +42,47 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   // supported URL, it just no longer means something else.
   const filters = parseSearchFilters(url.searchParams);
 
-  const [categoryRows, cityRows, cityPages, browseRows, searchPage, stats] = await Promise.all([
+  // `?page=` is the homepage's own paging parameter. It is deliberately not
+  // `filters.page`: that one belongs to the FTS result set, and a browse shelf
+  // and a search result page are different things that must not share a cursor.
+  const requestedPage = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+
+  const [categoryRows, cityRows, cityPages, browsePage, searchPage, stats] = await Promise.all([
     listCategoriesWithCounts(db),
     listCities(db),
     listCitiesWithProducts(db),
+    // Was `limit: 24` with no way to ask for page 2, so listing 25 onwards was
+    // unreachable from the front door. Now the shelf reports its own total and
+    // the page tells the shopper how deep they are.
     filters.fts
       ? Promise.resolve(null)
-      : listPublishedProducts(db, { city: filters.city, limit: 24 }),
+      : listPublishedProductsPage(db, {
+          city: filters.city,
+          page: requestedPage,
+          pageSize: 24,
+        }),
     filters.fts ? searchProducts(db, filters) : Promise.resolve(null),
     // Totals are the unfiltered truth about the marketplace; the hero shows them
     // even while a shopper is looking at a filtered grid.
     getMarketplaceStats(db),
   ]);
 
-  const products = searchPage ? searchPage.items : (browseRows ?? []);
+  const products = searchPage ? searchPage.items : (browsePage?.items ?? []);
 
   return {
     categories: categoryRows,
     cities: cityRows,
     cityPages,
     products,
-    // What the grid shows is capped at 24; what actually matched can be more.
-    resultTotal: searchPage ? searchPage.total : products.length,
+    // Browse: the counted page's own numbers. Search: the FTS engine's.
+    resultTotal: searchPage ? searchPage.total : (browsePage?.total ?? products.length),
+    browsePage: searchPage
+      ? null
+      : {
+          page: browsePage?.page ?? 1,
+          pageCount: browsePage?.pageCount ?? 1,
+          total: browsePage?.total ?? products.length,
+        },
     // Browse nav reuses rows this loader already fetches: zero extra queries.
     navigation: {
       categories: categoryRows
@@ -82,6 +102,184 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     city,
     origin: url.origin,
   };
+}
+
+type ShelfProduct = LoaderData["products"][number];
+
+/**
+ * The shelf, with a way to see the rest of it.
+ *
+ * Previously the homepage rendered `products` and stopped. The loader fetched
+ * 24 rows and there was no page parameter, so everything from the 25th listing
+ * onward existed on the site but could not be reached from the front door —
+ * a marketplace that looks deceptively small. It also meant `/` and `/search`
+ * disagreed about how much stock there is.
+ *
+ * Paging is a `?page=N` link, so it works with JavaScript still downloading,
+ * for a crawler, and on a connection where the bundle never arrives. When
+ * JavaScript *is* there, the click appends instead: the shelf already on screen
+ * stays, the new rows land under it, and the scroll position does not move.
+ * Paging a browse surface by replacing the page is a search-results idiom —
+ * a shopper scrolling a market expects to keep what they have seen.
+ *
+ * `startIndex` keeps the first-row treatment honest across pages: the first
+ * four cards of page 1 are the ones above the fold, and after that nothing is
+ * above the fold, so nothing after them needs eager loading.
+ */
+function ProductShelf({
+  products,
+  page,
+}: {
+  products: ShelfProduct[];
+  page: LoaderData["browsePage"];
+}) {
+  const location = useLocation();
+  const [appended, setAppended] = useState<{ items: ShelfProduct[]; page: number } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  // A new filter (or a browser Back) must not leave the last query's appended
+  // rows bolted onto this one's shelf. Reset during render rather than in an
+  // effect: an effect runs after the paint, so one frame would show page 1's
+  // header above page 2's grid — and React's lint rule is right that a
+  // setState in an effect cascades a second render for no benefit.
+  const key = location.search;
+  const [appendedFor, setAppendedFor] = useState(key);
+  if (appendedFor !== key) {
+    setAppendedFor(key);
+    setAppended(null);
+    setFailed(false);
+  }
+
+  if (!page) {
+    // Search results: the FTS pager on /search owns that job, and the homepage
+    // only ever shows its first page.
+    return (
+      <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+        {products.map((product, index) => (
+          <ChatCard key={product.id} product={product} index={index} />
+        ))}
+      </div>
+    );
+  }
+
+  const items = [...products, ...(appended?.items ?? [])];
+  const shownPage = appended?.page ?? page.page;
+  const hasMore = shownPage < page.pageCount;
+  const nextHref = `?${new URLSearchParams({
+    ...(location.search ? Object.fromEntries(new URLSearchParams(location.search)) : {}),
+    page: String(shownPage + 1),
+  }).toString()}`;
+
+  async function showMore() {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const next = shownPage + 1;
+      const url = new URL(window.location.href);
+      url.searchParams.set("page", String(next));
+      // The loader is the same function that renders the page, so this returns
+      // only the new rows — no bespoke endpoint, no second source of truth.
+      const res = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as { products?: ShelfProduct[] };
+      setAppended((prev) => ({
+        items: [...(prev?.items ?? []), ...(data.products ?? [])],
+        page: next,
+      }));
+    } catch {
+      // The link still works: say so rather than silently doing nothing.
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+        {items.map((product, index) => (
+          <ChatCard key={product.id} product={product} index={index} />
+        ))}
+        {loading ? <ShelfSkeleton count={4} /> : null}
+      </div>
+
+      <div className="mt-8 flex flex-col items-center gap-3">
+        {hasMore ? (
+          <a
+            href={nextHref}
+            onClick={(event) => {
+              // Modifier-clicks keep their meaning: open the next page in a new
+              // tab, or download it. Only a plain left click appends.
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              if (!loading) void showMore();
+            }}
+            className="press inline-flex items-center gap-2 rounded-full border border-line bg-card px-6 py-3 text-sm font-bold text-ink shadow-card transition-colors hover:border-ink/30"
+          >
+            {loading ? "Loading…" : `Show more listings`}
+            <span className="tabular text-xs font-semibold text-ink-muted">
+              {items.length} of {page.total}
+            </span>
+          </a>
+        ) : items.length > 24 ? (
+          <p className="text-xs font-semibold text-ink-muted">
+            That is all {page.total} listings on the shelf.
+          </p>
+        ) : null}
+
+        {failed ? (
+          <p className="max-w-sm text-center text-xs text-ink-2">
+            Could not load the next page here.{" "}
+            <a href={nextHref} className="font-bold text-green underline">
+              Open it directly
+            </a>
+            .
+          </p>
+        ) : null}
+
+        {/* The escape hatch to the real thing: filters, sorting, a proper pager. */}
+        {hasMore || items.length > 24 ? (
+          <RouterLink
+            to={`/search${location.search}`}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-green hover:underline"
+          >
+            Browse everything with filters
+            <ArrowRightIcon className="size-3.5" />
+          </RouterLink>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Grey cards in the shape of the real ones while more stock loads.
+ *
+ * `ChatCard` fixes its photo box at 4:3 and its text block at two lines, so a
+ * skeleton built to the same shape means nothing moves when the data lands.
+ * A spinner in the same space would be smaller, cheaper and worse: it says
+ * "waiting", where these say "four more listings are on their way".
+ */
+function ShelfSkeleton({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <div
+          key={`skeleton-${i}`}
+          aria-hidden="true"
+          className="flex animate-pulse flex-col overflow-hidden rounded-card border border-line bg-card"
+        >
+          <div className="aspect-4/3 bg-paper-dim" />
+          <div className="flex flex-col gap-2 p-3.5">
+            <div className="h-3 w-4/5 rounded bg-paper-dim" />
+            <div className="h-3 w-2/5 rounded bg-paper-dim" />
+          </div>
+          <div className="mx-3.5 mb-3.5 h-8 rounded-full bg-paper-dim" />
+        </div>
+      ))}
+    </>
+  );
 }
 
 type LoaderData = Awaited<ReturnType<typeof loader>>;
@@ -185,8 +383,18 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 /** The comparison every vendor has to be shown once, in numbers they recognise. */
 export default function Home() {
-  const { categories, cities, cityPages, products, resultTotal, stats, q, city, navigation } =
-    useLoaderData<LoaderData>();
+  const {
+    categories,
+    cities,
+    cityPages,
+    products,
+    resultTotal,
+    stats,
+    q,
+    city,
+    navigation,
+    browsePage,
+  } = useLoaderData<LoaderData>();
 
   // A zero next to real counts reads as broken software; see the stat row below.
   const hasChats = stats.waClicks > 0;
@@ -524,11 +732,7 @@ export default function Home() {
             /* Two tiles abreast on a phone, like every other shelf on the
                site: a single column of 4:3 photographs shows three listings
                per screen and reads as a feed, not a market. */
-            <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-              {products.map((product) => (
-                <ChatCard key={product.id} product={product} />
-              ))}
-            </div>
+            <ProductShelf products={products} page={browsePage} />
           )}
         </section>
 

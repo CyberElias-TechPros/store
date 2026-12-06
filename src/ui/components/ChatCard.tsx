@@ -42,6 +42,13 @@ import { ImageIcon, MapPinIcon } from "./icons";
  */
 export function ChatCard({
   product,
+  /** Position in the grid, 0-based. The first few cards are usually above the
+   *  fold and one of them is the Largest Contentful Paint, so they load eagerly
+   *  at high priority; everything after them stays lazy. Without this every
+   *  product photo on the page was deferred by a rule meant for off-screen
+   *  images — including whatever the browser was about to paint as the biggest
+   *  thing on the screen. */
+  index,
   /** Tracked chat link for this listing (`/go/whatsapp/<token>`), minted by the
    *  page's loader when it can. Without it the bubble stays decorative and the
    *  card link is the only way in — which is still one tap to the product page. */
@@ -51,10 +58,13 @@ export function ChatCard({
   restockLabel,
 }: {
   product: PublicProductSummary;
+  index?: number;
   waHref?: string | null;
   restockLabel?: string;
 }) {
   const out = product.stockStatus === "out_of_stock";
+  // Four covers a 2-column phone grid (two rows) and the first desktop row.
+  const aboveFold = typeof index === "number" && index < 4;
   const copy = kindCopy(product.listingType);
   const price = listingPriceParts(product);
 
@@ -86,7 +96,8 @@ export function ChatCard({
               ].join(", ")}
               sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
               alt={product.name}
-              loading="lazy"
+              loading={aboveFold ? "eager" : "lazy"}
+              fetchPriority={aboveFold ? "high" : "auto"}
               decoding="async"
               className={cx("size-full object-cover", out && "opacity-60 saturate-50")}
             />

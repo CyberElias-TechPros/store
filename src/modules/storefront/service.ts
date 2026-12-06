@@ -216,6 +216,10 @@ export async function listPublishedProducts(
     /** A canonical place id; wins over `city` when both are given. */
     cityId?: number | null;
     limit?: number;
+    /** Skip this many rows. Present so a "show more" shelf can append instead
+     *  of re-fetching from the top — see `listPublishedProductsPage`, which
+     *  pairs it with a total so the caller knows when to stop. */
+    offset?: number;
     excludeProductId?: string;
   } = {},
 ): Promise<PublicProductSummary[]> {
@@ -264,7 +268,8 @@ export async function listPublishedProducts(
     )
     .where(and(...conditions))
     .orderBy(desc(products.publishedAt), desc(products.createdAt))
-    .limit(opts.limit ?? 24);
+    .limit(opts.limit ?? 24)
+    .offset(opts.offset ?? 0);
 
   return rows.map((r) => ({
     id: r.id,
@@ -293,6 +298,74 @@ export async function listPublishedProducts(
  * than an adjective. Same published-rows rule as every other query here, so the
  * count can never exceed what the store page actually lists.
  */
+/**
+ * One page of the public shelf, plus how many there are in total.
+ *
+ * The homepage used to ask for 24 and stop, with no page parameter and no way
+ * forward: with 39 live listings, 15 were unreachable from `/`. A grid that
+ * silently truncates is a bug that looks like a small shop.
+ *
+ * Counting and fetching run together because the count is what tells the caller
+ * whether to render a "show more" control at all — without it the button either
+ * appears when there is nothing behind it, or never appears.
+ */
+export async function listPublishedProductsPage(
+  db: Database,
+  opts: Parameters<typeof listPublishedProducts>[1] & { page?: number; pageSize?: number },
+): Promise<{ items: PublicProductSummary[]; total: number; page: number; pageCount: number }> {
+  const pageSize = opts.pageSize ?? 24;
+  // `Math.max(1, NaN)` is NaN, not 1 — a hand-edited `?page=abc` reaches here as
+  // NaN and would silently ask the database for OFFSET NaN.
+  const requested = Math.floor(opts.page ?? 1);
+  const page = Number.isFinite(requested) && requested > 0 ? requested : 1;
+  const { page: _page, pageSize: _size, ...filters } = opts;
+
+  const [items, total] = await Promise.all([
+    listPublishedProducts(db, { ...filters, limit: pageSize, offset: (page - 1) * pageSize }),
+    countPublishedProducts(db, filters),
+  ]);
+
+  return { items, total, page, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
+/** How many listings match the same filters `listPublishedProducts` takes. */
+export async function countPublishedProducts(
+  db: Database,
+  opts: Parameters<typeof listPublishedProducts>[1] = {},
+): Promise<number> {
+  const conditions = [PUBLISHED];
+  if (opts.storeId) conditions.push(eq(products.storeId, opts.storeId));
+  if (opts.categorySlug) conditions.push(eq(categories.slug, opts.categorySlug));
+  if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
+
+  const city = normalizeCityFilter(opts.city);
+  if (opts.cityId) conditions.push(placeScopeSql(sql`${stores.cityId}`, opts.cityId));
+  else if (city) {
+    conditions.push(
+      cityFilterSql(city, { cityId: sql`${stores.cityId}`, city: sql`${stores.city}` }),
+    );
+  }
+
+  const needle = opts.q?.trim().toLowerCase();
+  if (needle) {
+    conditions.push(
+      or(
+        sql`instr(lower(${products.name}), ${needle}) > 0`,
+        sql`instr(lower(${products.description}), ${needle}) > 0`,
+      ),
+    );
+  }
+
+  const rows = await db
+    .select({ total: count(products.id) })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .leftJoin(categories, eq(products.categoryId, categories.id))
+    .where(and(...conditions));
+
+  return rows[0]?.total ?? 0;
+}
+
 export async function countStoreProducts(db: Database, storeId: string): Promise<number> {
   const rows = await db
     .select({ total: count(products.id) })

@@ -377,8 +377,13 @@ export default function StorePage() {
           </div>
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {products.map((product) => (
-              <ChatCard key={product.id} product={product} waHref={chatHref.get(product.id)} />
+            {products.map((product, index) => (
+              <ChatCard
+                key={product.id}
+                product={product}
+                index={index}
+                waHref={chatHref.get(product.id)}
+              />
             ))}
           </div>
         )}

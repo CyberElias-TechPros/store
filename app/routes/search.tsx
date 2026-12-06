@@ -514,8 +514,8 @@ export default function SearchPage() {
             ) : (
               <>
                 <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
-                  {results.items.map((product) => (
-                    <ChatCard key={product.id} product={product} />
+                  {results.items.map((product, index) => (
+                    <ChatCard key={product.id} product={product} index={index} />
                   ))}
                 </div>
 
