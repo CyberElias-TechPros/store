@@ -28,6 +28,45 @@ describe("Content-Security-Policy", () => {
     expect(csp).toContain("base-uri 'self'");
   });
 
+  /**
+   * Every assertion below corresponds to a console error that reached
+   * production, because the directive was missing and the failure is only
+   * visible in a browser:
+   *
+   *   "Loading the script 'https://apis.google.com/js/api.js' violates the
+   *    following Content Security Policy directive: script-src ..."
+   *
+   * A CSP needs a test per origin for the same reason a route needs one per
+   * method: nothing else exercises it. The build is clean either way.
+   */
+  it("lets Google sign-in load its script and open its popup", () => {
+    expect(csp).toContain("apis.google.com");
+    expect(csp).toContain("accounts.google.com");
+  });
+
+  it("lets the Firebase SDK talk to identity toolkit and the auth domain", () => {
+    expect(csp).toContain("https://*.googleapis.com");
+    expect(csp).toContain("https://*.firebaseapp.com");
+    // The sign-in popup is served from the auth domain, so frame-src needs it.
+    const frameSrc = csp.split("; ").find((d) => d.startsWith("frame-src")) ?? "";
+    expect(frameSrc).toContain("accounts.google.com");
+  });
+
+  it("still refuses to be framed by anyone else", () => {
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+
+  it("does not reach for 'unsafe-eval' to make any of this work", () => {
+    // `wasm-unsafe-eval` is for the HEIC decoder; the broad directive would
+    // hand the whole page an eval surface for a convenience.
+    expect(csp).not.toContain("'unsafe-eval'");
+  });
+
+  it("keeps the bot check allow-listed", () => {
+    const scriptSrc = csp.split("; ").find((d) => d.startsWith("script-src")) ?? "";
+    expect(scriptSrc).toContain(TURNSTILE_ORIGIN);
+  });
+
   it("allows only our own scripts, plus Turnstile so the bot check can be switched on later", () => {
     expect(csp).toContain("script-src");
     expect(csp).toContain(TURNSTILE_ORIGIN);
