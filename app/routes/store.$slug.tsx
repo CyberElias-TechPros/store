@@ -22,10 +22,10 @@ import { shouldCountView } from "~/modules/storefront/analytics";
 import {
   bumpStoreView,
   getPublishedStoreBySlug,
-  listPublishedProducts,
+  listPublishedProductsPage,
 } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { ChatCard } from "~/ui/components/ChatCard";
+import { SHELF_PAGE_SIZE, ProductShelf } from "~/ui/components/ProductShelf";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
@@ -50,7 +50,20 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
 
   const origin = new URL(request.url).origin;
   const canonical = `${origin}/store/${store.slug}`;
-  const products = await listPublishedProducts(db, { storeId: store.id, limit: 48 });
+
+  // A shop is not capped. This used to ask for 48 rows and render them, which
+  // meant a vendor's 49th listing existed, was indexed, and could not be
+  // reached from the page whose whole job is holding that vendor's stock. The
+  // homepage already had a pager for exactly this reason; the store page now
+  // uses the same component and the same `?page=` grammar.
+  const url = new URL(request.url);
+  const requestedPage = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+  const listingPage = await listPublishedProductsPage(db, {
+    storeId: store.id,
+    page: requestedPage,
+    pageSize: SHELF_PAGE_SIZE,
+  });
+  const products = listingPage.items;
 
   // The shop's own trust signals, read together: an average across every
   // published review it has ever received, and the most recent ones. A store
@@ -87,6 +100,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   return {
     store,
     products,
+    /** Present so the shelf renders its pager; absent means "one page only". */
+    browsePage: {
+      page: listingPage.page,
+      pageCount: listingPage.pageCount,
+      total: listingPage.total,
+    },
     chatLinks,
     storeRating,
     recentReviews,
@@ -204,6 +223,7 @@ export default function StorePage() {
   const {
     store,
     products,
+    browsePage,
     canonical,
     statusText,
     storeWaUrl,
@@ -212,7 +232,10 @@ export default function StorePage() {
     storeRating,
     recentReviews,
   } = data;
-  const chatHref = new Map(chatLinks.map((link) => [link.id, link.href]));
+  // Already `{ id, href }` — the shelf wants the same shape, and the loader's
+  // array is what the append request returns too, so both pages of cards are
+  // keyed identically.
+  const chatLinksById = Object.fromEntries(chatLinks.map((link) => [link.id, link.href]));
   const initials = store.title
     .split(/\s+/)
     .slice(0, 2)
@@ -376,15 +399,8 @@ export default function StorePage() {
             />
           </div>
         ) : (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {products.map((product, index) => (
-              <ChatCard
-                key={product.id}
-                product={product}
-                index={index}
-                waHref={chatHref.get(product.id)}
-              />
-            ))}
+          <div className="mt-5">
+            <ProductShelf products={products} page={browsePage} waHrefs={chatLinksById} />
           </div>
         )}
 

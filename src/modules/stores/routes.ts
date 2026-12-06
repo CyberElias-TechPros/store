@@ -27,6 +27,20 @@ export const patchStoreSchema = z
     logoKey: z.string().min(1).max(300).nullable(),
     deliveryTerms: z.string().trim().max(400).nullable(),
     paymentTerms: z.string().trim().max(400).nullable(),
+    /**
+     * Opt-in to KingsChat notifications: the vendor pastes their KingsChat user
+     * id, and the platform messages them when an enquiry arrives. Null clears
+     * it. Deliberately not a phone number and not an email — the id is what the
+     * send API addresses, and asking for anything else would be asking the
+     * vendor to trust us with an identifier that does not even work.
+     */
+    kingschatUserId: z
+      .string()
+      .trim()
+      .min(3)
+      .max(64)
+      .regex(/^[A-Za-z0-9._-]+$/, "KingsChat user ids are letters, numbers, dots, dashes")
+      .nullable(),
   })
   .partial();
 

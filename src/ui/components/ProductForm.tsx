@@ -56,6 +56,10 @@ export type ProductFormInitial = {
   currency: string;
   categoryId: string | null;
   stockStatus: "in_stock" | "out_of_stock";
+  /** How many are left, or null when the vendor is not counting. */
+  stockQuantity?: number | null;
+  /** Pre-discount price, or null for no sale. */
+  compareAtPriceMinor?: number | null;
   description: string | null;
   images: string[];
   listingType?: string | null;
@@ -89,6 +93,11 @@ type Draft = {
   pricePeriod: PricePeriod | "";
   categoryId: string;
   stockStatus: "in_stock" | "out_of_stock";
+  /** Free text, not a number: an empty box means "not counting", and a number
+   *  typed into a `number` input that is then cleared is indistinguishable
+   *  from one that was never touched. */
+  stockQuantity: string;
+  compareAtPrice: string;
   description: string;
   images: string[];
   attributes: Attributes;
@@ -104,6 +113,8 @@ const EMPTY_DRAFT: DraftState = {
   pricePeriod: "",
   categoryId: "",
   stockStatus: "in_stock",
+  stockQuantity: "",
+  compareAtPrice: "",
   description: "",
   images: [],
   attributes: {},
@@ -135,6 +146,8 @@ function readDraftState(): DraftState {
       pricePeriod: isPricePeriod(parsed.pricePeriod) ? parsed.pricePeriod : "",
       categoryId: parsed.categoryId || lastCategory,
       stockStatus: parsed.stockStatus === "out_of_stock" ? "out_of_stock" : "in_stock",
+      stockQuantity: parsed.stockQuantity ?? "",
+      compareAtPrice: parsed.compareAtPrice ?? "",
       description: parsed.description ?? "",
       images: Array.isArray(parsed.images) ? parsed.images : [],
       attributes: draftAttributes(parsed.attributes),
@@ -270,6 +283,18 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
   const [stockStatus, setStockStatus] = useState<"in_stock" | "out_of_stock">(
     initial?.stockStatus ?? "in_stock",
   );
+  // Both boxes are strings and both are optional. Empty is the ordinary case
+  // and is not the same as zero: "not counting" must survive a round trip
+  // through the form, or every edit would turn an uncounted listing into one
+  // claiming it has none left.
+  const [stockQuantity, setStockQuantity] = useState(
+    initial?.stockQuantity != null ? String(initial.stockQuantity) : "",
+  );
+  const [compareAtPrice, setCompareAtPrice] = useState(
+    initial?.compareAtPriceMinor != null && initial.compareAtPriceMinor > 0
+      ? (initial.compareAtPriceMinor / 100).toString()
+      : "",
+  );
   const [description, setDescription] = useState(initial?.description ?? "");
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
   const [uploading, setUploading] = useState(0);
@@ -293,6 +318,8 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
         setPrice(draft.price);
         setPriceType(draft.priceType);
         setPricePeriod(draft.pricePeriod);
+        setStockQuantity(draft.stockQuantity);
+        setCompareAtPrice(draft.compareAtPrice);
         setAttributes(draft.attributes);
         setDescription(draft.description);
         setImages(draft.images);
@@ -315,6 +342,8 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
         pricePeriod,
         categoryId,
         stockStatus,
+        stockQuantity,
+        compareAtPrice,
         description,
         images,
         attributes,
@@ -329,6 +358,8 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     pricePeriod,
     categoryId,
     stockStatus,
+    stockQuantity,
+    compareAtPrice,
     description,
     images,
     attributes,
@@ -379,6 +410,30 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
       : priceMinor !== null && priceMinor > 0;
   const valid = name.trim().length >= 2 && priceOk && uploading === 0;
   const priceMinorToSave = priceMinor ?? 0;
+
+  // A count only means something for goods the vendor actually holds. A
+  // vacancy is not "3 left", and "9 left" on a gas-fitter's listing is a
+  // promise about a calendar, not a shelf.
+  const countsStock = kind === "goods";
+  // Empty is null and stays null — that is the whole difference between "not
+  // counting" and "sold out". A zero that was typed is kept.
+  const stockQuantityToSave =
+    countsStock && stockQuantity.trim() !== ""
+      ? Math.max(0, Math.trunc(Number(stockQuantity.replace(/[^\d]/g, ""))))
+      : null;
+  // A "was" price is only a sale against a fixed, single price. "From" and
+  // "negotiable" listings have nothing to strike through, so the field is not
+  // offered for them and any value typed before switching is dropped here
+  // rather than saved into a column nothing will read.
+  const compareAtMinorToSave = (() => {
+    if (priceType !== "fixed" || !compareAtPrice.trim()) return null;
+    try {
+      const minor = toMinorUnits(compareAtPrice, "NGN");
+      return minor > priceMinorToSave && priceMinorToSave > 0 ? minor : null;
+    } catch {
+      return null;
+    }
+  })();
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -454,6 +509,8 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
             attributes: details,
             categoryId: categoryId || undefined,
             stockStatus,
+            stockQuantity: stockQuantityToSave,
+            compareAtPriceMinor: compareAtMinorToSave,
             status: "published",
             description: description.trim() || undefined,
             images,
@@ -486,6 +543,8 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
             attributes: details,
             categoryId: categoryId || null,
             stockStatus,
+            stockQuantity: stockQuantityToSave,
+            compareAtPriceMinor: compareAtMinorToSave,
             description: description.trim() || null,
             images,
           }),
@@ -724,6 +783,30 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                 </Typography>
               </Box>
 
+              {/* The "was" price, offered only where a single price exists to
+                  discount. It is checked against the price in `compareAtMinorToSave`,
+                  so a vendor who raises the price and forgets this box gets no
+                  discount rather than a fake one. */}
+              {priceType === "fixed" ? (
+                <TextField
+                  label="Was (optional)"
+                  fullWidth
+                  value={compareAtPrice}
+                  onChange={(e) => setCompareAtPrice(e.target.value.replace(/[^\d.,]/g, ""))}
+                  placeholder={
+                    priceMinorToSave > 0
+                      ? `Anything above ₦${(priceMinorToSave / 100).toLocaleString("en-NG")} shows a discount`
+                      : "The old price, before the discount"
+                  }
+                  helperText={
+                    compareAtMinorToSave !== null
+                      ? `Buyers see ₦${(compareAtMinorToSave / 100).toLocaleString("en-NG")} struck through and a -${Math.floor(((compareAtMinorToSave - priceMinorToSave) / compareAtMinorToSave) * 100)}% badge`
+                      : "Leave empty for no sale"
+                  }
+                  slotProps={{ htmlInput: { inputMode: "decimal" } }}
+                />
+              ) : null}
+
               <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
                 <Box>
                   <Typography variant="subtitle2">{copy.availableLabel}</Typography>
@@ -737,6 +820,29 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                   slotProps={{ input: { "aria-label": copy.availableLabel } }}
                 />
               </Stack>
+
+              {/* The count, for goods only. Empty means "not counting", which is
+                  what every listing did before this field existed and what most
+                  still do — the badge saying "Only N left" is a promise, so it
+                  is only made when the vendor typed the number. */}
+              {countsStock ? (
+                <TextField
+                  label="How many left (optional)"
+                  fullWidth
+                  value={stockQuantity}
+                  onChange={(e) => setStockQuantity(e.target.value.replace(/[^\d]/g, ""))}
+                  helperText={
+                    stockQuantity === ""
+                      ? "Leave empty if you are not counting — buyers will not see a number"
+                      : stockQuantityToSave === 0
+                        ? 'Zero means sold out: it comes off the shelf and the page offers "ask about restock"'
+                        : stockQuantityToSave !== null && stockQuantityToSave <= 5
+                          ? `Buyers will see "Only ${stockQuantityToSave} left"`
+                          : 'Buyers see this as just "In stock" — the count is only shown when it is low'
+                  }
+                  slotProps={{ htmlInput: { inputMode: "numeric", min: 0, max: 1000000 } }}
+                />
+              ) : null}
 
               {copy.attributes.length > 0 ? (
                 <Box>

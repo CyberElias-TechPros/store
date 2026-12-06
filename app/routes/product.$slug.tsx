@@ -17,6 +17,7 @@ import {
   formatListingPrice,
   kindCopy,
 } from "~/modules/listings/kinds";
+import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
 import { variantUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
@@ -269,6 +270,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         currency: product.currency,
         priceType: product.priceType,
         pricePeriod: product.pricePeriod,
+        compareAtPriceMinor: product.compareAtPriceMinor,
         available: product.stockStatus === "in_stock",
         attributes: product.attributes,
         categoryName: product.categoryName,
@@ -362,6 +364,18 @@ export default function ProductPage() {
 
   const priceLabel = selected.priceLabel;
   const inStock = selected.inStock;
+  // The sale and the count read from the product, not the selected variant:
+  // variants carry their own price and stock, and a per-variant "was" price is
+  // a feature this page does not have yet. Reading the parent keeps the badge
+  // honest about what it is actually describing.
+  const sale = saleDisplay(product);
+  const stock = stockBadge(
+    { stockStatus: product.stockStatus, stockQuantity: product.stockQuantity },
+    {
+      availableLabel: availabilityLabel(product.listingType, true),
+      unavailableLabel: availabilityLabel(product.listingType, false),
+    },
+  );
 
   // The tracked link is minted server-side (it carries an HMAC), so the variant
   // rides on it as a query parameter the redirect validates against real rows.
@@ -474,6 +488,19 @@ export default function ProductPage() {
               <span className="sticker tabular px-3.5 py-1.5 font-display text-2xl font-extrabold sm:text-3xl">
                 {priceLabel}
               </span>
+              {/* A genuine sale only: `saleDisplay` refuses a "was" price that
+                  is not strictly higher, so stale data can never advertise a
+                  discount that is really an increase. */}
+              {sale.wasMinor !== null ? (
+                <span className="flex items-baseline gap-2">
+                  <span className="tabular text-sm font-semibold text-ink-muted line-through">
+                    {formatMoney(sale.wasMinor, product.currency)}
+                  </span>
+                  <span className="rounded-full bg-clay px-2 py-0.5 text-[11px] font-bold text-paper">
+                    <span className="tabular">-{sale.percentOff}%</span>
+                  </span>
+                </span>
+              ) : null}
               <span
                 className={cx(
                   "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
@@ -488,6 +515,14 @@ export default function ProductPage() {
                 />
                 {availabilityLabel(product.listingType, inStock)}
               </span>
+              {/* "Only 3 left" — and only for a listing the vendor counted. An
+                  uncounted listing has already said "In stock" above; a second
+                  badge inventing a number would be worse than silence. */}
+              {inStock && stock.tone === "low" ? (
+                <span className="inline-flex items-center rounded-full bg-clay-soft px-3 py-1 text-xs font-bold text-clay">
+                  {stock.label}
+                </span>
+              ) : null}
               {/* The average, next to the price, where a shopper compares it.
                   Absent until a review is published: a "0.0" badge would make a
                   new product look badly rated rather than unrated. */}

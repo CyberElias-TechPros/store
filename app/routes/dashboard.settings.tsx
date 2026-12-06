@@ -115,6 +115,8 @@ export default function Settings() {
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
+      /** Opt-in: the vendor's KingsChat user id, or null if they have not. */
+      kingschatUserId: string | null;
       /** Null for stores created before the clickwrap was recorded. */
       rulesAcceptedAt: Date | null;
     };
@@ -136,6 +138,7 @@ export default function Settings() {
   const [address, setAddress] = useState(store.address ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
+  const [kingschatUserId, setKingschatUserId] = useState(store.kingschatUserId ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
   /** The number exactly as it will be saved and as buyers' chats will open it.
    *  National formats (with or without the trunk 0) take the store's own
@@ -174,6 +177,9 @@ export default function Settings() {
           address: address.trim() || null,
           deliveryTerms: deliveryTerms.trim() || null,
           paymentTerms: paymentTerms.trim() || null,
+          // Null clears the opt-in. A vendor who removes this stops being
+          // messaged there; nothing already queued is affected.
+          kingschatUserId: kingschatUserId.trim() || null,
           whatsappE164: e164,
         }),
       });
@@ -313,6 +319,34 @@ export default function Settings() {
               onChange={(e) => setPaymentTerms(e.target.value)}
               helperText="Buyers are warned never to pay in advance for goods they have not seen. Your terms are what they compare a chat against."
               slotProps={{ htmlInput: { maxLength: 400 } }}
+            />
+            {/*
+              KingsChat notifications, opt-in by id.
+
+              The reason this is a box and not a checkbox is that KingsChat's
+              send API addresses a *user id*, not a phone number and not an
+              email — so there is nothing to switch on until the vendor tells us
+              which account to message. "Find your id in your KingsChat profile"
+              is the instruction because that is genuinely where it is.
+
+              Empty is the default and means no notifications: a marketplace
+              that messages a vendor on a network they never asked for is spam,
+              however useful the message.
+            */}
+            <TextField
+              label="KingsChat user id (optional)"
+              fullWidth
+              value={kingschatUserId}
+              onChange={(e) => setKingschatUserId(e.target.value.trim())}
+              placeholder="e.g. mary_fashion"
+              helperText={
+                kingschatUserId
+                  ? "You will get a KingsChat message when a buyer enquires. Leave it empty to turn this off."
+                  : "Get a KingsChat message when a buyer enquires. Find your id in your KingsChat profile — it is not your phone number."
+              }
+              slotProps={{
+                htmlInput: { maxLength: 64, autoCapitalize: "none", spellCheck: false },
+              }}
             />
             {/* The single highest-consequence field in the product. Every
                 "Chat to buy" bubble on the storefront opens a conversation with

@@ -230,6 +230,11 @@ export type ProductListItem = {
   categoryId: string | null;
   description: string | null;
   stockStatus: "in_stock" | "out_of_stock";
+  /** The count, or null when the vendor is not counting — the edit form has to
+   *  tell those apart, because saving null as 0 would sell out the listing. */
+  stockQuantity: number | null;
+  /** Pre-discount price, or null for no sale. */
+  compareAtPriceMinor: number | null;
   status: "draft" | "published" | "hidden";
   viewCount: number;
   waClicks: number;
@@ -252,6 +257,8 @@ function toListItem(row: ProductRow, images: string[]): ProductListItem {
     categoryId: row.categoryId,
     description: row.description,
     stockStatus: row.stockStatus,
+    stockQuantity: row.stockQuantity,
+    compareAtPriceMinor: row.compareAtPriceMinor,
     status: row.status,
     viewCount: row.viewCount,
     waClicks: row.waClicks,

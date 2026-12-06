@@ -214,3 +214,65 @@ describe("normalizeCompareAt", () => {
     expect(normalizeCompareAt(5_000_000, -1)).toBe(null);
   });
 });
+
+describe("sale price in structured data", () => {
+  const base = {
+    kind: "goods" as const,
+    name: "Ankara tote",
+    id: "p1",
+    description: "A bag.",
+    url: "https://bizz.name.ng/product/ankara-tote",
+    images: [],
+    priceMinor: 4_000_000,
+    currency: "NGN",
+    priceType: "fixed" as const,
+    pricePeriod: null,
+    available: true,
+    attributes: {},
+    categoryName: "Bags",
+    publishedAt: null,
+    store: {
+      title: "Mary Fashion",
+      url: "https://bizz.name.ng/store/mary-fashion",
+      city: "Lagos",
+      state: "Lagos",
+      country: "NG",
+    },
+    rating: null,
+  };
+
+  it("emits a ListPrice/SalePrice pair so Google can show the old price", async () => {
+    const { listingJsonLd } = await import("~/modules/seo/listing-jsonld");
+    const ld = listingJsonLd({ ...base, compareAtPriceMinor: 5_000_000 });
+    const offer = ld.offers as Record<string, unknown>;
+    expect(offer.price).toBe("40000.00");
+    const specs = offer.priceSpecification as Array<Record<string, unknown>>;
+    expect(specs).toHaveLength(2);
+    expect(specs[0].price).toBe("40000.00");
+    expect(specs[0].priceType).toBe("https://schema.org/SalePrice");
+    expect(specs[1].price).toBe("50000.00");
+    expect(specs[1].priceType).toBe("https://schema.org/ListPrice");
+  });
+
+  it("stays a plain Offer when there is no sale", async () => {
+    const { listingJsonLd } = await import("~/modules/seo/listing-jsonld");
+    const ld = listingJsonLd({ ...base, compareAtPriceMinor: null });
+    expect((ld.offers as Record<string, unknown>).priceSpecification).toBeUndefined();
+  });
+
+  it("refuses a stale 'was' price that is not higher than the price", async () => {
+    // The vendor raised the price and left the old figure behind. Publishing
+    // that as a discount would be a lie told to Google as well as to the buyer.
+    const { listingJsonLd } = await import("~/modules/seo/listing-jsonld");
+    const ld = listingJsonLd({ ...base, compareAtPriceMinor: 3_000_000 });
+    expect((ld.offers as Record<string, unknown>).priceSpecification).toBeUndefined();
+  });
+
+  it("gives an 'from' listing no struck-through price", async () => {
+    const { listingJsonLd } = await import("~/modules/seo/listing-jsonld");
+    const ld = listingJsonLd({ ...base, priceType: "from", compareAtPriceMinor: 5_000_000 });
+    const offer = ld.offers as Record<string, unknown>;
+    expect(offer["@type"]).toBe("AggregateOffer");
+    expect(offer.priceSpecification).toBeUndefined();
+  });
+});
