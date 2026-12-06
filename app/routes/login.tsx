@@ -26,7 +26,9 @@ import { cloudflareContext } from "../cloudflare";
 import { CompanyLine } from "~/ui/components/CompanyLine";
 import { Turnstile } from "~/ui/components/Turnstile";
 import {
+  EMAIL_LINK_CONTINUE_PATH,
   firebaseWebConfig,
+  sendEmailSignInLink,
   signInWithGoogle,
   type FirebaseWebConfig,
 } from "../lib/firebase-client";
@@ -197,6 +199,59 @@ export default function Login() {
   const [googleState, setGoogleState] = useState<"idle" | "working">("idle");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
+  /**
+   * Set once Firebase has accepted the send. Firebase delivers the mail, so the
+   * confirmation is ours to show — there is no server action result to read.
+   */
+  const [firebaseSent, setFirebaseSent] = useState<string | null>(null);
+  const [firebaseError, setFirebaseError] = useState<string | null>(null);
+  const [firebaseWorking, setFirebaseWorking] = useState(false);
+  const [sendFallback, setSendFallback] = useState(false);
+
+  /**
+   * Firebase first, our mailer second.
+   *
+   * Firebase needs no verified sending domain — it mails from a domain it
+   * already owns — and no API key beyond the `FIREBASE_WEB_*` values Google
+   * sign-in already uses. Our own sender needs `bizz.name.ng` verified with
+   * Resend, which is the outstanding step, so this is the route that cannot be
+   * blocked by it.
+   *
+   * The fallback exists rather than being dead code: if Firebase is not
+   * configured (no web config at all), or it refuses, the form submits to the
+   * server action, which sends through Resend/Brevo behind Turnstile and the
+   * rate limits. A person who hits a Firebase outage can still sign in.
+   */
+  async function handleEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (!firebase || sendFallback) return; // let the native form post happen
+    event.preventDefault();
+    if (firebaseWorking) return;
+    const address = email.trim().toLowerCase();
+    if (!address.includes("@")) {
+      setFirebaseError("Enter a valid email address.");
+      return;
+    }
+    setFirebaseWorking(true);
+    setFirebaseError(null);
+    const result = await sendEmailSignInLink(
+      firebase as FirebaseWebConfig,
+      address,
+      `${window.location.origin}${EMAIL_LINK_CONTINUE_PATH}`,
+    );
+    setFirebaseWorking(false);
+    if (result.ok) {
+      setFirebaseSent(result.email);
+      return;
+    }
+    if (result.code === "CONTINUE_URL" || result.code === "SEND_FAILED") {
+      // A configured-but-broken Firebase should not strand the person: fall
+      // through to the server sender on the next submit instead of looping.
+      setSendFallback(true);
+      setFirebaseError(`${result.message} Sending with Bizz instead — try again.`);
+      return;
+    }
+    setFirebaseError(result.message);
+  }
 
   async function handleGoogle() {
     if (!firebase || googleState === "working") return;
@@ -215,8 +270,14 @@ export default function Login() {
     if (result.code !== "CANCELLED" && result.message) setGoogleError(result.message);
   }
 
-  const sent = Boolean(actionData && "sent" in actionData && actionData.sent) && !retry;
-  const displayEmail = (actionData && "email" in actionData && actionData.email) || email;
+  // Either route can have sent it: Firebase from the browser (firebaseSent) or
+  // the server action through Resend/Brevo (actionData.sent). The confirmation
+  // screen is the same because, from the person's side, it is the same thing.
+  const sent =
+    Boolean(firebaseSent) ||
+    (Boolean(actionData && "sent" in actionData && actionData.sent) && !retry);
+  const displayEmail =
+    firebaseSent || (actionData && "email" in actionData && actionData.email) || email;
   const devLink = actionData && "devLink" in actionData ? actionData.devLink : null;
   const error = actionData && "error" in actionData ? actionData.error : null;
 
@@ -400,8 +461,23 @@ export default function Login() {
                 <Form
                   method="post"
                   noValidate
+                  onSubmit={handleEmailSubmit}
                   className={firebase ? "mt-4 space-y-4" : "mt-6 space-y-4"}
                 >
+                  {firebaseError ? (
+                    <div
+                      className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
+                      role="alert"
+                      aria-live="assertive"
+                    >
+                      <AlertIcon
+                        className="mt-0.5 size-4 shrink-0 text-clay-deep"
+                        aria-hidden="true"
+                      />
+                      <p className="text-sm leading-relaxed text-ink-2">{firebaseError}</p>
+                    </div>
+                  ) : null}
+
                   {error ? (
                     <div
                       className="flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
@@ -453,7 +529,11 @@ export default function Login() {
                     reserved hue may only ever mean "this opens a chat". */}
                   <button
                     type="submit"
-                    disabled={sending || (turnstileSiteKey !== null && turnstileToken === null)}
+                    disabled={
+                      sending ||
+                      firebaseWorking ||
+                      (turnstileSiteKey !== null && turnstileToken === null && sendFallback)
+                    }
                     className={cx(
                       "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
                       sending
@@ -461,7 +541,7 @@ export default function Login() {
                         : "bg-green text-paper shadow-card hover:bg-green-deep",
                     )}
                   >
-                    {sending ? "Sending…" : "Email me a sign-in link"}
+                    {sending || firebaseWorking ? "Sending…" : "Email me a sign-in link"}
                   </button>
 
                   <p className="text-center text-xs leading-relaxed text-ink-muted">

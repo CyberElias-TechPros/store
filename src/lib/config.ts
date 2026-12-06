@@ -64,19 +64,36 @@ export function auditConfig(env: ConfigEnv, isProduction: boolean): ConfigIssue[
     });
   }
 
-  // Naming the individual missing vars matters: "SMTP is broken" sends someone
-  // hunting through three secrets, "GMAIL_SMTP_PASS is not set" does not.
+  // Email can leave by four routes and the app only needs one of them:
+  //
+  //   RESEND_API_KEY   → Resend's HTTP API   (100/day free, verified domain)
+  //   BREVO_API_KEY    → Brevo's HTTP API    (300/day free, the stand-in)
+  //   GMAIL_SMTP_*     → Gmail SMTP over a Workers socket
+  //   (none)           → console sender, development only
+  //
+  // This check used to look at `GMAIL_SMTP_*` alone, so a deployment sending
+  // happily through Resend and Brevo — which is what production does — reported
+  // `emailDelivery: false` on `/healthz` and told the operator to go and create
+  // three Gmail secrets they did not need. A monitor that cries wolf is worse
+  // than no monitor, because it teaches you to ignore the one that matters.
+  //
+  // So: report what is actually broken. `createEmailSender` prefers Resend,
+  // falls back to Brevo, then to SMTP; if none of those is usable, magic links
+  // genuinely cannot be delivered and sign-in is impossible.
+  const httpEmail = Boolean(env.RESEND_API_KEY || env.BREVO_API_KEY);
   const smtpMissing = (["GMAIL_SMTP_USER", "GMAIL_SMTP_PASS", "GMAIL_SMTP_FROM"] as const).filter(
     (name) => !env[name],
   );
-  if (smtpMissing.length > 0) {
+  // Only meaningful when no HTTP provider is configured: Gmail is the last
+  // resort, and a half-set Gmail config in the presence of Resend is noise.
+  if (!httpEmail && smtpMissing.length > 0) {
     issues.push({
       key: "GMAIL_SMTP_*",
       severity: severity("critical"),
       problem: isProduction
-        ? `${smtpMissing.join(", ")} not set — magic links cannot be emailed, so no vendor can sign in.`
-        : `${smtpMissing.join(", ")} not set — magic links are printed to the console instead of emailed.`,
-      fix: "wrangler secret put GMAIL_SMTP_USER   # and GMAIL_SMTP_PASS, GMAIL_SMTP_FROM",
+        ? `${smtpMissing.join(", ")} not set and no RESEND_API_KEY or BREVO_API_KEY configured — magic links cannot be emailed, so no vendor can sign in.`
+        : `${smtpMissing.join(", ")} not set and no HTTP email provider configured — magic links are printed to the console instead of emailed.`,
+      fix: "Set RESEND_API_KEY (preferred) or BREVO_API_KEY — that is all sign-in needs.",
     });
   }
 

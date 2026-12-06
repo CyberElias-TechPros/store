@@ -165,9 +165,12 @@ on stored users, not requests.
                  └─────────────────────────────┘  │
                                                    ├─→ POST /api/v1/mobile/auth/firebase
                  ┌─────────────────────────────┐  │    verify signature + aud + iss
-  magic link     │  our mailer → one-time token│──┘    ↓ upsertUserByEmail (keyed on email)
-                 └─────────────────────────────┘       ↓ createSession
-                                                     Bizz session (30 days)
+  magic link     │  Firebase sends the email   │──┘    ↓ upsertUserByEmail (keyed on email)
+  (default)      │  link → same ID token       │       ↓ createSession
+                 └─────────────────────────────┘
+                 ┌─────────────────────────────┐
+  magic link     │  our mailer → one-time token│──┘
+  (fallback)     └─────────────────────────────┘       Bizz session (30 days)
                                                           ↓
                                             every existing screen & guard
 ```
@@ -175,6 +178,29 @@ on stored users, not requests.
 There is **one** `users` table and **one** session model. The Firebase `uid`
 is not stored — email is the join key, so an account created by magic link an
 hour ago is the same account Google sign-in finds tomorrow.
+
+### Why Firebase sends the sign-in email
+
+`/login` asks Firebase to send the link first, and falls back to our own mailer
+only when Firebase is unconfigured or refuses. Three reasons, in order of how
+much they matter:
+
+1. **It cannot be blocked by domain verification.** Firebase mails from a domain
+   it already owns. Our own sender needs `bizz.name.ng` verified with Resend,
+   which is still outstanding — and is why the From name is not "Bizz" yet. The
+   primary sign-in route should not depend on an unfinished step.
+2. **It spends no Resend quota.** Resend's free tier is 100 emails/day for the
+   whole product; Firebase's sign-in emails do not touch it.
+3. **No new secrets.** `FIREBASE_WEB_*` is already required for Google sign-in.
+
+The fallback is not dead code. With no web config at all — a local checkout, or a
+deployment that never registered a Web app — the form posts to the server action,
+which sends through Resend/Brevo behind Turnstile and the rate limits. If Firebase
+returns a continue-URL or send failure, the page switches to that path on the
+next submit rather than looping on the error.
+
+`continueUrl` **must** be on an authorised domain (see 3c) — `bizz.name.ng`, not
+`www.` and not a preview URL. That is the one way this fails quietly.
 
 ### Email link: three paths, one rule
 
