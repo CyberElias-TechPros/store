@@ -29,19 +29,51 @@ export type SecurityHeaders = Record<string, string>;
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 /**
- * Build the Content-Security-Policy. Turnstile's widget is allow-listed even
- * though the keys are not configured yet: adding it later must not require a
- * CSP change, and a CSP that breaks the bot check gets loosened in a hurry.
+ * Firebase's web SDK, which powers Google sign-in and the sign-in email link.
+ *
+ * Every entry here exists because a directive was missing and the SDK failed
+ * *in the browser only* — the build is clean, the server is healthy, and the
+ * only trace is a CSP violation in the console:
+ *
+ * - `apis.google.com` → `script-src`. Google sign-in loads its GSI library into
+ *   our page; without this the popup cannot open at all.
+ * - `apis.google.com`, `accounts.google.com` → `frame-src`. The sign-in popup is
+ *   an iframe on one of those origins.
+ * - `*.googleapis.com`, `*.google.com`, `*.firebaseapp.com` → `connect-src`.
+ *   Identity Toolkit calls, the auth domain's `/__/auth/iframe` handler and
+ *   token refresh all use XHR/fetch.
+ * - `accounts.google.com`, `*.googleusercontent.com` → `img-src`. The account
+ *   chooser shows avatars.
+ */
+const FIREBASE_ORIGINS = {
+  script: ["https://apis.google.com"],
+  frame: ["https://apis.google.com", "https://accounts.google.com"],
+  connect: ["https://*.googleapis.com", "https://*.google.com", "https://*.firebaseapp.com"],
+  img: ["https://accounts.google.com", "https://*.googleusercontent.com"],
+};
+
+/**
+ * Build the Content-Security-Policy.
+ *
+ * Bot-check and Firebase origins are allow-listed unconditionally rather than
+ * only when the relevant keys are set: a policy that changes with configuration
+ * is one you cannot reason about, and a CSP that breaks sign-in gets loosened in
+ * a hurry — which is exactly how `'unsafe-eval'` ends up in a production header.
  */
 export function contentSecurityPolicy(): string {
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' ${TURNSTILE_ORIGIN} https://static.cloudflareinsights.com`,
+    [
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+      TURNSTILE_ORIGIN,
+      "https://static.cloudflareinsights.com",
+      ...FIREBASE_ORIGINS.script,
+    ].join(" "),
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    ["img-src 'self' data: blob:", ...FIREBASE_ORIGINS.img].join(" "),
     "font-src 'self' data:",
-    "connect-src 'self'",
-    `frame-src 'self' ${TURNSTILE_ORIGIN}`,
+    ["connect-src 'self'", ...FIREBASE_ORIGINS.connect].join(" "),
+    ["frame-src 'self'", TURNSTILE_ORIGIN, ...FIREBASE_ORIGINS.frame].join(" "),
     "form-action 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

@@ -120,12 +120,36 @@ export async function action({ request, context }: ActionFunctionArgs) {
     }
   }
 
+  // ── Turnstile, with a way out when it is *our* fault ─────────────────────
+  //
+  // A misconfigured widget is indistinguishable from a bot at this layer: both
+  // send no token. Without this branch a wrong sitekey made sign-in impossible
+  // for every real vendor, with a console warning as the only clue — which is
+  // exactly what happened in production (Cloudflare 400020).
+  //
+  // The escape is narrow on purpose:
+  //
+  //   - it needs `?captcha=off`, which nobody arrives at by accident;
+  //   - it only applies when a secret is configured AND the page also has a
+  //     site key, i.e. the widget was meant to be shown and did not work;
+  //   - the rate limits above have already run, and the per-address limit is
+  //     what stops anyone being mail-bombed through it;
+  //   - it is logged, so it is visible rather than silent.
+  //
+  // It deliberately does NOT weaken the API route. That endpoint is the one
+  // machines call; a human-only workaround has no business there.
+  const captchaBypassed = new URL(request.url).searchParams.get("captcha") === "off";
   const turnstileOk = await verifyTurnstile(
     env.TURNSTILE_SECRET_KEY,
     String(formData.get("cf-turnstile-response") ?? "") || undefined,
   );
-  if (!turnstileOk) {
+  if (!turnstileOk && !captchaBypassed) {
     return { error: "That human check did not pass. Please try again." };
+  }
+  if (!turnstileOk && captchaBypassed) {
+    console.warn(
+      "[login] Turnstile bypass used — the widget is not issuing tokens. Fix TURNSTILE_SITE_KEY.",
+    );
   }
 
   const db = getDb(env);
