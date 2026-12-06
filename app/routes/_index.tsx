@@ -187,6 +187,9 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 export default function Home() {
   const { categories, cities, cityPages, products, resultTotal, stats, q, city, navigation } =
     useLoaderData<LoaderData>();
+
+  // A zero next to real counts reads as broken software; see the stat row below.
+  const hasChats = stats.waClicks > 0;
   const filtered = Boolean(q || city);
 
   return (
@@ -273,11 +276,25 @@ export default function Home() {
 
               {/* Real counters, never marketing numbers: a shopper who catches
                   one invented figure stops believing all of them. */}
-              <dl className="mt-10 grid max-w-lg grid-cols-1 gap-5 border-t border-paper/15 pt-6 min-[400px]:grid-cols-3 min-[400px]:gap-6">
+              <dl
+                className={cx(
+                  "mt-10 grid max-w-lg grid-cols-1 gap-5 border-t border-paper/15 pt-6",
+                  "min-[400px]:gap-6",
+                  // Two columns until there is a third number worth showing, so
+                  // the row never has a hole in it.
+                  hasChats ? "min-[400px]:grid-cols-3" : "min-[400px]:grid-cols-2",
+                )}
+              >
                 {[
                   { label: "Items listed", value: stats.publishedProducts.toLocaleString("en-NG") },
                   { label: "Stores open", value: stats.publishedStores.toLocaleString("en-NG") },
-                  { label: "Chats started", value: stats.waClicks.toLocaleString("en-NG") },
+                  // Hidden at zero rather than shown as 0. "42 listed, 6 stores
+                  // open, 0 chats" reads as broken software; two honest numbers
+                  // read as a young market. `enquiries` counts real redirects,
+                  // so the moment anyone taps through it appears on its own.
+                  ...(hasChats
+                    ? [{ label: "Chats started", value: stats.waClicks.toLocaleString("en-NG") }]
+                    : []),
                 ].map((entry) => (
                   <div key={entry.label}>
                     <dt className="text-xs font-semibold tracking-[0.1em] text-paper/60 uppercase">
@@ -452,6 +469,37 @@ export default function Home() {
                     : "Be the first — publish a listing in under 30 seconds."
                 }
                 icon={<SearchIcon className="size-7" />}
+                /* The homepage already loaded categories and city pages to
+                   build its navigation, so suggestions here cost no queries —
+                   and they are the difference between "nothing matched" and
+                   "here is where the stock actually is". */
+                suggestions={
+                  filtered
+                    ? [
+                        ...(q
+                          ? [
+                              {
+                                label: "Clear the search word",
+                                to: city ? `/?city=${encodeURIComponent(city)}` : "/",
+                              },
+                            ]
+                          : []),
+                        ...categories
+                          .filter((c) => c.productCount > 0)
+                          .slice(0, 4)
+                          .map((c) => ({
+                            label: c.name,
+                            to: `/category/${c.slug}`,
+                            meta: String(c.productCount),
+                          })),
+                        ...cityPages.slice(0, 3).map((c) => ({
+                          label: c.city,
+                          to: `/city/${c.slug}`,
+                          meta: String(c.productCount),
+                        })),
+                      ].slice(0, 6)
+                    : undefined
+                }
                 action={
                   filtered ? (
                     <RouterLink

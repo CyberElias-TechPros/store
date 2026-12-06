@@ -272,7 +272,7 @@ function FilterForm() {
 }
 
 export default function SearchPage() {
-  const { filters, results, categories } = useLoaderData<LoaderData>();
+  const { filters, results, categories, cities } = useLoaderData<LoaderData>();
 
   const linkParams: SearchLinkParams = {
     q: filters.q || null,
@@ -468,6 +468,30 @@ export default function SearchPage() {
                       : "Nothing has been published yet. Check back soon."
                   }
                   icon={<SearchIcon className="size-7" />}
+                  /* Real destinations, from data the loader already fetched —
+                     no extra query, and every one of them is guaranteed to have
+                     stock behind it. The city filter is dropped from the
+                     category links on purpose: a shopper who found nothing in
+                     Kano is better served seeing the category nationally than
+                     the same empty page in another city. */
+                  suggestions={[
+                    ...(filters.q
+                      ? [{ label: "Clear the search word", to: without({ q: null }) }]
+                      : []),
+                    ...categories
+                      .filter((c) => c.productCount > 0)
+                      .slice(0, 4)
+                      .map((c) => ({
+                        label: c.name,
+                        to: `/category/${c.slug}`,
+                        meta: String(c.productCount),
+                      })),
+                    ...cities.slice(0, 3).map((c) => ({
+                      label: c.city,
+                      to: `/city/${c.slug}`,
+                      meta: String(c.productCount),
+                    })),
+                  ].slice(0, 6)}
                   action={
                     activeChips.length > 0 ? (
                       <RouterLink
