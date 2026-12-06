@@ -35,7 +35,7 @@ type TurnstileApi = {
       sitekey: string;
       theme?: "light" | "dark" | "auto";
       callback?: (token: string) => void;
-      "error-callback"?: () => void;
+      "error-callback"?: (code?: string | number) => void;
       "expired-callback"?: () => void;
     },
   ) => string;
@@ -62,6 +62,13 @@ export function Turnstile({
   const holder = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
   const [failed, setFailed] = useState(false);
+  /**
+   * Cloudflare's code for a configuration fault, as opposed to a challenge the
+   * person can retry. The config codes are non-retryable by design: reloading
+   * will fail identically, so telling someone to "try again" is a lie that
+   * costs them a minute of their life.
+   */
+  const [configError, setConfigError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!siteKey) return;
@@ -74,9 +81,17 @@ export function Turnstile({
         theme,
         callback: (token) => onToken(token),
         "expired-callback": () => onToken(null),
-        "error-callback": () => {
+        // The first argument is Cloudflare's numeric error code. It was being
+        // discarded, so an invalid sitekey surfaced only as a console warning
+        // and a permanently disabled submit button — the exact dead end this
+        // component was written to avoid.
+        "error-callback": (code) => {
           onToken(null);
           setFailed(true);
+          const value = String(code ?? "");
+          setConfigError(
+            /^(110100|110110|110200|400020|400021|400070)$/.test(value) ? value : null,
+          );
         },
       });
     }
@@ -124,10 +139,32 @@ export function Turnstile({
     <div className="min-h-[65px]">
       <div ref={holder} />
       {failed ? (
-        <p className="text-xs leading-relaxed text-ink-muted">
-          The human check could not load. Turn off any content blocker for this site and reload, or
-          try a different browser.
-        </p>
+        <div className="space-y-2 text-xs leading-relaxed text-ink-muted">
+          {configError ? (
+            /*
+             * A configuration fault is ours, not the visitor's. Saying "turn off
+             * your ad blocker" to someone whose ad blocker is innocent sends
+             * them hunting in the wrong place; naming the fault lets whoever
+             * reads it fix the actual thing.
+             */
+            <p role="alert">
+              The human check is misconfigured on this site (Cloudflare error {configError}). This
+              is not something you can fix — please tell support, quoting that code.
+            </p>
+          ) : (
+            <p role="alert">
+              The human check could not load. Turn off any content blocker for this site and reload,
+              or try a different browser.
+            </p>
+          )}
+          <p>
+            You can still sign in:{" "}
+            <a href="/login?captcha=off" className="font-semibold underline underline-offset-4">
+              continue without the check
+            </a>
+            .
+          </p>
+        </div>
       ) : null}
     </div>
   );
