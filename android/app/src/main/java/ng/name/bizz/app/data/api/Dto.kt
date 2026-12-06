@@ -276,6 +276,11 @@ data class VendorStore(
     val logoKey: String? = null,
     val createdAt: String,
     val isVerified: Boolean = false,
+    val description: String? = null,
+    val deliveryTerms: String? = null,
+    val paymentTerms: String? = null,
+    /** Opt-in: where KingsChat notifications go, or null for none. */
+    val kingschatUserId: String? = null,
 )
 
 @Serializable
@@ -443,6 +448,28 @@ data class StoreInput(
     val rulesAccepted: Boolean = true,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+)
+
+/**
+ * Body of `PATCH /api/v1/stores/:id` — every field optional, and a null *clears*
+ * it. Sent through the write encoder, so "remove my delivery terms" is sayable;
+ * with the reading config it would be silently dropped and the old text would
+ * survive a save the vendor thought had emptied it.
+ *
+ * `title` rather than `businessName`: create and patch genuinely name the field
+ * differently on the server, and this matches the patch schema.
+ */
+@Serializable
+data class StorePatch(
+    val title: String? = null,
+    val description: String? = null,
+    val address: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val whatsappE164: String? = null,
+    val deliveryTerms: String? = null,
+    val paymentTerms: String? = null,
+    val kingschatUserId: String? = null,
 )
 
 @Serializable

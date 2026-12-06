@@ -247,6 +247,11 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun checkSlug(slug: String): SlugCheck =
         execute(post("api/v1/stores/check-slug", jsonBody(SlugRequest(slug))))
 
+    /** Edit the shop's own settings — the app had no way to do this at all. */
+    suspend fun patchStore(id: String, patch: StorePatch) {
+        execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(patch)))
+    }
+
     suspend fun createStore(input: StoreInput): IdSlug =
         execute<IdResponse>(post("api/v1/stores", jsonBody(input))).store
             ?: throw ApiException("BAD_RESPONSE", "The server did not return the new store.", 201)
