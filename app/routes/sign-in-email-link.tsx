@@ -3,7 +3,11 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
 import { CompanyLine } from "~/ui/components/CompanyLine";
-import { firebaseWebConfig } from "../lib/firebase-client";
+import {
+  EMAIL_FOR_SIGN_IN_KEY,
+  completeEmailLinkSignIn,
+  firebaseWebConfig,
+} from "../lib/firebase-client";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -58,13 +62,21 @@ export default function SignInEmailLink() {
   const [email, setEmail] = useState("");
   const started = useRef(false);
 
-  // The `oobCode` is single-use, so it is read once and kept in a ref. A second
-  // attempt after a failed address must not re-spend it.
+  // The full link Firebase sent, including its `oobCode` query.
   //
-  // Built from `authDomain`, not `window.location.host`: Firebase only accepts
-  // a link on a domain it emitted it for, and this keeps the value identical
-  // during SSR and hydration.
-  const href = `https://${config?.authDomain ?? "bizz-name-ng.firebaseapp.com"}/sign-in-email-link`;
+  // This was previously reconstructed as
+  // `https://${authDomain}/sign-in-email-link`, which is a different URL: the
+  // `oobCode` lives in the query string of the page we were *redirected to*,
+  // not on the auth domain. `signInWithEmailLink` needs the real one — it reads
+  // the code out of it — so the reconstructed value could never succeed.
+  //
+  // Read from the browser only. `useSearchParams` would be the idiomatic hook,
+  // but this value must not change after mount (Firebase's link is single-use),
+  // and it must not be part of what the effect depends on.
+  const href = useRef<string>("");
+  if (!href.current && typeof window !== "undefined") {
+    href.current = window.location.href;
+  }
 
   useEffect(() => {
     if (started.current) return;
@@ -73,14 +85,10 @@ export default function SignInEmailLink() {
     if (!config) return;
 
     void (async () => {
-      const auth = await import("firebase/auth");
-      const { getAuth, isSignInWithEmailLink } = auth;
-      if (!isSignInWithEmailLink(getAuth(), href)) {
-        setPhase({ kind: "not-a-link" });
-        return;
-      }
-      const remembered = localStorage.getItem("emailForSignIn");
+      const remembered = localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY);
       if (!remembered) {
+        // Asking costs nothing and is safe: Firebase compares the answer
+        // against the address the link was minted for and rejects a mismatch.
         setPhase({ kind: "ask-email" });
         return;
       }
@@ -90,53 +98,33 @@ export default function SignInEmailLink() {
 
     async function complete(address: string) {
       if (!config) return;
-      try {
-        const { getAuth, signInWithEmailLink } = await import("firebase/auth");
-        const auth = getAuth();
-        const credential = await signInWithEmailLink(auth, address, href);
-        const idToken = await credential.user.getIdToken();
-
-        // Prove the identity to our own server, which is what actually issues
-        // a Bizz session. Firebase's token alone would leave this page signed
-        // in to Firebase and nobody else.
-        const response = await fetch("/api/v1/mobile/auth/firebase", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken }),
-        });
-        if (!response.ok) {
-          const body = (await response.json().catch(() => null)) as {
-            error?: { message?: string };
-          } | null;
-          setPhase({
-            kind: "error",
-            message: body?.error?.message ?? "Could not complete sign-in.",
-          });
+      // `completeEmailLinkSignIn` owns initialisation and the whole SDK
+      // sequence. Calling `getAuth()` here directly is what produced
+      // "No Firebase App '[DEFAULT]' has been created" for every emailed link:
+      // nothing on this page had run `initializeApp`.
+      const result = await completeEmailLinkSignIn(config, address, href.current);
+      if (!result.ok) {
+        if (result.code === "NEEDS_EMAIL") {
+          setPhase({ kind: "ask-email" });
           return;
         }
-        localStorage.removeItem("emailForSignIn");
-        setPhase({ kind: "done" });
-      } catch (error) {
-        const code = (error as { code?: string } | null)?.code ?? "";
         setPhase({
-          kind: "error",
-          message:
-            code.includes("expired") || code.includes("invalid")
-              ? "That link has expired or was already used. Request a new one from the app."
-              : "Could not complete sign-in. Try again from the app.",
-        });
+          kind: result.code === "NOT_A_LINK" ? "not-a-link" : "error",
+          message: result.message,
+        } as never);
+        return;
       }
+      await exchange(result.idToken);
     }
   }, [config, href]);
 
-  async function submitAddress(event: React.FormEvent) {
-    event.preventDefault();
-    if (!config || !email.includes("@")) return;
-    setPhase({ kind: "working" });
+  /**
+   * Hand the Firebase token to our server, which is what actually issues a Bizz
+   * session. Firebase's token alone would leave this page signed in to Firebase
+   * and nobody else.
+   */
+  async function exchange(idToken: string) {
     try {
-      const { getAuth, signInWithEmailLink } = await import("firebase/auth");
-      const credential = await signInWithEmailLink(getAuth(), email, href);
-      const idToken = await credential.user.getIdToken();
       const response = await fetch("/api/v1/mobile/auth/firebase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -146,19 +134,35 @@ export default function SignInEmailLink() {
         const body = (await response.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        setPhase({ kind: "error", message: body?.error?.message ?? "Could not complete sign-in." });
+        setPhase({
+          kind: "error",
+          message: body?.error?.message ?? "Could not complete sign-in.",
+        });
         return;
       }
+      localStorage.removeItem(EMAIL_FOR_SIGN_IN_KEY);
       setPhase({ kind: "done" });
     } catch {
-      // A mismatch between the typed address and the link's is reported by
-      // Firebase as a generic invalid-action-code error; do not reveal which
-      // part was wrong.
+      setPhase({ kind: "error", message: "Network problem. Check your connection and retry." });
+    }
+  }
+
+  async function submitAddress(event: React.FormEvent) {
+    event.preventDefault();
+    if (!config || !email.includes("@")) return;
+    setPhase({ kind: "working" });
+    const result = await completeEmailLinkSignIn(config, email, href.current);
+    if (!result.ok) {
       setPhase({
         kind: "error",
-        message: "That address does not match the one this link was sent to.",
+        message:
+          result.code === "NEEDS_EMAIL"
+            ? "That address does not match the one this link was sent to."
+            : result.message,
       });
+      return;
     }
+    await exchange(result.idToken);
   }
 
   return (

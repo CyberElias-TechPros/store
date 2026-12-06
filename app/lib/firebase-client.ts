@@ -27,6 +27,42 @@ let loaded: Promise<typeof import("firebase/auth")> | null = null;
  * from build-time env vars. Missing ones disable the page rather than throwing
  * a stack trace at a user who just clicked a link in their inbox.
  */
+/**
+ * Where Firebase serves the popup's `/__/auth/handler`.
+ *
+ * The value must be a domain Firebase **serves**, which means its own: either
+ * `<project>.firebaseapp.com` or a custom domain attached in Firebase Hosting.
+ * It is not the domain the app is deployed on — and setting it to that is a
+ * mistake with a very confusing symptom, because the URL looks right:
+ *
+ *     https://bizz.name.ng/__/auth/handler?apiKey=…&providerId=google.com
+ *
+ * That request looks like ours, so it reaches our router, which has no such
+ * route, and the person gets our 404 page inside Google's popup. Nothing in the
+ * console says "wrong authDomain".
+ *
+ * The guard below exists because that is exactly what happened: a stale
+ * `FIREBASE_WEB_AUTH_DOMAIN` from an earlier draft pointed at the site itself.
+ * Falling back to the project's own domain is always correct when the value
+ * names the app's host, so refusing it loses nothing and removes a class of
+ * failure that is otherwise debugged from a screenshot.
+ */
+function authDomainFor(projectId: string, configured: string | undefined): string {
+  const fallback = `${projectId}.firebaseapp.com`;
+  if (!configured) return fallback;
+  const host = configured.trim().toLowerCase();
+  // Firebase Hosting serves the handler; our own deployment never does.
+  const unusable = ["bizz.name.ng", "www.bizz.name.ng", "localhost"];
+  if (unusable.includes(host) || host.endsWith(".vercel.app")) {
+    console.warn(
+      `[firebase] FIREBASE_WEB_AUTH_DOMAIN is "${configured}", which Firebase does not serve. ` +
+        `Using ${fallback}. Fix the variable, or delete it.`,
+    );
+    return fallback;
+  }
+  return host;
+}
+
 export function firebaseWebConfig(
   env: Record<string, string | undefined>,
 ): FirebaseWebConfig | null {
@@ -60,13 +96,27 @@ export function firebaseWebConfig(
   if (!apiKey || !projectId) return null;
   return {
     apiKey,
-    authDomain: read("AUTH_DOMAIN") || `${projectId}.firebaseapp.com`,
+    authDomain: authDomainFor(projectId, read("AUTH_DOMAIN")),
     projectId,
     appId: read("APP_ID"),
   };
 }
 
-async function authWith(config: FirebaseWebConfig): Promise<typeof import("firebase/auth")> {
+/**
+ * The one place a Firebase app is created.
+ *
+ * Every browser helper below must come through here before touching `getAuth()`.
+ * `getAuth()` does *not* initialise anything — it throws
+ * `FirebaseError: No Firebase App '[DEFAULT]' has been created` when no app
+ * exists — and the failure is per-page, not per-feature: a route that calls
+ * `getAuth()` directly works only if some earlier code on that page happened to
+ * call this first. `/sign-in-email-link` is entered from an email client, so
+ * nothing had, and every emailed sign-in link died on arrival.
+ *
+ * That is why this is exported now: a caller that needs the raw SDK should still
+ * declare its dependency on initialisation instead of assuming it.
+ */
+export async function authWith(config: FirebaseWebConfig): Promise<typeof import("firebase/auth")> {
   if (!loaded) {
     loaded = (async () => {
       const [{ initializeApp, getApps }, auth] = await Promise.all([
@@ -281,5 +331,80 @@ export async function sendEmailSignInLink(
       code: "SEND_FAILED",
       message: "Could not send the link. Check your connection and try again.",
     };
+  }
+}
+
+export type EmailLinkSignInResult =
+  | { ok: true; idToken: string }
+  | { ok: false; code: "NOT_A_LINK" | "EXPIRED" | "NEEDS_EMAIL" | "FAILED"; message: string };
+
+/**
+ * Complete an emailed sign-in link, returning the ID token to exchange.
+ *
+ * This exists because doing it inline is how the route broke: it called
+ * `getAuth()` and `signInWithEmailLink()` directly, so nothing had initialised
+ * the app and every link arrived to `app/no-app`. The sequence that must not be
+ * split is:
+ *
+ *  1. `authWith(config)` — initialise (idempotent), and get the SDK;
+ *  2. `isSignInWithEmailLink` — is this actually one of our links;
+ *  3. `signInWithEmailLink(address, href)` — Firebase verifies the address
+ *     against the one the link was minted for;
+ *  4. `getIdToken()` — what our server exchanges for a Bizz session.
+ *
+ * Firebase's link expires after one hour and is single-use, so both failure
+ * modes map to the same advice: request a new one.
+ */
+export async function completeEmailLinkSignIn(
+  config: FirebaseWebConfig,
+  address: string,
+  href: string,
+): Promise<EmailLinkSignInResult> {
+  let auth: Awaited<ReturnType<typeof authWith>>;
+  try {
+    auth = await authWith(config);
+  } catch {
+    // Misconfigured keys, not a bad link — say so rather than blaming the link.
+    return {
+      ok: false,
+      code: "FAILED",
+      message: "Sign-in is not configured for this site. Please contact support.",
+    };
+  }
+
+  try {
+    if (!auth.isSignInWithEmailLink(auth.getAuth(), href)) {
+      return { ok: false, code: "NOT_A_LINK", message: "That is not a sign-in link." };
+    }
+    const credential = await auth.signInWithEmailLink(auth.getAuth(), address, href);
+    const idToken = await credential.user.getIdToken();
+    return { ok: true, idToken };
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code ?? "";
+    if (code.includes("expired") || code.includes("invalid-action-code")) {
+      return {
+        ok: false,
+        code: "EXPIRED",
+        message: "That link has expired or was already used. Request a new one.",
+      };
+    }
+    if (code.includes("missing-email") || code.includes("invalid-email")) {
+      return {
+        ok: false,
+        code: "NEEDS_EMAIL",
+        message: "Enter the address this link was sent to.",
+      };
+    }
+    if (code.includes("no-app")) {
+      // The exact regression this helper was written for: if it ever comes back,
+      // the message names it instead of leaving the page spinning on
+      // "Checking your link…" forever.
+      return {
+        ok: false,
+        code: "FAILED",
+        message: "Sign-in could not start. Please try again or use email sign-in.",
+      };
+    }
+    return { ok: false, code: "FAILED", message: "Could not complete sign-in. Try again." };
   }
 }
