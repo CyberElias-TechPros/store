@@ -47,7 +47,10 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
  */
 const FIREBASE_ORIGINS = {
   script: ["https://apis.google.com"],
-  frame: ["https://apis.google.com", "https://accounts.google.com"],
+  // `*.firebaseapp.com` is here for `signInWithRedirect`, not the popup: the
+  // redirect flow bounces through the auth domain's `/__/auth/handler`, which
+  // loads in a frame. The popup does not need it.
+  frame: ["https://apis.google.com", "https://accounts.google.com", "https://*.firebaseapp.com"],
   connect: ["https://*.googleapis.com", "https://*.google.com", "https://*.firebaseapp.com"],
   img: ["https://accounts.google.com", "https://*.googleusercontent.com"],
 };
