@@ -42,11 +42,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import ng.name.bizz.app.data.api.ProductCard as ProductCardDto
+import ng.name.bizz.app.ui.theme.BizzClayDeep
+import ng.name.bizz.app.ui.theme.BizzClaySoft
 import ng.name.bizz.app.ui.theme.BizzMonoMd
 import ng.name.bizz.app.ui.theme.BizzOrange
 import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
@@ -122,13 +126,46 @@ fun ProductCard(
                 }
             }
 
-            Text(
-                text = product.priceLabel,
-                style = BizzMonoMd,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // The price, and beside it the old one when there is a genuine
+            // sale. `percentOff` is only present when the number in the corner
+            // is truthful — the server refuses a "was" price that is not
+            // strictly higher, so this row cannot advertise an increase.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = product.priceLabel,
+                    style = BizzMonoMd,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                product.compareAtPriceLabel?.let { was ->
+                    Text(
+                        text = was,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = TextDecoration.LineThrough,
+                        maxLines = 1,
+                    )
+                }
+                product.percentOff?.let { off ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = BizzClaySoft,
+                    ) {
+                        Text(
+                            text = "-$off%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = BizzClayDeep,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
 
             Text(
                 text = product.name,

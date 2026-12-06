@@ -46,9 +46,16 @@ data class ProductCard(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    /** How many are left, or null when the vendor is not counting. */
+    val stockQuantity: Int? = null,
+    /** The struck-through original price, already formatted ("₦50,000"). */
+    val compareAtPriceLabel: String? = null,
+    /** The discount as a whole percent, only when there is a genuine sale. */
+    val percentOff: Int? = null,
     /** goods, vehicle, property, service or job — decides the words around the card. */
     val listingType: String = "goods",
-    /** Server-worded availability for this kind ("In stock", "Open", "Taken"…). */
+    /** Server-worded availability for this kind ("In stock", "Open", "Taken"…).
+     *  Already carries "Only 3 left" when the vendor counted and it is low. */
     val availabilityLabel: String? = null,
     /** Server-worded chat button for this kind and availability ("Chat to apply"…). */
     val ctaLabel: String? = null,
@@ -152,7 +159,14 @@ data class ProductDetail(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    /** How many are left, or null when the vendor is not counting. */
+    val stockQuantity: Int? = null,
+    /** The struck-through original price, when there is a genuine sale. */
+    val compareAtPriceLabel: String? = null,
+    /** The discount as a whole percent, only when it is truthful. */
+    val percentOff: Int? = null,
     val listingType: String = "goods",
+    /** Already worded "Only 3 left" when the vendor counted and it is low. */
     val availabilityLabel: String? = null,
     val ctaLabel: String? = null,
     val image: ImageUrls = ImageUrls(),
@@ -293,6 +307,9 @@ data class VendorProduct(
     val categoryId: String? = null,
     val description: String? = null,
     val stockStatus: String = "in_stock",
+    /** Null = the vendor is not counting, which the edit form must preserve. */
+    val stockQuantity: Int? = null,
+    val compareAtPriceMinor: Long? = null,
     val status: String = "published",
     val viewCount: Int = 0,
     val waClicks: Int = 0,
@@ -317,6 +334,10 @@ data class ProductInput(
     val currency: String = "NGN",
     val categoryId: String? = null,
     val stockStatus: String = "in_stock",
+    /** Null means "not counting" and must be sent as null, not zero. */
+    val stockQuantity: Int? = null,
+    /** Pre-discount price, or null for no sale. */
+    val compareAtPriceMinor: Long? = null,
     val status: String = "published",
     val listingType: String = "goods",
     val description: String? = null,
@@ -330,6 +351,10 @@ data class ProductPatch(
     val priceMinor: Long? = null,
     val categoryId: String? = null,
     val stockStatus: String? = null,
+    /** Null *clears* the count — kotlinx serialises nulls only when asked, and
+     *  `BizzApi` asks, so "stop counting" is expressible. */
+    val stockQuantity: Int? = null,
+    val compareAtPriceMinor: Long? = null,
     val status: String? = null,
     val description: String? = null,
     val images: List<String>? = null,

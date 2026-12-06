@@ -66,11 +66,34 @@ data class ProductQuery(
  * back to signed-out on its own.
  */
 class BizzApi(private val baseUrl: String, private val session: SessionStore) {
+    /**
+     * Reading. Lenient on purpose: a server that starts sending a field this
+     * build has never heard of must not break a phone that is three versions
+     * behind, and a defaulted field that arrives as null should fall back to
+     * its default rather than throw.
+     */
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
         coerceInputValues = true
         encodeDefaults = true
+    }
+
+    /**
+     * Writing. Separate from `json` because the two want opposite things about
+     * null: on the way in, a null is noise to be ignored; on the way out, a null
+     * is often the whole message. `stockQuantity = null` means "this vendor
+     * stopped counting", and a client that drops it silently leaves the old
+     * number in the database — the vendor clears the box, saves, and the badge
+     * still says "Only 3 left".
+     *
+     * `explicitNulls = true` sends nulls as JSON null; the server's patch
+     * schemas already accept null for exactly these fields.
+     */
+    private val jsonOut = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = true
+        encodeDefaults = false
     }
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val webpType = "image/webp".toMediaType()
@@ -112,7 +135,7 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
         Request.Builder().url(url(path)).patch(body).build()
 
     private inline fun <reified T> jsonBody(payload: T): RequestBody =
-        json.encodeToString(payload).toRequestBody(jsonType)
+        jsonOut.encodeToString(payload).toRequestBody(jsonType)
 
     private val emptyBody: RequestBody get() = ByteArray(0).toRequestBody(null)
 

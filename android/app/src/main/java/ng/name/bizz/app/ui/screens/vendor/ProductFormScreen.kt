@@ -146,6 +146,47 @@ fun ProductFormScreen(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // The old price, above the stock toggle and only once a price
+                // exists: a discount is a comparison, and there is nothing to
+                // compare against an empty price box. The view model refuses a
+                // "was" figure that is not strictly higher, so the field can
+                // never save a discount that is really an increase.
+                OutlinedTextField(
+                    value = state.compareAtText,
+                    onValueChange = viewModel::setCompareAt,
+                    label = { Text("Was (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    supportingText = {
+                        Text(
+                            state.compareAtMinor?.let { was ->
+                                "Buyers see it struck through — a ${((was - (state.priceMinor ?: 0)) * 100 / was)}% discount"
+                            } ?: "Leave empty for no sale",
+                        )
+                    },
+                )
+                // Empty is "not counting" and stays empty on save. A count is
+                // only worth asking for on goods: "3 left" on a vacancy is a
+                // promise about a calendar.
+                OutlinedTextField(
+                    value = state.stockQuantityText,
+                    onValueChange = viewModel::setStockQuantity,
+                    label = { Text("How many left (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    supportingText = {
+                        Text(
+                            when (state.stockQuantity) {
+                                null -> "Leave empty if you are not counting — buyers will not see a number"
+                                0 -> "Zero means sold out: the page offers “ask about restock”"
+                                in 1..5 -> "Buyers will see “Only ${state.stockQuantity} left”"
+                                else -> "Buyers see just “In stock” — the count only shows when it is low"
+                            },
+                        )
+                    },
+                )
                 ToggleRow("In stock", state.inStock, viewModel::setInStock)
                 ToggleRow("Published", state.published, viewModel::setPublished)
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }

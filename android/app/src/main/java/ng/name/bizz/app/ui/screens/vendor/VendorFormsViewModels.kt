@@ -34,6 +34,10 @@ data class ProductFormState(
     val description: String = "",
     val categoryId: String? = null,
     val inStock: Boolean = true,
+    /** Free text: an empty box means "not counting", which is not zero. */
+    val stockQuantityText: String = "",
+    /** The old price, free text, for a sale. */
+    val compareAtText: String = "",
     val published: Boolean = true,
     /** R2 base keys already uploaded (`products/<uuid>`). */
     val photoKeys: List<String> = emptyList(),
@@ -43,6 +47,15 @@ data class ProductFormState(
     val categories: List<Category> = emptyList(),
 ) {
     val priceMinor: Long? get() = Money.parsePositiveMinor(priceText)
+    /** Null = not counting. Zero = sold out. The distinction is the feature. */
+    val stockQuantity: Int? get() = stockQuantityText.trim().toIntOrNull()?.coerceAtLeast(0)
+    /** Only a real sale: strictly above the price, and only against one price. */
+    val compareAtMinor: Long?
+        get() {
+            val now = priceMinor ?: return null
+            val was = Money.parsePositiveMinor(compareAtText) ?: return null
+            return if (was > now) was else null
+        }
     val valid: Boolean get() = name.trim().length >= 2 && priceMinor != null && !uploading && !saving
 }
 
@@ -80,6 +93,11 @@ class ProductFormViewModel(
                             description = product.description.orEmpty(),
                             categoryId = product.categoryId,
                             inStock = product.stockStatus == "in_stock",
+                            stockQuantityText = product.stockQuantity?.toString().orEmpty(),
+                            compareAtText = product.compareAtPriceMinor
+                                ?.let { minor -> Money.format(minor, product.currency) }
+                                ?.filter { c -> c.isDigit() || c == ',' || c == '.' }
+                                .orEmpty(),
                             published = product.status == "published",
                             photoKeys = product.images,
                         )
@@ -96,6 +114,10 @@ class ProductFormViewModel(
     fun setPrice(value: String) = _state.update { it.copy(priceText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
     fun setDescription(value: String) = _state.update { it.copy(description = value) }
     fun setInStock(value: Boolean) = _state.update { it.copy(inStock = value) }
+    fun setStockQuantity(value: String) =
+        _state.update { it.copy(stockQuantityText = value.filter { c -> c.isDigit() }.take(7)) }
+    fun setCompareAt(value: String) =
+        _state.update { it.copy(compareAtText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
     fun setPublished(value: Boolean) = _state.update { it.copy(published = value) }
     fun setCategory(id: String?) = _state.update { it.copy(categoryId = id) }
 
@@ -135,6 +157,8 @@ class ProductFormViewModel(
                             priceMinor = price,
                             categoryId = current.categoryId,
                             stockStatus = stock,
+                            stockQuantity = current.stockQuantity,
+                            compareAtPriceMinor = current.compareAtMinor,
                             status = status,
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
@@ -148,6 +172,10 @@ class ProductFormViewModel(
                             priceMinor = price,
                             categoryId = current.categoryId,
                             stockStatus = stock,
+                            // Sent through `jsonOut`, so a null here *clears*
+                            // the count rather than leaving the old number.
+                            stockQuantity = current.stockQuantity,
+                            compareAtPriceMinor = current.compareAtMinor,
                             status = status,
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
