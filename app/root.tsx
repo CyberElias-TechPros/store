@@ -41,6 +41,9 @@ export const links = () => [
   // WhatsApp/Facebook link-preview scraper requests. Sizes are multiples of
   // 48px so the icon survives Google's favicon processing.
   { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+  // 16px gets the bag alone. The full lockup is unreadable at that size — the
+  // wordmark collapses into a smear — so each size declares what suits it.
+  { rel: "icon", type: "image/png", sizes: "16x16", href: "/icon-16.png" },
   { rel: "icon", type: "image/png", sizes: "32x32", href: "/icon-32.png" },
   { rel: "icon", type: "image/png", sizes: "48x48", href: "/favicon-48.png" },
   { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon-192.png" },
