@@ -294,17 +294,17 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       if (!decision.ok) return rateLimited(decision.retryAfter);
     }
 
-    const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin, {
-      verifyPath: APP_VERIFY_PATH,
-      android: true,
-    });
+    const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin);
     if (!result.ok) {
+      if (result.reason === "WRONG_ORIGIN") {
+        throw badRequest("Request your sign-in link on bizz.name.ng.");
+      }
       throw new ApiError(502, "EMAIL_SEND_FAILED", "Could not send the email. Try again shortly.");
     }
     return c.json(
       ok({
         sent: true,
-        ...(result.delivery === "bizz" ? { verifyPath: APP_VERIFY_PATH } : {}),
+        verifyPath: APP_VERIFY_PATH,
         ...(result.devLink ? { devLink: result.devLink } : {}),
       }),
     );

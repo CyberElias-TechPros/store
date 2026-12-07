@@ -15,7 +15,6 @@ import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, GoogleMark, InfoIcon } from "~/ui/components/icons";
 import { sendMagicLink } from "~/modules/auth/magic-link-delivery";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
-import { APP_VERIFY_PATH } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
 import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import {
@@ -26,7 +25,6 @@ import { getDb } from "~/lib/db";
 import { cloudflareContext } from "../cloudflare";
 import { CompanyLine } from "~/ui/components/CompanyLine";
 import {
-  EMAIL_FOR_SIGN_IN_KEY,
   firebaseWebConfig,
   signInWithGoogle,
   type FirebaseWebConfig,
@@ -156,18 +154,18 @@ export async function action({ request, context }: ActionFunctionArgs) {
   // `TURNSTILE_SITE_KEY` are now unread by this route and can be deleted from
   // the environment whenever convenient.
 
-  const result = await sendMagicLink(env, parsed.data.email, new URL(request.url).origin, {
-    verifyPath: APP_VERIFY_PATH,
-  });
+  const result = await sendMagicLink(env, parsed.data.email, new URL(request.url).origin);
   if (!result.ok) {
     return {
-      error: "We couldn’t send a sign-in email right now. Try again shortly or use Google sign-in.",
+      error:
+        result.reason === "WRONG_ORIGIN"
+          ? "Open bizz.name.ng/login to request a sign-in email."
+          : "We couldn’t send a Bizz sign-in email right now. Try again shortly or use Google sign-in.",
     };
   }
   return {
     sent: true,
     email: parsed.data.email,
-    delivery: result.delivery,
     devLink: result.devLink ?? null,
   };
 }
@@ -243,16 +241,6 @@ export default function Login() {
     // A closed popup is a change of mind, not an error to report.
     if (result.code !== "CANCELLED" && result.message) setGoogleError(result.message);
   }
-
-  const fallbackEmail = actionData?.delivery === "firebase" ? actionData.email : null;
-  useEffect(() => {
-    if (!fallbackEmail) return;
-    try {
-      localStorage.setItem(EMAIL_FOR_SIGN_IN_KEY, fallbackEmail);
-    } catch {
-      // The fallback can ask for the address if this browser blocks storage.
-    }
-  }, [fallbackEmail]);
 
   const sent = Boolean(actionData && "sent" in actionData && actionData.sent) && !retry;
   const displayEmail = (actionData && "email" in actionData && actionData.email) || email;
@@ -348,8 +336,7 @@ export default function Login() {
                   <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
                   <p className="text-sm leading-relaxed text-ink-2">
                     Check <strong className="font-bold text-ink">{displayEmail}</strong> for your
-                    sign-in link.{" "}
-                    {fallbackEmail ? "It works once." : "It expires in 30 minutes and works once."}
+                    sign-in link. It expires in 30 minutes and works once.
                   </p>
                 </div>
 

@@ -65,7 +65,16 @@ export async function seedStorefront(opts: {
       "No devLink returned — magic links only expose it outside production. Run these tests against a dev server.",
     );
   }
-  await vendor.get(devLink); // session cookie is stored on this context
+  const link = new URL(devLink);
+  expect(link.origin).toBe(new URL(BASE_URL).origin);
+  expect(link.pathname).toBe("/verify/app");
+  const confirmed = await vendor.post(link.pathname, {
+    headers: { Origin: link.origin },
+    form: { token: link.searchParams.get("token") ?? "" },
+    maxRedirects: 0,
+  });
+  expect(confirmed.status()).toBe(303);
+  expect(confirmed.headers()["set-cookie"]).toContain("store_session=");
 
   const categories = await vendor
     .get("/api/v1/categories")

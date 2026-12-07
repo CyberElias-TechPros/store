@@ -17,6 +17,7 @@ interface Env {
   BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
   RESEND_FROM?: string;
+  BREVO_FROM?: string;
   PAYSTACK_SECRET_KEY?: string;
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;

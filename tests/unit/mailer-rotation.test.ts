@@ -188,4 +188,26 @@ describe("createEmailSender", () => {
       }),
     ).resolves.toBe(false);
   });
+
+  it("honors a provider's sender address even if its domain differs from the sign-in link", async () => {
+    const env = envWith({
+      BREVO_API_KEY: "br",
+      BREVO_FROM: "Bizz <access@another.example>",
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    const link = "https://bizz.name.ng/verify/app?token=example";
+    try {
+      await expect(
+        createEmailSender(env).send({ to: "a@b.c", subject: "s", text: link }),
+      ).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe("https://api.brevo.com/v3/smtp/email");
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toMatchObject({
+        sender: { name: "Bizz", email: "access@another.example" },
+        textContent: link,
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

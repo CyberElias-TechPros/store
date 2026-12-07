@@ -1,23 +1,4 @@
-/**
- * Email delivery for Bizz-issued, one-time sign-in links.
- *
- * ── The sender name ─────────────────────────────────────────────────────────
- * Resend (and every reputable sender) ignores the display name in `from` unless
- * the domain in that address is **verified on the account**. Set
- * `EMAIL_FROM="Bizz <signin@bizz.name.ng>"` without verifying `bizz.name.ng`
- * first and the mail does not arrive as "Bizz" — it either fails, or is sent
- * from the provider's own sandbox domain. That is the whole reason a correctly
- * configured `EMAIL_FROM` can still show the wrong name in an inbox.
- *
- * So: verify the domain in the Resend dashboard, then set `EMAIL_FROM`. The
- * fallback below is deliberately the plain address with no display name, because
- * a wrong name is more confusing than no name.
- *
- *
- * - Local development: magic links are printed to the server console.
- * - Production: Resend and Brevo deliver the URL supplied by Bizz.
- */
-
+/** Delivery for Bizz-issued sign-in links. Providers must verify the From address. */
 export interface EmailMessage {
   to: string;
   subject: string;
@@ -33,7 +14,7 @@ export const consoleEmailSender: EmailSender = {
     console.log(
       [
         "──────────────────────────────────────────────",
-        "📧 EMAIL (console sender — configure Resend or Brevo for production)",
+        "📧 EMAIL (console sender — configure a production mail provider)",
         `To: ${message.to}`,
         `Subject: ${message.subject}`,
         "",
@@ -165,14 +146,12 @@ export function rotatingEmailSender(
       for (let i = 0; i < ordered.length; i += 1) {
         if (await ordered[i]!.send(message)) {
           if (i > 0) {
-            console.warn(
-              `[mailer] ${names[0]} failed; ${names[i]} delivered to ${message.to} instead.`,
-            );
+            console.warn(`[mailer] ${names[0]} failed; ${names[i]} accepted the message instead.`);
           }
           return true;
         }
       }
-      console.error("[mailer] every provider refused", message.to, "tried:", names.join(", "));
+      console.error("[mailer] every provider refused; tried:", names.join(", "));
       return false;
     },
   };
@@ -197,43 +176,52 @@ function senderName(sender: EmailSender): string {
  */
 let rotation = 0;
 
-/** Pick the sender based on available environment configuration. */
+type DeliveryEnv = {
+  EMAIL_FROM?: string;
+  RESEND_FROM?: string;
+  BREVO_FROM?: string;
+  RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
+};
+
+/** Configuration only; a real inbox test is still needed to verify delivery. */
+export function hasSignInEmailSender(env: DeliveryEnv): boolean {
+  return Boolean(env.RESEND_API_KEY?.trim() || env.BREVO_API_KEY?.trim());
+}
+
+/** Every sender delivers the same Bizz URL. Sender addresses are provider-specific. */
 export function createEmailSender(
-  env: CloudflareEnvironment,
+  env: DeliveryEnv,
   { allowConsole = import.meta.env.MODE !== "production" } = {},
 ): EmailSender {
-  // No display name in the default unless one is configured *and* the domain is
-  // verified: a brand attached to an unverified domain is a promise the provider
-  // will not keep, and it is what puts a marketplace email in spam.
-  const from = env.EMAIL_FROM ?? env.RESEND_FROM ?? "signin@bizz.name.ng";
-  const senders: EmailSender[] = [];
-
-  // Firebase's email API mints its own link rather than delivering ours. Using
-  // it here would discard the app-link URL and require an email prompt again.
-  if (env.RESEND_API_KEY) {
-    senders.push({
-      ...resendEmailSender({ apiKey: env.RESEND_API_KEY, from }),
+  // Preserve the existing Resend sender choice; its authorized address is
+  // independent of the domain in the link.
+  const defaultFrom = env.EMAIL_FROM?.trim() || env.RESEND_FROM?.trim() || "signin@bizz.name.ng";
+  const primary: EmailSender[] = [];
+  for (const { name, apiKey, from } of [
+    {
       name: "resend",
-    } as EmailSender);
-  }
-  if (env.BREVO_API_KEY) {
-    senders.push({
-      ...brevoEmailSender({ apiKey: env.BREVO_API_KEY, from }),
+      apiKey: env.RESEND_API_KEY?.trim(),
+      from: defaultFrom,
+    },
+    {
       name: "brevo",
-    } as EmailSender);
+      apiKey: env.BREVO_API_KEY?.trim(),
+      from: env.BREVO_FROM?.trim() || defaultFrom,
+    },
+  ]) {
+    if (!apiKey) continue;
+    const makeSender = name === "resend" ? resendEmailSender : brevoEmailSender;
+    primary.push(Object.assign(makeSender({ apiKey, from }), { name }));
   }
-  if (senders.length === 0) {
+  if (primary.length === 0) {
     if (allowConsole) return consoleEmailSender;
     console.error("No production provider configured to deliver Bizz sign-in links.");
     return { send: async () => false };
   }
-  if (senders.length === 1) return senders[0]!;
-  rotation += 1;
-  return rotatingEmailSender(
-    senders,
-    rotation,
-    senders.map((s) => senderName(s)),
-  );
+
+  if (primary.length === 1) return primary[0]!;
+  return rotatingEmailSender(primary, ++rotation, primary.map(senderName));
 }
 
 export function resendEmailSender(creds: { apiKey: string; from: string }): EmailSender {

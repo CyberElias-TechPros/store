@@ -73,28 +73,24 @@ address yet".
 
 ### 2. The email sender name
 
-The sender name is **not** an env problem first — it is a **Resend** problem:
+New sign-in emails link directly to `https://bizz.name.ng`. The From address
+can be any address authorized by the sending provider. Configure at least one
+of Resend or Brevo:
 
-1. In the **Resend dashboard**, add and verify the domain `bizz.name.ng`
-   (SPF + DKIM records in DNS). Until it is verified, Resend will not send as
-   that domain, and the display name is irrelevant because the mail is not
-   coming from it.
-2. *Then* set on **Vercel**:
-
-```
-RESEND_API_KEY=re_...
+```dotenv
 EMAIL_FROM=Bizz <signin@bizz.name.ng>
-```
-
-`EMAIL_FROM` is already named in `server/env.ts`. If you set the display name
-before verifying the domain, the name is dropped — that is the usual reason a
-correct-looking setting still shows the wrong sender.
-
-Optional second provider (fallback when a Resend send fails — 300/day free):
-
-```
+RESEND_API_KEY=re_...
 BREVO_API_KEY=xkeysib-...
 ```
+
+`EMAIL_FROM` is the shared sender, with `RESEND_FROM` supported as a fallback
+for existing deployments. Set `BREVO_FROM` if Brevo needs a different sender.
+Disable provider click tracking for sign-in emails if the provider replaces
+the original URL. Firebase is not a fallback sender for
+new Bizz sign-in links.
+
+`/healthz` checks configuration, not actual delivery. Verify the From address
+and direct link in a real test inbox before changing the production mail flow.
 
 ### 3. Push notifications (FCM)
 

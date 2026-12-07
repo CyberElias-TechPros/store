@@ -12,6 +12,7 @@
 # Requires a running dev server (magic-link devLink) and a production preview
 # (headers/rendering), both on the shared local D1. Not part of CI.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/dev-magic-link.sh"
 BASE="${BASE:-http://127.0.0.1:5199}"          # production build
 AUTH_BASE="${AUTH_BASE:-http://127.0.0.1:5173}" # dev server
 JAR_A="$(mktemp)"; JAR_B="$(mktemp)"
@@ -41,7 +42,7 @@ try: v = eval('d' + sys.argv[1])
 except Exception: print('None'); sys.exit(0)
 print(('true' if v else 'false') if isinstance(v, bool) else ('None' if v is None else v))
 " "$1" 2>/dev/null; }
-login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  login failed for $1: $(printf '%s' "$body" | head -c 140)" >&2; return 1; fi; curl -s -o /dev/null -c "$2" -L "$link"; }
+login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  login failed for $1: $(printf '%s' "$body" | head -c 140)" >&2; return 1; fi; redeem_dev_magic_link "$AUTH_BASE" "$link" -o /dev/null -c "$2"; }
 status() { curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$1"; }
 status_b() { curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$2" "$1"; }
 hdrs()   { curl -s -D - -o /dev/null -A "$UA" "$1"; }
@@ -351,7 +352,8 @@ check "throttle page renders a warning" "ok" "$(page "$BASE/report/$XSLUG?error=
 
 echo
 echo "== 11. session cookie flags =="
-SET=$(curl -s -D - -o /dev/null -L "$AUTH_BASE/auth/verify?token=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"cookie-$TS@example.com\"}" | jqv "['data']['devLink']" | sed 's/.*token=//')" | grep -i "^set-cookie")
+COOKIE_LINK=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"cookie-$TS@example.com\"}" | jqv "['data']['devLink']")
+SET=$(redeem_dev_magic_link "$AUTH_BASE" "$COOKIE_LINK" -D - -o /dev/null | grep -i "^set-cookie")
 contains "cookie is HttpOnly"  "$SET" "HttpOnly"
 contains "cookie is SameSite"  "$SET" "SameSite=Lax"
 contains "cookie is path-scoped" "$SET" "Path=/"
