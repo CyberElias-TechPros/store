@@ -9,13 +9,8 @@ import { formatMoney } from "~/lib/domain/money";
 import { ApiError, badRequest, fail, notFound, ok } from "~/lib/http";
 import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
 import { requireUserFromRequest, sessionTokenFromRequest } from "~/modules/auth/guards";
-import { createEmailSender } from "~/modules/auth/mailer";
-import {
-  APP_VERIFY_PATH,
-  consumeMagicLink,
-  requestMagicLink,
-  upsertUserByEmail,
-} from "~/modules/auth/magic-link";
+import { sendMagicLink } from "~/modules/auth/magic-link-delivery";
+import { APP_VERIFY_PATH, consumeMagicLink, upsertUserByEmail } from "~/modules/auth/magic-link";
 import {
   fcmRegisterSchema,
   firebaseExchangeSchema,
@@ -299,24 +294,17 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       if (!decision.ok) return rateLimited(decision.retryAfter);
     }
 
-    const db = getDb(c.env);
-    const result = await requestMagicLink(
-      db,
-      email,
-      new URL(c.req.url).origin,
-      createEmailSender(c.env),
-      {
-        exposeDevLink: import.meta.env.MODE !== "production",
-        verifyPath: APP_VERIFY_PATH,
-      },
-    );
+    const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin, {
+      verifyPath: APP_VERIFY_PATH,
+      android: true,
+    });
     if (!result.ok) {
       throw new ApiError(502, "EMAIL_SEND_FAILED", "Could not send the email. Try again shortly.");
     }
     return c.json(
       ok({
         sent: true,
-        verifyPath: APP_VERIFY_PATH,
+        ...(result.delivery === "bizz" ? { verifyPath: APP_VERIFY_PATH } : {}),
         ...(result.devLink ? { devLink: result.devLink } : {}),
       }),
     );
