@@ -157,67 +157,35 @@ on stored users, not requests.
 
 ## 6. How the flows fit together
 
-```
-                 ┌─────────────────────────────┐
-  email+password │  Firebase SDK (on device)   │──┐
-  Google Sign-In │  → ID token (JWT, RS256)    │  │
-  email link     │  (link clicked → same token)│  │
-                 └─────────────────────────────┘  │
-                                                   ├─→ POST /api/v1/mobile/auth/firebase
-                 ┌─────────────────────────────┐  │    verify signature + aud + iss
-  magic link     │  Firebase sends the email   │──┘    ↓ upsertUserByEmail (keyed on email)
-  (default)      │  link → same ID token       │       ↓ createSession
-                 └─────────────────────────────┘
-                 ┌─────────────────────────────┐
-  magic link     │  our mailer → one-time token│──┘
-  (fallback)     └─────────────────────────────┘       Bizz session (30 days)
-                                                          ↓
-                                            every existing screen & guard
-```
+Firebase handles Google sign-in and Android email/password auth. The web and
+Android exchange Firebase ID tokens at their own Bizz session endpoints: a
+browser gets an HttpOnly cookie, while the app gets a bearer token.
 
 There is **one** `users` table and **one** session model. The Firebase `uid`
-is not stored — email is the join key, so an account created by magic link an
-hour ago is the same account Google sign-in finds tomorrow.
+is not stored — email is the join key, so a Bizz magic link and Google
+sign-in with the same verified address reach the same account.
 
-### Why Firebase sends the sign-in email
+### Bizz magic links
 
-`/login` asks Firebase to send the link first, and falls back to our own mailer
-only when Firebase is unconfigured or refuses. Three reasons, in order of how
-much they matter:
+New links requested from `/login` or from the Android app go through Bizz's
+rate-limited sender and use `https://bizz.name.ng/verify/app?token=…`. The
+email address is never in the URL and doesn't have to be re-entered. The
+one-time token expires after 30 minutes and can be redeemed by either client,
+not both.
 
-1. **It cannot be blocked by domain verification.** Firebase mails from a domain
-   it already owns. Our own sender needs `bizz.name.ng` verified with Resend,
-   which is still outstanding — and is why the From name is not "Bizz" yet. The
-   primary sign-in route should not depend on an unfinished step.
-2. **It spends no Resend quota.** Resend's free tier is 100 emails/day for the
-   whole product; Firebase's sign-in emails do not touch it.
-3. **No new secrets.** `FIREBASE_WEB_*` is already required for Google sign-in.
-
-The fallback is not dead code. With no web config at all — a local checkout, or a
-deployment that never registered a Web app — the form posts to the server action,
-which sends through Resend/Brevo behind Turnstile and the rate limits. If Firebase
-returns a continue-URL or send failure, the page switches to that path on the
-next submit rather than looping on the error.
-
-`continueUrl` **must** be on an authorised domain (see 3c) — `bizz.name.ng`, not
-`www.` and not a preview URL. That is the one way this fails quietly.
-
-### Email link: three paths, one rule
-
-The address a sign-in link was sent to is **never** carried in the URL. Firebase
-requires it to complete the sign-in, and the docs warn that putting it in the
-redirect "may enable session injections". So:
-
-| Situation | What happens |
-|---|---|
-| Link opened on the phone that requested it | Address found in `EmailLinkStore`; sign-in completes silently |
-| Link opened on another phone | Nothing stored → app asks for the address; Firebase rejects it if it does not match |
-| Link opened on the web | `/sign-in-email-link` reads `localStorage`; asks if absent |
-| Address older than 1 hour | Treated as absent (Firebase's links expire at 1h anyway) |
-| Link already used | `auth/action-code-expired` → "expired or already used" |
-
-On Android the click never reaches a browser: Firebase addresses the mail to the
-app, and the `__/auth/links` intent filter in the manifest claims it.
+- Android can open the link directly when the installed build is verified for
+  `bizz.name.ng` and supported links are enabled. See the manifest and
+  `/.well-known/assetlinks.json` for the package and signing certificate.
+- If the link lands in a browser, **Open the Bizz app** offers an explicit
+  Android handoff. **Continue on the web** creates a browser session after a
+  button click; a GET from an email preview does not spend the token.
+- Production needs `RESEND_API_KEY` or `BREVO_API_KEY` with a verified
+  `EMAIL_FROM`; turn off email click tracking for sign-in links if the provider
+  rewrites the destination. Firebase's mail API generates its own link and
+  cannot deliver Bizz's App Link unchanged. Local dev can use console delivery.
+- Previously sent Firebase links still work at `/sign-in-email-link`. They may
+  ask for the original address if it isn't stored in that browser. Do not put
+  the address in a fallback URL; ask the person to request a new Bizz link.
 
 ### What the server refuses
 

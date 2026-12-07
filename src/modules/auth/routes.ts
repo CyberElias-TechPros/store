@@ -68,7 +68,7 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
 
     const db = getDb(c.env);
     const url = new URL(c.req.url);
-    const mailer = createEmailSender(c.env, { origin: new URL(c.req.url).origin });
+    const mailer = createEmailSender(c.env);
     const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {
       // Dev links are only exposed outside production builds.
       exposeDevLink: import.meta.env.MODE !== "production",

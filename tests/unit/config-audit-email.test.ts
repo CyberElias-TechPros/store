@@ -10,7 +10,7 @@ import { auditConfig } from "~/lib/config";
 const BASE = { TOKEN_SIGNING_KEY: "x".repeat(32) };
 
 const emailIssues = (env: Record<string, string | undefined>) =>
-  auditConfig({ ...BASE, ...env }, true).filter((i) => i.key === "GMAIL_SMTP_*");
+  auditConfig({ ...BASE, ...env }, true).filter((i) => i.key === "EMAIL_DELIVERY");
 
 describe("email delivery audit", () => {
   it("is silent when Resend is configured, even with no Gmail", () => {
@@ -32,14 +32,13 @@ describe("email delivery audit", () => {
     expect(issue?.fix).toContain("RESEND_API_KEY");
   });
 
-  it("is critical when only a partial Gmail config exists", () => {
-    const [issue] = emailIssues({ GMAIL_SMTP_USER: "u", GMAIL_SMTP_PASS: "p" });
-    expect(issue?.problem).toContain("GMAIL_SMTP_FROM");
-  });
-
-  it("is silent when Gmail is fully configured on its own", () => {
-    expect(
-      emailIssues({ GMAIL_SMTP_USER: "u", GMAIL_SMTP_PASS: "p", GMAIL_SMTP_FROM: "f" }),
-    ).toHaveLength(0);
+  it("does not count legacy Gmail SMTP or Firebase credentials as a sender", () => {
+    const [issue] = emailIssues({
+      GMAIL_SMTP_USER: "u",
+      GMAIL_SMTP_PASS: "p",
+      GMAIL_SMTP_FROM: "f",
+      FIREBASE_WEB_API_KEY: "fb",
+    });
+    expect(issue?.severity).toBe("critical");
   });
 });

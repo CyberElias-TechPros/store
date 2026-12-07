@@ -1,24 +1,19 @@
 import { Link as RouterLink, useLoaderData } from "react-router";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Box, Button, Card, CardContent, Stack, Typography } from "@mui/material";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
 import { Wordmark } from "~/ui/components/SiteHeader";
 import { CompanyLine } from "~/ui/components/CompanyLine";
 
-/**
- * Landing page for the *app* magic link (`/verify/app?token=…`).
- *
- * The email Bizz sends when you sign in from the Android app points here. On a
- * phone with the app installed this URL is an App Link the app claims
- * (`autoVerify` in its manifest + `/.well-known/assetlinks.json`), so the tap
- * opens the app directly and this page is never seen. It is the fallback for
- * every other case — app not installed, link opened on a desktop, or App Link
- * verification still pending — and offers two ways forward over the same
- * one-time token: open the app explicitly (an `intent://` URL, which works
- * even before domain verification lands) or finish in the browser, exactly as
- * the web's `/auth/verify` would. Whichever consumes the token first wins.
- */
+import { APP_VERIFY_PATH } from "~/modules/auth/magic-link";
+import { verifyMagicLinkSchema } from "~/modules/auth/schema";
+import { cloudflareContext } from "../cloudflare";
+import { finishBrowserMagicLink } from "../lib/magic-link.server";
 
+/**
+ * Bizz sign-in link. Android can claim this URL directly. Otherwise the GET
+ * shows both options without spending the token on an inbox preview or scanner.
+ */
 export const meta: MetaFunction = () => [
   { title: `Sign in — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
@@ -27,16 +22,33 @@ export const meta: MetaFunction = () => [
 /** Must match `applicationId` in android/app/build.gradle.kts. */
 export const APP_PACKAGE = "ng.name.bizz";
 
-export async function loader({ request }: LoaderFunctionArgs) {
-  const token = new URL(request.url).searchParams.get("token");
-  // Same bounds as `verifyMagicLinkSchema`; a malformed token gets the same
-  // "request a new link" page as an expired one, so nothing is leaked here.
-  const valid = token !== null && token.length >= 10 && token.length <= 512;
-  return { token: valid ? token : null, appPackage: APP_PACKAGE, domain: BRAND_DOMAIN };
+export function loader({ request }: LoaderFunctionArgs) {
+  const url = new URL(request.url);
+  const parsed = verifyMagicLinkSchema.safeParse({ token: url.searchParams.get("token") });
+  const token = parsed.success ? parsed.data.token : null;
+  // Only link to the installed app from the domain it actually claims. A
+  // preview build can use another database; don't hand its token to production.
+  const appLink =
+    token && url.origin === `https://${BRAND_DOMAIN}`
+      ? `intent://${BRAND_DOMAIN}${APP_VERIFY_PATH}?token=${encodeURIComponent(token)}#Intent;scheme=https;package=${APP_PACKAGE};end`
+      : null;
+  return { token, appLink };
+}
+
+export async function action({ request, context }: ActionFunctionArgs) {
+  // Require the explicit same-origin browser confirmation, not a POST from
+  // another site trying to sign a visitor into someone else's account.
+  if (request.headers.get("Origin") !== new URL(request.url).origin) {
+    return new Response("Open the sign-in link again to continue.", { status: 403 });
+  }
+  const form = await request.formData().catch(() => null);
+  const parsed = verifyMagicLinkSchema.safeParse({ token: form?.get("token") });
+  const { env } = context.get(cloudflareContext);
+  return finishBrowserMagicLink(request, env, parsed.success ? parsed.data.token : null, 303);
 }
 
 export default function VerifyApp() {
-  const { token, appPackage, domain } = useLoaderData<typeof loader>();
+  const { token, appLink } = useLoaderData<typeof loader>();
 
   return (
     <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", p: 2 }}>
@@ -56,30 +68,20 @@ export default function VerifyApp() {
               {token ? (
                 <>
                   <Typography variant="body1" color="text.secondary">
-                    You requested this link from the {BRAND_NAME} app. Open it on your phone to
-                    finish signing in, or continue here in the browser.
+                    Finish signing in to {BRAND_NAME}. You don&apos;t need to enter your email
+                    again.
                   </Typography>
-                  <Button
-                    variant="contained"
-                    size="large"
-                    fullWidth
-                    href={`intent://${domain}/verify/app?token=${encodeURIComponent(token)}#Intent;scheme=https;package=${appPackage};end`}
-                  >
-                    Open the {BRAND_NAME} app
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    size="large"
-                    fullWidth
-                    component={RouterLink}
-                    to={`/auth/verify?token=${encodeURIComponent(token)}`}
-                  >
-                    Continue on the web
-                  </Button>
-                  <Typography variant="body2" color="text.secondary">
-                    Don&apos;t have the app? Install {BRAND_NAME} from Google Play, then request a
-                    new link from the app.
-                  </Typography>
+                  {appLink && (
+                    <Button variant="contained" size="large" fullWidth href={appLink}>
+                      Open the {BRAND_NAME} app
+                    </Button>
+                  )}
+                  <form method="post" action={APP_VERIFY_PATH}>
+                    <input type="hidden" name="token" value={token} />
+                    <Button type="submit" variant="outlined" size="large" fullWidth>
+                      Continue on the web
+                    </Button>
+                  </form>
                 </>
               ) : (
                 <Typography variant="body1" color="text.secondary">

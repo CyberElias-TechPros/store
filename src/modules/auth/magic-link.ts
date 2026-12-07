@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { magicLinks, users } from "~/lib/db/schema";
 import { randomToken, sha256Hex } from "~/lib/crypto";
@@ -81,8 +81,18 @@ export async function consumeMagicLink(db: Database, token: string): Promise<Con
   });
   if (!verdict.ok) return verdict;
 
-  await db.update(magicLinks).set({ consumedAt: new Date() }).where(eq(magicLinks.id, row.id));
-  return { ok: true, email: row.email };
+  // The app and the browser can both try the same token. Only the first
+  // conditional write can win, even when both reads saw an unused row.
+  const now = new Date();
+  const consumed = await db
+    .update(magicLinks)
+    .set({ consumedAt: now })
+    .where(
+      and(eq(magicLinks.id, row.id), isNull(magicLinks.consumedAt), gt(magicLinks.expiresAt, now)),
+    )
+    .returning({ email: magicLinks.email });
+  if (consumed[0]) return { ok: true, email: consumed[0].email };
+  return { ok: false, reason: row.expiresAt <= now ? "EXPIRED" : "USED" };
 }
 
 /** Pure state machine for magic link validity (unit-tested). */
