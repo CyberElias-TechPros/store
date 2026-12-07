@@ -472,10 +472,13 @@ additions and renamed rows, never a renumbering. The unit test
 `tests/unit/locations.test.ts` checks the key function, the alias layer and the
 store backfill against the generated seed.
 
-## First deploy
+## First deploy on Cloudflare (optional alternative)
 
-Not yet done. The repository has no production Cloudflare resources; `wrangler.toml`
-carries a placeholder `database_id`.
+The canonical domain uses [Vercel production](#vercel-production-bizznameng).
+The checked-in Worker config is for local development; the all-zero D1 ID is
+not deployable. Do not run the steps below to repair the unused build check.
+Use them only if an operator has approved a separate Cloudflare target and
+reviewed its bindings, data, routes and scheduler.
 
 1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create
    the R2 bucket (`store-media-prod`) and update its binding.
@@ -505,9 +508,8 @@ Then: `docs/launch-checklist.md`.
 
 ## Vercel preview
 
-Separate from the deploy above: the same app can run on Vercel as a *preview*
-with an ephemeral, self-seeding database — useful for showing the product on a
-public URL before any Cloudflare resources exist. It is not staging and must
+Separate from the canonical Vercel production deployment, the app can run as
+a *preview* with an ephemeral, self-seeding database. It is not staging and must
 not hold real data. Setup, env vars and the differences are in
 `docs/vercel-preview.md`; the short version is `npx vercel deploy --temporary`.
 

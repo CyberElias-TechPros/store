@@ -1,16 +1,14 @@
 # Vercel preview deployment
 
-The production target is the Cloudflare Worker (`npm run deploy`, see
-`docs/runbook.md` → "First deploy"). This document is about the **preview**
-that runs on Vercel: the same application, deployed with Vercel's React Router
-preset, for looking at the product on a public URL without a Cloudflare account.
+The canonical `bizz.name.ng` deployment uses Vercel production with Turso and
+R2. See [the production runbook](./runbook.md#vercel-production-bizznameng).
+This document covers **Vercel previews**. The Cloudflare Worker remains a separate
+build target; its checked-in D1 binding is for local development, not a remote
+deployment. A preview is not a second production environment.
 
-It is a preview, not a second production environment. The two reasons are
-below; read them before pointing anyone at a Vercel URL.
+## What is different from the Worker build target
 
-## What is different from the Cloudflare deployment
-
-| | Cloudflare (production) | Vercel (preview) |
+| | Cloudflare Worker | Vercel (preview) |
 | --- | --- | --- |
 | Server entry | `workers/app.ts` | `server/app.ts` — same request flow: Hono API on `/api/*`, React Router everywhere else, security headers on everything |
 | `env.DB` | D1 binding | SQLite file in the function's `/tmp` (`server/shims/d1-sqlite.ts`), migrated and seeded on first use |

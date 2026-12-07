@@ -38,12 +38,19 @@ analytics and support, on both web and Android.
    migration workflow with the right target. Verify `0017_product_creation_key`, `0018_analytics_rollup_health`, `0019_product_creation_fingerprint` and `0020_store_opening_hours`.
    These are additive; preserve them when
    rolling the app back. A missing schema makes `/healthz` fail even if the
-   connection itself works. The hosted Cloudflare build previously failed;
-   GitHub names the connected Worker `store`, while the repository has a local
-   `store-mvp` and a zero D1 ID. Confirm the reason from dashboard logs. Either
-   remove that obsolete integration if Vercel is the sole runtime, or bind a real
-   isolated Worker and database/bucket. Do not turn a local placeholder config
-   into a production deploy just to clear the check. A dry run is not proof.
+   connection itself works. The Cloudflare Workers Builds log shows that
+   compilation and asset upload passed, but Worker version creation failed with
+   D1 error `10181`: `DB` still points at the all-zero local placeholder ID.
+   Cloudflare overrode `store-mvp` with `store`; that warning and the Node
+   engine warning were not the deploy failure. The canonical domain is assigned
+   to the promoted Vercel production deployment. Check Cloudflare Worker routes,
+   custom domains, and triggers before deciding whether `store` has another role.
+   If unused, disconnect **only** the `store` Worker’s Git build integration;
+   leave Cloudflare DNS, proxying, and R2 intact. If intentionally retained,
+   configure a separate remote target with an approved D1 database and R2 bucket,
+   rehearse migrations there, and align the Worker name and build Node version
+   with the intended deployment. Do not replace the placeholder with a production
+   binding merely to clear the check. A dry run does not validate remote bindings.
 4. **Deploy to staging and walk each journey.** Use disposable buyer/seller/admin
    accounts and payments in test mode. Verify listing restore after force-stop,
    ambiguous save retries, no cross-account drafts, settings, search and WhatsApp
