@@ -15,7 +15,6 @@ import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, GoogleMark, InfoIcon } from "~/ui/components/icons";
 import { sendMagicLink } from "~/modules/auth/magic-link-delivery";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
-import { APP_VERIFY_PATH } from "~/modules/auth/magic-link";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
 import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import {
@@ -155,9 +154,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
   // `TURNSTILE_SITE_KEY` are now unread by this route and can be deleted from
   // the environment whenever convenient.
 
-  const result = await sendMagicLink(env, parsed.data.email, new URL(request.url).origin, {
-    verifyPath: APP_VERIFY_PATH,
-  });
+  const result = await sendMagicLink(env, parsed.data.email, new URL(request.url).origin);
   if (!result.ok) {
     return {
       error:

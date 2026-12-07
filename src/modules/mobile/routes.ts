@@ -294,9 +294,7 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       if (!decision.ok) return rateLimited(decision.retryAfter);
     }
 
-    const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin, {
-      verifyPath: APP_VERIFY_PATH,
-    });
+    const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin);
     if (!result.ok) {
       if (result.reason === "WRONG_ORIGIN") {
         throw badRequest("Request your sign-in link on bizz.name.ng.");

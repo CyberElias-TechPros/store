@@ -75,21 +75,18 @@ address yet".
 
 New sign-in emails link directly to `https://bizz.name.ng`. The From address
 can be any address authorized by the sending provider. Configure at least one
-of Resend, Brevo, or Gmail SMTP:
+of Resend or Brevo:
 
 ```dotenv
 EMAIL_FROM=Bizz <signin@bizz.name.ng>
 RESEND_API_KEY=re_...
 BREVO_API_KEY=xkeysib-...
-# Optional fallback after configured HTTP providers have failed:
-GMAIL_SMTP_USER=your-sender@gmail.com
-GMAIL_SMTP_PASS=your-app-password
 ```
 
-`RESEND_FROM` and `BREVO_FROM` override `EMAIL_FROM` independently.
-`GMAIL_SMTP_FROM` optionally sets a Gmail-authorized alias; it defaults to
-`GMAIL_SMTP_USER`. Disable provider click tracking for sign-in emails if the
-provider replaces the original URL. Firebase is not a fallback sender for
+`EMAIL_FROM` is the shared sender, with `RESEND_FROM` supported as a fallback
+for existing deployments. Set `BREVO_FROM` if Brevo needs a different sender.
+Disable provider click tracking for sign-in emails if the provider replaces
+the original URL. Firebase is not a fallback sender for
 new Bizz sign-in links.
 
 `/healthz` checks configuration, not actual delivery. Verify the From address

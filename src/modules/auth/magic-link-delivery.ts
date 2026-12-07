@@ -1,7 +1,7 @@
 import { BRAND_DOMAIN } from "~/lib/brand";
 import { getDb } from "~/lib/db";
 import { createEmailSender } from "./mailer";
-import { requestMagicLink, type MagicLinkResult } from "./magic-link";
+import { APP_VERIFY_PATH, requestMagicLink, type MagicLinkResult } from "./magic-link";
 
 const SIGN_IN_ORIGIN = `https://${BRAND_DOMAIN}`;
 
@@ -9,7 +9,7 @@ export async function sendMagicLink(
   env: CloudflareEnvironment,
   email: string,
   origin: string,
-  opts: { verifyPath?: string; development?: boolean } = {},
+  opts: { development?: boolean } = {},
 ): Promise<MagicLinkResult | { ok: false; reason: "WRONG_ORIGIN" }> {
   const development = opts.development ?? import.meta.env.MODE !== "production";
   // Don't send a preview's token to production: the two may not share a DB.
@@ -21,6 +21,6 @@ export async function sendMagicLink(
     email,
     development ? origin : SIGN_IN_ORIGIN,
     createEmailSender(env, { allowConsole: development }),
-    { exposeDevLink: development, verifyPath: opts.verifyPath },
+    { exposeDevLink: development, verifyPath: APP_VERIFY_PATH },
   );
 }

@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { APP_VERIFY_PATH } from "~/modules/auth/magic-link";
 import { sendMagicLink } from "~/modules/auth/magic-link-delivery";
 import { openPreviewDatabase } from "../../server/shims/d1-sqlite";
 
@@ -18,6 +17,8 @@ beforeAll(async () => {
     RESEND_API_KEY: "test-resend",
     BREVO_API_KEY: "test-brevo",
     FIREBASE_WEB_API_KEY: "test-firebase",
+    GMAIL_SMTP_USER: "unused@example.test",
+    GMAIL_SMTP_PASS: "unused-password",
   } as CloudflareEnvironment;
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -38,7 +39,6 @@ function providers(...statuses: number[]) {
 it("sends a branded App Link and no development token in production", async () => {
   const fetchMock = providers(200);
   const result = await sendMagicLink(env, email, origin, {
-    verifyPath: APP_VERIFY_PATH,
     development: false,
   });
   expect(result).toEqual({ ok: true });
@@ -55,7 +55,7 @@ it("falls back between branded senders without changing the link", async () => {
   });
   const messages = fetchMock.mock.calls.map(([url, init]) => {
     expect(url).toMatch(/^https:\/\/api\.(resend|brevo)\.com\//);
-    return String(init?.body).match(/https:\/\/bizz\.name\.ng\/auth\/verify\?token=[\w-]+/)?.[0];
+    return String(init?.body).match(/https:\/\/bizz\.name\.ng\/verify\/app\?token=[\w-]+/)?.[0];
   });
   expect(messages).toEqual([expect.any(String), expect.any(String)]);
   expect(messages[0]).toBe(messages[1]);

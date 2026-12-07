@@ -74,7 +74,7 @@ export function auditConfig(env: ConfigEnv, isProduction: boolean): ConfigIssue[
       problem: isProduction
         ? "No email provider is configured to deliver Bizz sign-in links."
         : "No email provider is configured; sign-in links are printed to the console.",
-      fix: "Set RESEND_API_KEY, BREVO_API_KEY, or Gmail SMTP credentials with an authorized sender address.",
+      fix: "Set RESEND_API_KEY or BREVO_API_KEY with an authorized sender address.",
     });
   }
 
