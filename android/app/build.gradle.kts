@@ -48,8 +48,8 @@ val bizzBaseUrl = (project.findProperty("bizzBaseUrl") as String?)?.trimEnd('/')
  * already on sale, so a forgotten bump fails the release *after* review — the
  * most expensive place to discover it.
  */
-val bizzVersionCode = (project.findProperty("bizzVersionCode") as String?)?.toIntOrNull() ?: 1
-val bizzVersionName = (project.findProperty("bizzVersionName") as String?) ?: "1.0.0"
+val bizzVersionCode = (project.findProperty("bizzVersionCode") as String?)?.toIntOrNull() ?: 2
+val bizzVersionName = (project.findProperty("bizzVersionName") as String?) ?: "2.0.0"
 
 android {
     namespace = "ng.name.bizz"
