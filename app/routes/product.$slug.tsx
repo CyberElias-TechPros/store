@@ -364,7 +364,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
   /** What `?variant=` receives — the SKU or slug, never the display label. */
   const [variantHandle, setVariantHandle] = useState<string | null>(initialSelection.handle);
 
-  const [selectedVariantId, setSelectedVariantId] = useState(initialVariantId);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(initialVariantId);
   const basketVariant = variants.find((variant) => variant.id === selectedVariantId);
   const priceLabel = selected.priceLabel;
   const inStock = product.stockStatus === "in_stock" && selected.inStock;
