@@ -14,6 +14,7 @@ import {
   ScrollRestoration,
   useRouteError,
 } from "react-router";
+import { Analytics } from "@vercel/analytics/react";
 import { BRAND_NAME } from "~/lib/brand";
 import { siteMeta } from "~/modules/seo/meta";
 import { ErrorPage } from "~/ui/components/ErrorPage";
@@ -94,6 +95,7 @@ export const Layout = withEmotionCache(({ children }: { children: ReactNode }) =
         </ThemeProvider>
         <ScrollRestoration />
         <Scripts />
+        <Analytics />
       </body>
     </html>
   );
