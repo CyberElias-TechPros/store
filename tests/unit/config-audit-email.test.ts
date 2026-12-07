@@ -32,13 +32,15 @@ describe("email delivery audit", () => {
     expect(issue?.fix).toContain("RESEND_API_KEY");
   });
 
-  it("does not count legacy Gmail SMTP or Firebase credentials as a sender", () => {
-    const [issue] = emailIssues({
-      GMAIL_SMTP_USER: "u",
-      GMAIL_SMTP_PASS: "p",
-      GMAIL_SMTP_FROM: "f",
-      FIREBASE_WEB_API_KEY: "fb",
-    });
-    expect(issue?.severity).toBe("critical");
+  it("counts Gmail SMTP when its login is configured", () => {
+    expect(
+      emailIssues({ GMAIL_SMTP_USER: "bizz@example.com", GMAIL_SMTP_PASS: "test-pass" }),
+    ).toHaveLength(0);
+  });
+
+  it("does not count partial SMTP or Firebase credentials as a direct-link sender", () => {
+    expect(emailIssues({ GMAIL_SMTP_USER: "u", FIREBASE_WEB_API_KEY: "fb" })[0]?.severity).toBe(
+      "critical",
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
+import { sendGmail } from "./smtp";
 
 /** Delivery for Bizz-issued sign-in links. Providers must verify the From address. */
 export interface EmailMessage {
@@ -16,7 +17,7 @@ export const consoleEmailSender: EmailSender = {
     console.log(
       [
         "──────────────────────────────────────────────",
-        "📧 EMAIL (console sender — configure Resend or Brevo for production)",
+        "📧 EMAIL (console sender — configure a production mail provider)",
         `To: ${message.to}`,
         `Subject: ${message.subject}`,
         "",
@@ -184,11 +185,32 @@ type DeliveryEnv = {
   BREVO_FROM?: string;
   RESEND_API_KEY?: string;
   BREVO_API_KEY?: string;
+  GMAIL_SMTP_USER?: string;
+  GMAIL_SMTP_PASS?: string;
+  GMAIL_SMTP_FROM?: string;
 };
 
-function brandedSenderConfigs(env: DeliveryEnv) {
+function gmailConfig(env: DeliveryEnv) {
+  const user = env.GMAIL_SMTP_USER?.trim();
+  const pass = env.GMAIL_SMTP_PASS?.trim();
+  const from = parseFrom(env.GMAIL_SMTP_FROM?.trim() || user || "").email;
+  if (!user || !pass || !from) return null;
+  return { user, pass, from };
+}
+
+/** Configuration only; a real inbox test is still needed to verify delivery. */
+export function hasSignInEmailSender(env: DeliveryEnv): boolean {
+  return Boolean(env.RESEND_API_KEY?.trim() || env.BREVO_API_KEY?.trim() || gmailConfig(env));
+}
+
+/** Every sender delivers the same Bizz URL. Sender addresses are provider-specific. */
+export function createEmailSender(
+  env: DeliveryEnv,
+  { allowConsole = import.meta.env.MODE !== "production" } = {},
+): EmailSender {
   const defaultFrom = env.EMAIL_FROM?.trim() || `${BRAND_NAME} <signin@${BRAND_DOMAIN}>`;
-  return [
+  const primary: EmailSender[] = [];
+  for (const { name, apiKey, from } of [
     {
       name: "resend",
       apiKey: env.RESEND_API_KEY?.trim(),
@@ -199,52 +221,35 @@ function brandedSenderConfigs(env: DeliveryEnv) {
       apiKey: env.BREVO_API_KEY?.trim(),
       from: env.BREVO_FROM?.trim() || defaultFrom,
     },
-  ] as const;
-}
-
-function usesBizzDomain(from: string): boolean {
-  const { email } = parseFrom(from);
-  const [local, domain, ...extra] = email.toLowerCase().split("@");
-  return (
-    !/[\r\n]/.test(from) &&
-    /^[^\s<>,]+$/.test(local) &&
-    domain === BRAND_DOMAIN &&
-    extra.length === 0
-  );
-}
-
-/** Configuration only; a real inbox test is still needed to verify delivery. */
-export function hasBrandedEmailSender(env: DeliveryEnv): boolean {
-  return brandedSenderConfigs(env).some(({ apiKey, from }) => apiKey && usesBizzDomain(from));
-}
-
-/** Pick configured senders that can carry the original link under Bizz's brand. */
-export function createEmailSender(
-  env: DeliveryEnv,
-  { allowConsole = import.meta.env.MODE !== "production" } = {},
-): EmailSender {
-  const senders: EmailSender[] = [];
-  for (const { name, apiKey, from } of brandedSenderConfigs(env)) {
+  ]) {
     if (!apiKey) continue;
-    if (!usesBizzDomain(from)) {
-      console.warn(`[mailer] Skipping ${name}; its From address must use @${BRAND_DOMAIN}.`);
-      continue;
-    }
     const makeSender = name === "resend" ? resendEmailSender : brevoEmailSender;
-    senders.push(Object.assign(makeSender({ apiKey, from }), { name }));
+    primary.push(Object.assign(makeSender({ apiKey, from }), { name }));
   }
-  if (senders.length === 0) {
+  const gmail = gmailConfig(env);
+  if (primary.length === 0 && !gmail) {
     if (allowConsole) return consoleEmailSender;
     console.error("No production provider configured to deliver Bizz sign-in links.");
     return { send: async () => false };
   }
-  if (senders.length === 1) return senders[0]!;
-  rotation += 1;
-  return rotatingEmailSender(
-    senders,
-    rotation,
-    senders.map((s) => senderName(s)),
-  );
+
+  const http =
+    primary.length > 1
+      ? rotatingEmailSender(primary, ++rotation, primary.map(senderName))
+      : primary[0];
+  return {
+    async send(message) {
+      if (http && (await http.send(message))) return true;
+      if (!gmail) return false;
+      try {
+        await sendGmail({ ...message, ...gmail });
+        return true;
+      } catch {
+        console.error("Gmail SMTP did not accept the sign-in email.");
+        return false;
+      }
+    },
+  };
 }
 
 export function resendEmailSender(creds: { apiKey: string; from: string }): EmailSender {

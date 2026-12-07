@@ -7,7 +7,7 @@
  * console and the pre-launch checklist can all ask.
  */
 
-import { hasBrandedEmailSender } from "~/modules/auth/mailer";
+import { hasSignInEmailSender } from "~/modules/auth/mailer";
 import { isPlaceholderSupportEmail, SUPPORT_EMAIL as SUPPORT_EMAIL_DEFAULT } from "./brand";
 
 export type ConfigIssue = {
@@ -67,14 +67,14 @@ export function auditConfig(env: ConfigEnv, isProduction: boolean): ConfigIssue[
   }
 
   // Only these providers deliver the original Bizz App Link unchanged.
-  if (!hasBrandedEmailSender(env)) {
+  if (!hasSignInEmailSender(env)) {
     issues.push({
       key: "EMAIL_DELIVERY",
       severity: severity("critical"),
       problem: isProduction
         ? "No email provider is configured to deliver Bizz sign-in links."
         : "No email provider is configured; sign-in links are printed to the console.",
-      fix: "Set RESEND_API_KEY or BREVO_API_KEY with a verified @bizz.name.ng sender.",
+      fix: "Set RESEND_API_KEY, BREVO_API_KEY, or Gmail SMTP credentials with an authorized sender address.",
     });
   }
 

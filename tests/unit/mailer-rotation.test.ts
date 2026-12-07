@@ -6,6 +6,9 @@ import {
   type EmailSender,
 } from "~/modules/auth/mailer";
 
+const { sendGmail } = vi.hoisted(() => ({ sendGmail: vi.fn() }));
+vi.mock("~/modules/auth/smtp", () => ({ sendGmail }));
+
 /**
  * Sign-in *is* email here — there is no other door into a store — so a single
  * provider is a single point of failure for the whole product. `createEmailSender`
@@ -189,23 +192,51 @@ describe("createEmailSender", () => {
     ).resolves.toBe(false);
   });
 
-  it("skips a sender using another domain without changing the good provider's address", async () => {
+  it("honors a provider's sender address even if its domain differs from the sign-in link", async () => {
     const env = envWith({
-      RESEND_API_KEY: "re",
-      RESEND_FROM: "Resend <test@resend.dev>",
       BREVO_API_KEY: "br",
-      BREVO_FROM: "Bizz <access@bizz.name.ng>",
+      BREVO_FROM: "Bizz <access@another.example>",
     });
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    const link = "https://bizz.name.ng/verify/app?token=example";
     try {
       await expect(
-        createEmailSender(env).send({ to: "a@b.c", subject: "s", text: "t" }),
+        createEmailSender(env).send({ to: "a@b.c", subject: "s", text: link }),
       ).resolves.toBe(true);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(fetchSpy.mock.calls[0]?.[0]).toBe("https://api.brevo.com/v3/smtp/email");
-      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).sender).toEqual({
-        name: "Bizz",
-        email: "access@bizz.name.ng",
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toMatchObject({
+        sender: { name: "Bizz", email: "access@another.example" },
+        textContent: link,
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("hands the same direct link to configured Gmail SMTP after both HTTP providers fail", async () => {
+    const link = "https://bizz.name.ng/verify/app?token=example";
+    const message = { to: "test@example.com", subject: "Sign in to Bizz", text: link };
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 403 }));
+    sendGmail.mockResolvedValueOnce(undefined);
+    try {
+      const sender = createEmailSender(
+        envWith({
+          RESEND_API_KEY: "re",
+          BREVO_API_KEY: "br",
+          GMAIL_SMTP_USER: "sender@gmail.com",
+          GMAIL_SMTP_PASS: "test-pass",
+        }),
+      );
+      await expect(sender.send(message)).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(sendGmail).toHaveBeenCalledExactlyOnceWith({
+        ...message,
+        user: "sender@gmail.com",
+        pass: "test-pass",
+        from: "sender@gmail.com",
       });
     } finally {
       fetchSpy.mockRestore();

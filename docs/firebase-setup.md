@@ -179,13 +179,12 @@ not both.
 - If the link lands in a browser, **Open the Bizz app** offers an explicit
   Android handoff. **Continue on the web** creates a browser session after a
   button click; a GET from an email preview does not spend the token.
-- Configure `RESEND_API_KEY` or `BREVO_API_KEY` with a verified sender to
-  deliver Bizz App Links. Turn off email click tracking if the provider
-  rewrites the destination. Local dev can use console delivery.
-- New sign-in email is branded-only: it does not fall back to Firebase or to
-  provider sandbox addresses. Keep at least one working sender verified for
-  `bizz.name.ng`. Existing Firebase links still have their completion route;
-  Google sign-in and Firebase account-management emails are separate.
+- Use a verified sender in Resend or Brevo, or configured Gmail SMTP. The From
+  address is independent of the link. Turn off click tracking for sign-in
+  emails if the provider rewrites the destination. Local dev can log links.
+- New sign-in emails link directly to Bizz and are not sent through Firebase.
+  Existing Firebase links still have their completion route; Google sign-in
+  and Firebase account-management emails are separate.
 
 ### What the server refuses
 

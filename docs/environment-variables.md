@@ -73,24 +73,27 @@ address yet".
 
 ### 2. The email sender name
 
-New Bizz sign-in emails must come from `@bizz.name.ng` and link to
-`https://bizz.name.ng`. Firebase and provider sandbox addresses are not fallback
-senders for sign-in. Configure and verify at least one of Resend or Brevo:
+New sign-in emails link directly to `https://bizz.name.ng`. The From address
+can be any address authorized by the sending provider. Configure at least one
+of Resend, Brevo, or Gmail SMTP:
 
 ```dotenv
 EMAIL_FROM=Bizz <signin@bizz.name.ng>
 RESEND_API_KEY=re_...
 BREVO_API_KEY=xkeysib-...
+# Optional fallback after configured HTTP providers have failed:
+GMAIL_SMTP_USER=your-sender@gmail.com
+GMAIL_SMTP_PASS=your-app-password
 ```
 
-Verify `bizz.name.ng` (using the DNS records shown by the provider) **in every
-provider you enable**. You can set `RESEND_FROM` and `BREVO_FROM` to override
-`EMAIL_FROM` independently, but both must still use `@bizz.name.ng`. Disable
-click tracking for sign-in emails if it replaces the original Bizz URL.
+`RESEND_FROM` and `BREVO_FROM` override `EMAIL_FROM` independently.
+`GMAIL_SMTP_FROM` optionally sets a Gmail-authorized alias; it defaults to
+`GMAIL_SMTP_USER`. Disable provider click tracking for sign-in emails if the
+provider replaces the original URL. Firebase is not a fallback sender for
+new Bizz sign-in links.
 
-`/healthz` checks whether a branded sender is configured, not whether its key
-works or the provider accepts the mail. Confirm delivery to a real test inbox
-and inspect the From address and link before rolling out a sender change.
+`/healthz` checks configuration, not actual delivery. Verify the From address
+and direct link in a real test inbox before changing the production mail flow.
 
 ### 3. Push notifications (FCM)
 
