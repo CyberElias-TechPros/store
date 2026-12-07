@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:perf": "E2E_PERF=1 playwright test --grep \"slow 3G\"",
+    "db:check-migrations": "node scripts/check-migrations.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply store-dev --local",
     "db:seed:local": "wrangler d1 execute store-dev --local --file=./database/seed/001-categories.sql && wrangler d1 execute store-dev --local --file=./database/seed/002-storefront.sql && wrangler d1 execute store-dev --local --file=./database/seed/003-market-sections.sql && wrangler d1 execute store-dev --local --file=./database/seed/004-locations.sql",
@@ -25,7 +26,8 @@
     "prepare": "husky",
     "db:migrate:turso": "node scripts/turso.mjs migrate",
     "db:seed:turso": "node scripts/turso.mjs seed-categories && node scripts/turso.mjs seed-locations",
-    "db:status:turso": "node scripts/turso.mjs status"
+    "db:status:turso": "node scripts/turso.mjs status",
+    "recovery:inventory": "node scripts/recovery-inventory.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -36,6 +38,7 @@
     "@libsql/client": "^0.18.0",
     "@mui/material": "^9.6.0",
     "@react-router/fs-routes": "^8.5.3",
+    "@tesseract.js-data/eng": "1.0.0",
     "@vercel/analytics": "^2.0.1",
     "drizzle-orm": "^0.45.4",
     "firebase": "^13.4.0",
@@ -46,6 +49,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3",
+    "tesseract.js": "7.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

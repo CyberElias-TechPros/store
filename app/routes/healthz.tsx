@@ -7,7 +7,14 @@ import { auditConfig, hasCriticalIssue } from "~/lib/config";
 /** Can we reach D1 at all? A thrown binding error must not become a 500 here. */
 async function probeDatabase(db: ReturnType<typeof getDb>): Promise<boolean> {
   try {
-    const rows = await db.all<{ ok: number }>(sql`SELECT 1 AS ok`);
+    // Preparing this subquery fails before traffic arrives if the release
+    // migrations have not added the columns used by listing creation.
+    const rows = await db.all<{ ok: number }>(sql`
+      SELECT 1 AS ok FROM (SELECT creation_key, creation_fingerprint FROM products LIMIT 0)
+      UNION ALL SELECT 1 AS ok FROM (SELECT last_run_ms FROM analytics_rollup_health LIMIT 0)
+      UNION ALL SELECT 1 AS ok FROM (SELECT opening_hours FROM stores LIMIT 0)
+      UNION ALL SELECT 1 AS ok
+    `);
     return rows[0]?.ok === 1;
   } catch {
     return false;

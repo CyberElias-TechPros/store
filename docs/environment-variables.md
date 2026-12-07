@@ -134,3 +134,20 @@ curl -s https://bizz.name.ng/healthz | jq
 `checks.database` must be `true`. `checks.emailDelivery` is `false` until a
 mailer key is present — that is the fastest signal that `RESEND_API_KEY` (or
 `BREVO_API_KEY`) did not reach the running deployment.
+
+### Release readiness
+
+- **`CRON_SECRET` (Vercel production):** a strong independent secret used by
+  Vercel's scheduled `GET /api/v1/admin/cron/daily-rollup`. Do not reuse the magic
+  link/token signing key or put it in a public build. `vercel.json` schedules the
+  job daily; a missing or wrong secret is rejected. Cloudflare's native schedule
+  runs the same database operation and does not use this secret.
+- **`TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`:** required on Vercel production
+  for persistent storage. Missing credentials return HTTP 503 rather than
+  serving a throwaway database. Non-production can still use SQLite fixtures.
+- **GitHub Actions variables:** `PUBLIC_URL` enables the hourly `/healthz` probe;
+  `D1_BACKUP_DATABASE` enables scheduled remote D1 backups when the scoped token
+  and encryption passphrase are present. D1 backups do not cover Turso.
+
+See [release readiness](./release-readiness.md) for the migration, validation and
+rollout order.

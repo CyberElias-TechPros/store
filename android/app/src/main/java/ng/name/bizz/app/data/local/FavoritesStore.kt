@@ -32,7 +32,7 @@ class FavoritesStore(private val context: Context) {
         var savedNow = false
         context.favoritesDataStore.edit { prefs ->
             val current = prefs[KEY]?.let { raw -> runCatching { json.decodeFromString(serializer, raw) }.getOrNull() } ?: emptyList()
-            val next = if (current.any { it.id == card.id }) current.filterNot { it.id == card.id } else listOf(card) + current
+            val next = if (current.any { it.id == card.id }) current.filterNot { it.id == card.id } else listOf(card.copy(promoted = false)) + current
             savedNow = next.any { it.id == card.id }
             prefs[KEY] = json.encodeToString(serializer, next)
         }

@@ -1,16 +1,14 @@
 # Vercel preview deployment
 
-The production target is the Cloudflare Worker (`npm run deploy`, see
-`docs/runbook.md` → "First deploy"). This document is about the **preview**
-that runs on Vercel: the same application, deployed with Vercel's React Router
-preset, for looking at the product on a public URL without a Cloudflare account.
+The canonical `bizz.name.ng` deployment uses Vercel production with Turso and
+R2. See [the production runbook](./runbook.md#vercel-production-bizznameng).
+This document covers **Vercel previews**. The Cloudflare Worker remains a separate
+build target; its checked-in D1 binding is for local development, not a remote
+deployment. A preview is not a second production environment.
 
-It is a preview, not a second production environment. The two reasons are
-below; read them before pointing anyone at a Vercel URL.
+## What is different from the Worker build target
 
-## What is different from the Cloudflare deployment
-
-| | Cloudflare (production) | Vercel (preview) |
+| | Cloudflare Worker | Vercel (preview) |
 | --- | --- | --- |
 | Server entry | `workers/app.ts` | `server/app.ts` — same request flow: Hono API on `/api/*`, React Router everywhere else, security headers on everything |
 | `env.DB` | D1 binding | SQLite file in the function's `/tmp` (`server/shims/d1-sqlite.ts`), migrated and seeded on first use |
@@ -95,42 +93,34 @@ shim failed to migrate.
 
 ## Persisting: the Turso database
 
-The preview's `/tmp` database vanishes on every cold start. For the real
-deployment on `bizz.name.ng`, set two more variables and the server opens a
-Turso (libSQL) database instead — same `migrations/`, same D1-shaped contract,
-implemented in `server/shims/d1-libsql.ts`:
+The preview's `/tmp` database vanishes on a cold start. For production on
+`bizz.name.ng`, configure `TURSO_DATABASE_URL` (`libsql://…`) and
+`TURSO_AUTH_TOKEN`, scoped to **Production**. Apply migrations and reference
+seeds before promoting; production verifies the migration ledger without
+writing it. The [runbook](./runbook.md#vercel-production-bizznameng) has the order.
 
-| Variable | Effect |
-| --- | --- |
-| `TURSO_DATABASE_URL` (`libsql://…`) | Persistent database; migrations and the reference seeds (categories, places) are applied on first connect, and again whenever a seed file changes (`d1_seeds` tracks each by content hash) |
-| `TURSO_AUTH_TOKEN` | Turso auth token paired with the URL |
+To create durable staging, set `STAGING_TURSO_DATABASE_URL` and
+`STAGING_TURSO_AUTH_TOKEN` in the staging preview environment for a **separate**
+database. The app initializes reference data for that isolated target, not a
+demo storefront. Unprefixed DB, signing, mail, admin bootstrap, Firebase and
+payments settings are ignored in hosted previews. Use dedicated `STAGING_`
+settings for integrations you actually need to exercise, including a
+`STAGING_PAYSTACK_SECRET_KEY` starting `sk_test_` for test-mode payments.
+Keep production variables out of Preview/Development settings in Vercel itself:
+application checks do not stop other code on a preview branch from reading them.
 
-The runbook has the step-by-step (`docs/runbook.md` → "Vercel production").
 ## Persisting: uploaded images
 
-Without object storage, uploads land in `/tmp`: visible while the function
-instance is warm, gone on the next cold start. Nothing errors, so the failure
-surfaces as a vendor reporting missing photos days later.
+Production requires `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+and `R2_BUCKET_NAME`. New uploads fail instead of going to temporary disk when
+these are missing. Production storefronts can still serve text. Grant Object
+Read & Write to the token on **one bucket**, not the whole account.
 
-**The bucket shim already speaks to R2 over its S3-compatible API** — there is
-nothing to implement. `server/shims/r2-fs.ts` checks for these four values on
-every operation and uses R2 when all of them are present, falling back to disk
-otherwise:
+Hosted previews default to temporary disk and never read the unprefixed R2
+settings. Set all four `STAGING_R2_*` settings for a separate staging bucket
+if testing persistent media. Use `STAGING_R2_PUBLIC_URL` only for the staging
+bucket. A partial staging configuration fails rather than silently dropping uploads.
 
-| Variable | Where to find it |
-| --- | --- |
-| `R2_ACCOUNT_ID` | Cloudflare dashboard → R2 → account ID in the URL |
-| `R2_ACCESS_KEY_ID` | R2 → Manage R2 API Tokens → create a token |
-| `R2_SECRET_ACCESS_KEY` | Shown once, when the token is created |
-| `R2_BUCKET_NAME` | The bucket you created, e.g. `bizz-media` |
-
-Create the token with **Object Read & Write** on that one bucket. Add all four
-to Vercel as **Secret**, then redeploy.
-
-**All four or none.** A partial set is treated as "not configured" and silently
-returns to writing `/tmp`, which is worse than having none at all because the
-upload still appears to succeed. `/healthz` reports `checks.mediaPersistent`,
-and the config audit raises a `critical` issue naming the missing variable.
 Confirm with:
 
 ```sh

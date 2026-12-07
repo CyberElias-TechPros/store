@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const BASE_URL = process.env.BASE_URL ?? "http://127.0.0.1:5173";
+const OCR_TEST_PREVIEW_URL = process.env.OCR_TEST_PREVIEW_URL;
 
 /**
  * Browser journey tests (plan M3).
@@ -26,10 +27,22 @@ export default defineConfig({
     { name: "android", use: { ...devices["Pixel 7"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
   ],
-  webServer: {
-    command: "npm run dev",
-    url: `${BASE_URL}/login`,
-    reuseExistingServer: true,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command: "npm run dev",
+      url: `${BASE_URL}/login`,
+      reuseExistingServer: true,
+      timeout: 180_000,
+    },
+    ...(OCR_TEST_PREVIEW_URL
+      ? [
+          {
+            command: "npx vite preview --port 5199 --strictPort",
+            url: `${OCR_TEST_PREVIEW_URL}/login`,
+            reuseExistingServer: true,
+            timeout: 180_000,
+          },
+        ]
+      : []),
+  ],
 });

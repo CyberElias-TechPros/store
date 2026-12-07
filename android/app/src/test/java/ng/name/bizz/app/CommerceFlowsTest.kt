@@ -4,6 +4,10 @@ import ng.name.bizz.app.data.api.ProductVariant
 import ng.name.bizz.app.data.api.VariantOption
 import ng.name.bizz.app.data.local.InquiryBasket
 import ng.name.bizz.app.data.local.InquiryItem
+import ng.name.bizz.app.data.local.LocalListingDraft
+import ng.name.bizz.app.data.local.listingDraftScope
+import ng.name.bizz.app.ui.screens.vendor.ProductFormState
+import kotlinx.serialization.json.Json
 import ng.name.bizz.app.data.local.inquiryMessage
 import ng.name.bizz.app.navigation.DeepLink
 import ng.name.bizz.app.ui.screens.product.chooseVariant
@@ -11,6 +15,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommerceFlowsTest {
+    @Test fun listingDraftRoundTripRetainsRetryKeyAndSeparatesAccounts() {
+        val input = LocalListingDraft(name = "Blue mug", quantity = "0", uploadedPhotos = listOf("products/fixture"))
+        assertFalse(LocalListingDraft().hasChanges)
+        assertTrue(input.hasChanges)
+        val restored = Json.decodeFromString(LocalListingDraft.serializer(), Json.encodeToString(LocalListingDraft.serializer(), input))
+        assertEquals(input, restored)
+        assertFalse(restored.publish)
+        val origin = "https://bizz.name.ng"
+        val scope = listingDraftScope(origin, " Mary@example.test ")
+        assertEquals(scope, listingDraftScope(origin, "mary@example.test"))
+        assertNotEquals(scope, listingDraftScope(origin, "chidi@example.test"))
+        assertNotEquals(scope, listingDraftScope("https://other.example.test", "mary@example.test"))
+        assertNull(listingDraftScope(origin, null))
+    }
+
+    @Test fun listingVisibilityCannotRepublishHiddenProductsInTheEditor() {
+        val draft = ProductFormState(loading = false, name = "Blue mug", priceText = "5000")
+        assertTrue(draft.valid)
+        assertFalse(draft.copy(published = true).valid)
+        assertNull(draft.copy(originalStatus = "hidden", published = true).visibilityChange)
+        assertNull(draft.copy(originalStatus = "published", published = true).visibilityChange)
+        assertEquals("draft", draft.copy(originalStatus = "published").visibilityChange)
+    }
+
     @Test fun selectingColourKeepsSizeAndShareLinkRetainsVariant() {
         fun combo(id: String, size: String, colour: String) = ProductVariant(
             id = id, options = listOf(VariantOption("Size", size), VariantOption("Colour", colour)),

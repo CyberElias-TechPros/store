@@ -36,7 +36,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { summary: city, place } = page;
 
   const [productRows, storeRows, areas] = await Promise.all([
-    listPublishedProducts(db, { cityId: city.cityId, city: city.city, limit: 48 }),
+    listPublishedProducts(db, {
+      cityId: city.cityId,
+      city: city.city,
+      promotion: "city_pin",
+      limit: 48,
+    }),
     listStoresInCity(db, city, 24),
     city.cityId ? listAreasWithProducts(db, city.cityId) : Promise.resolve([]),
   ]);

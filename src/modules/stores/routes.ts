@@ -1,3 +1,4 @@
+import { appealInputSchema, createAppeal, latestAppealStatus } from "~/modules/moderation/appeals";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -10,6 +11,7 @@ import { listStoresForUser } from "~/modules/auth/session";
 import { checkSlugSchema, createStoreSchema, e164Schema } from "./schema";
 import { rewardReferrerForStoreOpened } from "~/modules/monetization/points";
 import { checkSlugAvailability, createStoreForUser } from "./service";
+import { openingHoursSchema } from "./hours";
 import { resolveStoreLocation } from "~/modules/locations/service";
 
 export const patchStoreSchema = z
@@ -27,6 +29,7 @@ export const patchStoreSchema = z
     logoKey: z.string().min(1).max(300).nullable(),
     deliveryTerms: z.string().trim().max(400).nullable(),
     paymentTerms: z.string().trim().max(400).nullable(),
+    openingHours: openingHoursSchema.nullable(),
     /**
      * Structured delivery. Each is independent and nullable, and null means
      * "the vendor has not said" — which is different from "free" and from
@@ -88,6 +91,30 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const user = await requireUserFromRequest(db, c.req.raw);
     const stores = await listStoresForUser(db, user.id);
     return c.json(ok({ stores }));
+  })
+
+  .get("/:id/appeal", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const store = await requireOwnedStore(db, user.id, c.req.param("id"));
+    const appealStatus = await latestAppealStatus(db, store.id, "store", store.id);
+    return c.json(ok({ storeStatus: store.status, appealStatus }));
+  })
+
+  .post("/:id/appeal", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const store = await requireOwnedStore(db, user.id, c.req.param("id"));
+    const parsed = appealInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      throw new ApiError(400, "VALIDATION_ERROR", "Explain the appeal in 20–2,000 characters.");
+    const appeal = await createAppeal(db, {
+      storeId: store.id,
+      targetType: "store",
+      targetId: store.id,
+      message: parsed.data.message,
+    });
+    return c.json(ok({ appeal }), 201);
   })
 
   /** Update store settings (tenant-guarded — exercises requireOwnedStore). */

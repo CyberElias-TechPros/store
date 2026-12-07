@@ -10,21 +10,9 @@
  * untouched, because the surface implemented here is the same one D1 offers:
  * `prepare` → `bind` → `all | run | raw | first`, plus `batch` and `exec`.
  *
- * Migrations are the same `migrations/*.sql` files Cloudflare applies, tracked
- * in a `d1_migrations` table by file name, applied on first connect. Nothing
- * in the application uses `db.transaction()` (drizzle's D1 session has none),
- * so a remote libSQL connection needs no transaction support beyond `batch`.
- *
- * Seeds: the category taxonomy (`database/seed/001-categories.sql`) and the
- * canonical places (`004-locations.sql`) are reference data the app cannot run
- * without, and both files are upserts written to be re-run. They are tracked
- * in a `d1_seeds` table by *content hash*, not by name: a seed is applied when
- * its text differs from what the database last saw, and skipped while it is
- * the same. So a deploy that renames a category or adds a city rolls that out
- * on its first connect, with no one holding the Turso credentials — which is
- * how production actually gets updated, since the repository has no
- * `TURSO_*` secrets. The demo storefront stays a local-only seed — production
- * should start empty.
+ * Production verifies the migration ledger and never initializes data on a
+ * request. Local or explicitly isolated staging may apply migrations and
+ * reference seeds on startup. The storefront demo stays local-only.
  *
  * Cost note: every statement is an HTTPS round trip to Turso's edge, so the
  * queries that already batch their work (`getVendorTotals`, `getMarketplaceStats`)
@@ -294,21 +282,37 @@ async function seed(client: Client): Promise<void> {
   }
 }
 
-/**
- * Open the Turso database, migrating and seeding on first use. Returns the
- * object to expose as `env.DB`. Memoisation is the caller's job (see
- * server/env.ts) so two first requests cannot both run the migrations.
- */
+async function verifyMigrations(client: Client): Promise<void> {
+  const applied = new Set(
+    (await client.execute("SELECT name FROM d1_migrations")).rows.map((row) => String(row[0])),
+  );
+  const pending = sortedEntries(MIGRATIONS).filter(([file]) => !applied.has(basename(file)));
+  if (pending.length)
+    throw new Error(
+      `Apply the required database migrations before deploying (${pending.length} pending).`,
+    );
+}
+
+/** Open Turso. Production callers opt out of all automatic migrations and seeds. */
 export async function openTursoDatabase(
   url: string,
   authToken: string | undefined,
+  options: { initialize?: boolean } = {},
 ): Promise<unknown> {
   const { createClient } = await import("@libsql/client");
   const client = createClient({ url, authToken, intMode: "number" });
-  await migrate(client);
-  await seed(client);
-  console.log(`[db] Turso/libSQL backend at ${url}`);
-  return new LibsqlD1Database(client);
+  try {
+    if (options.initialize === false) await verifyMigrations(client);
+    else {
+      await migrate(client);
+      await seed(client);
+    }
+    console.log("[db] Turso/libSQL backend ready");
+    return new LibsqlD1Database(client);
+  } catch (error) {
+    client.close();
+    throw error;
+  }
 }
 
 /** Exported for the unit test, which runs the shim against an in-memory libSQL. */

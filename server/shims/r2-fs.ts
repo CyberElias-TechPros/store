@@ -21,17 +21,6 @@ import { dirname, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { r2Fetch, type R2S3Config } from "./r2-s3";
 
-function getR2Config(): R2S3Config | null {
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucketName = process.env.R2_BUCKET_NAME;
-  if (accountId && accessKeyId && secretAccessKey && bucketName) {
-    return { accountId, accessKeyId, secretAccessKey, bucketName };
-  }
-  return null;
-}
-
 type PutValue = ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string | null;
 
 interface StoredMetadata {
@@ -122,7 +111,11 @@ class R2BufferObject extends FsR2Object {
 }
 
 class FsBucket {
-  constructor(private readonly root: string) {}
+  constructor(
+    private readonly root: string,
+    private readonly r2?: R2S3Config,
+    private readonly requirePersistent = false,
+  ) {}
 
   private pathFor(key: string): string {
     const target = join(this.root, key);
@@ -150,7 +143,7 @@ class FsBucket {
   }
 
   async get(key: string): Promise<FsR2Object | null> {
-    const r2 = getR2Config();
+    const r2 = this.r2;
     if (r2) {
       const res = await r2Fetch(r2, "GET", key);
       if (!res.ok) return null;
@@ -158,11 +151,11 @@ class FsBucket {
       const ct = res.headers.get("content-type") ?? undefined;
       return new R2BufferObject(key, buf, res.headers.get("etag") ?? "r2", ct);
     }
-    return this.describe(key, this.pathFor(key));
+    return this.requirePersistent ? null : this.describe(key, this.pathFor(key));
   }
 
   async head(key: string): Promise<FsR2Object | null> {
-    const r2 = getR2Config();
+    const r2 = this.r2;
     if (r2) {
       const res = await r2Fetch(r2, "HEAD", key);
       if (!res.ok) return null;
@@ -177,7 +170,7 @@ class FsBucket {
         "",
       );
     }
-    return this.describe(key, this.pathFor(key));
+    return this.requirePersistent ? null : this.describe(key, this.pathFor(key));
   }
 
   async put(
@@ -185,8 +178,10 @@ class FsBucket {
     value: PutValue,
     options: { httpMetadata?: StoredMetadata } = {},
   ): Promise<FsR2Object | null> {
+    if (this.requirePersistent && !this.r2)
+      throw new Error("Persistent media storage is required.");
     const bytes = await toArrayBuffer(value);
-    const r2 = getR2Config();
+    const r2 = this.r2;
     if (r2) {
       const buf = Buffer.from(bytes);
       const res = await r2Fetch(r2, "PUT", key, buf, options.httpMetadata?.contentType);
@@ -206,13 +201,14 @@ class FsBucket {
   }
 
   async delete(...keys: string[]): Promise<void> {
-    const r2 = getR2Config();
+    const r2 = this.r2;
     if (r2) {
       for (const key of keys) {
         await r2Fetch(r2, "DELETE", key).catch(() => {});
       }
       return;
     }
+    if (this.requirePersistent) return;
     for (const key of keys) {
       const path = this.pathFor(key);
       for (const candidate of [path, `${path}.meta.json`]) {
@@ -223,7 +219,10 @@ class FsBucket {
 }
 
 /** The object to expose as `env.MEDIA`, rooted at `directory`. */
-export function openPreviewBucket(directory: string): unknown {
-  mkdirSync(directory, { recursive: true });
-  return new FsBucket(directory);
+export function openPreviewBucket(
+  directory: string,
+  opts: { r2?: R2S3Config; requirePersistent?: boolean } = {},
+): unknown {
+  if (!opts.r2 && !opts.requirePersistent) mkdirSync(directory, { recursive: true });
+  return new FsBucket(directory, opts.r2, opts.requirePersistent);
 }

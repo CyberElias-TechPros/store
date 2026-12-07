@@ -1,3 +1,4 @@
+import { latestAppealStatus } from "~/modules/moderation/appeals";
 import {
   Alert,
   Box,
@@ -48,7 +49,8 @@ export async function loader(args: LoaderFunctionArgs) {
   if (!store) throw redirect("/dashboard/onboarding");
   const origin = new URL(args.request.url).origin;
   const error = new URL(args.request.url).searchParams.get("error");
-  return { store, origin, error };
+  const storeAppeal = await latestAppealStatus(db, store.id, "store", store.id);
+  return { store, origin, error, storeAppeal };
 }
 
 /**
@@ -101,10 +103,12 @@ export default function Settings() {
     store,
     origin,
     error: actionError,
+    storeAppeal,
   } = useRouteLoaderData("routes/dashboard.settings") as {
     store: {
       id: string;
       slug: string;
+      status: string;
       title: string;
       description: string | null;
       address: string | null;
@@ -117,6 +121,7 @@ export default function Settings() {
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
+      openingHours: import("~/modules/stores/hours").OpeningHours | null;
       /** Opt-in: the vendor's KingsChat user id, or null if they have not. */
       kingschatUserId: string | null;
       /** Structured delivery; all null until the vendor says. */
@@ -129,6 +134,7 @@ export default function Settings() {
     };
     origin: string;
     error: string | null;
+    storeAppeal: import("~/modules/moderation/appeals").AppealStatus | null;
   };
   const revalidator = useRevalidator();
   const { show } = useToast();
@@ -144,6 +150,9 @@ export default function Settings() {
   });
   const [address, setAddress] = useState(store.address ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
+  const [weeklyHours, setWeeklyHours] = useState(store.openingHours?.weekly ?? "");
+  const [hoursZone, setHoursZone] = useState(store.openingHours?.timeZone ?? "");
+  const [hoursExceptions, setHoursExceptions] = useState(store.openingHours?.exceptions ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
   const [kingschatUserId, setKingschatUserId] = useState(store.kingschatUserId ?? "");
   // The scope is the switch: choosing one reveals the fee and the ETA, because
@@ -196,6 +205,14 @@ export default function Settings() {
           address: address.trim() || null,
           deliveryTerms: deliveryTerms.trim() || null,
           paymentTerms: paymentTerms.trim() || null,
+          openingHours:
+            weeklyHours.trim() || hoursZone.trim() || hoursExceptions.trim()
+              ? {
+                  weekly: weeklyHours,
+                  timeZone: hoursZone,
+                  exceptions: hoursExceptions.trim() || null,
+                }
+              : null,
           // Null clears the opt-in. A vendor who removes this stops being
           // messaged there; nothing already queued is affected.
           kingschatUserId: kingschatUserId.trim() || null,
@@ -225,6 +242,35 @@ export default function Settings() {
       setError("Network error — try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  const [appealMessage, setAppealMessage] = useState("");
+  const [appealBusy, setAppealBusy] = useState(false);
+  const [appealError, setAppealError] = useState<string | null>(null);
+  async function submitStoreAppeal() {
+    if (appealBusy || appealMessage.trim().length < 20) return;
+    setAppealBusy(true);
+    setAppealError(null);
+    try {
+      const response = await fetch(`/api/v1/stores/${store.id}/appeal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: appealMessage }),
+      });
+      const body = (await response.json()) as ApiBody;
+      if (!body.success) {
+        setAppealError(body.error?.message ?? "Could not send your appeal.");
+        if (response.status === 409) revalidator.revalidate();
+        return;
+      }
+      setAppealMessage("");
+      show("Appeal submitted for review");
+      await revalidator.revalidate();
+    } catch {
+      setAppealError("Could not reach appeals. Your message is still here; try again.");
+    } finally {
+      setAppealBusy(false);
     }
   }
 
@@ -292,6 +338,50 @@ export default function Settings() {
         </Typography>
       </Box>
 
+      {store.status === "suspended" || storeAppeal ? (
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1.5}>
+              <Typography component="h2" variant="h6">
+                Store moderation
+              </Typography>
+              {store.status === "suspended" ? (
+                <Alert severity="warning">Your store is suspended and buyers cannot see it.</Alert>
+              ) : null}
+              {storeAppeal ? (
+                <Typography role="status">
+                  {storeAppeal === "open"
+                    ? "Appeal pending review"
+                    : storeAppeal === "upheld"
+                      ? "Appeal decided: suspension upheld"
+                      : "Appeal decided: suspension overturned"}
+                </Typography>
+              ) : null}
+              {appealError ? <Alert severity="error">{appealError}</Alert> : null}
+              {store.status === "suspended" && storeAppeal !== "open" ? (
+                <>
+                  <TextField
+                    label="Why should your store be restored?"
+                    multiline
+                    minRows={3}
+                    value={appealMessage}
+                    onChange={(event) => setAppealMessage(event.target.value)}
+                    helperText="20–2,000 characters. Only the moderation team can see this."
+                    slotProps={{ htmlInput: { maxLength: 2000 } }}
+                  />
+                  <Button
+                    onClick={submitStoreAppeal}
+                    disabled={appealBusy || appealMessage.trim().length < 20}
+                    variant="outlined"
+                  >
+                    Submit store appeal
+                  </Button>
+                </>
+              ) : null}
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={2.5}>
@@ -309,7 +399,7 @@ export default function Settings() {
               minRows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              helperText="What you sell, delivery areas, opening hours"
+              helperText="What you sell and what makes your store distinctive"
             />
             {/* The country stays put: it decides the currency and how the
                 WhatsApp number is read. State and city come from the canonical
@@ -326,6 +416,30 @@ export default function Settings() {
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               helperText="Shown on your store page under your city."
+              slotProps={{ htmlInput: { maxLength: 300 } }}
+            />
+            <TextField
+              label="Usual opening hours (optional)"
+              value={weeklyHours}
+              onChange={(e) => setWeeklyHours(e.target.value)}
+              multiline
+              minRows={2}
+              helperText="For example: Mon–Fri 09:00–17:00; weekends closed. Clear all three fields to remove your hours."
+              slotProps={{ htmlInput: { maxLength: 500 } }}
+            />
+            <TextField
+              label="Opening hours time zone"
+              value={hoursZone}
+              onChange={(e) => setHoursZone(e.target.value)}
+              helperText="Required when publishing hours, for example Africa/Lagos."
+              slotProps={{ htmlInput: { maxLength: 64 } }}
+            />
+            <TextField
+              label="Holiday hours and exceptions (optional)"
+              value={hoursExceptions}
+              onChange={(e) => setHoursExceptions(e.target.value)}
+              multiline
+              helperText="Include specific dates and update this when your schedule changes."
               slotProps={{ htmlInput: { maxLength: 300 } }}
             />
             {/* The trade terms, editable where everything else about the store

@@ -255,7 +255,12 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (!city) throw notFound("City not found.");
     const [stores, products] = await Promise.all([
       listStoresInCity(db, city),
-      listPublishedProducts(db, { cityId: city.cityId, city: city.city, limit: 24 }),
+      listPublishedProducts(db, {
+        cityId: city.cityId,
+        city: city.city,
+        promotion: "city_pin",
+        limit: 24,
+      }),
     ]);
     const storeCards: ApiStoreCard[] = stores.map((s) => ({
       slug: s.slug,

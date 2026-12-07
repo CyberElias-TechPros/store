@@ -36,6 +36,11 @@ async function getAvailablePort() {
 }
 
 export default defineConfig(async (): Promise<UserConfig> => ({
+  worker: {
+    // Tesseract resolves its language by the fixed eng.traineddata.gz basename.
+    // Keep the content hash in the directory so updates still bust caches.
+    rolldownOptions: { output: { assetFileNames: "assets/ocr/[hash]/[name][extname]" } },
+  },
   server: {
     // Bind all interfaces so the sandboxed dev server is reachable via the live preview proxy.
     host: "0.0.0.0",

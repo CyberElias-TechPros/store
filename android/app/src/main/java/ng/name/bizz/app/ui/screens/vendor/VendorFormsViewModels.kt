@@ -3,20 +3,26 @@ package ng.name.bizz.app.ui.screens.vendor
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.data.api.Category
 import ng.name.bizz.app.data.api.ProductInput
 import ng.name.bizz.app.data.api.ProductPatch
 import ng.name.bizz.app.data.api.StoreInput
 import ng.name.bizz.app.data.api.StorePatch
+import ng.name.bizz.app.data.local.LocalListingDraft
+import ng.name.bizz.app.data.local.listingDraftScope
 import ng.name.bizz.app.media.ProductImagePipeline
 import ng.name.bizz.app.util.Money
 import ng.name.bizz.app.util.Slug
@@ -39,7 +45,15 @@ data class ProductFormState(
     val stockQuantityText: String = "",
     /** The old price, free text, for a sale. */
     val compareAtText: String = "",
-    val published: Boolean = true,
+    val published: Boolean = false,
+    val originalStatus: String? = null,
+    val appealStatus: String? = null,
+    val appealMessage: String = "",
+    val appealError: String? = null,
+    val appealBusy: Boolean = false,
+    val restored: Boolean = false,
+    val loadError: String? = null,
+    val categoriesError: Boolean = false,
     /** R2 base keys already uploaded (`products/<uuid>`). */
     val photoKeys: List<String> = emptyList(),
     val uploading: Boolean = false,
@@ -59,7 +73,12 @@ data class ProductFormState(
             val was = Money.parsePositiveMinor(compareAtText) ?: return null
             return if (was > now) was else null
         }
-    val valid: Boolean get() = name.trim().length >= 2 && priceMinor != null && !uploading && !saving
+    val valid: Boolean get() = !loading && loadError == null && name.trim().length in 2..200 &&
+        priceMinor != null && !uploading && !saving && !appealBusy && (stockQuantity ?: 0) <= 1_000_000 &&
+        (!published || originalStatus == "published" || description.trim().length >= 40)
+    val visibilityChange: String? get() = (if (published) "published" else "draft")
+        .takeIf { originalStatus != "hidden" && it != originalStatus }
+    val visibilityLocked: Boolean get() = originalStatus == "hidden"
 }
 
 /**
@@ -78,17 +97,33 @@ class ProductFormViewModel(
     private val _events = Channel<VendorFormEvent>(Channel.BUFFERED)
     val events: Flow<VendorFormEvent> = _events.receiveAsFlow()
 
-    init {
-        load()
-    }
+    private var draftScope: String? = null
+    private var requestId = LocalListingDraft().requestId
+    private var loadJob: kotlinx.coroutines.Job? = null
 
-    private fun load() {
-        viewModelScope.launch {
+    init { load() }
+
+    fun load() {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
             try {
-                val categories = container.api.categories()
-                _state.update { it.copy(categories = categories) }
-                if (productId != null) {
-                    val product = container.api.vendorProduct(productId)
+                if (productId == null && draftScope == null) {
+                    val session = container.session.session.first()
+                    val scope = listingDraftScope(container.baseUrl, session?.email)
+                        ?: error("Sign in to create a listing.")
+                    val draft = withContext(Dispatchers.IO) { container.listingDrafts.load(scope) }
+                    draftScope = scope
+                    if (draft != null) {
+                        requestId = draft.requestId
+                        _state.update { it.copy(name = draft.name, priceText = draft.price, description = draft.description,
+                            categoryId = draft.categoryId, inStock = draft.inStock, stockQuantityText = draft.quantity,
+                            compareAtText = draft.compareAt, published = draft.publish, photoKeys = draft.uploadedPhotos,
+                            restored = true) }
+                    }
+                }
+                if (productId != null && _state.value.originalStatus == null) {
+                    val details = container.api.vendorProductDetails(productId)
+                    val product = details.product
                     _state.update {
                         it.copy(
                             name = product.name,
@@ -102,27 +137,96 @@ class ProductFormViewModel(
                                 ?.filter { c -> c.isDigit() || c == ',' || c == '.' }
                                 .orEmpty(),
                             published = product.status == "published",
+                            originalStatus = product.status,
+                            appealStatus = details.appealStatus,
                             photoKeys = product.images,
                         )
                     }
                 }
-                _state.update { it.copy(loading = false) }
+                _state.update { it.copy(loading = false, loadError = null) }
+                try {
+                    val categories = container.api.categories()
+                    _state.update { it.copy(categories = categories, categoriesError = false) }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    _state.update { it.copy(categoriesError = true) }
+                }
             } catch (error: Exception) {
-                _state.update { it.copy(loading = false, error = error.message ?: "Could not load.") }
+                if (error is CancellationException) throw error
+                _state.update { it.copy(loading = false, loadError = error.message ?: "Could not load the listing.") }
             }
         }
     }
 
-    fun setName(value: String) = _state.update { it.copy(name = value) }
-    fun setPrice(value: String) = _state.update { it.copy(priceText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
-    fun setDescription(value: String) = _state.update { it.copy(description = value) }
-    fun setInStock(value: Boolean) = _state.update { it.copy(inStock = value) }
+    fun setAppealMessage(message: String) = _state.update { it.copy(appealMessage = message.take(2000)) }
+
+    fun refreshAppeal() = appealRequest { id ->
+        val details = container.api.vendorProductDetails(id)
+        _state.update { current ->
+            val statusChanged = current.originalStatus != details.product.status
+            current.copy(appealStatus = details.appealStatus, originalStatus = details.product.status,
+                published = if (statusChanged) details.product.status == "published" else current.published)
+        }
+    }
+
+    fun submitAppeal() {
+        val current = _state.value
+        val message = current.appealMessage.trim()
+        if (!current.visibilityLocked || current.appealStatus == "open" || message.length !in 20..2000) return
+        appealRequest { id ->
+            container.api.submitProductAppeal(id, message)
+            _state.update { it.copy(appealStatus = "open", appealMessage = "") }
+        }
+    }
+
+    private fun appealRequest(request: suspend (String) -> Unit) {
+        val id = productId ?: return
+        if (_state.value.appealBusy || _state.value.saving) return
+        _state.update { it.copy(appealBusy = true, appealError = null) }
+        viewModelScope.launch {
+            try {
+                request(id)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.update { it.copy(appealError = error.message ?: "Could not reach appeals. Try again.") }
+            } finally {
+                _state.update { it.copy(appealBusy = false) }
+            }
+        }
+    }
+
+    private fun edit(change: (ProductFormState) -> ProductFormState) {
+        if (_state.value.saving) return
+        _state.update(change)
+        persistLocalDraft()
+    }
+
+    private fun persistLocalDraft() {
+        val scope = draftScope ?: return
+        val state = _state.value
+        container.listingDrafts.save(scope, LocalListingDraft(requestId, state.name, state.priceText,
+            state.description, state.categoryId, state.inStock, state.stockQuantityText, state.compareAtText,
+            state.published, state.photoKeys))
+    }
+
+    fun discardLocalDraft() {
+        val scope = draftScope ?: return
+        if (_state.value.saving || _state.value.uploading) return
+        container.listingDrafts.clear(scope)
+        requestId = LocalListingDraft().requestId
+        _state.update { ProductFormState(loading = false, categories = it.categories, categoriesError = it.categoriesError) }
+    }
+
+    fun setName(value: String) = edit { it.copy(name = value.take(200)) }
+    fun setPrice(value: String) = edit { it.copy(priceText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(19)) }
+    fun setDescription(value: String) = edit { it.copy(description = value.take(4000)) }
+    fun setInStock(value: Boolean) = edit { it.copy(inStock = value) }
     fun setStockQuantity(value: String) =
-        _state.update { it.copy(stockQuantityText = value.filter { c -> c.isDigit() }.take(7)) }
+        edit { it.copy(stockQuantityText = value.filter { c -> c.isDigit() }.take(7)) }
     fun setCompareAt(value: String) =
-        _state.update { it.copy(compareAtText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
-    fun setPublished(value: Boolean) = _state.update { it.copy(published = value) }
-    fun setCategory(id: String?) = _state.update { it.copy(categoryId = id) }
+        edit { it.copy(compareAtText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(19)) }
+    fun setPublished(value: Boolean) = edit { if (it.visibilityLocked) it else it.copy(published = value) }
+    fun setCategory(id: String?) = edit { it.copy(categoryId = id) }
 
     fun generateSeoDraft(includePhotos: Boolean, includeVisualSearch: Boolean) {
         val id = _state.value.existingId ?: return
@@ -143,21 +247,22 @@ class ProductFormViewModel(
 
     fun dismissSeoDraft() = _state.update { it.copy(seoDraft = null) }
 
-    fun applySeoDraft() = _state.update { current ->
-        val draft = current.seoDraft ?: return@update current
+    fun applySeoDraft() = edit { current ->
+        val draft = current.seoDraft ?: return@edit current
         current.copy(name = draft.title ?: current.name, description = draft.description ?: current.description, seoDraft = null)
     }
 
     /** Decode → three WebP variants → upload → remember the base key. */
     fun addPhoto(uri: Uri) {
-        if (_state.value.uploading || _state.value.photoKeys.size >= 4) return
+        if (_state.value.saving || _state.value.uploading || _state.value.photoKeys.size >= 4) return
         viewModelScope.launch {
             _state.update { it.copy(uploading = true, error = null) }
             try {
                 val variants = ProductImagePipeline.fromUri(container.appContext, uri)
                 val key = container.api.uploadProductImage(variants)
-                _state.update { it.copy(photoKeys = it.photoKeys + key) }
+                edit { it.copy(photoKeys = it.photoKeys + key) }
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 _state.update { it.copy(error = error.message ?: "Upload failed.") }
             } finally {
                 _state.update { it.copy(uploading = false) }
@@ -165,19 +270,25 @@ class ProductFormViewModel(
         }
     }
 
-    fun removePhoto(index: Int) = _state.update { it.copy(photoKeys = it.photoKeys.filterIndexed { i, _ -> i != index }) }
+    fun removePhoto(index: Int) = edit { it.copy(photoKeys = it.photoKeys.filterIndexed { i, _ -> i != index }) }
 
     fun submit() {
         val current = _state.value
         val price = current.priceMinor ?: return
         if (!current.valid) return
+        val scope = draftScope
+        persistLocalDraft()
+        _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            _state.update { it.copy(saving = true, error = null) }
             try {
                 val status = if (current.published) "published" else "draft"
                 val stock = if (current.inStock) "in_stock" else "out_of_stock"
                 val existing = current.existingId
                 if (existing == null) {
+                    val currentScope = scope ?: error("Sign in to save a listing.")
+                    check(currentScope == listingDraftScope(container.baseUrl, container.session.session.first()?.email)) {
+                        "The signed-in account changed. Open Add product again."
+                    }
                     container.api.createProduct(
                         ProductInput(
                             name = current.name.trim(),
@@ -190,7 +301,9 @@ class ProductFormViewModel(
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
                         ),
+                        requestId = requestId,
                     )
+                    container.listingDrafts.clear(currentScope)
                 } else {
                     container.api.patchProduct(
                         existing,
@@ -199,31 +312,35 @@ class ProductFormViewModel(
                             priceMinor = price,
                             categoryId = current.categoryId,
                             stockStatus = stock,
-                            // Sent through `jsonOut`, so a null here *clears*
-                            // the count rather than leaving the old number.
                             stockQuantity = current.stockQuantity,
                             compareAtPriceMinor = current.compareAtMinor,
-                            status = status,
+                            status = current.visibilityChange,
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
                         ),
+                        clearEditorFields = true,
                     )
                 }
                 _events.send(VendorFormEvent.Saved)
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 _state.update { it.copy(saving = false, error = error.message ?: "Could not save.") }
             }
         }
     }
 
     fun duplicate() {
-        val existing = _state.value.existingId ?: return
+        val current = _state.value
+        val existing = current.existingId ?: return
+        if (current.saving || current.visibilityLocked) return
+        _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
                 container.api.duplicateProduct(existing)
                 _events.send(VendorFormEvent.Saved)
             } catch (error: Exception) {
-                _state.update { it.copy(error = error.message ?: "Could not duplicate.") }
+                if (error is CancellationException) throw error
+                _state.update { it.copy(saving = false, error = error.message ?: "Could not duplicate.") }
             }
         }
     }
@@ -356,12 +473,20 @@ data class StoreSettingsState(
     val loading: Boolean = true,
     val storeId: String? = null,
     val slug: String = "",
+    val storeStatus: String? = null,
+    val appealStatus: String? = null,
+    val appealMessage: String = "",
+    val appealError: String? = null,
+    val appealBusy: Boolean = false,
     val title: String = "",
     val description: String = "",
     val city: String = "",
     val whatsapp: String = "",
     val deliveryTerms: String = "",
     val paymentTerms: String = "",
+    val weeklyHours: String = "",
+    val hoursZone: String = "",
+    val hoursExceptions: String = "",
     val kingschatUserId: String = "",
     val saving: Boolean = false,
     val error: String? = null,
@@ -400,15 +525,20 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                             loading = false,
                             storeId = store.id,
                             slug = store.slug,
+                            storeStatus = store.status,
                             title = store.title,
                             description = store.description.orEmpty(),
                             city = store.city.orEmpty(),
                             whatsapp = store.whatsappE164,
                             deliveryTerms = store.deliveryTerms.orEmpty(),
                             paymentTerms = store.paymentTerms.orEmpty(),
+                            weeklyHours = store.openingHours?.weekly.orEmpty(),
+                            hoursZone = store.openingHours?.timeZone.orEmpty(),
+                            hoursExceptions = store.openingHours?.exceptions.orEmpty(),
                             kingschatUserId = store.kingschatUserId.orEmpty(),
                         )
                     }
+                    refreshStoreAppeal()
                 }
             } catch (error: Exception) {
                 _state.update { it.copy(loading = false, error = error.message ?: "Could not load your store.") }
@@ -421,6 +551,38 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
     fun setCity(value: String) = _state.update { it.copy(city = value) }
     fun setWhatsapp(value: String) = _state.update { it.copy(whatsapp = value) }
     fun setDeliveryTerms(value: String) = _state.update { it.copy(deliveryTerms = value.take(400)) }
+    fun setAppealMessage(value: String) = _state.update { it.copy(appealMessage = value.take(2000)) }
+
+    fun refreshStoreAppeal() = appealRequest { id ->
+        val result = container.api.storeAppeal(id)
+        _state.update { it.copy(storeStatus = result.storeStatus, appealStatus = result.appealStatus) }
+    }
+
+    fun submitStoreAppeal() {
+        val current = _state.value
+        val message = current.appealMessage.trim()
+        if (current.storeStatus != "suspended" || current.appealStatus == "open" || message.length !in 20..2000) return
+        appealRequest { id ->
+            container.api.submitStoreAppeal(id, message)
+            _state.update { it.copy(appealStatus = "open", appealMessage = "") }
+        }
+    }
+
+    private fun appealRequest(request: suspend (String) -> Unit) {
+        val id = _state.value.storeId ?: return
+        if (_state.value.appealBusy || _state.value.saving) return
+        _state.update { it.copy(appealBusy = true, appealError = null) }
+        viewModelScope.launch {
+            try { request(id) } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.update { it.copy(appealError = error.message ?: "Could not reach appeals. Try again.") }
+            } finally { _state.update { it.copy(appealBusy = false) } }
+        }
+    }
+
+    fun setWeeklyHours(value: String) = _state.update { it.copy(weeklyHours = value.take(500)) }
+    fun setHoursZone(value: String) = _state.update { it.copy(hoursZone = value.take(64)) }
+    fun setHoursExceptions(value: String) = _state.update { it.copy(hoursExceptions = value.take(300)) }
     fun setPaymentTerms(value: String) = _state.update { it.copy(paymentTerms = value.take(400)) }
     fun setKingschatUserId(value: String) =
         _state.update { it.copy(kingschatUserId = value.trim().take(64)) }
@@ -441,6 +603,8 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                         whatsappE164 = current.whatsapp.replace(Regex("[\\s()-]"), ""),
                         deliveryTerms = current.deliveryTerms.trim().ifEmpty { null },
                         paymentTerms = current.paymentTerms.trim().ifEmpty { null },
+                        openingHours = if (current.weeklyHours.isBlank() && current.hoursZone.isBlank() && current.hoursExceptions.isBlank()) null
+                        else ng.name.bizz.app.data.api.StoreHours(current.weeklyHours.trim(), current.hoursZone.trim(), current.hoursExceptions.trim().ifEmpty { null }),
                         kingschatUserId = current.kingschatUserId.trim().ifEmpty { null },
                     ),
                 )

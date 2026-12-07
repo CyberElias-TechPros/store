@@ -1,3 +1,4 @@
+import { EnquiryBasketPanel } from "~/ui/components/EnquiryBasket";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
@@ -385,6 +386,24 @@ export default function StorePage() {
                       <span className="text-xs font-semibold text-ink-2">{delivery.areas}</span>
                     ) : null}
                   </div>
+                ) : null}
+                <EnquiryBasketPanel key={store.id} store={store.slug} />
+                {store.openingHours ? (
+                  <section
+                    aria-label="Seller-reported opening hours"
+                    className="text-sm text-ink-muted"
+                  >
+                    <h2 className="font-semibold text-ink">
+                      Opening hours ({store.openingHours.timeZone})
+                    </h2>
+                    <p className="whitespace-pre-line">{store.openingHours.weekly}</p>
+                    {store.openingHours.exceptions ? (
+                      <p className="whitespace-pre-line">
+                        Exceptions: {store.openingHours.exceptions}
+                      </p>
+                    ) : null}
+                    <p>Confirm with the seller before visiting.</p>
+                  </section>
                 ) : null}
                 {store.deliveryTerms || store.paymentTerms ? (
                   <dl className="mt-1 w-full space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed">

@@ -26,7 +26,38 @@ const isProduction = import.meta.env.MODE === "production";
 export default async function handler(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
-  const env = await previewEnv();
+  let env: CloudflareEnvironment;
+  try {
+    env = await previewEnv();
+  } catch {
+    console.error(JSON.stringify({ event: "database_bootstrap_failure" }));
+    const checks = { status: "down", checks: { database: false } };
+    const body =
+      pathname === "/healthz"
+        ? checks
+        : {
+            success: false,
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "Bizz is temporarily unavailable. Please try again shortly.",
+            },
+          };
+    const init = {
+      status: 503,
+      headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+    };
+    const response =
+      pathname === "/healthz" || pathname === "/api" || pathname.startsWith("/api/")
+        ? Response.json(body, init)
+        : new Response(
+            '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bizz temporarily unavailable</title><main><h1>Bizz is temporarily unavailable</h1><p>Please try again shortly.</p><p><a href="/">Try Bizz again</a></p></main></html>',
+            {
+              ...init,
+              headers: { ...init.headers, "Content-Type": "text/html; charset=utf-8" },
+            },
+          );
+    return withSecurityHeaders(response, url, isProduction);
+  }
 
   if (pathname === "/api" || pathname.startsWith("/api/")) {
     return withSecurityHeaders(await api.fetch(request, env, previewContext), url, isProduction);

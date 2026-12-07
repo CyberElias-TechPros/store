@@ -33,6 +33,7 @@ import type {
 export type ApiImageUrls = { thumb: string | null; medium: string | null; large: string | null };
 
 export type ApiProductCard = {
+  promoted: boolean;
   id: string;
   slug: string;
   name: string;
@@ -90,6 +91,7 @@ export type ApiStoreDetail = ApiStoreCard & {
   viewCount: number;
   deliveryTerms: string | null;
   paymentTerms: string | null;
+  openingHours: PublicStore["openingHours"];
   /**
    * The delivery badge, already worded — "Delivers nationwide · ₦2,500 · in 3
    * days" — and null when the vendor has said nothing. Pre-wording it here is
@@ -207,6 +209,7 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
   });
   return {
     id: product.id,
+    promoted: product.promoted === true,
     slug: product.slug,
     name: product.name,
     priceMinor: product.priceMinor,
@@ -276,6 +279,7 @@ export function toStoreDetail(
     viewCount: store.viewCount,
     deliveryTerms: store.deliveryTerms,
     paymentTerms: store.paymentTerms,
+    openingHours: store.openingHours,
     delivery: deliverySummary(store),
     createdAt: store.createdAt.toISOString(),
     productCount,
@@ -353,6 +357,7 @@ export function toProductDetail(
           deliveryTerms: null,
           delivery: null,
           paymentTerms: null,
+          openingHours: null,
           createdAt: new Date(0).toISOString(),
           productCount: opts.storeProductCount,
           webUrl: storeWebUrl(origin, product.storeSlug),

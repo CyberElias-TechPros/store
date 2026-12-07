@@ -8,14 +8,9 @@
  *   node --env-file=.env.local scripts/turso.mjs status           # row counts per table
  *
  * Needs TURSO_DATABASE_URL (libsql://…) and, for a hosted database,
- * TURSO_AUTH_TOKEN — the same two values the Vercel project uses. The server
- * applies migrations itself on first connect (server/shims/d1-libsql.ts), so
- * this script is for doing it *deliberately*: before the first deploy, when
- * inspecting a database, or when you would rather not have two cold-starting
- * instances race over `CREATE TABLE`. The bookkeeping is shared —
- * `d1_migrations` by file name, `d1_seeds` by content hash — so a migration or
- * seed applied here is not applied again at boot, and a seed file edited since
- * is (the server re-runs a seed whenever its text changes).
+ * TURSO_AUTH_TOKEN. Production checks the migration ledger at startup and
+ * cannot migrate or seed itself. Run the release revision's migration and
+ * reference seed commands against the verified target before promotion.
  *
  * Works against a local file too: TURSO_DATABASE_URL=file:./local.db.
  */
@@ -26,7 +21,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const STATEMENT_BREAKPOINT = "--> statement-breakpoint";
 
 function flag(name) {
   const hit = process.argv.find((arg) => arg.startsWith(`--${name}=`));
@@ -61,10 +55,24 @@ async function migrate() {
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = readFileSync(join(dir, file), "utf8");
-    for (const statement of sql.split(STATEMENT_BREAKPOINT)) {
-      if (statement.trim()) await client.executeMultiple(statement);
+    const tx = await client.transaction("write");
+    try {
+      // Serialize cooperating operators and commit the migration receipt with
+      // the SQL. A failed ALTER or interrupted release is safe to retry.
+      const receipt = await tx.execute({
+        sql: "SELECT 1 FROM d1_migrations WHERE name = ?",
+        args: [file],
+      });
+      if (receipt.rows.length) {
+        await tx.rollback();
+        continue;
+      }
+      await tx.executeMultiple(sql);
+      await tx.execute({ sql: "INSERT INTO d1_migrations (name) VALUES (?)", args: [file] });
+      await tx.commit();
+    } finally {
+      if (!tx.closed) await tx.rollback();
     }
-    await client.execute({ sql: "INSERT INTO d1_migrations (name) VALUES (?)", args: [file] });
     appliedNow++;
     console.log(`applied  ${file}`);
   }

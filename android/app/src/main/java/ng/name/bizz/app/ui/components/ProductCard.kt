@@ -126,6 +126,9 @@ fun ProductCard(
                 }
             }
 
+            if (product.promoted) Text("Promoted", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+
             // The price, and beside it the old one when there is a genuine
             // sale. `percentOff` is only present when the number in the corner
             // is truthful — the server refuses a "was" price that is not

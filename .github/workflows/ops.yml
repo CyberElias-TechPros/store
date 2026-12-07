@@ -1,27 +1,13 @@
 name: ops
 
-# Nightly encrypted backup + hourly uptime probe (plan M5).
-#
-# Two things must exist before this runs green, both of them account-level
-# rather than code-level:
-#
-#   1. `secrets.CLOUDFLARE_API_TOKEN` with D1 read access, so `--remote` can
-#      export the deployed database. Nothing has ever been deployed, so there is
-#      no remote database to back up yet.
-#   2. `vars.PUBLIC_URL` (e.g. https://store.example) for the uptime probe.
-#
-# Until then the backup job runs against the local database in CI, which
-# exercises the whole path — export, encrypt, checksum, artifact upload — and
-# proves the script works without proving the production database is safe.
-#
-# Off-site copies: the encrypted backup is uploaded as a workflow artifact, which
-# is genuinely off-machine and needs no extra credentials. Artifacts expire, so
-# for anything beyond a two-week rollback window also push to Google Drive with
-# rclone (`secrets.RCLONE_GDRIVE`) — see the commented step.
+# Uptime probes are read-only. The D1 backup defaults to a local rehearsal;
+# configure a real D1 database name to take scheduled remote exports. A D1
+# backup is not a backup of the Vercel/Turso database.
 
 on:
   schedule:
-    - cron: "17 3 * * *" # 03:17 UTC, an hour before the Lagos business day
+    - cron: "17 3 * * *" # daily backup
+    - cron: "12 * * * *" # hourly uptime
   workflow_dispatch:
     inputs:
       mode:
@@ -36,7 +22,11 @@ permissions:
 
 jobs:
   backup:
-    name: Nightly D1 backup
+    name: Nightly D1 backup / rehearsal
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '17 3 * * *' }}
+    env:
+      MODE: ${{ inputs.mode || (vars.D1_BACKUP_DATABASE != '' && 'remote') || 'local' }}
+      DB: ${{ (inputs.mode != 'local' && vars.D1_BACKUP_DATABASE) || 'store-dev' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -50,15 +40,19 @@ jobs:
       - run: npm ci
 
       - name: Apply migrations (local mode only)
-        if: ${{ github.event.inputs.mode != 'remote' }}
+        if: ${{ env.MODE == 'local' }}
         run: npm run db:migrate:local
 
       - name: Export, encrypt, checksum
         env:
-          MODE: ${{ github.event.inputs.mode || 'local' }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: bash scripts/backup.sh
+        run: |
+          if [[ "$MODE" == remote && ( "$DB" == store-dev || -z "$CLOUDFLARE_API_TOKEN" ) ]]; then
+            echo "::error::Remote backup needs D1_BACKUP_DATABASE and a scoped Cloudflare token."
+            exit 1
+          fi
+          bash scripts/backup.sh
 
       - name: Upload the encrypted backup
         uses: actions/upload-artifact@v7
@@ -102,24 +96,26 @@ jobs:
   uptime:
     name: Uptime probe
     runs-on: ubuntu-latest
-    if: ${{ vars.PUBLIC_URL != '' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '12 * * * *') && vars.PUBLIC_URL != '' }}
     steps:
       - name: GET /healthz
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
         run: |
           set -euo pipefail
-          url="${{ vars.PUBLIC_URL }}/healthz"
+          [[ "$PUBLIC_URL" == https://* ]] || { echo "::error::PUBLIC_URL must be HTTPS."; exit 1; }
+          url="${PUBLIC_URL%/}/healthz"
           echo "probing $url"
           body=$(curl -fsS --max-time 20 "$url") || {
             echo "::error::healthz did not answer within 20s"
             exit 1
           }
           printf '%s' "$body" > health.json
-          cat health.json; echo
           python3 - <<'PY'
           import json, sys
           body = json.load(open("health.json"))
           checks = body.get("checks", {})
-          if body.get("status") == "down":
+          if body.get("status") == "down" or checks.get("database") is not True:
               print("::error::database unreachable")
               sys.exit(1)
           if body.get("status") == "degraded":
@@ -128,6 +124,9 @@ jobs:
               # reach a human instead of sitting in a log.
               missing = [k for k, v in checks.items() if v is False]
               print(f"::error::degraded — failing checks: {', '.join(missing)}")
+              sys.exit(1)
+          if body.get("status") != "ok":
+              print("::error::health endpoint returned an unknown status")
               sys.exit(1)
           print("ok:", checks)
           PY

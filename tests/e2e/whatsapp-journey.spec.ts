@@ -189,10 +189,17 @@ test("product page LCP under simulated slow 3G", async ({ page }) => {
     "Set E2E_PERF=1 to measure; thresholds need calibration on real hardware.",
   );
 
-  const seed = await seedStorefront({
-    whatsappE164: `+${PHONE}`,
-    products: [{ name: "E2E Perf Tote", priceMinor: 1850000 }],
-  });
+  // A built preview has no development magic-link response. Use a known
+  // fixture on an isolated, production-mode target instead of measuring Vite's
+  // unbundled modules and HMR traffic.
+  const existingSlug = process.env.E2E_PERF_PRODUCT_SLUG;
+  const seed = existingSlug
+    ? null
+    : await seedStorefront({
+        whatsappE164: `+${PHONE}`,
+        products: [{ name: "E2E Perf Tote", priceMinor: 1850000 }],
+      });
+  const slug = existingSlug ?? seed!.products[0].slug;
   const client = await page.context().newCDPSession(page);
   await client.send("Network.enable");
   // Slow 3G: 400ms RTT, ~1.6 Mbps down / 750 Kbps up, plus 4x CPU throttle.
@@ -214,10 +221,19 @@ test("product page LCP under simulated slow 3G", async ({ page }) => {
     }).observe({ type: "largest-contentful-paint", buffered: true });
   });
 
-  await page.goto(`/product/${seed.products[0].slug}`, { waitUntil: "load" });
-  await page.waitForTimeout(3_000);
-
-  const lcp = await page.evaluate(() => (window as unknown as { __lcp: number }).__lcp);
-  console.log(`[LCP] product page under simulated slow 3G: ${Math.round(lcp)} ms`);
-  expect(lcp, "LCP was recorded").toBeGreaterThan(0);
+  try {
+    const response = await page.goto(`/product/${encodeURIComponent(slug)}`, {
+      waitUntil: "commit",
+    });
+    expect(response?.ok(), "the fixture listing exists on the target").toBe(true);
+    await page.waitForFunction(() => (window as unknown as { __lcp: number }).__lcp > 0);
+    // End the observation when a real buyer can see the heading and act on the
+    // listing. Do not block on fonts, telemetry or unrelated resources.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: /order on whatsapp/i })).toBeVisible();
+    const lcp = await page.evaluate(() => (window as unknown as { __lcp: number }).__lcp);
+    console.log(`[LCP] product page under simulated slow 3G: ${Math.round(lcp)} ms`);
+  } finally {
+    await seed?.vendor.dispose();
+  }
 });

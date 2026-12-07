@@ -1,3 +1,4 @@
+import { EnquiryBasketProvider } from "~/ui/components/EnquiryBasket";
 import type { ReactNode } from "react";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import "@fontsource-variable/bricolage-grotesque/index.css";
@@ -102,7 +103,11 @@ export const Layout = withEmotionCache(({ children }: { children: ReactNode }) =
 });
 
 export default function App() {
-  return <Outlet />;
+  return (
+    <EnquiryBasketProvider>
+      <Outlet />
+    </EnquiryBasketProvider>
+  );
 }
 
 /**

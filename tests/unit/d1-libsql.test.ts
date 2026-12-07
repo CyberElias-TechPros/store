@@ -69,6 +69,38 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
     expect(results[1].results[0]).toEqual({ c: 4 });
   });
 
+  it("never initializes or seeds under the production migration policy", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bizz-libsql-release-policy-"));
+    const url = `file:${join(dir, "test.sqlite")}`;
+    const inspect = createClient({ url });
+    try {
+      await expect(openTursoDatabase(url, undefined, { initialize: false })).rejects.toThrow();
+      expect(
+        (await inspect.execute("SELECT name FROM sqlite_master WHERE name = 'd1_migrations'")).rows,
+      ).toEqual([]);
+      await openTursoDatabase(url, undefined);
+      await inspect.execute("DELETE FROM d1_seeds");
+      await openTursoDatabase(url, undefined, { initialize: false });
+      expect((await inspect.execute("SELECT * FROM d1_seeds")).rows).toEqual([]);
+      await inspect.execute(
+        "DELETE FROM d1_migrations WHERE name = '0020_store_opening_hours.sql'",
+      );
+      await expect(openTursoDatabase(url, undefined, { initialize: false })).rejects.toThrow(
+        "1 pending",
+      );
+      expect(
+        (
+          await inspect.execute(
+            "SELECT name FROM d1_migrations WHERE name = '0020_store_opening_hours.sql'",
+          )
+        ).rows,
+      ).toEqual([]);
+    } finally {
+      inspect.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("applies the project's migrations and seeds the launch categories on first open", async () => {
     const opened = (await openTursoDatabase(":memory:", undefined)) as LibsqlD1Database;
     const categories = await opened

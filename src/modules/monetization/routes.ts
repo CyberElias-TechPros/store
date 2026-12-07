@@ -2,13 +2,7 @@ import { Hono } from "hono";
 import { getDb } from "~/lib/db";
 import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import { BOOST_SPECS, PLANS, POINT_PACKS, POINT_REWARDS, type BoostKind } from "./plans";
-import {
-  applyReferralCode,
-  awardPoints,
-  boostProduct,
-  claimDailyCheckin,
-  getPointsSummary,
-} from "./points";
+import { applyReferralCode, boostProduct, claimDailyCheckin, getPointsSummary } from "./points";
 import {
   initializePaystackPayment,
   settlePaystackTransaction,
@@ -58,7 +52,7 @@ monetizationRoutes.get("/plans", (c) => {
       plans: Object.values(PLANS),
       pointPacks: POINT_PACKS,
       boosts: Object.values(BOOST_SPECS),
-      rewards: POINT_REWARDS,
+      rewards: { ...POINT_REWARDS, REWARDED_AD: 0 },
     },
   });
 });
@@ -85,38 +79,20 @@ monetizationRoutes.post("/claim-daily", async (c) => {
   return c.json({ success: true, data: result });
 });
 
-monetizationRoutes.post("/reward-ad", async (c) => {
-  const user = await getAuthUser(c);
-  if (!user)
-    return c.json(
-      { success: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
-      401,
-    );
-  const today = new Date().toISOString().slice(0, 10);
-  const countRow = await c.env.DB.prepare(
-    "SELECT COUNT(*) as cnt FROM points_ledger WHERE user_id = ? AND reason = 'rewarded_ad' AND substr(created_at, 1, 10) = ?",
-  )
-    .bind(user.userId, today)
-    .first<{ cnt: number }>();
-  if ((countRow?.cnt ?? 0) >= 5) {
-    return c.json(
-      {
-        success: false,
-        error: { code: "DAILY_CAP", message: "Daily rewarded ad limit reached (5/day)" },
+// Old Android builds still call this URL. A client-side ad event is not
+// proof of completion; never issue spendable points until signed SSV exists.
+monetizationRoutes.post("/reward-ad", (c) =>
+  c.json(
+    {
+      success: false,
+      error: {
+        code: "REWARDED_AD_UNAVAILABLE",
+        message: "Ad rewards are not available right now.",
       },
-      429,
-    );
-  }
-  const body = (await c.req.json().catch(() => ({}))) as { adUnitId?: string };
-  const balance = await awardPoints(
-    c.env.DB,
-    user.userId,
-    POINT_REWARDS.REWARDED_AD,
-    "rewarded_ad",
-    body.adUnitId ?? null,
-  );
-  return c.json({ success: true, data: { awarded: POINT_REWARDS.REWARDED_AD, balance } });
-});
+    },
+    410,
+  ),
+);
 
 monetizationRoutes.post("/referral", async (c) => {
   const user = await getAuthUser(c);
@@ -126,7 +102,11 @@ monetizationRoutes.post("/referral", async (c) => {
       401,
     );
   const body = (await c.req.json().catch(() => ({}))) as { code?: string };
-  const res = await applyReferralCode(c.env.DB, user.userId, body.code ?? "");
+  const res = await applyReferralCode(
+    c.env.DB,
+    user.userId,
+    typeof body?.code === "string" ? body.code : "",
+  );
   if (!res.ok)
     return c.json({ success: false, error: { code: "REFERRAL_ERROR", message: res.error } }, 400);
   return c.json({ success: true, data: res });
@@ -140,7 +120,11 @@ monetizationRoutes.post("/boost", async (c) => {
       401,
     );
   const body = (await c.req.json().catch(() => ({}))) as { productId?: string; kind?: BoostKind };
-  if (!body.productId || !body.kind) {
+  if (
+    typeof body?.productId !== "string" ||
+    !body.productId ||
+    (body.kind !== "featured" && body.kind !== "city_pin")
+  ) {
     return c.json(
       {
         success: false,

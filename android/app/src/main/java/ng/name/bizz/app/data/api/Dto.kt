@@ -40,6 +40,7 @@ data class StoreRef(
 @Serializable
 data class ProductCard(
     val id: String,
+    val promoted: Boolean = false,
     val slug: String,
     val name: String,
     val priceMinor: Long,
@@ -125,6 +126,9 @@ data class ProductPage(
 data class CategoryRef(val slug: String, val name: String? = null)
 
 @Serializable
+data class StoreHours(val weekly: String, val timeZone: String, val exceptions: String? = null)
+
+@Serializable
 data class StoreDetail(
     val id: String,
     val slug: String,
@@ -141,6 +145,7 @@ data class StoreDetail(
     val viewCount: Int = 0,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+    val openingHours: StoreHours? = null,
     /** The delivery badge, already worded; null when the vendor has not said. */
     val delivery: DeliverySummary? = null,
     val createdAt: String,
@@ -291,6 +296,7 @@ data class VendorStore(
     val description: String? = null,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+    val openingHours: StoreHours? = null,
     /** Opt-in: where KingsChat notifications go, or null for none. */
     val kingschatUserId: String? = null,
 )
@@ -368,7 +374,13 @@ data class VendorProductsResponse(val products: List<VendorProduct> = emptyList(
 data class VendorStoresResponse(val stores: List<VendorStore> = emptyList())
 
 @Serializable
-data class VendorProductResponse(val product: VendorProduct)
+data class VendorProductResponse(val product: VendorProduct, val appealStatus: String? = null)
+
+@Serializable
+data class AppealInput(val message: String)
+
+@Serializable
+data class StoreAppealStatus(val storeStatus: String, val appealStatus: String? = null)
 
 /** Body of `POST /api/v1/products` — same schema the web form posts. */
 @Serializable
@@ -506,6 +518,7 @@ data class StorePatch(
     val whatsappE164: String? = null,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+    val openingHours: StoreHours? = null,
     val kingschatUserId: String? = null,
 )
 
@@ -540,10 +553,7 @@ data class ClaimDailyResponse(
 )
 
 @Serializable
-data class RewardAdResponse(
-    val awarded: Int,
-    val balance: Int,
-)
+data class ReferralResponse(val awarded: Int)
 
 @Serializable
 data class BoostRequest(

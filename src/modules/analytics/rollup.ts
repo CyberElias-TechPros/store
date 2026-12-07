@@ -1,9 +1,7 @@
-import { eq, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { dailyStats, products, statsCursors, stores } from "~/lib/db/schema";
 
 /**
- * Daily analytics rollup (plan M4), driven by the Cron in workers/app.ts.
+ * Daily analytics rollup (plan M4), run by the Worker and Vercel schedules.
  *
  * `products.view_count` and `wa_clicks` are cumulative, which answers "how
  * popular is this?" but never "how did this week go?". The job attributes the
@@ -42,15 +40,6 @@ export function computeMovement(row: CounterSnapshot): Movement {
   };
 }
 
-/** Two statements per product; D1 allows 100 per batch. */
-const PRODUCTS_PER_BATCH = 40;
-
-function chunked<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
-
 export type RollupSummary = {
   day: string;
   products: number;
@@ -62,87 +51,47 @@ export type RollupSummary = {
 export async function runDailyRollup(db: Database, now = new Date()): Promise<RollupSummary> {
   const day = utcDay(now);
 
-  const rows = await db
-    .select({
-      productId: products.id,
-      storeId: products.storeId,
-      viewCount: products.viewCount,
-      waClicks: products.waClicks,
-      viewsSeen: statsCursors.viewsSeen,
-      waClicksSeen: statsCursors.waClicksSeen,
-    })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .leftJoin(statsCursors, eq(statsCursors.productId, products.id));
-
-  const moved = rows
-    .map((row) => ({ row, movement: computeMovement(row) }))
-    .filter(({ movement }) => movement.views > 0 || movement.waClicks > 0);
-
-  const totals = moved.reduce<Movement>(
-    (acc, { movement }) => ({
-      views: acc.views + movement.views,
-      waClicks: acc.waClicks + movement.waClicks,
-    }),
-    { views: 0, waClicks: 0 },
-  );
-
-  // Both statements for a product must land together: advancing a cursor
-  // without writing the day would lose the traffic, and writing the day without
-  // advancing the cursor would double count it on the next run.
-  //
-  // `db.transaction()` is NOT an option here — drizzle's D1 session implements
-  // it by issuing `BEGIN`, which D1 rejects ("use the batch API instead"). D1's
-  // own atomic primitive is `.batch()`, so the work is chunked to stay under
-  // its 100-statement limit. Each chunk is all-or-nothing, which preserves the
-  // per-product invariant; if a later chunk fails, the committed chunks stay
-  // consistent and a re-run simply continues from their cursors.
-  for (const chunk of chunked(moved, PRODUCTS_PER_BATCH)) {
-    const statements = chunk.flatMap(({ row, movement }) => [
-      db
-        .insert(dailyStats)
-        .values({
-          day,
-          productId: row.productId,
-          storeId: row.storeId,
-          views: movement.views,
-          waClicks: movement.waClicks,
-        })
-        .onConflictDoUpdate({
-          target: [dailyStats.day, dailyStats.productId],
-          set: {
-            views: sql`${dailyStats.views} + ${movement.views}`,
-            waClicks: sql`${dailyStats.waClicks} + ${movement.waClicks}`,
-          },
-        }),
-      db
-        .insert(statsCursors)
-        .values({
-          productId: row.productId,
-          viewsSeen: row.viewCount,
-          waClicksSeen: row.waClicks,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: statsCursors.productId,
-          set: {
-            viewsSeen: row.viewCount,
-            waClicksSeen: row.waClicks,
-            updatedAt: now,
-          },
-        }),
-    ]);
-
-    // drizzle types batch() as a non-empty tuple; this array is built after the
-    // length check above, so the cast is sound.
-    await db.batch(statements as unknown as Parameters<Database["batch"]>[0]);
-  }
-
+  const client = db.$client;
+  // Measure and book the movement inside the same transaction, not from a
+  // read performed before it. Overlapping schedulers/admin retries then see
+  // each other's committed cursor and do not double count.
+  const movement = `SELECT p.id, p.store_id, max(0, p.view_count - coalesce(c.views_seen, 0)) AS views,
+    max(0, p.wa_clicks - coalesce(c.wa_clicks_seen, 0)) AS clicks
+    FROM products p LEFT JOIN stats_cursors c ON c.product_id = p.id`;
+  const [totals] = await client.batch<{ products: number; views: number; clicks: number }>([
+    client.prepare(`SELECT count(*) AS products, coalesce(sum(views), 0) AS views,
+      coalesce(sum(clicks), 0) AS clicks FROM (${movement}) WHERE views > 0 OR clicks > 0`),
+    client
+      .prepare(
+        `INSERT INTO daily_stats (day, product_id, store_id, views, wa_clicks)
+      SELECT ?, id, store_id, views, clicks FROM (${movement}) WHERE views > 0 OR clicks > 0
+      ON CONFLICT (day, product_id) DO UPDATE SET views = daily_stats.views + excluded.views,
+        wa_clicks = daily_stats.wa_clicks + excluded.wa_clicks`,
+      )
+      .bind(day),
+    client
+      .prepare(
+        `INSERT INTO stats_cursors (product_id, views_seen, wa_clicks_seen, updated_at)
+      SELECT p.id, p.view_count, p.wa_clicks, ? FROM products p
+      LEFT JOIN stats_cursors c ON c.product_id = p.id
+      WHERE p.view_count > coalesce(c.views_seen, 0) OR p.wa_clicks > coalesce(c.wa_clicks_seen, 0)
+      ON CONFLICT (product_id) DO UPDATE SET views_seen = max(stats_cursors.views_seen, excluded.views_seen),
+        wa_clicks_seen = max(stats_cursors.wa_clicks_seen, excluded.wa_clicks_seen), updated_at = excluded.updated_at`,
+      )
+      .bind(now.getTime()),
+    client
+      .prepare(
+        `INSERT INTO analytics_rollup_health (id, last_run_ms) VALUES (1, ?)
+      ON CONFLICT (id) DO UPDATE SET last_run_ms = max(analytics_rollup_health.last_run_ms, excluded.last_run_ms)`,
+      )
+      .bind(now.getTime()),
+  ]);
+  const total = totals.results[0];
   return {
     day,
-    products: moved.length,
-    views: totals.views,
-    waClicks: totals.waClicks,
+    products: total?.products ?? 0,
+    views: total?.views ?? 0,
+    waClicks: total?.clicks ?? 0,
     ranAt: now.toISOString(),
   };
 }

@@ -1,9 +1,8 @@
 name: Android
 
 # Builds the Bizz Android app (android/) on every change to it: unit tests, a
-# debug APK, and a release build — signed when the release keystore secrets are
-# present, unsigned (R8 only) otherwise, so the shrinking path is still proven
-# on every run. Artifacts are attached for manual install / Play upload.
+# debug APK and an unsigned R8 build. Signed distributable builds are explicit
+# manual runs from main and require a matching App Links certificate.
 #
 # On failure, the compiler/test errors are also attached to the failed step as
 # annotations (and, on pull requests, as a PR comment) so they are readable
@@ -20,6 +19,17 @@ on:
       - "android/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
+    inputs:
+      signed_release:
+        description: "Build a distributable signed release from main"
+        type: boolean
+        default: false
+      version_code:
+        description: "Signed release: integer above the current published versionCode"
+        type: string
+      version_name:
+        description: "Signed release: display version, e.g. 2.1.0"
+        type: string
 
 permissions:
   contents: read
@@ -56,67 +66,81 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug 2>&1 | tee build-log.txt
 
-      - name: Release build (signed when the keystore secrets exist)
+      - name: Exercise R8 (unsigned CI build)
+        if: ${{ !inputs.signed_release }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee -a build-log.txt
+
+      - name: Build signed release from main
+        if: ${{ inputs.signed_release }}
         env:
           BIZZ_KEYSTORE_BASE64: ${{ secrets.BIZZ_KEYSTORE_BASE64 }}
           BIZZ_KEYSTORE_PASSWORD: ${{ secrets.BIZZ_KEYSTORE_PASSWORD }}
           BIZZ_KEY_ALIAS: ${{ secrets.BIZZ_KEY_ALIAS }}
           BIZZ_KEY_PASSWORD: ${{ secrets.BIZZ_KEY_PASSWORD }}
           BIZZ_GOOGLE_WEB_CLIENT_ID: ${{ secrets.BIZZ_GOOGLE_WEB_CLIENT_ID }}
+          RELEASE_CODE: ${{ inputs.version_code }}
+          RELEASE_NAME: ${{ inputs.version_name }}
         run: |
-          if [ -n "$BIZZ_KEYSTORE_BASE64" ]; then
-            echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"
-            export BIZZ_KEYSTORE_PATH="$RUNNER_TEMP/bizz-release.jks"
-            ./gradlew --no-daemon --console=plain assembleRelease bundleRelease 2>&1 | tee -a build-log.txt
-            exit "${PIPESTATUS[0]}"
-          else
-            echo "::notice::No BIZZ_KEYSTORE_BASE64 secret — building an unsigned release to exercise R8 only."
-            ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee -a build-log.txt
-            exit "${PIPESTATUS[0]}"
-          fi
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Signed releases must build from main."; exit 1; }
+          [[ "$RELEASE_CODE" =~ ^[1-9][0-9]{0,8}$ && "$RELEASE_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Supply a positive version code and a version such as 2.1.0."; exit 1;
+          }
+          for name in BIZZ_KEYSTORE_BASE64 BIZZ_KEYSTORE_PASSWORD BIZZ_KEY_ALIAS BIZZ_KEY_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::$name is missing."; exit 1; }
+          done
+          umask 077
+          export BIZZ_KEYSTORE_PATH="$RUNNER_TEMP/bizz-release.jks"
+          trap 'rm -f "$BIZZ_KEYSTORE_PATH"' EXIT
+          printf '%s' "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$BIZZ_KEYSTORE_PATH"
+          ./gradlew --no-daemon --console=plain assembleRelease bundleRelease \
+            "-PbizzVersionCode=$RELEASE_CODE" "-PbizzVersionName=$RELEASE_NAME" 2>&1 | tee -a build-log.txt
 
-      - name: Fingerprint the signing certificate (for /.well-known/assetlinks.json)
-        if: ${{ env.BIZZ_KEYSTORE_BASE64 != '' }}
-        env:
-          BIZZ_KEYSTORE_BASE64: ${{ secrets.BIZZ_KEYSTORE_BASE64 }}
-          BIZZ_KEYSTORE_PASSWORD: ${{ secrets.BIZZ_KEYSTORE_PASSWORD }}
-          BIZZ_KEY_ALIAS: ${{ secrets.BIZZ_KEY_ALIAS }}
+      - name: Verify the built APK and declared App Links fingerprints
+        if: ${{ inputs.signed_release }}
         run: |
-          echo "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bizz-release.jks"
-          keytool -list -v -keystore "$RUNNER_TEMP/bizz-release.jks" -alias "$BIZZ_KEY_ALIAS" -storepass "$BIZZ_KEYSTORE_PASSWORD" \
-            | grep -i "SHA256:" | head -n1 | tee release-sha256.txt
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          signing_sha=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" \
+            | awk -F ': ' '/Signer #1 certificate SHA-256 digest/ {print toupper($2)}')
+          script_sha=$(sed -nE 's/^RELEASE_SHA256="([0-9A-Fa-f:]+)"$/\1/p' scripts/assetlinks.sh | tr -d ':' | tr 'a-f' 'A-F')
+          [[ "$signing_sha" =~ ^[A-F0-9]{64}$ && "$signing_sha" == "$script_sha" ]] || {
+            echo "::error::APK certificate does not match the release fingerprint in scripts/assetlinks.sh."; exit 1;
+          }
+          jq -e --arg sha "$signing_sha" 'any(.[]; .target.package_name == "ng.name.bizz" and
+            (.relation | index("delegate_permission/common.handle_all_urls")) != null and
+            any(.target.sha256_cert_fingerprints[]; (gsub(":"; "") | ascii_upcase) == $sha))' \
+            ../public/.well-known/assetlinks.json >/dev/null
+          printf '%s\n' "$signing_sha" > release-sha256.txt
 
-          # The APK's certificate must be the one Android is told to trust, or
-          # every App Link quietly opens a browser. Compare it with the file
-          # served from public/.well-known/ and with the value baked into
-          # android/scripts/assetlinks.sh — a mismatch here is fatal, because it
-          # ships a build whose links cannot verify.
-          signing_sha=$(grep -oE '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}' release-sha256.txt | head -n1 | tr 'a-f' 'A-F')
-          declared_sha=$(grep -oE 'RELEASE_SHA256="[^"]+"' android/scripts/assetlinks.sh | head -n1 | cut -d'"' -f2 | tr 'a-f' 'A-F')
-          served_sha=$(grep -oE '"([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}"' public/.well-known/assetlinks.json | head -n1 | tr -d '"' | tr 'a-f' 'A-F')
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.signed_release && success() }}
+        with:
+          name: bizz-android-ci-not-for-distribution
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
-          echo "signing : $signing_sha"
-          echo "script  : $declared_sha"
-          echo "assetlnk: $served_sha"
-
-          if [ "$signing_sha" != "$declared_sha" ] || [ "$signing_sha" != "$served_sha" ]; then
-            echo "::error::Signing certificate does not match assetlinks.json. App Links will not verify."
-            echo "Update public/.well-known/assetlinks.json and RELEASE_SHA256 in android/scripts/assetlinks.sh,"
-            echo "then re-add the fingerprint in the Firebase console."
-            exit 1
-          fi
-          echo "Fingerprint matches assetlinks.json and assetlinks.sh."
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.signed_release && success() }}
+        with:
+          name: bizz-android-verified-release
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/release-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bizz-android
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/apk/release/*.apk
-            android/app/build/outputs/bundle/release/*.aab
-            android/build-log.txt
-            android/release-sha256.txt
+          name: bizz-android-build-log
+          path: android/build-log.txt
           if-no-files-found: ignore
           retention-days: 14
 

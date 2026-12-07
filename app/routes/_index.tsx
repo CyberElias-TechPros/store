@@ -57,6 +57,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       ? Promise.resolve(null)
       : listPublishedProductsPage(db, {
           city: filters.city,
+          promotion: "featured",
           page: requestedPage,
           pageSize: 24,
         }),

@@ -1,3 +1,4 @@
+import { EnquiryBasketPanel } from "~/ui/components/EnquiryBasket";
 import { useState } from "react";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -34,6 +35,7 @@ import {
   findVariantByHandle,
   matchVariant,
   selectionFromSearch,
+  searchForSelection,
   variantSlug,
 } from "~/modules/products/variants";
 import { StarRating } from "~/ui/components/StarRating";
@@ -133,7 +135,11 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // the component: an effect only runs after hydration, so deriving it in React
   // would render the *product's* price in the HTML and swap it a frame later, on
   // the page a buyer most likely opened from a shared link.
-  const initialVariant = variants.find((variant) => variant.id === requestedVariant?.id) ?? null;
+  const initialVariant =
+    requestedVariant ??
+    variants.find((variant) => variant.stockStatus === "in_stock") ??
+    variants[0] ??
+    null;
   const initialSelection = {
     priceMinor: initialVariant?.priceMinor ?? product.priceMinor,
     priceLabel:
@@ -185,7 +191,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     storeItemCount,
     variants,
     /** The combination a shared link asked for, or null for the default. */
-    initialVariantId: requestedVariant?.id ?? null,
+    initialVariantId: initialVariant?.id ?? null,
     /** Its price, label and handle — already resolved, so SSR is correct. */
     initialSelection,
     ratingSummary,
@@ -314,6 +320,12 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 
 export default function ProductPage() {
   const data = useLoaderData<LoaderData>();
+  return (
+    <ProductDetails key={`${data.product.id}:${data.initialVariantId ?? "default"}`} data={data} />
+  );
+}
+
+function ProductDetails({ data }: { data: LoaderData }) {
   const {
     product,
     related,
@@ -352,8 +364,10 @@ export default function ProductPage() {
   /** What `?variant=` receives — the SKU or slug, never the display label. */
   const [variantHandle, setVariantHandle] = useState<string | null>(initialSelection.handle);
 
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(initialVariantId);
+  const basketVariant = variants.find((variant) => variant.id === selectedVariantId);
   const priceLabel = selected.priceLabel;
-  const inStock = selected.inStock;
+  const inStock = product.stockStatus === "in_stock" && selected.inStock;
   // The sale and the count read from the product, not the selected variant:
   // variants carry their own price and stock, and a per-variant "was" price is
   // a feature this page does not have yet. Reading the parent keeps the badge
@@ -570,6 +584,7 @@ export default function ProductPage() {
                   label: next.label,
                 });
                 setVariantHandle(next.handle);
+                setSelectedVariantId(next.variant?.id ?? null);
                 if (next.imageKey) setActiveKey(next.imageKey);
               }}
             />
@@ -642,6 +657,30 @@ export default function ProductPage() {
               {/* The tap hands the buyer to a stranger's chat; the sentence
                   under the button is the platform's only chance to say what
                   that means for their money. */}
+              <EnquiryBasketPanel
+                store={product.storeSlug}
+                item={
+                  product.listingType === "goods" &&
+                  product.priceType === "fixed" &&
+                  inStock &&
+                  (variants.length === 0 || basketVariant)
+                    ? {
+                        slug: product.slug,
+                        variant: basketVariant?.id ?? null,
+                        query: basketVariant
+                          ? searchForSelection(
+                              Object.fromEntries(
+                                basketVariant.options.map(({ name, value }) => [name, value]),
+                              ),
+                            )
+                          : "",
+                        title: selected.label
+                          ? `${product.name} (${selected.label})`
+                          : product.name,
+                      }
+                    : undefined
+                }
+              />
               <PaymentNotice className="mt-3" />
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
