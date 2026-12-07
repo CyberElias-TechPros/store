@@ -144,6 +144,10 @@ jobs:
         run: npm run db:migrate:local && npm run db:seed:local
       - name: Journey tests
         run: npm run test:e2e
+      - name: Exercise OCR in the packaged Worker
+        env:
+          OCR_TEST_PREVIEW_URL: http://127.0.0.1:5199
+        run: npm run build && npm run test:e2e -- tests/e2e/label-research.spec.ts --output=test-results/packaged-ocr
       - name: Upload traces
         if: failure()
         uses: actions/upload-artifact@v7

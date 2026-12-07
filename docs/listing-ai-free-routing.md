@@ -119,13 +119,13 @@ not include OCR assets in the server modules. No change to anonymous AI routing
 or paid fallback is required for this flow.
 
 To run the same OCR browser test against a production build without bypassing
-its sign-in checks, migrate and seed local D1, run `npm run build`, and start
-`npx vite preview --port 5199`. Then run:
+its sign-in checks, migrate and seed local D1 and run `npm run build`. Then run:
 
 ```bash
 OCR_TEST_PREVIEW_URL=http://127.0.0.1:5199 npm run test:e2e -- tests/e2e/label-research.spec.ts
 ```
 
-Playwright creates a synthetic seller through the dev server, then uses its
-session in the built preview. Both servers must use the same local D1 state.
+Playwright starts or reuses both servers, creates a synthetic seller through the
+dev server, then uses its session in the built preview. Both servers must use
+the same local D1 state.
 Do not point either URL at a hosted environment.
