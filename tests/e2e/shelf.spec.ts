@@ -20,7 +20,12 @@ import { seedStorefront } from "./helpers";
 
 /** Lowered through the loader's own input, not by editing the constant. */
 const SHELF_PAGE_SIZE = 5;
-const TOTAL = 20;
+/**
+ * Twelve listings: two full pages plus two, and inside the free plan's cap of
+ * fifteen. Twenty was the obvious number and CI rejected it at listing sixteen,
+ * which is the plan limit working correctly.
+ */
+const TOTAL = 12;
 
 test.describe("shelf paging", () => {
   test("Show more appends the second page instead of failing quietly", async ({ page }) => {
