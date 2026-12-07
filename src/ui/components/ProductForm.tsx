@@ -606,7 +606,11 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                 onChange={(e) => setName(e.target.value)}
                 placeholder={copy.namePlaceholder}
                 helperText={
-                  name.length >= 2 && mode === "create" ? `store/product/${slugify(name)}` : " "
+                  mode === "edit"
+                    ? "Use a specific name buyers would search for. Editing the name keeps the existing link."
+                    : name.length >= 2
+                      ? `Listing link: /product/${slugify(name)}`
+                      : "Use a specific name buyers would search for."
                 }
               />
 

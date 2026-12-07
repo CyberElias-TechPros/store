@@ -223,6 +223,23 @@ describe("listing JSON-LD", () => {
     rating: null,
   };
 
+  it("uses a seller-supplied goods brand without inventing one from the storefront", () => {
+    const base = { ...listing, kind: "goods" as const, priceType: "fixed" as const };
+    const unbranded = listingJsonLd({ ...base, attributes: {} });
+    expect(unbranded).not.toHaveProperty("brand");
+    expect(unbranded.offers).toMatchObject({ seller: { name: listing.store.title } });
+    const attributes = sanitizeAttributes("goods", { brand: " Ninja " });
+    expect(displayAttributes("goods", attributes)).toContainEqual({
+      key: "brand",
+      label: "Brand",
+      value: "Ninja",
+    });
+    expect(listingJsonLd({ ...base, attributes }).brand).toEqual({
+      "@type": "Brand",
+      name: "Ninja",
+    });
+  });
+
   it("marks a tokunbo car as a used Vehicle", () => {
     const ld = listingJsonLd({
       ...listing,

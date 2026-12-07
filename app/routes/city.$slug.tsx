@@ -1,4 +1,4 @@
-import { Link as RouterLink, useLoaderData } from "react-router";
+import { Link as RouterLink, redirect, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -28,8 +28,11 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // A metro page (Lagos) carries its areas (Lekki, Ikeja…); an area has a page
   // of its own only while something is published there.
   const cities = await listCitiesWithProducts(db);
-  const page = await findCityPage(db, cities, params.slug ?? "");
+  const slug = params.slug ?? "";
+  const portHarcourtAlias = /^(?:porthacourt|portharcourt)-rivers-state$/i.test(slug);
+  const page = await findCityPage(db, cities, portHarcourtAlias ? "port-harcourt" : slug);
   if (!page) throw new Response("City not found", { status: 404, statusText: "Not Found" });
+  if (portHarcourtAlias) throw redirect(`/city/${page.summary.slug}`, 301);
   const { summary: city, place } = page;
 
   const [productRows, storeRows, areas] = await Promise.all([

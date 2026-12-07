@@ -99,3 +99,20 @@ Last verified: 2026-12-03 against `bizz.name.ng`.
 - **A second sitemap for services/gigs** — services and jobs are
   `products.listingType`, share `/product/:slug`, and are already in
   `sitemap-products.xml`.
+
+## First catalog cleanup
+
+- After deploying migration `0014_canonical_port_harcourt.sql`, check that
+  `/city/porthacourt-rivers-state` redirects permanently to `/city/port-harcourt`,
+  that the canonical page includes the affected storefront and listings, and
+  that only the canonical URL appears in `sitemap-cities.xml`.
+- Start editorial review with `/product/handbag`, `/product/available-in-different-sizes`,
+  and the numbered door and elevator listings. Ask sellers for the distinguishing
+  features (size, material, model, condition, what's included and delivery if offered).
+  Update the visible title and description in the listing editor, keeping the
+  existing URLs. Use the Brand field only when the seller confirms the actual
+  product brand. Don't infer product specifications from a photo or use the
+  shop name as a brand unless it really makes or brands the product.
+- In Search Console, submit the sitemap index and inspect the canonical city,
+  a populated category, a storefront and a listing. Track indexed URLs and
+  impressions before expanding the number of location or category pages.

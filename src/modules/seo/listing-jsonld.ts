@@ -176,7 +176,7 @@ function aggregateRating(input: ListingJsonLdInput): JsonLd {
 
 /** `additionalProperty` rows for the kind's details — the labels a buyer sees. */
 function additionalProperty(input: ListingJsonLdInput): JsonLd {
-  const rows = displayAttributes(input.kind, input.attributes);
+  const rows = displayAttributes(input.kind, input.attributes).filter((row) => row.key !== "brand");
   if (rows.length === 0) return {};
   return {
     additionalProperty: rows.map((row) => ({
@@ -214,6 +214,7 @@ function place(input: ListingJsonLdInput, locality?: string | null): JsonLd {
 
 function productJsonLd(input: ListingJsonLdInput): JsonLd {
   const offers = offer(input);
+  const brand = input.attributes.brand?.trim();
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -221,7 +222,7 @@ function productJsonLd(input: ListingJsonLdInput): JsonLd {
     sku: input.id,
     description: input.description,
     ...(input.images.length > 0 ? { image: input.images } : {}),
-    brand: { "@type": "Brand", name: input.store.title },
+    ...(brand ? { brand: { "@type": "Brand", name: brand } } : {}),
     seller: { "@type": "Store", name: input.store.title, url: input.store.url },
     ...aggregateRating(input),
     ...(input.categoryName ? { category: input.categoryName } : {}),
