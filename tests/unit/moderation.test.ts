@@ -28,9 +28,7 @@ describe("auditConfig", () => {
   it("is silent when everything a production deploy needs is present", () => {
     const env = {
       TOKEN_SIGNING_KEY: "x".repeat(MIN_SIGNING_KEY_LENGTH),
-      GMAIL_SMTP_USER: "a@b.c",
-      GMAIL_SMTP_PASS: "app-password",
-      GMAIL_SMTP_FROM: "a@b.c",
+      RESEND_API_KEY: "test-key",
       TURNSTILE_SITE_KEY: "site",
       TURNSTILE_SECRET_KEY: "secret",
       SUPPORT_EMAIL: "support@real-domain.ng",
@@ -75,14 +73,6 @@ describe("auditConfig", () => {
     const key = issues.find((i) => i.key === "TOKEN_SIGNING_KEY");
     expect(key?.severity).toBe("critical");
     expect(key?.problem).toContain("16");
-  });
-
-  it("treats a partial SMTP config as one problem naming what is missing", () => {
-    const issues = auditConfig({ GMAIL_SMTP_USER: "a@b.c" }, true);
-    const smtp = issues.find((i) => i.key === "GMAIL_SMTP_*");
-    expect(smtp?.problem).toContain("GMAIL_SMTP_PASS");
-    expect(smtp?.problem).toContain("GMAIL_SMTP_FROM");
-    expect(smtp?.problem).not.toContain("GMAIL_SMTP_USER");
   });
 
   it("does not ask for Turnstile, because sign-in no longer uses it", () => {

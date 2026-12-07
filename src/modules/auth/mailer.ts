@@ -1,5 +1,5 @@
 /**
- * Email delivery abstraction (plan: Gmail SMTP in production, console in dev).
+ * Email delivery for Bizz-issued, one-time sign-in links.
  *
  * ── The sender name ─────────────────────────────────────────────────────────
  * Resend (and every reputable sender) ignores the display name in `from` unless
@@ -15,12 +15,8 @@
  *
  *
  * - Local development: magic links are printed to the server console.
- * - Production: Gmail SMTP over an implicit-TLS socket (cloudflare:sockets),
- *   authenticated with a Google App Password stored as a Cloudflare secret.
- *   Gmail allows 500 mails/day — ample for magic-link traffic at MVP scale.
+ * - Production: Resend and Brevo deliver the URL supplied by Bizz.
  */
-
-import { EMAIL_LINK_CONTINUE_PATH, firebaseWebConfig } from "../../../app/lib/firebase-client";
 
 export interface EmailMessage {
   to: string;
@@ -37,7 +33,7 @@ export const consoleEmailSender: EmailSender = {
     console.log(
       [
         "──────────────────────────────────────────────",
-        "📧 EMAIL (console sender — configure Gmail SMTP for production)",
+        "📧 EMAIL (console sender — configure Resend or Brevo for production)",
         `To: ${message.to}`,
         `Subject: ${message.subject}`,
         "",
@@ -82,64 +78,6 @@ export function brevoEmailSender(creds: { apiKey: string; from: string }): Email
         return true;
       } catch (err) {
         console.error("Brevo send failed:", err);
-        return false;
-      }
-    },
-  };
-}
-
-/**
- * Firebase as a *third* sender, server-side.
- *
- * Firebase has always been the primary way in, but only from the browser: the
- * login page calls `sendSignInLinkToEmail` in the page and the SDK sends the
- * mail. That means Firebase could never be a leg of the server-side rotation —
- * when Resend and Brevo were both down, nothing was left.
- *
- * This closes that. `accounts:sendOobCode` with `requestType=EMAIL_SIGNIN` is
- * the same call the browser SDK makes, authenticated by the public web API key
- * (which is public by design — it identifies the project, it does not authorise
- * anything). Firebase then mails a link to `continueUrl`.
- *
- * ### Why this sender reports `false` instead of throwing
- *
- * The whole point of a rotation is that one dead leg does not cost the message.
- * Firebase needs `FIREBASE_WEB_API_KEY` and a `continueUrl` that is an
- * authorised domain; if either is wrong this returns `false`, the ring moves on,
- * and the person still gets their link. Reporting `false` here is the honest
- * answer to "did you send it" — not "could I have".
- */
-export function firebaseEmailSender(creds: { apiKey: string; continueUrl: string }): EmailSender {
-  return {
-    async send(message) {
-      try {
-        const res = await fetch(
-          `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(creds.apiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              requestType: "EMAIL_SIGNIN",
-              email: message.to,
-              continueUrl: creds.continueUrl,
-              canHandleCodeInApp: true,
-            }),
-          },
-        );
-        if (!res.ok) {
-          // 400 usually means the address is malformed or the continue URL is
-          // not on an authorised domain; 403 means the API key is wrong or the
-          // project has email-link sign-in switched off.
-          console.error(
-            "Firebase send failed:",
-            res.status,
-            (await res.text().catch(() => "")).slice(0, 300),
-          );
-          return false;
-        }
-        return true;
-      } catch (err) {
-        console.error("Firebase send failed:", err);
         return false;
       }
     },
@@ -262,13 +200,7 @@ let rotation = 0;
 /** Pick the sender based on available environment configuration. */
 export function createEmailSender(
   env: CloudflareEnvironment,
-  opts: {
-    /** The site's own origin, used to build Firebase's `continueUrl`. Passed in
-     *  rather than read from an env var: every caller already has `request.url`,
-     *  and a second source of truth for "where is this site" is how preview
-     *  deployments start mailing links back to production. */
-    origin?: string;
-  } = {},
+  { allowConsole = import.meta.env.MODE !== "production" } = {},
 ): EmailSender {
   // No display name in the default unless one is configured *and* the domain is
   // verified: a brand attached to an unverified domain is a promise the provider
@@ -276,22 +208,8 @@ export function createEmailSender(
   const from = env.EMAIL_FROM ?? env.RESEND_FROM ?? "signin@bizz.name.ng";
   const senders: EmailSender[] = [];
 
-  // Firebase first when it is configured: it is the product's primary identity
-  // provider, its mail arrives from a domain Google itself vouches for, and it
-  // has no daily cap a marketplace this size will reach. `APP_ORIGIN` is
-  // required because the continue URL has to be an authorised domain — without
-  // it Firebase rejects the request, so there is nothing to attempt.
-  const firebase = firebaseWebConfig(env as unknown as Record<string, string | undefined>);
-  if (firebase && opts.origin) {
-    senders.push({
-      ...firebaseEmailSender({
-        apiKey: firebase.apiKey,
-        continueUrl: new URL(EMAIL_LINK_CONTINUE_PATH, opts.origin).toString(),
-      }),
-      name: "firebase",
-    } as EmailSender);
-  }
-
+  // Firebase's email API mints its own link rather than delivering ours. Using
+  // it here would discard the app-link URL and require an email prompt again.
   if (env.RESEND_API_KEY) {
     senders.push({
       ...resendEmailSender({ apiKey: env.RESEND_API_KEY, from }),
@@ -304,7 +222,11 @@ export function createEmailSender(
       name: "brevo",
     } as EmailSender);
   }
-  if (senders.length === 0) return consoleEmailSender;
+  if (senders.length === 0) {
+    if (allowConsole) return consoleEmailSender;
+    console.error("No production provider configured to deliver Bizz sign-in links.");
+    return { send: async () => false };
+  }
   if (senders.length === 1) return senders[0]!;
   rotation += 1;
   return rotatingEmailSender(

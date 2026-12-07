@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createEmailSender,
   fallbackEmailSender,
-  firebaseEmailSender,
   rotatingEmailSender,
   type EmailSender,
 } from "~/modules/auth/mailer";
@@ -158,86 +157,35 @@ describe("createEmailSender", () => {
     }
   });
 
-  it("adds Firebase to the rotation when its web config and an origin exist", async () => {
+  it("does not substitute a Firebase link for the Bizz App Link", async () => {
     const env = envWith({
       FIREBASE_WEB_API_KEY: "fb-key",
       FIREBASE_WEB_PROJECT_ID: "bizz-name-ng",
+      RESEND_API_KEY: "re-key",
     });
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("{}", { status: 200 }));
-
+    const link = "https://bizz.name.ng/verify/app?token=example";
     try {
-      // Origin is passed per call, so the continue URL points at whoever is
-      // actually serving the page rather than at a baked-in production host.
-      await createEmailSender(env, { origin: "https://bizz.name.ng" }).send({
+      await expect(
+        createEmailSender(env).send({ to: "a@b.c", subject: "s", text: link }),
+      ).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe("https://api.resend.com/emails");
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).text).toBe(link);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("reports delivery failure with no production provider instead of logging a token", async () => {
+    await expect(
+      createEmailSender(envWith({ FIREBASE_WEB_API_KEY: "fb-key" }), { allowConsole: false }).send({
         to: "a@b.c",
         subject: "s",
         text: "t",
-      });
-      const url = String(fetchSpy.mock.calls[0]?.[0]);
-      expect(url).toContain("identitytoolkit.googleapis.com");
-      expect(url).toContain("sendOobCode");
-    } finally {
-      fetchSpy.mockRestore();
-    }
-  });
-});
-
-describe("firebaseEmailSender", () => {
-  it("asks Firebase for an email sign-in link on the continue URL", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("{}", { status: 200 }));
-
-    try {
-      const ok = await firebaseEmailSender({
-        apiKey: "k",
-        continueUrl: "https://bizz.name.ng/sign-in-email-link",
-      }).send({ to: "a@b.c", subject: "s", text: "t" });
-
-      expect(ok).toBe(true);
-      const body = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body));
-      expect(body.requestType).toBe("EMAIL_SIGNIN");
-      expect(body.email).toBe("a@b.c");
-      expect(body.canHandleCodeInApp).toBe(true);
-      expect(body.continueUrl).toBe("https://bizz.name.ng/sign-in-email-link");
-    } finally {
-      fetchSpy.mockRestore();
-    }
-  });
-
-  it("reports false rather than throwing, so the rotation can move on", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("bad key", { status: 403 }));
-
-    try {
-      await expect(
-        firebaseEmailSender({ apiKey: "k", continueUrl: "https://x.y/z" }).send({
-          to: "a@b.c",
-          subject: "s",
-          text: "t",
-        }),
-      ).resolves.toBe(false);
-    } finally {
-      fetchSpy.mockRestore();
-    }
-  });
-
-  it("reports false when the network itself fails", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-
-    try {
-      await expect(
-        firebaseEmailSender({ apiKey: "k", continueUrl: "https://x.y/z" }).send({
-          to: "a@b.c",
-          subject: "s",
-          text: "t",
-        }),
-      ).resolves.toBe(false);
-    } finally {
-      fetchSpy.mockRestore();
-    }
+      }),
+    ).resolves.toBe(false);
   });
 });

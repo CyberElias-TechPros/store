@@ -24,6 +24,12 @@ export function withSecurityHeaders(response: Response, url: URL, isProduction: 
   ) {
     computed["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups";
   }
+  if (/^\/verify\/app(?:\.data|\/)?$/i.test(url.pathname)) {
+    // Don't cache the credential-bearing URL or include its query in referrers.
+    // "origin" also keeps the browser form's Origin header available for CSRF checks.
+    headers.set("Cache-Control", "no-store");
+    computed["Referrer-Policy"] = "origin";
+  }
   for (const [name, value] of Object.entries(computed)) {
     if (value === "") headers.delete(name);
     else headers.set(name, value);

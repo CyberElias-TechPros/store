@@ -44,9 +44,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
     checks: {
       database,
       whatsappTracking: !missing("TOKEN_SIGNING_KEY"),
-      // Which route mail actually leaves by, not whether Gmail happens to be
-      // configured. Sign-in works if any one of these is present.
-      emailDelivery: Boolean(env.RESEND_API_KEY || env.BREVO_API_KEY) || !missing("GMAIL_SMTP_*"),
+      emailDelivery: !missing("EMAIL_DELIVERY"),
       botProtection: !missing("TURNSTILE_*"),
       // Whether an uploaded photo will still be there tomorrow.
       //
