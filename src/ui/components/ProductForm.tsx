@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { slugify } from "~/lib/domain/slug";
 import { toMinorUnits } from "~/lib/domain/money";
 import {
@@ -341,8 +341,8 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
     return () => clearTimeout(timer);
   }, [mode, draftScope]);
 
-  // Keep the latest complete snapshot on-device before the next navigation.
-  useEffect(() => {
+  // Persist a committed change before the next paint/navigation.
+  useLayoutEffect(() => {
     if (mode !== "create" || !draftScope || !requestId || submitting) return;
     if (
       !name.trim() &&
@@ -608,6 +608,16 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
     pricePeriod: effectivePeriod,
   });
   const available = stockStatus === "in_stock";
+
+  // Do not let people type into a server-rendered form before hydration
+  // restores their local draft and assigns its request key.
+  if (mode === "create" && !requestId) {
+    return (
+      <Alert severity="info" role="status">
+        {submitting ? "Saving listing…" : "Loading listing editor…"}
+      </Alert>
+    );
+  }
 
   return (
     <Grid container spacing={3} sx={{ alignItems: "flex-start" }}>
