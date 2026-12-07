@@ -2,8 +2,7 @@ import { Hono } from "hono";
 import { getDb } from "~/lib/db";
 import { ApiError, fail, ok, badRequest } from "~/lib/http";
 import { requestMagicLinkSchema } from "./schema";
-import { createEmailSender } from "./mailer";
-import { requestMagicLink } from "./magic-link";
+import { sendMagicLink } from "./magic-link-delivery";
 import {
   clearSessionCookie,
   createSession,
@@ -66,13 +65,7 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
     // mobile sign-in answer TURNSTILE_FAILED. The rate limits above are the
     // defence, and they are the same ones the app has always relied on.
 
-    const db = getDb(c.env);
-    const url = new URL(c.req.url);
-    const mailer = createEmailSender(c.env);
-    const result = await requestMagicLink(db, parsed.data.email, url.origin, mailer, {
-      // Dev links are only exposed outside production builds.
-      exposeDevLink: import.meta.env.MODE !== "production",
-    });
+    const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin);
 
     if (!result.ok) {
       throw new ApiError(502, "EMAIL_SEND_FAILED", "Could not send the email. Try again shortly.");
