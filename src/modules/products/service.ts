@@ -149,6 +149,18 @@ function normalizePricing(
   return { priceType, pricePeriod: period };
 }
 
+async function creationFingerprint(input: CreateProductInput): Promise<string> {
+  // Field order and attribute key order are not meaningful to a retry. Photo
+  // order is meaningful, so preserve array order while sorting object keys.
+  const json = JSON.stringify(input, (_key, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : value,
+  );
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export async function createProduct(
   db: Database,
   userId: string,
@@ -160,14 +172,23 @@ export async function createProduct(
     throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
   }
 
+  const fingerprint = creationKey ? await creationFingerprint(input) : undefined;
   async function replay() {
     if (!creationKey || !storeId) return undefined;
     const [row] = await db
-      .select({ id: products.id, slug: products.slug })
+      .select({ id: products.id, slug: products.slug, fingerprint: products.creationFingerprint })
       .from(products)
       .where(and(eq(products.storeId, storeId), eq(products.creationKey, creationKey)))
       .limit(1);
-    return row;
+    if (!row) return undefined;
+    if (row.fingerprint !== fingerprint) {
+      throw new ApiError(
+        409,
+        "LISTING_SAVE_CONFLICT",
+        "An earlier version of this draft was already saved. Your latest changes are still here. Open your listings to edit the saved version.",
+      );
+    }
+    return { id: row.id, slug: row.slug };
   }
   const existing = await replay();
   if (existing) return existing;
@@ -208,6 +229,7 @@ export async function createProduct(
   const insert = db.insert(products).values({
     id,
     creationKey,
+    creationFingerprint: fingerprint,
     storeId,
     name: input.name,
     slug,

@@ -195,6 +195,14 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
       createProduct(service, other, draftInput, key),
     ]);
     expect(retry).toEqual(first);
+    await expect(
+      createProduct(
+        service,
+        other,
+        { ...draftInput, name: "Edited after the response was lost" },
+        key,
+      ),
+    ).rejects.toMatchObject({ status: 409, code: "LISTING_SAVE_CONFLICT" });
     expect(
       await db
         .prepare("SELECT count(*) AS n FROM product_images WHERE product_id=?")

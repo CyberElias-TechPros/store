@@ -367,6 +367,7 @@ export const products = sqliteTable(
       .notNull()
       .default("draft"),
     creationKey: text("creation_key"),
+    creationFingerprint: text("creation_fingerprint"),
     /** Derived from the category's `kind` on every write; never chosen directly. */
     listingType: text("listing_type", {
       enum: ["goods", "vehicle", "property", "service", "job"],

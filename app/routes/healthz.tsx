@@ -8,9 +8,9 @@ import { auditConfig, hasCriticalIssue } from "~/lib/config";
 async function probeDatabase(db: ReturnType<typeof getDb>): Promise<boolean> {
   try {
     // Preparing this subquery fails before traffic arrives if the release
-    // migration has not added the column used by listing creation.
+    // migrations have not added the columns used by listing creation.
     const rows = await db.all<{ ok: number }>(sql`
-      SELECT 1 AS ok FROM (SELECT creation_key FROM products LIMIT 0)
+      SELECT 1 AS ok FROM (SELECT creation_key, creation_fingerprint FROM products LIMIT 0)
       UNION ALL SELECT 1 AS ok FROM (SELECT last_run_ms FROM analytics_rollup_health LIMIT 0)
       UNION ALL SELECT 1 AS ok
     `);
