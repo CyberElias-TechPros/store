@@ -42,7 +42,12 @@ export function canAccessStore(
 /** Resolve a store + ownership for a user, or throw 404 (no existence leak). */
 export async function requireOwnedStore(db: Database, userId: string, storeId: string) {
   const rows = await db
-    .select({ id: stores.id, merchantId: stores.merchantId, ownerUserId: merchants.ownerUserId })
+    .select({
+      id: stores.id,
+      status: stores.status,
+      merchantId: stores.merchantId,
+      ownerUserId: merchants.ownerUserId,
+    })
     .from(stores)
     .innerJoin(merchants, eq(stores.merchantId, merchants.id))
     .where(eq(stores.id, storeId))

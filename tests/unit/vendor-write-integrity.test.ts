@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { opsRoutes } from "~/modules/ops/routes";
 import { runDailyRollup } from "~/modules/analytics/rollup";
 import { productRoutes } from "~/modules/products/routes";
-import { decideAppeal } from "~/modules/moderation/appeals";
+import { applyEnforcement } from "~/modules/moderation/service";
+import { storeRoutes } from "~/modules/stores/routes";
+import { createAppeal, decideAppeal } from "~/modules/moderation/appeals";
 import { createSession } from "~/modules/auth/session";
 import { getDb } from "~/lib/db";
 import {
@@ -277,7 +279,6 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
       "CREATE TRIGGER stop_appeal BEFORE INSERT ON audit_logs WHEN NEW.action = 'appeal.opened' BEGIN SELECT RAISE(ABORT, 'audit failed'); END;",
     );
     try {
-      const { createAppeal } = await import("~/modules/moderation/appeals");
       await expect(
         createAppeal(service, {
           storeId: "00000000-0000-4000-8000-000000000021",
@@ -318,6 +319,60 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
         .bind(productId)
         .first("n"),
     ).toBe(2);
+  });
+  it("lets the owner appeal a suspension without undoing newer enforcement", async () => {
+    const access = getDb({ DB: db });
+    const storeId = "00000000-0000-4000-8000-000000000021";
+    await applyEnforcement(access, {
+      action: "store.suspend",
+      targetId: storeId,
+      actorUserId: third,
+    });
+    const [seller, outsider] = await Promise.all([
+      createSession(access, owner),
+      createSession(access, other),
+    ]);
+    const call = (token: string, method: string) =>
+      storeRoutes.request(
+        `/${storeId}/appeal`,
+        {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body:
+            method === "POST"
+              ? JSON.stringify({ message: "Please review this synthetic store suspension appeal." })
+              : undefined,
+        },
+        { DB: db } as CloudflareEnvironment,
+      );
+    expect((await call(outsider.token, "GET")).status).toBe(404);
+    expect((await call(outsider.token, "POST")).status).toBe(404);
+    expect(await (await call(seller.token, "GET")).json()).toMatchObject({
+      data: { storeStatus: "suspended", appealStatus: null },
+    });
+    const created = await call(seller.token, "POST");
+    expect(created.status).toBe(201);
+    const {
+      data: {
+        appeal: { id: appealId },
+      },
+    } = (await created.json()) as { data: { appeal: { id: string } } };
+    await applyEnforcement(access, {
+      action: "store.suspend",
+      targetId: storeId,
+      actorUserId: third,
+    });
+    await db.prepare("UPDATE appeals SET created_at = 1 WHERE id = ?").bind(appealId).run();
+    await expect(
+      decideAppeal(access, { appealId, decision: "overturned", actorUserId: third }),
+    ).rejects.toMatchObject({ code: "NEWER_ENFORCEMENT" });
+    expect(await (await call(seller.token, "GET")).json()).toMatchObject({
+      data: { storeStatus: "suspended", appealStatus: "open" },
+    });
+    await decideAppeal(access, { appealId, decision: "upheld", actorUserId: third });
+    expect(await (await call(seller.token, "GET")).json()).toMatchObject({
+      data: { storeStatus: "suspended", appealStatus: "upheld" },
+    });
   });
 });
 

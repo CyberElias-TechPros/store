@@ -29,6 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,6 +95,35 @@ fun StoreSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (state.storeStatus == "suspended" || state.appealStatus != null || state.appealError != null) {
+                    if (state.storeStatus == "suspended") {
+                        Text("Your store is suspended and buyers cannot see it.", color = MaterialTheme.colorScheme.error)
+                    }
+                    state.appealStatus?.let { status ->
+                        Text(when (status) {
+                            "open" -> "Store appeal pending review"
+                            "upheld" -> "Store appeal decided: suspension upheld"
+                            "overturned" -> "Store appeal decided: suspension overturned"
+                            else -> "Store appeal status unavailable"
+                        }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                    TextButton(onClick = viewModel::refreshStoreAppeal, enabled = !state.appealBusy && !state.saving) {
+                        Text(if (state.appealBusy) "Contacting appeals…" else "Refresh store appeal status")
+                    }
+                    if (state.storeStatus == "suspended" && state.appealStatus != "open") {
+                        OutlinedTextField(
+                            value = state.appealMessage, onValueChange = viewModel::setAppealMessage,
+                            label = { Text("Why should your store be restored?") },
+                            supportingText = { Text("20–2,000 characters. Only the moderation team sees this.") },
+                            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+                        )
+                        TextButton(onClick = viewModel::submitStoreAppeal,
+                            enabled = !state.appealBusy && !state.saving && state.appealMessage.trim().length >= 20) {
+                            Text("Submit store appeal")
+                        }
+                    }
+                    state.appealError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
                 OutlinedTextField(
                     value = state.title,
                     onValueChange = viewModel::setTitle,

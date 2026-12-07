@@ -436,8 +436,8 @@ curated area) in `aliases.json`, then:
 npm run locations:build                         # regenerates seed 004 + countries.generated.ts
 npm run db:seed:locations:local                 # local D1; upserts, re-runnable
 npx wrangler d1 execute store-prod --remote --file=database/seed/004-locations.sql
-# Turso: nothing — the server applies the changed seed on its next cold start
-# (or now: node --env-file=.env.local scripts/turso.mjs seed-locations)
+# Turso: run the approved staging/production seed step (or seed-locations
+# with an operator-managed config for the verified target).
 ```
 
 The seed ends with the store backfill, so stores whose text now matches get
@@ -516,22 +516,17 @@ not hold real data. Setup, env vars and the differences are in
 `bizz.name.ng` runs the Vercel build (`npm run build:vercel`) with a Turso
 database behind the D1 shim. Checklist, in order:
 
-1. **Database.** Create a Turso database, copy its `libsql://…` URL and an
-   auth token, and set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` on the
-   Vercel project (Production + Preview). Applying the migrations yourself
-   first avoids two cold-starting instances racing over `CREATE TABLE`:
-   `TURSO_DATABASE_URL=… TURSO_AUTH_TOKEN=… npm run db:migrate:turso`, then
-   `npm run db:seed:turso` (categories and places — never `002-storefront.sql`) and
-   `npm run db:status:turso` to see row counts. The server also does both itself
-   on first connect — and keeps doing so: migrations are tracked by file name
-   in `d1_migrations`, the two seeds by content hash in `d1_seeds`, so a deploy
-   that edits a seed (a renamed category, a new city) applies it on its next
-   cold start with no one running anything. The script and the server share
-   that bookkeeping. The `Turso DB Migrate` workflow does the same on demand
-   (Actions → Run workflow) once `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` exist
-   as repository secrets — until then it fails on its first step, by design.
-   A seed that fails to apply is logged (`[db] seed … failed; serving without
-   it`) and skipped, never fatal: the site keeps serving what the database has.
+1. **Database.** Set the intended Turso `libsql://…` URL and auth token in
+   the Vercel project's **Production** environment only. Complete the
+   [Turso/R2 drill](./turso-recovery.md) first. Before promoting, apply the
+   candidate revision's `npm run db:migrate:turso` and `npm run db:seed:turso`
+   against the verified target through the approved migration workflow or
+   operator secret manager. The production request runtime is read-only for
+   bootstrap: a missing migration receipt yields 503 rather than automatic DDL.
+   `npm run db:status:turso` gives table/seed status without changing it.
+   Set up separately protected `staging` and `production` environments in
+   GitHub; require approval for production. Hosted previews use isolated
+   `STAGING_*` settings or disposable seeded SQLite, not production settings.
    Production's `categories` predate this repository: ids `…06`–`…09` hold
    `arts-crafts-gifts`, `sports-fitness`, `books-educational` and
    `office-supplies`, four Shop categories the seed does not know and leaves
@@ -543,11 +538,10 @@ database behind the D1 shim. Checklist, in order:
 3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`
    must stay `true` — then create a product on the site and reload after a
    minute: it must still be there (that is the whole point of Turso).
-4. **Images.** Ephemeral until the four `R2_*` values are set, then persistent
-   — the shim already talks to R2 over S3, so this is configuration, not code
-   (`docs/vercel-preview.md` → "Persisting: uploaded images"). Without them a
-   vendor's photos disappear on cold start, silently. `/healthz` →
-   `checks.mediaPersistent` must be `true` before launch.
+4. **Images.** Set all four persistent `R2_*` values before launch. Missing
+   credentials make production uploads fail rather than accepting data into an
+   ephemeral filesystem. `/healthz` → `checks.mediaPersistent` must be `true`;
+   then verify a real staging upload, read and recovery.
 5. **Secrets.** `TOKEN_SIGNING_KEY`, `GMAIL_SMTP_*`, `TURNSTILE_*`,
    `SUPPORT_EMAIL` — same names as the Worker. The first admin is made with
    SQL against Turso: `UPDATE users SET role = 'admin' WHERE email = '…'`.

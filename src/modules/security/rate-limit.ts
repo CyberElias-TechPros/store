@@ -90,6 +90,7 @@ export const LIMITS = {
   uploadPerUser: { limit: 60, windowMs: 60 * 1000 },
   /** Per IP: the report form is unauthenticated, so it is the cheapest to spam. */
   reportPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
+  basketPerIp: { limit: 60, windowMs: 60 * 1000 },
   /**
    * Per IP: the Android app's magic-link request and token exchange. The
    * per-email limit above already protects a person from mail-bombing; this

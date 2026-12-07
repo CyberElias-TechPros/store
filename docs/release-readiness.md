@@ -10,14 +10,14 @@ analytics and support, on both web and Android.
 
 | Priority | User journey and acceptance check | What this change does / remaining work |
 | --- | --- | --- |
-| 0 — Release and recover | Operator can take a backup, restore it to an isolated database, apply an upgrade without changing existing listings, detect broken deployments, and roll back the application without rolling back customer writes. | Added fresh and prior-revision migration checks, Worker bundle and Vercel builds in CI, and schema-aware `/healthz`. Production Vercel does not silently fall back to scratch data. Still prove backups and a recovery drill on the actual Turso and media infrastructure. The D1 rehearsal is not a Turso backup. |
+| 0 — Release and recover | Operator can take a backup, restore it to an isolated database, apply an upgrade without changing existing listings, detect broken deployments, and roll back the application without rolling back customer writes. | Added fresh and prior-revision migration checks, Worker bundle and Vercel builds in CI, and schema-aware `/healthz`. Production Vercel does not silently fall back to scratch data. Production Vercel now also refuses to auto-migrate or accept ephemeral media uploads. Added an offline Turso + media inventory verifier. Still prove recovery on isolated actual infrastructure; the D1 rehearsal is not a Turso backup. |
 | 1 — Sign in and recover access | Buyer can browse anonymously; seller opens the direct sign-in link and resumes on the device that opened it. Expired, used and wrong links show a safe recovery path. Admin access is verified separately. | Existing magic-link and Google flows retained. Verify genuine mail through both providers, App Links and Google sign-in on a signed installation. No provider setup was changed in this work. |
-| 1 — Set up and publish a store | Seller accepts rules, submits real contact/location information, sees a useful clear error, and can review the page a buyer sees. | Existing onboarding and settings retained. Next: onboarding resume/retry tests, real opening hours with time zone and exceptions, and clearer verification/support states. Never invent hours or delivery promises. |
+| 1 — Set up and publish a store | Seller accepts rules, submits real contact/location information, sees a useful clear error, and can review the page a buyer sees. | Existing onboarding and settings retained. Web and Android store settings publish optional seller-entered weekly hours, a validated time zone and exception notes. Buyers see the supplied information, never an inferred open-now badge. Next: onboarding resume/retry and verification/support states. |
 | 1 — Create and recover a listing | A seller can start privately, return after navigation/restart, restore only their own work, and retry a lost create response without a second item. The listing and its saved photo references commit together. | Added account-scoped local creation drafts on Android, scoped the old shared-browser web storage to the seller's store and added one idempotency key per draft. Retrying unchanged content returns the previous save; retrying different content with that key leaves the local draft intact and points the seller to the saved listing. Existing browser drafts saved under the unscoped legacy key are not imported because their owner is unknown. This is one unfinished new listing per device/browser scope, not synced offline editing. Existing saved listings still require the network. |
-| 1 — Protect buyers and resolve abuse | Hidden listings stay hidden even if an older client tries to publish or duplicate them. Owner can correct copy without republishing and use the appeal flow; admin actions have an audit trail. | Server now rejects seller visibility changes and duplication on moderated rows. Android disables those controls for hidden items. Audit CSV treats seller-entered formula prefixes as text. Next: native appeal status, operator response targets and abuse rate-limit verification across instances. |
+| 1 — Protect buyers and resolve abuse | Hidden listings stay hidden even if an older client tries to publish or duplicate them. Owner can correct copy without republishing and use the appeal flow; admin actions have an audit trail. | Server now rejects seller visibility changes and duplication on moderated rows. Android disables those controls for hidden items. Audit CSV treats seller-entered formula prefixes as text. Store and listing appeals now support native submit/status. Store appeals are also in web settings. Submission and decision writes share their audit transaction; stale overturns cannot undo newer audited enforcement. Assign an operator response target and verify abuse limits across instances. |
 | 1 — Charge and credit correctly | Check-in, referral and boost retries do not double count; mid-request failures do not change balance without the matching ledger/activity; points cannot be issued from a device saying that it watched an ad. | Batched atomic point operations with rollback/retry coverage on SQLite and libSQL. Android no longer fabricates balances or outcomes. Client-reported reward endpoint retired; signed provider verification and fraud/consent review are required before ad rewards return. Reconcile legacy ledger discrepancies separately; the code deliberately does not adjust anyone's historical balance. |
 | 1 — Deliver what promotions advertise | Featured listings surface in Home/Search; city pins surface in their own city feed without bypassing storefront visibility or search filters. Buyer sees that placement is promoted. | Implemented and tested the separate surfaces; duplicate active same-kind boosts do not charge again. Android and web listing cards label promotions. Still verify expiry and ranking in the hosted environment. |
-| 2 — Find, compare and contact | Buyer selects the actual available variant, sees seller terms, and opens the correct WhatsApp enquiry. A click is not an answered chat or a sale. | Existing search, cards, variants and handoff maintained. Android has a temporary same-store basket; web basket parity, cross-device saved items, richer filtering and optional seller-reported enquiry outcomes are follow-up work. Do not display response or conversion percentages without reliable evidence. |
+| 2 — Find, compare and contact | Buyer selects the actual available variant, sees seller terms, and opens the correct WhatsApp enquiry. A click is not an answered chat or a sale. | Existing search, cards, variants and handoff maintained. Web and Android have temporary same-store enquiry lists. Web retains the list in the tab and rechecks seller, variant, price, and stock before composing the WhatsApp handoff. Saved items across devices, richer filtering and opt-in seller outcomes are follow-up work. Do not display response or conversion percentages without reliable evidence. |
 | 2 — Run the marketplace | Operator can see queue health and stale analytics. Quiet days do not page on-call. Multiple schedulers cannot book the same movement twice. | Rollups and heartbeat now commit together; hosted cron route is authenticated and shares the same rollup as the Worker. Added a separate hourly uptime schedule. Needs an actual receiving alert owner and a successful hosted run. |
 | 2 — Accessibility and support | A buyer or seller can browse, post, fix validation and contact support using a screen reader, large type, slow data or an older supported device. | Existing UI and shell/browser gates retained. Run TalkBack, keyboard, contrast and slow-network journeys on real devices. Verify moderation SLA, privacy export/deletion, and support handoff before expanding launch traffic. |
 | Later — Paid checkout and fulfilment | Buyer can pay, see a real order, track fulfilment, cancel and dispute. Seller can reconcile money and stock. | A separate product decision. Requires merchant verification, order/payment state machines, stock reservations, settlement/refunds, support and policy work. No buyer funds or order records should be accepted before that end-to-end design exists. |
@@ -29,23 +29,28 @@ analytics and support, on both web and Android.
    auth token in `VERCEL_ENV=production`; preview can still use seeded SQLite.
    Give staging its own DB and bucket. Do not point a preview at production.
 2. **Rehearse recovery.** Verify a recent production DB and media backup and a
-   restore into an isolated environment. For a real Cloudflare D1 deployment,
+   restore into an isolated environment using the [Turso/R2 drill](./turso-recovery.md). For a real Cloudflare D1 deployment,
    set the Actions variable `D1_BACKUP_DATABASE` and scoped backup credentials.
    Set `PUBLIC_URL` to the canonical HTTPS URL for the hourly probe and route its
    failures to a human. Never treat a green local backup as production coverage.
 3. **Apply database migrations before serving new code.** Rehearse with
    `npm run db:check-migrations -- <base-sha>`, then run the intended backend's
-   migration workflow with the right target. Verify `0017_product_creation_key`, `0018_analytics_rollup_health` and `0019_product_creation_fingerprint`.
+   migration workflow with the right target. Verify `0017_product_creation_key`, `0018_analytics_rollup_health`, `0019_product_creation_fingerprint` and `0020_store_opening_hours`.
    These are additive; preserve them when
    rolling the app back. A missing schema makes `/healthz` fail even if the
    connection itself works. The hosted Cloudflare build previously failed;
-   inspect its dashboard build/deploy output and reconcile its Worker/resource
-   bindings with `wrangler.toml` before deploying there. A dry run is not proof.
+   GitHub names the connected Worker `store`, while the repository has a local
+   `store-mvp` and a zero D1 ID. Confirm the reason from dashboard logs. Either
+   remove that obsolete integration if Vercel is the sole runtime, or bind a real
+   isolated Worker and database/bucket. Do not turn a local placeholder config
+   into a production deploy just to clear the check. A dry run is not proof.
 4. **Deploy to staging and walk each journey.** Use disposable buyer/seller/admin
    accounts and payments in test mode. Verify listing restore after force-stop,
    ambiguous save retries, no cross-account drafts, settings, search and WhatsApp
    gates, moderation and appeal overrides, a points retry, and an expired boost.
    Confirm production-like email, media, auth throttles and migration health.
+   Use an approved isolated Paystack test account; the Vercel preview runtime
+   ignores any non-test payment key, even when provided with the staging prefix.
 5. **Validate production-only services deliberately.** Set `CRON_SECRET` in the
    Vercel production environment and confirm the daily rollup moves the admin
    heartbeat. Set uptime alert routing and backups. Check Paystack webhook
@@ -70,6 +75,8 @@ analytics and support, on both web and Android.
   analytics runs, tenant isolation, promotion eligibility and moderation checks.
 - `npm run test:e2e -- tests/e2e/listing-draft.spec.ts` — uses the browser to switch
   accounts, retain local work and simulate a server response lost after commit.
+- `npm run test:e2e -- tests/e2e/enquiry-basket.spec.ts` — keyboard activation, same-store list and live offer validation, plus storefront and mobile opening hours.
+- `npm run recovery:inventory -- verify <snapshot> <media-dir> <manifest>` — offline verification, not a provider restore.
 - The Android workflow builds debug and R8 release paths and runs native unit
   tests. Only an explicitly requested, verified signed build is published as a
   release artifact; the workflow does not submit anything to a store.

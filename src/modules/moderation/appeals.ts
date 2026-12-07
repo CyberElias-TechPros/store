@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { uuidv7 } from "~/lib/domain/ids";
 import { ApiError } from "~/lib/http";
 import type { Database } from "~/lib/db";
@@ -15,6 +16,8 @@ import { appeals, products, stores } from "~/lib/db/schema";
  * statement batch as the audit row, so the trail and the effect cannot
  * disagree — the same invariant applyEnforcement keeps.
  */
+
+export const appealInputSchema = z.object({ message: z.string().trim().min(20).max(2000) });
 
 export const APPEAL_STATUSES = ["open", "upheld", "overturned"] as const;
 export type AppealStatus = (typeof APPEAL_STATUSES)[number];
@@ -189,11 +192,15 @@ export async function decideAppeal(
   const auditId = uuidv7();
   const action = input.decision === "overturned" ? "appeal.overturned" : "appeal.upheld";
   const client = db.$client;
+  const hideAction = appeal.targetType === "product" ? "product.hide" : "store.suspend";
+  const requireCurrentEnforcement = input.decision === "overturned" ? 1 : 0;
   const writes = [
     client
       .prepare(
         `INSERT INTO audit_logs (id, actor_user_id, action, target, meta_json, created_at)
-      SELECT ?, ?, ?, target_id, ?, ? FROM appeals WHERE id = ? AND status = 'open' RETURNING id`,
+      SELECT ?, ?, ?, target_id, ?, ? FROM appeals AS a WHERE id = ? AND status = 'open'
+        AND (? = 0 OR NOT EXISTS (SELECT 1 FROM audit_logs WHERE target = a.target_id
+          AND action = ? AND created_at > a.created_at)) RETURNING id`,
       )
       .bind(
         auditId,
@@ -202,6 +209,8 @@ export async function decideAppeal(
         JSON.stringify({ appealId: appeal.id, storeId: appeal.storeId }),
         now,
         appeal.id,
+        requireCurrentEnforcement,
+        hideAction,
       ),
     client
       .prepare(
@@ -228,8 +237,23 @@ export async function decideAppeal(
     );
   }
   const [result] = await client.batch<{ id: string }>(writes);
-  if (!result?.results[0])
+  if (!result?.results[0]) {
+    if (input.decision === "overturned") {
+      const stillOpen = await db
+        .select({ status: appeals.status })
+        .from(appeals)
+        .where(eq(appeals.id, appeal.id))
+        .limit(1);
+      if (stillOpen[0]?.status === "open") {
+        throw new ApiError(
+          409,
+          "NEWER_ENFORCEMENT",
+          "A newer moderation action prevents reinstating from this appeal. Review that action first.",
+        );
+      }
+    }
     throw new ApiError(409, "ALREADY_DECIDED", "This appeal was already decided.");
+  }
   return { ok: true, action };
 }
 

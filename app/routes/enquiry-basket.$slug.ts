@@ -1,5 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import { cloudflareContext } from "../cloudflare";
+import { checkIpLimit } from "~/modules/security/rate-limit";
 import { getDb } from "~/lib/db";
 import { basketMessage, basketRequestSchema } from "~/modules/enquiries/basket";
 import { buildWaMeUrl } from "~/modules/enquiries/message";
@@ -10,9 +11,49 @@ import { getPublishedProductBySlug, getPublishedStoreBySlug } from "~/modules/st
 const headers = { "Cache-Control": "no-store" };
 const error = (message: string, status: number) => Response.json({ message }, { status, headers });
 
+const MAX_BODY_BYTES = 12_000;
+async function readBasket(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0;
+  let content = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      content += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(content + decoder.decode());
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function action({ request, params, context }: ActionFunctionArgs) {
   if (request.method !== "POST") return error("Use POST to prepare an enquiry.", 405);
-  const parsed = basketRequestSchema.safeParse(await request.json().catch(() => null));
+  const limit = checkIpLimit("basketPerIp", request);
+  if (!limit.ok)
+    return Response.json(
+      { message: "Too many enquiries. Try again shortly." },
+      {
+        status: 429,
+        headers: { ...headers, "Retry-After": String(limit.retryAfter) },
+      },
+    );
+  if (
+    request.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase() !==
+    "application/json"
+  )
+    return error("Send the enquiry list as JSON.", 415);
+  const parsed = basketRequestSchema.safeParse(await readBasket(request));
   if (!parsed.success)
     return error("This enquiry list is invalid. Check your items and quantities.", 400);
   const db = getDb(context.get(cloudflareContext).env);

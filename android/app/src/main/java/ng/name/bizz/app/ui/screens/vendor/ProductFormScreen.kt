@@ -54,6 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import ng.name.bizz.app.util.Links
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -281,7 +284,7 @@ fun ProductFormScreen(
                             "upheld" -> "Appeal decided: moderation action upheld"
                             "overturned" -> "Appeal decided: moderation action overturned"
                             else -> "Appeal status unavailable"
-                        }, style = MaterialTheme.typography.bodyMedium)
+                        }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     TextButton(onClick = viewModel::refreshAppeal, enabled = !state.appealBusy && !state.saving) {
                         Text(if (state.appealBusy) "Contacting appeals…" else "Refresh appeal status")

@@ -377,7 +377,10 @@ data class VendorStoresResponse(val stores: List<VendorStore> = emptyList())
 data class VendorProductResponse(val product: VendorProduct, val appealStatus: String? = null)
 
 @Serializable
-data class ProductAppealInput(val message: String)
+data class AppealInput(val message: String)
+
+@Serializable
+data class StoreAppealStatus(val storeStatus: String, val appealStatus: String? = null)
 
 /** Body of `POST /api/v1/products` — same schema the web form posts. */
 @Serializable

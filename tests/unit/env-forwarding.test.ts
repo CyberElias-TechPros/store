@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { runtimeSettings } from "../../server/runtime-settings";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -48,9 +49,32 @@ describe("server/env.ts forwards the mobile config vars", () => {
  * config vars above.
  */
 describe("server/env.ts forwards the payment key", () => {
-  it("names PAYSTACK_SECRET_KEY in the allowlist", () => {
+  it("forwards the production key and only an explicitly staged test key in previews", () => {
     const shim = readFileSync("server/env.ts", "utf8");
-    expect(shim).toContain('PAYSTACK_SECRET_KEY: secret("PAYSTACK_SECRET_KEY")');
+    expect(shim).toContain("PAYSTACK_SECRET_KEY: settings.paymentKey");
+    const credentials = {
+      TURSO_DATABASE_URL: "libsql://prod.invalid",
+      TURSO_AUTH_TOKEN: "fixture",
+      PAYSTACK_SECRET_KEY: "sk_live_fixture",
+    };
+    expect(runtimeSettings({ ...credentials, VERCEL_ENV: "production" }).paymentKey).toBe(
+      "sk_live_fixture",
+    );
+    expect(runtimeSettings({ ...credentials, VERCEL_ENV: "preview" }).paymentKey).toBeUndefined();
+    expect(
+      runtimeSettings({
+        ...credentials,
+        VERCEL_ENV: "preview",
+        STAGING_PAYSTACK_SECRET_KEY: "sk_live_fixture",
+      }).paymentKey,
+    ).toBeUndefined();
+    expect(
+      runtimeSettings({
+        ...credentials,
+        VERCEL_ENV: "preview",
+        STAGING_PAYSTACK_SECRET_KEY: "sk_test_fixture",
+      }).paymentKey,
+    ).toBe("sk_test_fixture");
   });
 
   it("reads the key through the typed env, not an index-signature cast", () => {

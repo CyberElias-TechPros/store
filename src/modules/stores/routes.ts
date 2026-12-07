@@ -1,3 +1,4 @@
+import { appealInputSchema, createAppeal, latestAppealStatus } from "~/modules/moderation/appeals";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -90,6 +91,30 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const user = await requireUserFromRequest(db, c.req.raw);
     const stores = await listStoresForUser(db, user.id);
     return c.json(ok({ stores }));
+  })
+
+  .get("/:id/appeal", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const store = await requireOwnedStore(db, user.id, c.req.param("id"));
+    const appealStatus = await latestAppealStatus(db, store.id, "store", store.id);
+    return c.json(ok({ storeStatus: store.status, appealStatus }));
+  })
+
+  .post("/:id/appeal", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const store = await requireOwnedStore(db, user.id, c.req.param("id"));
+    const parsed = appealInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      throw new ApiError(400, "VALIDATION_ERROR", "Explain the appeal in 20–2,000 characters.");
+    const appeal = await createAppeal(db, {
+      storeId: store.id,
+      targetType: "store",
+      targetId: store.id,
+      message: parsed.data.message,
+    });
+    return c.json(ok({ appeal }), 201);
   })
 
   /** Update store settings (tenant-guarded — exercises requireOwnedStore). */

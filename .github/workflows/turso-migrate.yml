@@ -2,63 +2,66 @@ name: Turso DB Migrate
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "migrations/**"
-      - "database/seed/001-categories.sql"
-      - "database/seed/004-locations.sql"
+    inputs:
+      target:
+        description: Isolated staging or approved production database
+        required: true
+        type: choice
+        default: staging
+        options: [staging, production]
+      backup_reference:
+        description: Recovery drill or backup receipt ID (never a link with credentials)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: turso-migration-${{ inputs.target }}
+  cancel-in-progress: false
 
 jobs:
   migrate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.target }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: "npm"
-      - run: npm ci
-      # Fail with the reason, not with "Set TURSO_DATABASE_URL (or pass --url=…)
-      # — see docs/runbook.md". That message comes from the script and does not
-      # say whether the variable is unset or the secret is missing from the repo,
-      # which is a 10-second fix once you know and a hunt once you do not.
-      # This job has been failing on every push to main since long before this
-      # branch, so the distinction matters.
-      - name: Check the database credentials are configured
-        id: creds
+          cache: npm
+      - name: Require a backup reference and explicit target credentials
         env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          BACKUP_REFERENCE: ${{ inputs.backup_reference }}
+          TARGET: ${{ inputs.target }}
+          PROD_DB: ${{ secrets.TURSO_DATABASE_URL }}
+          STAGING_DB: ${{ secrets.STAGING_TURSO_DATABASE_URL }}
+          PROD_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          STAGING_TOKEN: ${{ secrets.STAGING_TURSO_AUTH_TOKEN }}
         run: |
-          if [ -z "${TURSO_DATABASE_URL:-}" ]; then
-            echo "::error title=Missing repository secret::TURSO_DATABASE_URL is not set for this repository."
-            echo ""
-            echo "Add it under Settings -> Secrets and variables -> Actions:"
-            echo "  TURSO_DATABASE_URL  libsql://<db>-<org>.turso.io"
-            echo "  TURSO_AUTH_TOKEN    the token for that database"
-            echo ""
-            echo "The same pair is already in the Vercel project's environment"
-            echo "(TURSO_DATABASE_URL / TURSO_AUTH_TOKEN); copy the values from there."
+          if [[ ! "$BACKUP_REFERENCE" =~ [^[:space:]] ]]; then
+            echo "::error::A recovery drill or backup reference is required."
             exit 1
           fi
-          # Do not echo the value: this is a credential, and Actions logs are
-          # visible to anyone with read access to the repository.
-          echo "TURSO_DATABASE_URL is set"
+          if [[ "$TARGET" == production ]]; then
+            url="$PROD_DB"
+            token="$PROD_TOKEN"
+          else
+            if [[ -n "$PROD_DB" && "$PROD_DB" == "$STAGING_DB" ]]; then
+              echo "::error::Configure a separate staging database."
+              exit 1
+            fi
+            url="$STAGING_DB"
+            token="$STAGING_TOKEN"
+          fi
+          if [[ "$url" != libsql://* || -z "$token" || "$url$token" =~ [[:cntrl:]] ]]; then
+            echo "::error::The selected environment needs a Turso URL and token."
+            exit 1
+          fi
+          printf 'TURSO_DATABASE_URL=%s\nTURSO_AUTH_TOKEN=%s\n' "$url" "$token" >> "$GITHUB_ENV"
+      - run: npm ci
       - run: npm run db:migrate:turso
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-      # The reference data (categories, places + store backfill). Both files
-      # are upserts and the server applies them itself on the next cold start
-      # when their content changed, so this step is belt and braces: it makes
-      # the rollout happen now, in a log you can read, instead of on the first
-      # request after the deploy.
       - run: npm run db:seed:turso
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       - run: npm run db:status:turso
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}

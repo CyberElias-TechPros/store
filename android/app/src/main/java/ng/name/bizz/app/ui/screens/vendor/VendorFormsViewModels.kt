@@ -473,6 +473,11 @@ data class StoreSettingsState(
     val loading: Boolean = true,
     val storeId: String? = null,
     val slug: String = "",
+    val storeStatus: String? = null,
+    val appealStatus: String? = null,
+    val appealMessage: String = "",
+    val appealError: String? = null,
+    val appealBusy: Boolean = false,
     val title: String = "",
     val description: String = "",
     val city: String = "",
@@ -520,6 +525,7 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                             loading = false,
                             storeId = store.id,
                             slug = store.slug,
+                            storeStatus = store.status,
                             title = store.title,
                             description = store.description.orEmpty(),
                             city = store.city.orEmpty(),
@@ -532,6 +538,7 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                             kingschatUserId = store.kingschatUserId.orEmpty(),
                         )
                     }
+                    refreshStoreAppeal()
                 }
             } catch (error: Exception) {
                 _state.update { it.copy(loading = false, error = error.message ?: "Could not load your store.") }
@@ -544,6 +551,35 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
     fun setCity(value: String) = _state.update { it.copy(city = value) }
     fun setWhatsapp(value: String) = _state.update { it.copy(whatsapp = value) }
     fun setDeliveryTerms(value: String) = _state.update { it.copy(deliveryTerms = value.take(400)) }
+    fun setAppealMessage(value: String) = _state.update { it.copy(appealMessage = value.take(2000)) }
+
+    fun refreshStoreAppeal() = appealRequest { id ->
+        val result = container.api.storeAppeal(id)
+        _state.update { it.copy(storeStatus = result.storeStatus, appealStatus = result.appealStatus) }
+    }
+
+    fun submitStoreAppeal() {
+        val current = _state.value
+        val message = current.appealMessage.trim()
+        if (current.storeStatus != "suspended" || current.appealStatus == "open" || message.length !in 20..2000) return
+        appealRequest { id ->
+            container.api.submitStoreAppeal(id, message)
+            _state.update { it.copy(appealStatus = "open", appealMessage = "") }
+        }
+    }
+
+    private fun appealRequest(request: suspend (String) -> Unit) {
+        val id = _state.value.storeId ?: return
+        if (_state.value.appealBusy || _state.value.saving) return
+        _state.update { it.copy(appealBusy = true, appealError = null) }
+        viewModelScope.launch {
+            try { request(id) } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.update { it.copy(appealError = error.message ?: "Could not reach appeals. Try again.") }
+            } finally { _state.update { it.copy(appealBusy = false) } }
+        }
+    }
+
     fun setWeeklyHours(value: String) = _state.update { it.copy(weeklyHours = value.take(500)) }
     fun setHoursZone(value: String) = _state.update { it.copy(hoursZone = value.take(64)) }
     fun setHoursExceptions(value: String) = _state.update { it.copy(hoursExceptions = value.take(300)) }

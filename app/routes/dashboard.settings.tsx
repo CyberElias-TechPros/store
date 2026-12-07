@@ -1,3 +1,4 @@
+import { latestAppealStatus } from "~/modules/moderation/appeals";
 import {
   Alert,
   Box,
@@ -48,7 +49,8 @@ export async function loader(args: LoaderFunctionArgs) {
   if (!store) throw redirect("/dashboard/onboarding");
   const origin = new URL(args.request.url).origin;
   const error = new URL(args.request.url).searchParams.get("error");
-  return { store, origin, error };
+  const storeAppeal = await latestAppealStatus(db, store.id, "store", store.id);
+  return { store, origin, error, storeAppeal };
 }
 
 /**
@@ -101,10 +103,12 @@ export default function Settings() {
     store,
     origin,
     error: actionError,
+    storeAppeal,
   } = useRouteLoaderData("routes/dashboard.settings") as {
     store: {
       id: string;
       slug: string;
+      status: string;
       title: string;
       description: string | null;
       address: string | null;
@@ -130,6 +134,7 @@ export default function Settings() {
     };
     origin: string;
     error: string | null;
+    storeAppeal: import("~/modules/moderation/appeals").AppealStatus | null;
   };
   const revalidator = useRevalidator();
   const { show } = useToast();
@@ -240,6 +245,35 @@ export default function Settings() {
     }
   }
 
+  const [appealMessage, setAppealMessage] = useState("");
+  const [appealBusy, setAppealBusy] = useState(false);
+  const [appealError, setAppealError] = useState<string | null>(null);
+  async function submitStoreAppeal() {
+    if (appealBusy || appealMessage.trim().length < 20) return;
+    setAppealBusy(true);
+    setAppealError(null);
+    try {
+      const response = await fetch(`/api/v1/stores/${store.id}/appeal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: appealMessage }),
+      });
+      const body = (await response.json()) as ApiBody;
+      if (!body.success) {
+        setAppealError(body.error?.message ?? "Could not send your appeal.");
+        if (response.status === 409) revalidator.revalidate();
+        return;
+      }
+      setAppealMessage("");
+      show("Appeal submitted for review");
+      await revalidator.revalidate();
+    } catch {
+      setAppealError("Could not reach appeals. Your message is still here; try again.");
+    } finally {
+      setAppealBusy(false);
+    }
+  }
+
   async function uploadLogo(file: File) {
     if (file.size > 2 * 1024 * 1024) {
       show("Logo must be 2 MB or smaller", "error");
@@ -304,6 +338,50 @@ export default function Settings() {
         </Typography>
       </Box>
 
+      {store.status === "suspended" || storeAppeal ? (
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1.5}>
+              <Typography component="h2" variant="h6">
+                Store moderation
+              </Typography>
+              {store.status === "suspended" ? (
+                <Alert severity="warning">Your store is suspended and buyers cannot see it.</Alert>
+              ) : null}
+              {storeAppeal ? (
+                <Typography role="status">
+                  {storeAppeal === "open"
+                    ? "Appeal pending review"
+                    : storeAppeal === "upheld"
+                      ? "Appeal decided: suspension upheld"
+                      : "Appeal decided: suspension overturned"}
+                </Typography>
+              ) : null}
+              {appealError ? <Alert severity="error">{appealError}</Alert> : null}
+              {store.status === "suspended" && storeAppeal !== "open" ? (
+                <>
+                  <TextField
+                    label="Why should your store be restored?"
+                    multiline
+                    minRows={3}
+                    value={appealMessage}
+                    onChange={(event) => setAppealMessage(event.target.value)}
+                    helperText="20–2,000 characters. Only the moderation team can see this."
+                    slotProps={{ htmlInput: { maxLength: 2000 } }}
+                  />
+                  <Button
+                    onClick={submitStoreAppeal}
+                    disabled={appealBusy || appealMessage.trim().length < 20}
+                    variant="outlined"
+                  >
+                    Submit store appeal
+                  </Button>
+                </>
+              ) : null}
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={2.5}>

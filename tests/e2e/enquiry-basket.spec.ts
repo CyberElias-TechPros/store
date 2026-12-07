@@ -39,7 +39,11 @@ test("buyer prepares a single-store enquiry using current prices and in-stock va
     await expect(page.getByRole("button", { name: "Add to enquiry list" })).toHaveCount(0);
     await page.goto(`/product/${shirt.slug}?variant=BLUE-S`);
     const add = page.getByRole("button", { name: "Add to enquiry list" });
-    await add.click();
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("status").filter({ hasText: "1 item option in this store’s enquiry list." }),
+    ).toBeVisible();
     await add.click();
     await page.goto(`/product/${shoes.slug}`);
     await add.click();

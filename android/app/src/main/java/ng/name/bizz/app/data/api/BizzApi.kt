@@ -233,7 +233,7 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun vendorProductDetails(id: String): VendorProductResponse = execute(get("api/v1/products/$id"))
 
     suspend fun submitProductAppeal(id: String, message: String) {
-        execute<JsonElement>(post("api/v1/products/$id/appeal", jsonBody(ProductAppealInput(message))))
+        execute<JsonElement>(post("api/v1/products/$id/appeal", jsonBody(AppealInput(message))))
     }
 
     suspend fun createProduct(input: ProductInput, requestId: String): IdSlug =
@@ -276,6 +276,12 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
             fields.putIfAbsent(it, JsonNull)
         }
         execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(JsonObject(fields))))
+    }
+
+    suspend fun storeAppeal(id: String): StoreAppealStatus = execute(get("api/v1/stores/$id/appeal"))
+
+    suspend fun submitStoreAppeal(id: String, message: String) {
+        execute<JsonElement>(post("api/v1/stores/$id/appeal", jsonBody(AppealInput(message))))
     }
 
     suspend fun createStore(input: StoreInput): IdSlug =
