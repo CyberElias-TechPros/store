@@ -7,7 +7,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   buildListingDraftPrompt,
   parseListingDraft,
@@ -15,6 +15,12 @@ import {
   type ListingDraft,
   type ListingEvidence,
 } from "~/modules/seo/listing-draft";
+
+import {
+  buildLabelResearchPrompt,
+  cleanProductLabel,
+  PRODUCT_LABEL_LIMIT,
+} from "~/modules/seo/label-research";
 
 export function ListingCopyAssist({
   evidence,
@@ -33,11 +39,72 @@ export function ListingCopyAssist({
   const [draft, setDraft] = useState<ListingDraft | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const prompt = open ? buildListingDraftPrompt(evidence) : "";
+  const [labelText, setLabelText] = useState("");
+  const [labelReviewed, setLabelReviewed] = useState(false);
+  const [readingLabel, setReadingLabel] = useState(false);
+  const [labelFeedback, setLabelFeedback] = useState("");
+  const ocr = useRef<AbortController | null>(null);
+  const labelFile = useRef<HTMLInputElement>(null);
+  useEffect(() => () => ocr.current?.abort(), []);
+  const reviewedLabel = labelReviewed ? cleanProductLabel(labelText) : "";
+  const prompt = open
+    ? buildListingDraftPrompt(
+        reviewedLabel ? { ...evidence, reviewedLabelText: reviewedLabel } : evidence,
+      )
+    : "";
+  const researchPrompt = reviewedLabel ? buildLabelResearchPrompt(evidence, reviewedLabel) : "";
+
+  async function readLabel(file: File) {
+    if (import.meta.env.SSR) return;
+    ocr.current?.abort();
+    const job = new AbortController();
+    ocr.current = job;
+    setLabelReviewed(false);
+    setLabelFeedback("");
+    setReadingLabel(true);
+    try {
+      const { extractProductLabel } = await import("~/modules/seo/label-ocr.client");
+      const text = cleanProductLabel(await extractProductLabel(file, job.signal));
+      if (job.signal.aborted) return;
+      if (text) setLabelText(text);
+      setLabelFeedback(
+        text
+          ? "Text extracted. Check it against the actual label before including it."
+          : "No clear text found. Try a close-up or type the label details.",
+      );
+    } catch (cause) {
+      if (!job.signal.aborted)
+        setLabelFeedback(
+          cause instanceof Error
+            ? cause.message
+            : "Could not read the photo. You can paste label text instead.",
+        );
+    } finally {
+      if (!job.signal.aborted) setReadingLabel(false);
+    }
+  }
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage("Prompt copied.");
+    } catch {
+      setMessage("Select and copy the prompt text manually.");
+    }
+  }
 
   return (
     <Stack spacing={1.5}>
-      <Button sx={{ alignSelf: "flex-start" }} onClick={() => setOpen(!open)}>
+      <Button
+        sx={{ alignSelf: "flex-start" }}
+        onClick={() => {
+          if (open) {
+            ocr.current?.abort();
+            setReadingLabel(false);
+          }
+          setOpen(!open);
+        }}
+      >
         {open ? "Hide AI copy helper" : "Draft better listing copy with AI"}
       </Button>
       {isPlaceholderListingTitle(evidence.title) && (
@@ -63,6 +130,92 @@ export function ListingCopyAssist({
           <Typography variant="body2">
             Choose the photo in Lens yourself. Bizz does not send it with this link.
           </Typography>
+          <Typography component="h3" variant="subtitle2">
+            Product label and keyword research
+          </Typography>
+          <Typography variant="body2">
+            Read English label text on this device, or paste text from another OCR tool. This photo
+            is not uploaded or added to the listing. Remove names, contact details, serial numbers
+            and any errors before including the text. On first use, the browser downloads the OCR
+            tools.
+          </Typography>
+          <Button
+            type="button"
+            variant="outlined"
+            disabled={readingLabel}
+            sx={{ alignSelf: "flex-start" }}
+            onClick={() => labelFile.current?.click()}
+          >
+            {readingLabel ? "Reading label…" : "Read label from a photo"}
+          </Button>
+          <input
+            ref={labelFile}
+            aria-label="Photo for label reading"
+            hidden
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void readLabel(file);
+            }}
+          />
+          {labelFeedback && (
+            <Typography role="status" variant="body2">
+              {labelFeedback}
+            </Typography>
+          )}
+          <TextField
+            label="Product label text"
+            value={labelText}
+            disabled={readingLabel}
+            onChange={(event) => {
+              setLabelText(event.target.value.slice(0, PRODUCT_LABEL_LIMIT));
+              setLabelReviewed(false);
+            }}
+            multiline
+            minRows={2}
+            slotProps={{ htmlInput: { maxLength: PRODUCT_LABEL_LIMIT } }}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={labelReviewed}
+                disabled={readingLabel || !cleanProductLabel(labelText)}
+                onChange={(_, checked) => setLabelReviewed(checked)}
+              />
+            }
+            label="I checked the label text. Include it in the copyable prompts."
+          />
+          {researchPrompt && (
+            <>
+              <TextField
+                label="Copyable similar-item and keyword research prompt"
+                value={researchPrompt}
+                multiline
+                minRows={3}
+                maxRows={6}
+                fullWidth
+                slotProps={{ input: { readOnly: true } }}
+              />
+              <Button
+                sx={{ alignSelf: "flex-start" }}
+                onClick={() => void copyText(researchPrompt)}
+              >
+                Copy research prompt
+              </Button>
+              <Typography variant="body2">
+                Verify comparable links and product claims yourself. Check real search demand
+                separately before relying on suggested keywords.
+              </Typography>
+            </>
+          )}
+          {reviewedLabel && productId && (
+            <Typography variant="body2">
+              The hosted draft button still uses saved listing details only. Copy a prompt to use
+              the reviewed label text.
+            </Typography>
+          )}
           {productId && (
             <FormControlLabel
               control={
@@ -152,17 +305,7 @@ export function ListingCopyAssist({
             maxRows={7}
             fullWidth
           />
-          <Button
-            sx={{ alignSelf: "flex-start" }}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(prompt);
-                setMessage("Prompt copied.");
-              } catch {
-                setMessage("Select and copy the prompt text manually.");
-              }
-            }}
-          >
+          <Button sx={{ alignSelf: "flex-start" }} onClick={() => void copyText(prompt)}>
             Copy prompt
           </Button>
           <TextField

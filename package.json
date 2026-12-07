@@ -38,6 +38,7 @@
     "@libsql/client": "^0.18.0",
     "@mui/material": "^9.6.0",
     "@react-router/fs-routes": "^8.5.3",
+    "@tesseract.js-data/eng": "1.0.0",
     "@vercel/analytics": "^2.0.1",
     "drizzle-orm": "^0.45.4",
     "firebase": "^13.4.0",
@@ -48,6 +49,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3",
+    "tesseract.js": "7.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

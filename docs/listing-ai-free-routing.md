@@ -89,3 +89,43 @@ used the same compact instructions and anonymous generation limits as the app:
 No listing text, image, or credentials were used in these probes. The CI check
 is intentionally non-gating; look at the annotations, not the green check, to
 see if a candidate passed. No preview or production provider flags were enabled.
+
+## Product-label research (no provider key required)
+
+In the web seller form, open **Draft better listing copy with AI** and choose a
+close-up JPEG, PNG or WebP (up to 12 MB), or paste label text. English OCR runs
+in browser workers. The first use fetches about 7 MB of versioned engine and
+language assets from Bizz; it does not upload the image or text. The photo is
+not attached to the listing. On Android, type or paste label text instead.
+
+1. Correct the transcription against the packaging and remove personal details
+   and serial numbers. Confirm it before it enters either shareable prompt.
+   Editing the transcription requires confirmation again. It is not saved to a
+   listing or forwarded to the hosted draft endpoint.
+2. Use the research prompt in an assistant you choose. Open any cited comparable
+   pages yourself; use them for terminology, not proof of model, authenticity,
+   compatibility or specifications. Treat keyword ideas as hypotheses. Check
+   locale, date and actual demand with Search Console, Trends or a keyword tool
+   where you have access. Do not publish invented search-volume figures.
+3. Use the separate listing-copy prompt for reviewable title/description JSON.
+   Review feature bullets and any suggested alt text manually. Alt text should
+   be concise and describe only what is visible in that specific photo; it is not
+   imported by the JSON helper. Apply only verified copy and save it yourself.
+
+The browser test uses a synthetic label and checks that OCR and review issue no
+uploads or off-origin requests. For a packaged build, verify the hashed OCR
+asset directory contains `eng.traineddata.gz` and that Wrangler's dry run does
+not include OCR assets in the server modules. No change to anonymous AI routing
+or paid fallback is required for this flow.
+
+To run the same OCR browser test against a production build without bypassing
+its sign-in checks, migrate and seed local D1, run `npm run build`, and start
+`npx vite preview --port 5199`. Then run:
+
+```bash
+OCR_TEST_PREVIEW_URL=http://127.0.0.1:5199 npm run test:e2e -- tests/e2e/label-research.spec.ts
+```
+
+Playwright creates a synthetic seller through the dev server, then uses its
+session in the built preview. Both servers must use the same local D1 state.
+Do not point either URL at a hosted environment.
