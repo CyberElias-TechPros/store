@@ -311,3 +311,31 @@ describe("a buyer's message that already knows what they want", () => {
     expect(buildWhatsAppMessage({ ...base, quantity: 1 })).not.toContain("Qty:");
   });
 });
+
+/**
+ * Web and Android must not be able to disagree about whether a listing can be
+ * ordered, and the one case that can bend them apart is a count reaching zero
+ * while the flag still says in-stock. The card normalises through `canEnquire`;
+ * the mobile payload now does too, because the app's own `inStock` is a plain
+ * `stockStatus == "in_stock"` and cannot be changed on a client already
+ * installed. This asserts the shared rule those two now sit on.
+ */
+describe("availability, once", () => {
+  it("treats a zero count as sold out even when the flag disagrees", () => {
+    // The contradiction: a row saying in-stock with nothing behind it.
+    expect(canEnquire({ stockStatus: "in_stock", stockQuantity: 0 })).toEqual({
+      allowed: true,
+      restockOnly: true,
+    });
+  });
+
+  it("treats an uncounted listing as available", () => {
+    // "Not counting" is not "out". Most vendors never count, and reading null
+    // as zero would empty the whole market.
+    expect(canEnquire({ stockStatus: "in_stock", stockQuantity: null }).restockOnly).toBe(false);
+  });
+
+  it("keeps the number when it is the only signal", () => {
+    expect(canEnquire({ stockStatus: "in_stock", stockQuantity: 4 }).restockOnly).toBe(false);
+  });
+});

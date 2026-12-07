@@ -1,7 +1,7 @@
 import { variantUrl } from "~/modules/products/images";
 import type { PublicProductSummary } from "~/modules/storefront/service";
 import { availabilityLabel, kindCopy, listingPriceParts } from "~/modules/listings/kinds";
-import { saleDisplay, stockBadge } from "~/modules/products/stock";
+import { canEnquire, saleDisplay, stockBadge } from "~/modules/products/stock";
 import { formatMoney } from "~/lib/domain/money";
 import { cx } from "~/ui/cx";
 import { ImageIcon, MapPinIcon } from "./icons";
@@ -64,7 +64,16 @@ export function ChatCard({
   waHref?: string | null;
   restockLabel?: string;
 }) {
-  const out = product.stockStatus === "out_of_stock";
+  // One rule, in `canEnquire`, rather than a comparison retyped per template.
+  // The card and the product page must agree about whether this is an order or
+  // a question: a card that reads "Sold out" above a bubble that opens an order
+  // is the exact contradiction the tracked message was written to avoid, and it
+  // happens the moment `stock_quantity` reaches 0 while the flag still says
+  // in-stock. `restockOnly` is that case, and it is the bubble's label.
+  const { restockOnly: out } = canEnquire({
+    stockStatus: product.stockStatus,
+    stockQuantity: product.stockQuantity,
+  });
   // Four covers a 2-column phone grid (two rows) and the first desktop row.
   const aboveFold = typeof index === "number" && index < 4;
   const copy = kindCopy(product.listingType);

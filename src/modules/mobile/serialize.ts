@@ -9,7 +9,7 @@ import {
 } from "~/modules/listings/kinds";
 import { isVariantKey, variantUrl } from "~/modules/products/images";
 import { deliverySummary } from "~/modules/stores/delivery";
-import { saleDisplay, stockBadge } from "~/modules/products/stock";
+import { canEnquire, saleDisplay, stockBadge } from "~/modules/products/stock";
 import { formatMoney } from "~/lib/domain/money";
 import type {
   PublicProduct,
@@ -212,7 +212,18 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     priceLabel: formatListingPrice(product),
     priceType: product.priceType,
     pricePeriod: product.pricePeriod,
-    stockStatus: product.stockStatus,
+    // One availability decision, made once, server-side — the same
+    // `canEnquire` the web card uses. A row that says "in stock" while its count
+    // is zero used to leave `availabilityLabel` reading "Sold out" beside a
+    // `ctaLabel` reading "Chat to buy", in the same JSON object; and the app's
+    // own `inStock` reads this field, so normalising here fixes the button on a
+    // client that has not shipped yet.
+    stockStatus: canEnquire({
+      stockStatus: product.stockStatus,
+      stockQuantity: product.stockQuantity,
+    }).restockOnly
+      ? "out_of_stock"
+      : "in_stock",
     stockQuantity: product.stockQuantity,
     compareAtPriceLabel:
       sale.wasMinor === null ? null : formatMoney(sale.wasMinor, product.currency),
@@ -225,10 +236,12 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
         unavailableLabel: availabilityLabel(product.listingType, false),
       },
     ).label,
-    ctaLabel:
-      product.stockStatus === "in_stock"
-        ? kindCopy(product.listingType).shortCta
-        : kindCopy(product.listingType).unavailableCta,
+    ctaLabel: canEnquire({
+      stockStatus: product.stockStatus,
+      stockQuantity: product.stockQuantity,
+    }).restockOnly
+      ? kindCopy(product.listingType).unavailableCta
+      : kindCopy(product.listingType).shortCta,
     image: imageUrls(origin, product.image),
     store: {
       slug: product.storeSlug,
