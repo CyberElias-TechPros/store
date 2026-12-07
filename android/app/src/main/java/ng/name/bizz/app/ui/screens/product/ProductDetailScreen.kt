@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,16 +25,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import android.app.Activity
@@ -42,6 +49,10 @@ import androidx.compose.runtime.LaunchedEffect
 import ng.name.bizz.app.ads.AdMobManager
 import ng.name.bizz.app.ads.NativeAdCard
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
@@ -51,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -66,6 +78,7 @@ import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductCard as ProductCardView
 import ng.name.bizz.app.ui.components.SectionTitle
+import ng.name.bizz.app.ui.components.ReportSheet
 import ng.name.bizz.app.ui.components.StockBadge
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
@@ -95,6 +108,39 @@ fun ProductDetailScreen(
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val favorites by container.favorites.favorites.collectAsState(initial = emptyList())
     val savedIds = favorites.map { it.id }.toSet()
+    var reporting by remember { mutableStateOf(false) }
+    var reportedMessage by remember { mutableStateOf<String?>(null) }
+
+    val successForReport = (state as? UiState.Success<ProductDetailResponse>)?.data?.product
+    if (reporting && successForReport != null) {
+        ReportSheet(
+            container = container,
+            targetType = "product",
+            targetId = successForReport.id,
+            targetName = successForReport.name,
+            onDismiss = { reporting = false },
+            onReported = { already ->
+                reporting = false
+                reportedMessage = if (already) {
+                    "You had already reported this — thank you."
+                } else {
+                    "Reported. A moderator will look at it."
+                }
+            },
+        )
+    }
+    // A plain alert rather than a snackbar: the report request is asynchronous
+    // and the buyer may have already navigated back, and losing the "we got it"
+    // is the one thing that makes people report twice.
+    reportedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { reportedMessage = null },
+            confirmButton = {
+                TextButton(onClick = { reportedMessage = null }) { Text("OK") }
+            },
+            text = { Text(message) },
+        )
+    }
 
     val loadedSlug = (state as? UiState.Success<ProductDetailResponse>)?.data?.product?.slug
     DisposableEffect(loadedSlug) {
@@ -128,6 +174,14 @@ fun ProductDetailScreen(
                             IconButton(onClick = { Links.share(context, "${p.name} — ${p.priceLabel}\n${p.webUrl}") }) {
                                 Icon(Icons.Default.Share, contentDescription = "Share")
                             }
+                            // Report lives beside Share, not buried in a menu:
+                            // the buyer who needs it is looking at something
+                            // wrong and should not have to hunt. On the web this
+                            // is a link in the page footer, which is exactly the
+                            // place nobody finds it from a phone.
+                            IconButton(onClick = { reporting = true }) {
+                                Icon(Icons.Default.Flag, contentDescription = "Report this listing")
+                            }
                         }
                     }
                 },
@@ -141,15 +195,58 @@ fun ProductDetailScreen(
             }
             is UiState.Success -> {
                 val product = detail.data.product
+                // Which combination the buyer has picked, if the listing varies.
+                // Chosen here rather than in the view model: the choice is
+                // derived entirely from data already in hand (stock, price) and
+                // resets naturally when the screen is reopened, which is what a
+                // shopper expects. The view model stays about fetching.
+                var chosenVariantId by rememberSaveable(product.id) { mutableStateOf<String?>(null) }
+                val chosenVariant = product.variants.firstOrNull { it.id == chosenVariantId }
+                // The combination can be sold out even when the product is not —
+                // this is the bug the web page had: "Chat to buy" on a size that
+                // does not exist. Availability is already resolved server-side.
+                val canBuy = product.inStock && (chosenVariant?.available != false)
                 Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
                     PhotoPager(context, product.photoUrls, product.name)
 
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            product.priceLabel,
-                            style = MaterialTheme.typography.displaySmall.copy(fontFamily = ng.name.bizz.app.ui.theme.SourceCodePro),
-                            color = if (product.inStock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        // The price, the crossed-out one if there is a sale,
+                        // and the discount. All three conditions were settled
+                        // on the server: `compareAtPriceLabel` only exists when
+                        // the old price was genuinely higher, so this row
+                        // cannot claim a discount that is an increase.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                chosenVariant?.priceLabel?.takeIf { it.isNotBlank() } ?: product.priceLabel,
+                                style = MaterialTheme.typography.displaySmall.copy(fontFamily = ng.name.bizz.app.ui.theme.SourceCodePro),
+                                color = if (product.inStock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            product.compareAtPriceLabel?.let { was ->
+                                Text(
+                                    was,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textDecoration = TextDecoration.LineThrough,
+                                )
+                            }
+                            product.percentOff?.let { off ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                ) {
+                                    Text(
+                                        "-$off%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
                         Text(product.name, style = MaterialTheme.typography.headlineSmall)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             StockBadge(product.inStock, product.availabilityLabel)
@@ -160,6 +257,13 @@ fun ProductDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+                        if (product.variants.isNotEmpty()) {
+                            VariantChips(
+                                variants = product.variants,
+                                chosenId = chosenVariantId,
+                                onChoose = { chosenVariantId = it },
+                            )
                         }
                         MetaText(
                             product.viewCount.takeIf { it > 0 }?.let { "$it views" },
@@ -209,7 +313,7 @@ fun ProductDetailScreen(
                             Text(description, style = MaterialTheme.typography.bodyMedium)
                         }
 
-                        if (product.inStock) {
+                        if (canBuy) {
                             Button(
                                 onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
                                 enabled = product.whatsapp.url != null,
@@ -217,7 +321,16 @@ fun ProductDetailScreen(
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
                             ) {
-                                Text("${product.ctaLabel ?: "Order"} on WhatsApp · ${product.priceLabel}", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    // Name the combination in the button: the
+                                    // buyer is about to send a message that has
+                                    // to be unambiguous, and "Indigo" is the one
+                                    // word that makes it so.
+                                    chosenVariant?.options?.joinToString(", ") { it.value }?.let { values ->
+                                        "${product.ctaLabel ?: "Order"} $values on WhatsApp · ${chosenVariant.priceLabel}"
+                                    } ?: "${product.ctaLabel ?: "Order"} on WhatsApp · ${product.priceLabel}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
                             }
                         } else {
                             OutlinedButton(
@@ -227,7 +340,15 @@ fun ProductDetailScreen(
                                 shape = RoundedCornerShape(50),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, ng.name.bizz.app.ui.theme.BizzNavy),
                             ) {
-                                Text("${product.ctaLabel ?: "Ask about restock"} on WhatsApp", style = MaterialTheme.typography.titleMedium, color = ng.name.bizz.app.ui.theme.BizzNavy)
+                                // A sold-out combination is a question, not an
+                                // order — the vendor still wants the lead.
+                                Text(
+                                    chosenVariant?.options?.joinToString(", ") { it.value }?.let { values ->
+                                        "Ask about $values on WhatsApp"
+                                    } ?: "${product.ctaLabel ?: "Ask about restock"} on WhatsApp",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ng.name.bizz.app.ui.theme.BizzNavy,
+                                )
                             }
                         }
                         OutlinedButton(
@@ -324,6 +445,95 @@ private fun StoreLogo(context: android.content.Context, url: String?) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+    }
+}
+
+/**
+ * Size/colour combinations, as chips.
+ *
+ * The rule that matters is the dimming one, and it is the same rule the website
+ * applies: a value is struck through only when *no* combination containing it
+ * is available. Dimming a "XL" because XL-indigo is gone, when XL-ochre is on
+ * the shelf, would take a sale away from the vendor for no reason — and a
+ * shopper who taps it anyway finds out the size exists after all.
+ *
+ * A sold-out combination stays tappable on purpose. Seeing "XL · Indigo — sold
+ * out" and still being able to ask about it is the honest interaction; a
+ * disabled chip with no explanation is not.
+ */
+@Composable
+private fun VariantChips(
+    variants: List<ng.name.bizz.app.data.api.ProductVariant>,
+    chosenId: String?,
+    onChoose: (String) -> Unit,
+) {
+    // Axes in first-seen order, so the chips match how the vendor listed them.
+    val axes = remember(variants) {
+        val order = mutableListOf<String>()
+        val values = mutableMapOf<String, MutableList<String>>()
+        for (variant in variants) {
+            for (option in variant.options) {
+                if (option.name !in values) {
+                    values[option.name] = mutableListOf()
+                    order += option.name
+                }
+                if (option.value !in values.getValue(option.name)) {
+                    values.getValue(option.name) += option.value
+                }
+            }
+        }
+        order.map { name -> name to values.getValue(name) }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((axis, values) in axes) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    axis.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (value in values) {
+                        // Any combination with this value that can actually be
+                        // sold? Then the value is live, whatever else is gone.
+                        val anyAvailable = variants.any { variant ->
+                            variant.available && variant.options.any {
+                                it.name == axis && it.value == value
+                            }
+                        }
+                        // Picking a value resolves to the first combination that
+                        // has it and is available, falling back to the first
+                        // that merely has it — so a tap always lands somewhere.
+                        val target = variants.firstOrNull { variant ->
+                            variant.available && variant.options.any { it.name == axis && it.value == value }
+                        } ?: variants.firstOrNull { variant ->
+                            variant.options.any { it.name == axis && it.value == value }
+                        }
+                        val pressed = target?.id != null && target.id == chosenId
+                        FilterChip(
+                            selected = pressed,
+                            onClick = { target?.let { onChoose(it.id) } },
+                            label = { Text(value) },
+                            enabled = anyAvailable || target != null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        chosenId?.let { id ->
+            variants.firstOrNull { it.id == id && !it.available }?.let {
+                Text(
+                    "That combination is sold out — you can still ask about it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }

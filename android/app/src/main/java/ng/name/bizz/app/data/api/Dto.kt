@@ -46,9 +46,16 @@ data class ProductCard(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    /** How many are left, or null when the vendor is not counting. */
+    val stockQuantity: Int? = null,
+    /** The struck-through original price, already formatted ("₦50,000"). */
+    val compareAtPriceLabel: String? = null,
+    /** The discount as a whole percent, only when there is a genuine sale. */
+    val percentOff: Int? = null,
     /** goods, vehicle, property, service or job — decides the words around the card. */
     val listingType: String = "goods",
-    /** Server-worded availability for this kind ("In stock", "Open", "Taken"…). */
+    /** Server-worded availability for this kind ("In stock", "Open", "Taken"…).
+     *  Already carries "Only 3 left" when the vendor counted and it is low. */
     val availabilityLabel: String? = null,
     /** Server-worded chat button for this kind and availability ("Chat to apply"…). */
     val ctaLabel: String? = null,
@@ -134,14 +141,40 @@ data class StoreDetail(
     val viewCount: Int = 0,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+    /** The delivery badge, already worded; null when the vendor has not said. */
+    val delivery: DeliverySummary? = null,
     val createdAt: String,
     val productCount: Int = 0,
     val webUrl: String,
     val isVerified: Boolean = false,
 )
 
+/** "Delivers nationwide · ₦2,500 · in 3 days", worded by the server. */
+@Serializable
+data class DeliverySummary(
+    val headline: String = "",
+    val areas: String? = null,
+    val scope: String? = null,
+)
+
 @Serializable
 data class WhatsAppLink(val url: String? = null, val tracked: Boolean = false)
+
+/** One size/colour combination, already resolved against the product's stock. */
+@Serializable
+data class ProductVariant(
+    val id: String,
+    val sku: String? = null,
+    val options: List<VariantOption> = emptyList(),
+    val priceMinor: Long = 0,
+    val priceLabel: String = "",
+    /** False when the product is sold out *or* this combination is. */
+    val available: Boolean = true,
+    val image: ImageUrls? = null,
+)
+
+@Serializable
+data class VariantOption(val name: String, val value: String)
 
 @Serializable
 data class ProductDetail(
@@ -152,11 +185,20 @@ data class ProductDetail(
     val currency: String = "NGN",
     val priceLabel: String,
     val stockStatus: String = "in_stock",
+    /** How many are left, or null when the vendor is not counting. */
+    val stockQuantity: Int? = null,
+    /** The struck-through original price, when there is a genuine sale. */
+    val compareAtPriceLabel: String? = null,
+    /** The discount as a whole percent, only when it is truthful. */
+    val percentOff: Int? = null,
     val listingType: String = "goods",
+    /** Already worded "Only 3 left" when the vendor counted and it is low. */
     val availabilityLabel: String? = null,
     val ctaLabel: String? = null,
     val image: ImageUrls = ImageUrls(),
     val description: String? = null,
+    /** Empty for a listing that does not vary, which is most of them. */
+    val variants: List<ProductVariant> = emptyList(),
     /** The kind's own facts (year, bedrooms, employment type…), in display order. */
     val details: List<ProductDetailRow> = emptyList(),
     val category: CategoryRef? = null,
@@ -244,6 +286,11 @@ data class VendorStore(
     val logoKey: String? = null,
     val createdAt: String,
     val isVerified: Boolean = false,
+    val description: String? = null,
+    val deliveryTerms: String? = null,
+    val paymentTerms: String? = null,
+    /** Opt-in: where KingsChat notifications go, or null for none. */
+    val kingschatUserId: String? = null,
 )
 
 @Serializable
@@ -293,6 +340,9 @@ data class VendorProduct(
     val categoryId: String? = null,
     val description: String? = null,
     val stockStatus: String = "in_stock",
+    /** Null = the vendor is not counting, which the edit form must preserve. */
+    val stockQuantity: Int? = null,
+    val compareAtPriceMinor: Long? = null,
     val status: String = "published",
     val viewCount: Int = 0,
     val waClicks: Int = 0,
@@ -317,6 +367,10 @@ data class ProductInput(
     val currency: String = "NGN",
     val categoryId: String? = null,
     val stockStatus: String = "in_stock",
+    /** Null means "not counting" and must be sent as null, not zero. */
+    val stockQuantity: Int? = null,
+    /** Pre-discount price, or null for no sale. */
+    val compareAtPriceMinor: Long? = null,
     val status: String = "published",
     val listingType: String = "goods",
     val description: String? = null,
@@ -330,10 +384,61 @@ data class ProductPatch(
     val priceMinor: Long? = null,
     val categoryId: String? = null,
     val stockStatus: String? = null,
+    /** Null *clears* the count — kotlinx serialises nulls only when asked, and
+     *  `BizzApi` asks, so "stop counting" is expressible. */
+    val stockQuantity: Int? = null,
+    val compareAtPriceMinor: Long? = null,
     val status: String? = null,
     val description: String? = null,
     val images: List<String>? = null,
 )
+
+/**
+ * The reasons the moderation queue understands. Kept as strings rather than an
+ * enum so a server that adds one does not crash an older build — the app only
+ * ever sends the six it knows, and shows the labels below.
+ */
+object ReportReasons {
+    val all = listOf(
+        "counterfeit" to "Counterfeit or fake",
+        "prohibited-item" to "Prohibited item",
+        "offensive-content" to "Offensive content",
+        "wrong-category" to "Wrong category",
+        "scam-or-fraud" to "Scam or fraud",
+        "other" to "Something else",
+    )
+}
+
+@Serializable
+data class ReportInput(
+    val targetType: String,
+    val targetId: String,
+    val reason: String,
+    val note: String? = null,
+)
+
+@Serializable
+data class ReportResult(
+    val id: String = "",
+    /** False when this exact report already existed — not an error. */
+    val created: Boolean = true,
+    val targetName: String = "",
+)
+
+/** One person who tapped to chat, and the reply already worded for them. */
+@Serializable
+data class VendorRequest(
+    val id: String,
+    val productName: String? = null,
+    val productSlug: String? = null,
+    /** A `wa.me` link to the vendor's own number, with the item named. */
+    val replyUrl: String? = null,
+    val referrerHost: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class VendorRequestsResponse(val requests: List<VendorRequest> = emptyList())
 
 @Serializable
 data class IdSlug(val id: String, val slug: String)
@@ -368,6 +473,28 @@ data class StoreInput(
     val rulesAccepted: Boolean = true,
     val deliveryTerms: String? = null,
     val paymentTerms: String? = null,
+)
+
+/**
+ * Body of `PATCH /api/v1/stores/:id` — every field optional, and a null *clears*
+ * it. Sent through the write encoder, so "remove my delivery terms" is sayable;
+ * with the reading config it would be silently dropped and the old text would
+ * survive a save the vendor thought had emptied it.
+ *
+ * `title` rather than `businessName`: create and patch genuinely name the field
+ * differently on the server, and this matches the patch schema.
+ */
+@Serializable
+data class StorePatch(
+    val title: String? = null,
+    val description: String? = null,
+    val address: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val whatsappE164: String? = null,
+    val deliveryTerms: String? = null,
+    val paymentTerms: String? = null,
+    val kingschatUserId: String? = null,
 )
 
 @Serializable

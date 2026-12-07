@@ -8,6 +8,9 @@ import {
   type PriceType,
 } from "~/modules/listings/kinds";
 import { isVariantKey, variantUrl } from "~/modules/products/images";
+import { deliverySummary } from "~/modules/stores/delivery";
+import { canEnquire, saleDisplay, stockBadge } from "~/modules/products/stock";
+import { formatMoney } from "~/lib/domain/money";
 import type {
   PublicProduct,
   PublicProductSummary,
@@ -41,6 +44,14 @@ export type ApiProductCard = {
   priceType: PriceType;
   pricePeriod: PricePeriod | null;
   stockStatus: "in_stock" | "out_of_stock";
+  /** How many are left, or null when the vendor is not counting. */
+  stockQuantity: number | null;
+  /**
+   * The struck-through original price and the discount percentage, only when
+   * there is a genuine sale. Both null is the ordinary case.
+   */
+  compareAtPriceLabel: string | null;
+  percentOff: number | null;
   /** What the listing is — goods, vehicle, property, service or job. */
   listingType: ListingKind;
   /** The availability flag in the kind's own words ("In stock", "Open", "Taken"…). */
@@ -78,11 +89,40 @@ export type ApiStoreDetail = ApiStoreCard & {
   viewCount: number;
   deliveryTerms: string | null;
   paymentTerms: string | null;
+  /**
+   * The delivery badge, already worded — "Delivers nationwide · ₦2,500 · in 3
+   * days" — and null when the vendor has said nothing. Pre-wording it here is
+   * the same decision as prices: the sentence is a rule, and two clients each
+   * building it from parts would eventually word it differently.
+   */
+  delivery: { headline: string; areas: string | null; scope: string | null } | null;
   createdAt: string;
+};
+
+/**
+ * One size/colour combination.
+ *
+ * `available` is already resolved against the product *and* the combination —
+ * a product marked out of stock makes every variant unavailable, and a client
+ * that only looked at `variant.stockStatus` would offer "Chat to buy" on a size
+ * it cannot sell.
+ */
+export type ApiVariant = {
+  id: string;
+  sku: string | null;
+  /** Display-ready pairs, in the order the vendor defined the axes. */
+  options: Array<{ name: string; value: string }>;
+  /** Its own price, or the product's — already resolved, already formatted. */
+  priceMinor: number;
+  priceLabel: string;
+  available: boolean;
+  image: ApiImageUrls | null;
 };
 
 export type ApiProductDetail = ApiProductCard & {
   description: string | null;
+  /** Empty for a product without variations, which is most of them. */
+  variants: ApiVariant[];
   /** The kind's details, display-ready: [{ key, label, value }]. */
   details: Array<{ key: string; label: string; value: string }>;
   category: { slug: string; name: string } | null;
@@ -155,6 +195,14 @@ export function storeWebUrl(origin: string, slug: string): string {
 }
 
 export function toProductCard(origin: string, product: PublicProductSummary): ApiProductCard {
+  // One calculation, so the struck-through price and the percentage can never
+  // disagree with each other or with the price they sit next to.
+  const sale = saleDisplay({
+    priceMinor: product.priceMinor,
+    compareAtPriceMinor: product.compareAtPriceMinor,
+    currency: product.currency,
+    priceType: product.priceType,
+  });
   return {
     id: product.id,
     slug: product.slug,
@@ -164,13 +212,36 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     priceLabel: formatListingPrice(product),
     priceType: product.priceType,
     pricePeriod: product.pricePeriod,
-    stockStatus: product.stockStatus,
+    // One availability decision, made once, server-side — the same
+    // `canEnquire` the web card uses. A row that says "in stock" while its count
+    // is zero used to leave `availabilityLabel` reading "Sold out" beside a
+    // `ctaLabel` reading "Chat to buy", in the same JSON object; and the app's
+    // own `inStock` reads this field, so normalising here fixes the button on a
+    // client that has not shipped yet.
+    stockStatus: canEnquire({
+      stockStatus: product.stockStatus,
+      stockQuantity: product.stockQuantity,
+    }).restockOnly
+      ? "out_of_stock"
+      : "in_stock",
+    stockQuantity: product.stockQuantity,
+    compareAtPriceLabel:
+      sale.wasMinor === null ? null : formatMoney(sale.wasMinor, product.currency),
+    percentOff: sale.percentOff,
     listingType: product.listingType,
-    availabilityLabel: availabilityLabel(product.listingType, product.stockStatus === "in_stock"),
-    ctaLabel:
-      product.stockStatus === "in_stock"
-        ? kindCopy(product.listingType).shortCta
-        : kindCopy(product.listingType).unavailableCta,
+    availabilityLabel: stockBadge(
+      { stockStatus: product.stockStatus, stockQuantity: product.stockQuantity },
+      {
+        availableLabel: availabilityLabel(product.listingType, true),
+        unavailableLabel: availabilityLabel(product.listingType, false),
+      },
+    ).label,
+    ctaLabel: canEnquire({
+      stockStatus: product.stockStatus,
+      stockQuantity: product.stockQuantity,
+    }).restockOnly
+      ? kindCopy(product.listingType).unavailableCta
+      : kindCopy(product.listingType).shortCta,
     image: imageUrls(origin, product.image),
     store: {
       slug: product.storeSlug,
@@ -203,6 +274,7 @@ export function toStoreDetail(
     viewCount: store.viewCount,
     deliveryTerms: store.deliveryTerms,
     paymentTerms: store.paymentTerms,
+    delivery: deliverySummary(store),
     createdAt: store.createdAt.toISOString(),
     productCount,
     webUrl: storeWebUrl(origin, store.slug),
@@ -213,13 +285,40 @@ export function toProductDetail(
   origin: string,
   product: PublicProduct,
   store: PublicStore | null,
-  opts: { storeProductCount: number; whatsappUrl: string | null; whatsappTracked: boolean },
+  opts: {
+    storeProductCount: number;
+    whatsappUrl: string | null;
+    whatsappTracked: boolean;
+    /** From `listStorefrontVariants` — the same rows the website renders. */
+    variants?: Array<{
+      id: string;
+      sku: string | null;
+      options: Array<{ name: string; value: string }>;
+      priceMinor: number | null;
+      stockStatus: "in_stock" | "out_of_stock";
+      imageKey: string | null;
+    }>;
+  },
 ): ApiProductDetail {
   const card = toProductCard(origin, product);
   const webUrl = productWebUrl(origin, product.slug);
   const base: ApiProductDetail = {
     ...card,
     description: product.description,
+    // A variant's own price only exists when the vendor set one; otherwise the
+    // combination costs what the product costs, which is what most shops do.
+    variants: (opts.variants ?? []).map((variant) => {
+      const priceMinor = variant.priceMinor ?? product.priceMinor;
+      return {
+        id: variant.id,
+        sku: variant.sku,
+        options: variant.options,
+        priceMinor,
+        priceLabel: formatMoney(priceMinor, product.currency),
+        available: product.stockStatus === "in_stock" && variant.stockStatus === "in_stock",
+        image: variant.imageKey ? imageUrls(origin, variant.imageKey) : null,
+      };
+    }),
     details: displayAttributes(product.listingType, product.attributes),
     category: product.categorySlug
       ? { slug: product.categorySlug, name: product.categoryName ?? product.categorySlug }
@@ -249,6 +348,7 @@ export function toProductDetail(
           ),
           viewCount: 0,
           deliveryTerms: null,
+          delivery: null,
           paymentTerms: null,
           createdAt: new Date(0).toISOString(),
           productCount: opts.storeProductCount,

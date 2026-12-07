@@ -8,6 +8,13 @@ val BizzNavy = Color(0xFF031846)
 val WhatsAppGreen = Color(0xFF1CA64D)
 val WhatsAppGreenDeep = Color(0xFF00873A)
 
+// Sale and low-stock. Both are the web's `clay` family, so a discount reads the
+// same whichever client the buyer is on. Clay-deep is the text-safe one (4.9:1
+// on card); the plain clay is graphics-only and fails AA as text.
+val BizzClay = Color(0xFFD4502E)
+val BizzClayDeep = Color(0xFFA63A24)
+val BizzClaySoft = Color(0xFFF8DDD4)
+
 // Light M3 tokens
 val PrimaryLight = Color(0xFFA53600)
 val OnPrimaryLight = Color(0xFFFFFFFF)

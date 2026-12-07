@@ -47,6 +47,15 @@ export const createProductSchema = z
     currency: z.string().length(3).default("NGN"),
     categoryId: z.string().min(1).max(64).optional(),
     stockStatus: stockStatusSchema.default("in_stock"),
+    /**
+     * How many are left, or null for "not counting" (every listing before this
+     * existed, and every job, service and property listing forever). Capped so
+     * a typo cannot store a number no shelf holds; `applyStock` reconciles it
+     * with `stockStatus`.
+     */
+    stockQuantity: z.number().int().min(0).max(1_000_000).nullable().default(null),
+    /** Pre-discount price. Ignored unless strictly greater than `priceMinor`. */
+    compareAtPriceMinor: z.number().int().positive().max(1_000_000_000_00).nullable().default(null),
     status: productStatusSchema.extract(["draft", "published"]).default("published"),
     /** Advisory: when the category has a kind, the kind wins (see createProduct). */
     listingType: listingTypeSchema.default("goods"),
@@ -67,6 +76,8 @@ export const patchProductSchema = z
     pricePeriod: pricePeriodSchema.nullable(),
     categoryId: z.string().min(1).max(64).nullable(),
     stockStatus: stockStatusSchema,
+    stockQuantity: z.number().int().min(0).max(1_000_000).nullable(),
+    compareAtPriceMinor: z.number().int().positive().max(1_000_000_000_00).nullable(),
     // Vendors may publish/unpublish only — "hidden" is moderation-reserved.
     status: productStatusSchema.extract(["draft", "published"]),
     listingType: listingTypeSchema,

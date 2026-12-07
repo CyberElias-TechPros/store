@@ -1,6 +1,13 @@
 import { and, asc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { categories, merchants, productImages, products, stores } from "~/lib/db/schema";
+import {
+  categories,
+  merchants,
+  productImages,
+  productVariants,
+  products,
+  stores,
+} from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
 import { MIN_DESCRIPTION_LENGTH } from "~/modules/products/completeness";
 import { dedupeSlug, slugPrefixRange, slugify } from "~/lib/domain/slug";
@@ -19,6 +26,8 @@ import {
   type PriceType,
 } from "~/modules/listings/kinds";
 import type { CreateProductInput, PatchProductInput } from "./schema";
+import { applyStock, normalizeCompareAt } from "./stock";
+import { parseOptionsJson, type VariantOption } from "./variants";
 
 export type ProductRow = typeof products.$inferSelect;
 
@@ -173,6 +182,14 @@ export async function createProduct(
   const id = uuidv7();
   const now = new Date();
 
+  // Resolve the status/quantity pair together so a listing cannot be created
+  // claiming "in stock" while its count is zero.
+  const stock = applyStock({
+    stockStatus: input.stockStatus,
+    stockQuantity: input.stockQuantity,
+  });
+  const compareAt = normalizeCompareAt(input.priceMinor, input.compareAtPriceMinor);
+
   await db.insert(products).values({
     id,
     storeId,
@@ -182,7 +199,9 @@ export async function createProduct(
     priceMinor: input.priceMinor,
     currency: input.currency,
     categoryId: input.categoryId ?? null,
-    stockStatus: input.stockStatus,
+    stockStatus: stock.stockStatus,
+    stockQuantity: stock.stockQuantity,
+    compareAtPriceMinor: compareAt,
     status: input.status,
     listingType: kind,
     priceType: pricing.priceType,
@@ -219,6 +238,11 @@ export type ProductListItem = {
   categoryId: string | null;
   description: string | null;
   stockStatus: "in_stock" | "out_of_stock";
+  /** The count, or null when the vendor is not counting — the edit form has to
+   *  tell those apart, because saving null as 0 would sell out the listing. */
+  stockQuantity: number | null;
+  /** Pre-discount price, or null for no sale. */
+  compareAtPriceMinor: number | null;
   status: "draft" | "published" | "hidden";
   viewCount: number;
   waClicks: number;
@@ -241,6 +265,8 @@ function toListItem(row: ProductRow, images: string[]): ProductListItem {
     categoryId: row.categoryId,
     description: row.description,
     stockStatus: row.stockStatus,
+    stockQuantity: row.stockQuantity,
+    compareAtPriceMinor: row.compareAtPriceMinor,
     status: row.status,
     viewCount: row.viewCount,
     waClicks: row.waClicks,
@@ -373,7 +399,46 @@ export async function patchProduct(
     );
   }
   if (patch.categoryId !== undefined) updates.categoryId = patch.categoryId;
-  if (patch.stockStatus !== undefined) updates.stockStatus = patch.stockStatus;
+
+  // Stock is a pair, so changing either half must re-resolve both. Sending only
+  // a quantity (the common "sold one, now 4" case) has to move the status too,
+  // and sending only the toggle must not silently drop a count the vendor kept.
+  if (patch.stockStatus !== undefined || patch.stockQuantity !== undefined) {
+    const currentQty = await db
+      .select({ stockStatus: products.stockStatus, stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    const stock = applyStock({
+      stockStatus: patch.stockStatus === undefined ? currentQty[0]?.stockStatus : patch.stockStatus,
+      stockQuantity:
+        patch.stockQuantity === undefined ? currentQty[0]?.stockQuantity : patch.stockQuantity,
+    });
+    updates.stockStatus = stock.stockStatus;
+    updates.stockQuantity = stock.stockQuantity;
+  }
+
+  // A "was" price is meaningful only next to the price it is compared with.
+  if (patch.priceMinor !== undefined || patch.compareAtPriceMinor !== undefined) {
+    const currentPrice = await db
+      .select({
+        priceMinor: products.priceMinor,
+        compareAtPriceMinor: products.compareAtPriceMinor,
+      })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    const price =
+      patch.priceMinor === undefined ? (currentPrice[0]?.priceMinor ?? 0) : patch.priceMinor;
+    const was =
+      patch.compareAtPriceMinor === undefined
+        ? (currentPrice[0]?.compareAtPriceMinor ?? null)
+        : patch.compareAtPriceMinor;
+    // Re-normalised, not just stored: raising the price above the old "was"
+    // figure must clear it, or the page advertises a discount that is an
+    // increase.
+    updates.compareAtPriceMinor = normalizeCompareAt(price, was);
+  }
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.status !== undefined) {
     updates.status = patch.status;
@@ -473,10 +538,61 @@ export async function duplicateProduct(
     currency: source.currency,
     categoryId: source.categoryId ?? undefined,
     stockStatus: source.stockStatus,
+    // A duplicate keeps the count and the sale, so "clone this listing" is one
+    // tap rather than a full re-entry.
+    stockQuantity: source.stockQuantity ?? null,
+    compareAtPriceMinor: source.compareAtPriceMinor ?? null,
     status: "draft",
     listingType: toListingKind(source.listingType),
     description: source.description ?? undefined,
     attributes: parseAttributes(source.listingType, source.attributesJson),
     images,
   });
+}
+
+/** One published variation, as both storefronts need it. */
+export type StorefrontVariant = {
+  id: string;
+  sku: string | null;
+  options: VariantOption[];
+  priceMinor: number | null;
+  stockStatus: "in_stock" | "out_of_stock";
+  imageKey: string | null;
+};
+
+/**
+ * The variations of a product, exactly as a storefront reads them.
+ *
+ * The web product page and the mobile API both need this, and they were about
+ * to grow one each — the shape is small enough that a copy looks harmless,
+ * right up to the day one of them gains the count per variation and the app
+ * silently shows the old one. Shared, the two clients cannot disagree about a
+ * size being sold out.
+ */
+export async function listStorefrontVariants(
+  db: Database,
+  productId: string,
+): Promise<StorefrontVariant[]> {
+  const rows = await db
+    .select({
+      id: productVariants.id,
+      sku: productVariants.sku,
+      optionsJson: productVariants.optionsJson,
+      priceMinor: productVariants.priceMinor,
+      stockStatus: productVariants.stockStatus,
+      imageKey: productImages.r2Key,
+    })
+    .from(productVariants)
+    .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
+    .where(eq(productVariants.productId, productId))
+    .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt));
+
+  return rows.map((row) => ({
+    id: row.id,
+    sku: row.sku,
+    options: parseOptionsJson(row.optionsJson),
+    priceMinor: row.priceMinor,
+    stockStatus: row.stockStatus as "in_stock" | "out_of_stock",
+    imageKey: row.imageKey,
+  }));
 }

@@ -231,17 +231,46 @@ dependency or decision.
   before a seller can list [[6]](https://naijasabi.com.ng/how-to-sell-on-jumia-nigeria-2026-complete-guide/).
   Our five-minute store is the point; verification is a paid upgrade, not a gate.
 
-## 5. Decisions needed from the owner
+## 5. Decisions taken (December 2026)
 
-1. **KYC provider and cost model** for the Verified ID badge (SmileID / Dojah /
-   Prembly; included in Pro, or a one-off fee on top).
-2. **Escrow stance**: never, or a referral to a named third party in the safety
-   pages. Affects copy in `src/modules/content/safety.ts` and the chat template.
-3. **WhatsApp Business API**: pursue Meta approval now (long lead time) or stay
-   on deep links for 2027 H1.
-4. **Deals**: vendor-declared discounts only, or do we curate a weekly list.
-5. **Plan re-anchoring** (visibility and trust instead of product limits) and
-   whether the Starter cap of 15 products stays.
+These were the open questions. They are answered, and the answers are binding on
+the code until the owner reverses them. Each one is recorded with the reason, so
+the next person does not have to re-litigate it from the beginning.
+
+1. **Payments for buyers — refer, don't hold.** No checkout, no escrow, no
+   custody of funds. Where a buyer wants protection, the route is a referral to
+   a named third party that holds the money (Jiji's Safe Deal is exactly this
+   shape, and it has already trained the Nigerian market to expect it). This is
+   the roadmap's item 17 and it stays a referral. Anything that makes the
+   platform a payment intermediary — cart, refunds, KYC on buyers, dispute
+   adjudication — is a different company with a different risk profile, and it
+   would make "0 % commission" false unless it were charged for.
+2. **Play Billing — deferred.** The app sells nothing, so there is no
+   violation, and there is also no revenue to protect. If plans become
+   purchasable in-app that is a Play Billing integration and a 15–30 % cut on
+   those transactions. Until the app has volume: earn in the app, buy on the
+   web.
+3. **Fulfilment — no.** No warehouses, no fleet, no drop-off network. The
+   vendor's own delivery terms are now structured (`stores.delivers_to`,
+   `delivery_fee_minor`, `delivery_eta_days`) precisely so the platform can
+   *describe* delivery without ever performing it.
+4. **Buyer accounts — yes, and minimal.** Everybody who signs in has an account,
+   and most of them are not vendors: they came to save something, report
+   something or write a review. Their dashboard now says what an account is for
+   instead of asking them to open a shop. Buyer-side order history remains
+   deliberately absent, because there are no orders here — the sale happens in
+   a chat the platform cannot see, and a page listing zero orders would be a
+   fiction.
+5. **KYC provider and cost model** for the Verified ID badge — still open. It
+   costs real money per check and the badge is a paid-plan feature, so the
+   question is which provider and whether it is included in Pro or charged as a
+   one-off. Nothing ships until it is answered.
+6. **WhatsApp Business API** — still open, and it is a lead-time question rather
+   than a design one: Meta's approval takes weeks, so the decision is when to
+   start, not whether the deep links work. They do.
+7. **Deals** — vendor-declared discounts only. There is no budget to subsidise
+   one, and a curated list implies the platform has vetted the price, which it
+   has not.
 
 ## 6. Sources
 

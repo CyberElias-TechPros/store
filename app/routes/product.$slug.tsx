@@ -3,8 +3,6 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
-import { asc, eq } from "drizzle-orm";
-import { productImages, productVariants } from "~/lib/db/schema";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta, speakableJsonLd } from "~/modules/seo/meta";
 import { listNavigation } from "~/modules/storefront/navigation";
@@ -17,6 +15,7 @@ import {
   formatListingPrice,
   kindCopy,
 } from "~/modules/listings/kinds";
+import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
 import { variantUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
@@ -33,7 +32,6 @@ import { sessionTokenFromRequest } from "~/modules/auth/guards";
 import {
   findVariantByHandle,
   matchVariant,
-  parseOptionsJson,
   selectionFromSearch,
   variantSlug,
 } from "~/modules/products/variants";
@@ -46,9 +44,11 @@ import {
   getPublishedProductBySlug,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { listStorefrontVariants } from "~/modules/products/service";
 import { cx } from "~/ui/cx";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
+import { EnquiryDetails } from "~/ui/components/EnquiryDetails";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
@@ -106,28 +106,9 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // One round trip for everything the page reads *about* the product. The
   // variation rows carry their image's storage key through a left join so the
   // gallery can swap photos without a second query when a shopper picks a colour.
-  const variantRows = await db
-    .select({
-      id: productVariants.id,
-      sku: productVariants.sku,
-      optionsJson: productVariants.optionsJson,
-      priceMinor: productVariants.priceMinor,
-      stockStatus: productVariants.stockStatus,
-      imageKey: productImages.r2Key,
-    })
-    .from(productVariants)
-    .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
-    .where(eq(productVariants.productId, product.id))
-    .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt));
-
-  const variants = variantRows.map((row) => ({
-    id: row.id,
-    sku: row.sku,
-    options: parseOptionsJson(row.optionsJson),
-    priceMinor: row.priceMinor,
-    stockStatus: row.stockStatus as "in_stock" | "out_of_stock",
-    imageKey: row.imageKey,
-  }));
+  // One reader for both clients: `listStorefrontVariants` is what the mobile API
+  // uses too, so a size sold out on the website is sold out in the app.
+  const variants = await listStorefrontVariants(db, product.id);
 
   // A shared link can name a combination: `?variant=AWD-XL-IND` (SKU or slug) or
   // `?opt_Size=XL&opt_Colour=Indigo`. Resolved here rather than in the component
@@ -269,6 +250,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         currency: product.currency,
         priceType: product.priceType,
         pricePeriod: product.pricePeriod,
+        compareAtPriceMinor: product.compareAtPriceMinor,
         available: product.stockStatus === "in_stock",
         attributes: product.attributes,
         categoryName: product.categoryName,
@@ -362,13 +344,35 @@ export default function ProductPage() {
 
   const priceLabel = selected.priceLabel;
   const inStock = selected.inStock;
+  // The sale and the count read from the product, not the selected variant:
+  // variants carry their own price and stock, and a per-variant "was" price is
+  // a feature this page does not have yet. Reading the parent keeps the badge
+  // honest about what it is actually describing.
+  const sale = saleDisplay(product);
+  const stock = stockBadge(
+    { stockStatus: product.stockStatus, stockQuantity: product.stockQuantity },
+    {
+      availableLabel: availabilityLabel(product.listingType, true),
+      unavailableLabel: availabilityLabel(product.listingType, false),
+    },
+  );
 
   // The tracked link is minted server-side (it carries an HMAC), so the variant
   // rides on it as a query parameter the redirect validates against real rows.
   // Rebuilt here rather than in the loader because the shopper can change their
   // mind after the page has rendered.
-  const waHrefForSelection = variantHandle
-    ? `${waHref}${waHref.includes("?") ? "&" : "?"}variant=${encodeURIComponent(variantHandle)}`
+  // Quantity and destination ride on the same tracked link, for the same
+  // reason `variant` does: the redirect owns the message template, and the
+  // values are re-validated there rather than trusted from here.
+  const [quantity, setQuantity] = useState<number | null>(null);
+  const [deliverTo, setDeliverTo] = useState<string | null>(null);
+  const extra = [
+    variantHandle ? `variant=${encodeURIComponent(variantHandle)}` : null,
+    quantity ? `qty=${quantity}` : null,
+    deliverTo ? `to=${encodeURIComponent(deliverTo)}` : null,
+  ].filter((part): part is string => part !== null);
+  const waHrefForSelection = extra.length
+    ? `${waHref}${waHref.includes("?") ? "&" : "?"}${extra.join("&")}`
     : waHref;
 
   return (
@@ -474,6 +478,19 @@ export default function ProductPage() {
               <span className="sticker tabular px-3.5 py-1.5 font-display text-2xl font-extrabold sm:text-3xl">
                 {priceLabel}
               </span>
+              {/* A genuine sale only: `saleDisplay` refuses a "was" price that
+                  is not strictly higher, so stale data can never advertise a
+                  discount that is really an increase. */}
+              {sale.wasMinor !== null ? (
+                <span className="flex items-baseline gap-2">
+                  <span className="tabular text-sm font-semibold text-ink-muted line-through">
+                    {formatMoney(sale.wasMinor, product.currency)}
+                  </span>
+                  <span className="rounded-full bg-clay px-2 py-0.5 text-[11px] font-bold text-paper">
+                    <span className="tabular">-{sale.percentOff}%</span>
+                  </span>
+                </span>
+              ) : null}
               <span
                 className={cx(
                   "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
@@ -488,6 +505,14 @@ export default function ProductPage() {
                 />
                 {availabilityLabel(product.listingType, inStock)}
               </span>
+              {/* "Only 3 left" — and only for a listing the vendor counted. An
+                  uncounted listing has already said "In stock" above; a second
+                  badge inventing a number would be worse than silence. */}
+              {inStock && stock.tone === "low" ? (
+                <span className="inline-flex items-center rounded-full bg-clay-soft px-3 py-1 text-xs font-bold text-clay">
+                  {stock.label}
+                </span>
+              ) : null}
               {/* The average, next to the price, where a shopper compares it.
                   Absent until a review is published: a "0.0" badge would make a
                   new product look badly rated rather than unrated. */}
@@ -587,6 +612,17 @@ export default function ProductPage() {
                 bubble shape and the reserved wa hue are the styling half of the
                 same promise. */}
             <div className="mt-4">
+              {/* Optional, collapsed, and additive: the button works untouched
+                  for the ordinary one-item enquiry. Only a buyer who wants a
+                  dozen, or delivery somewhere else, opens it — and what they
+                  type goes into their own message, not into a cart. */}
+              <EnquiryDetails
+                currency={product.currency}
+                onChange={(details) => {
+                  setQuantity(details.quantity);
+                  setDeliverTo(details.deliverTo);
+                }}
+              />
               <WhatsAppButton href={waHrefForSelection} fullWidth>
                 {/* Sold, taken, filled or fully booked: the honest button is a
                     question, not an order — and the tracked link's message

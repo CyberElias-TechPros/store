@@ -51,6 +51,12 @@ export type PublicStore = {
   createdAt: Date;
   deliveryTerms: string | null;
   paymentTerms: string | null;
+  kingschatUserId: string | null;
+  /** Structured delivery; `deliverySummary` turns these into one line. */
+  deliversTo: "nationwide" | "local" | "pickup" | null;
+  deliveryFeeMinor: number | null;
+  deliveryEtaDays: number | null;
+  deliveryAreas: string | null;
 };
 
 export type PublicProductSummary = {
@@ -62,6 +68,10 @@ export type PublicProductSummary = {
   priceType: PriceType;
   pricePeriod: PricePeriod | null;
   stockStatus: "in_stock" | "out_of_stock";
+  /** NULL = the vendor is not counting (see `products/stock.ts`). */
+  stockQuantity: number | null;
+  /** Pre-discount price, only when it is a genuine sale. */
+  compareAtPriceMinor: number | null;
   listingType: ListingKind;
   storeSlug: string;
   storeTitle: string;
@@ -95,6 +105,8 @@ const SUMMARY_COLUMNS = {
   priceType: products.priceType,
   pricePeriod: products.pricePeriod,
   stockStatus: products.stockStatus,
+  stockQuantity: products.stockQuantity,
+  compareAtPriceMinor: products.compareAtPriceMinor,
   listingType: products.listingType,
   storeSlug: stores.slug,
   storeTitle: stores.title,
@@ -131,6 +143,11 @@ export async function getPublishedStoreBySlug(
     createdAt: row.createdAt,
     deliveryTerms: row.deliveryTerms,
     paymentTerms: row.paymentTerms,
+    kingschatUserId: row.kingschatUserId,
+    deliversTo: row.deliversTo,
+    deliveryFeeMinor: row.deliveryFeeMinor,
+    deliveryEtaDays: row.deliveryEtaDays,
+    deliveryAreas: row.deliveryAreas,
   };
 }
 
@@ -280,6 +297,8 @@ export async function listPublishedProducts(
     priceType: r.priceType,
     pricePeriod: r.pricePeriod,
     stockStatus: r.stockStatus,
+    stockQuantity: r.stockQuantity ?? null,
+    compareAtPriceMinor: r.compareAtPriceMinor ?? null,
     listingType: toListingKind(r.listingType),
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,

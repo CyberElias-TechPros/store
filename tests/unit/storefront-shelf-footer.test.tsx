@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ShelfFooter } from "../../app/routes/_index";
+import { ShelfFooter } from "../../src/ui/components/ProductShelf";
 
 /**
  * Page 2 of the live homepage, reached by a shared link rather than by the
@@ -28,9 +28,10 @@ function render(props: Partial<React.ComponentProps<typeof ShelfFooter>> = {}) {
       total={39}
       pageCount={2}
       backHref="/"
-      filtersHref="/search?page=2"
       failedHref={null}
-      FiltersLink={StubFiltersLink}
+      endNote={() => (
+        <StubFiltersLink to={(props as { filtersHref?: string }).filtersHref ?? "/search?page=2"} />
+      )}
       {...props}
     />,
   );
@@ -64,7 +65,7 @@ describe("shelf footer on a deep-linked page", () => {
   });
 
   it("keeps the filters link pointing at what the shopper was looking at", () => {
-    expect(render({ filtersHref: "/search?city=lagos&page=2" })).toContain(
+    expect(render({ filtersHref: "/search?city=lagos&page=2" } as never)).toContain(
       'href="/search?city=lagos&amp;page=2"',
     );
   });
@@ -100,5 +101,33 @@ describe("shelf footer when an append fails", () => {
 
   it("stays quiet when nothing failed", () => {
     expect(render()).not.toContain("Could not load the next page here");
+  });
+});
+
+describe("a shop larger than one page", () => {
+  /*
+   * `/store/:slug` asked for 48 rows and rendered them, with no pager — so a
+   * vendor's 49th listing was published, indexed, and unreachable from the one
+   * page that holds their stock. The 48 is invisible from either end: the
+   * vendor sees a shelf, the buyer sees a shelf, and both assume that is all of
+   * it.
+   *
+   * The store page now asks `listPublishedProductsPage` for page N and renders
+   * the shelf with its pager, so the only state that can hide stock is a state
+   * that also says so.
+   */
+  it("counts a deep-linked page of shop stock", () => {
+    // `shown` is how many rows are on screen, which after appending page 2 is
+    // 48 — the number the "Show more" button already carries. The footer only
+    // speaks past page 1, and then it speaks about position, not about size.
+    const html = render({ shown: 48, shownPage: 2, total: 61, pageCount: 3 });
+    expect(html).toContain("Showing 48 of 61");
+    expect(html).toContain("page 2 of 3");
+  });
+
+  it("still offers the way back on the last page of a shop", () => {
+    const html = render({ shown: 61, shownPage: 3, total: 61, pageCount: 3, backHref: "/store/x" });
+    expect(html).toContain("Showing 61 of 61");
+    expect(html).toContain('href="/store/x"');
   });
 });

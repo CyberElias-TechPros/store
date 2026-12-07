@@ -30,6 +30,8 @@ export type ListingJsonLdInput = {
   currency: string;
   priceType: PriceType;
   pricePeriod: PricePeriod | null;
+  /** Pre-discount price, for the ListPrice/SalePrice pair. Optional. */
+  compareAtPriceMinor?: number | null;
   available: boolean;
   attributes: Attributes;
   categoryName: string | null;
@@ -114,7 +116,48 @@ function offer(input: ListingJsonLdInput): JsonLd | null {
       offerCount: 1,
     };
   }
-  return { "@type": "Offer", ...base, price: priceString(input.priceMinor) };
+  return {
+    "@type": "Offer",
+    ...base,
+    price: priceString(input.priceMinor),
+    ...saleSpec(input),
+  };
+}
+
+/**
+ * A struck-through price, for the search result.
+ *
+ * schema.org models this as two specifications on one Offer: a `ListPrice`
+ * (what it used to cost) and a `SalePrice` (what it costs now). Google renders
+ * the pair as an old price beside the new one, which is the whole point of
+ * running a sale — and it is free here because the vendor already entered both
+ * numbers.
+ *
+ * Only for a fixed, non-zero price that is genuinely lower. An "from ₦5,000"
+ * AggregateOffer has no single price to discount, and a "was" figure that is
+ * not strictly higher is stale data, not a promotion.
+ */
+function saleSpec(input: ListingJsonLdInput): JsonLd {
+  const was = input.compareAtPriceMinor;
+  if (input.priceType !== "fixed") return {};
+  if (was === null || was === undefined) return {};
+  if (!(was > input.priceMinor) || !(input.priceMinor > 0)) return {};
+  return {
+    priceSpecification: [
+      {
+        "@type": "UnitPriceSpecification",
+        priceType: "https://schema.org/SalePrice",
+        price: priceString(input.priceMinor),
+        priceCurrency: input.currency,
+      },
+      {
+        "@type": "UnitPriceSpecification",
+        priceType: "https://schema.org/ListPrice",
+        price: priceString(was),
+        priceCurrency: input.currency,
+      },
+    ],
+  };
 }
 
 function aggregateRating(input: ListingJsonLdInput): JsonLd {

@@ -119,8 +119,9 @@ export default function HowItWorks() {
               <p className="mt-5 text-base leading-relaxed text-ink-2">
                 {BRAND_NAME} gives every WhatsApp vendor a searchable store with its own address.
                 You list an item once; buyers find it on Google or through your link, tap one
-                button, and land in your chat with the item and the price already typed. There is no
-                cart and no checkout — the sale finishes the way it always has.
+                button, and land in your chat with the item and the price already typed. Counts and
+                sale prices are real, because a shelf nobody counted is a shop nobody trusts. There
+                is no checkout — the sale finishes the way it always has.
               </p>
 
               <dl className="mt-7 grid grid-cols-1 gap-4 border-t border-line pt-6 sm:grid-cols-3">

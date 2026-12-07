@@ -68,6 +68,8 @@ export default function EditProduct() {
       currency: string;
       categoryId: string | null;
       stockStatus: "in_stock" | "out_of_stock";
+      stockQuantity: number | null;
+      compareAtPriceMinor: number | null;
       description: string | null;
       images: string[];
       listingType: string;
@@ -98,6 +100,8 @@ export default function EditProduct() {
           currency: product.currency,
           categoryId: product.categoryId,
           stockStatus: product.stockStatus,
+          stockQuantity: product.stockQuantity,
+          compareAtPriceMinor: product.compareAtPriceMinor,
           description: product.description,
           images: product.images,
           listingType: product.listingType,

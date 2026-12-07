@@ -66,11 +66,34 @@ data class ProductQuery(
  * back to signed-out on its own.
  */
 class BizzApi(private val baseUrl: String, private val session: SessionStore) {
+    /**
+     * Reading. Lenient on purpose: a server that starts sending a field this
+     * build has never heard of must not break a phone that is three versions
+     * behind, and a defaulted field that arrives as null should fall back to
+     * its default rather than throw.
+     */
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
         coerceInputValues = true
         encodeDefaults = true
+    }
+
+    /**
+     * Writing. Separate from `json` because the two want opposite things about
+     * null: on the way in, a null is noise to be ignored; on the way out, a null
+     * is often the whole message. `stockQuantity = null` means "this vendor
+     * stopped counting", and a client that drops it silently leaves the old
+     * number in the database — the vendor clears the box, saves, and the badge
+     * still says "Only 3 left".
+     *
+     * `explicitNulls = true` sends nulls as JSON null; the server's patch
+     * schemas already accept null for exactly these fields.
+     */
+    private val jsonOut = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = true
+        encodeDefaults = false
     }
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val webpType = "image/webp".toMediaType()
@@ -112,7 +135,7 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
         Request.Builder().url(url(path)).patch(body).build()
 
     private inline fun <reified T> jsonBody(payload: T): RequestBody =
-        json.encodeToString(payload).toRequestBody(jsonType)
+        jsonOut.encodeToString(payload).toRequestBody(jsonType)
 
     private val emptyBody: RequestBody get() = ByteArray(0).toRequestBody(null)
 
@@ -224,11 +247,31 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun checkSlug(slug: String): SlugCheck =
         execute(post("api/v1/stores/check-slug", jsonBody(SlugRequest(slug))))
 
+    /** The vendor's inbox: who asked about what, newest first. */
+    suspend fun vendorRequests(days: Int = 14): List<VendorRequest> =
+        execute<VendorRequestsResponse>(get("api/v1/mobile/vendor/requests", "days" to days.toString())).requests
+
+    /** Edit the shop's own settings — the app had no way to do this at all. */
+    suspend fun patchStore(id: String, patch: StorePatch) {
+        execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(patch)))
+    }
+
     suspend fun createStore(input: StoreInput): IdSlug =
         execute<IdResponse>(post("api/v1/stores", jsonBody(input))).store
             ?: throw ApiException("BAD_RESPONSE", "The server did not return the new store.", 201)
 
     suspend fun categories(): List<Category> = execute<CategoriesResponse>(get("api/v1/categories")).categories
+
+    /**
+     * Report a listing or a shop.
+     *
+     * No auth required, which matches the web form: a buyer who has just seen
+     * something counterfeit should not have to make an account first. The
+     * server de-duplicates by target and reason, so a second report is
+     * harmless — it returns the original.
+     */
+    suspend fun report(input: ReportInput): ReportResult =
+        execute(post("api/v1/mobile/reports", jsonBody(input)))
 
     /** The three WebP variants of one photo → the base key the product form stores. */
     suspend fun uploadProductImage(variants: ImageVariants): String {

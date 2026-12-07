@@ -29,6 +29,18 @@ export type ProductMessageInput = {
    * so on. Defaults to goods so older callers keep their wording.
    */
   kind?: ListingKind;
+  /**
+   * How many, when the buyer said. One line, before the question, because a
+   * vendor reading "how much for 12?" can answer once instead of haggling over
+   * six and then discovering the number.
+   */
+  quantity?: number | null;
+  /**
+   * Where it is going, when the buyer said. The delivery question is the second
+   * thing every chat costs a round trip on, and the buyer usually already knows
+   * the answer.
+   */
+  deliverTo?: string | null;
 };
 
 export function buildWhatsAppMessage({
@@ -38,18 +50,26 @@ export function buildWhatsAppMessage({
   brand = BRAND_NAME,
   variantLabel,
   kind,
+  quantity,
+  deliverTo,
 }: ProductMessageInput): string {
   return [
     `Hello! I found this on ${brand}:`,
     "",
     variantLabel ? `${productName} (${variantLabel})` : productName,
     priceLabel,
+    // Only for a real count above one: "1× Ankara tote" is the shop's voice,
+    // not the buyer's, and the buyer is the one whose message this is.
+    quantity && quantity > 1 ? `Qty: ${quantity}` : null,
+    deliverTo ? `Deliver to: ${deliverTo}` : null,
     productUrl,
     "",
     // The question fits the thing: nobody asks whether a job is "still
     // available" — they ask how to apply.
     kindCopy(kind).enquiryQuestion,
-  ].join("\n");
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 /**

@@ -51,6 +51,18 @@ import {
   listCategoriesWithCounts,
   listPublishedProducts,
 } from "~/modules/storefront/service";
+import { listStorefrontVariants } from "~/modules/products/service";
+import { listVendorRequests } from "~/modules/enquiries/service";
+import { createReport, REPORT_REASONS } from "~/modules/moderation/service";
+import { z } from "zod";
+
+/** The report form's body — the same reasons the website offers. */
+const reportSchema = z.object({
+  targetType: z.enum(["product", "store"]),
+  targetId: z.string().min(1).max(64),
+  reason: z.enum(REPORT_REASONS),
+  note: z.string().trim().max(1_000).optional().nullable(),
+});
 import {
   absoluteUrl,
   productWebUrl,
@@ -141,13 +153,16 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (!product) throw notFound("Product not found.");
 
     const store = await getPublishedStoreBySlug(db, product.storeSlug);
-    const [storeProductCount, related] = await Promise.all([
+    const [storeProductCount, related, variants] = await Promise.all([
       store ? countStoreProducts(db, store.id) : Promise.resolve(0),
       listPublishedProducts(db, {
         storeId: product.storeId,
         excludeProductId: product.id,
         limit: 8,
       }),
+      // The same reader the website uses — a size sold out on one client is
+      // sold out on both, because there is only one answer.
+      listStorefrontVariants(db, product.id),
     ]);
 
     // Same tracked click-to-chat link the product page mints; the app opens it
@@ -171,6 +186,7 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
           storeProductCount,
           whatsappUrl,
           whatsappTracked: tracked.tracked,
+          variants,
         }),
         related: related.map((item) => toProductCard(origin, item)),
       }),
@@ -185,6 +201,34 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     await bumpProductView(db, product.productId);
     await bumpStoreView(db, product.storeId);
     return c.json(ok({ counted: true }));
+  })
+
+  /**
+   * Report a listing or a shop, from the app.
+   *
+   * Unauthenticated on purpose, exactly like the web form: a buyer who has just
+   * seen something counterfeit should not have to make an account before they
+   * can say so, and requiring one loses precisely the reports that matter. The
+   * protections are the ones the web form already uses — a per-IP limit, and
+   * `createReport` de-duplicating the same reason against the same target, so
+   * one annoyed person cannot bury a seller.
+   *
+   * A repeat report returns `created: false` with the original id rather than
+   * an error: the reporter did their part, and telling them "you already
+   * reported this" invites them to try again.
+   */
+  .post("/reports", async (c) => {
+    const db = getDb(c.env);
+    const limit = checkIpLimit("reportPerIp", c.req.raw);
+    if (!limit.ok) return rateLimited(limit.retryAfter);
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = reportSchema.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Pick a reason and say what is wrong.");
+    }
+    const result = await createReport(db, parsed.data);
+    return c.json(ok(result), result.created ? 201 : 200);
   })
 
   .get("/stores/:slug", async (c) => {
@@ -398,6 +442,33 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
    * the install and survives sign-out, so deleting it there would silently
    * kill push until the next cold start re-registered it.
    */
+  /**
+   * The vendor's inbox, for the app.
+   *
+   * Same reader as the dashboard's Requests page, so the two clients agree
+   * about what a request is. The reply URL is minted per row and points at the
+   * vendor's own WhatsApp number with the item named in the message — the app
+   * just opens it, which is the whole interaction.
+   */
+  .get("/vendor/requests", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const days = Number.parseInt(c.req.query("days") ?? "14", 10);
+    const requests = await listVendorRequests(db, user.id, {
+      // Clamped rather than trusted: a hand-edited ?days=100000 would ask D1
+      // for the vendor's entire history on every screen open.
+      days: Number.isFinite(days) ? Math.min(90, Math.max(1, days)) : 14,
+    });
+    return c.json(
+      ok({
+        requests: requests.map((request) => ({
+          ...request,
+          createdAt: request.createdAt.toISOString(),
+        })),
+      }),
+    );
+  })
+
   .post("/fcm/register", async (c) => {
     const db = getDb(c.env);
     const user = await requireUserFromRequest(db, c.req.raw);

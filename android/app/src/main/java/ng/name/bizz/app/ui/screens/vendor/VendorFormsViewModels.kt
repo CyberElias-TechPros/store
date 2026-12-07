@@ -16,6 +16,7 @@ import ng.name.bizz.app.data.api.Category
 import ng.name.bizz.app.data.api.ProductInput
 import ng.name.bizz.app.data.api.ProductPatch
 import ng.name.bizz.app.data.api.StoreInput
+import ng.name.bizz.app.data.api.StorePatch
 import ng.name.bizz.app.media.ProductImagePipeline
 import ng.name.bizz.app.util.Money
 import ng.name.bizz.app.util.Slug
@@ -34,6 +35,10 @@ data class ProductFormState(
     val description: String = "",
     val categoryId: String? = null,
     val inStock: Boolean = true,
+    /** Free text: an empty box means "not counting", which is not zero. */
+    val stockQuantityText: String = "",
+    /** The old price, free text, for a sale. */
+    val compareAtText: String = "",
     val published: Boolean = true,
     /** R2 base keys already uploaded (`products/<uuid>`). */
     val photoKeys: List<String> = emptyList(),
@@ -43,6 +48,15 @@ data class ProductFormState(
     val categories: List<Category> = emptyList(),
 ) {
     val priceMinor: Long? get() = Money.parsePositiveMinor(priceText)
+    /** Null = not counting. Zero = sold out. The distinction is the feature. */
+    val stockQuantity: Int? get() = stockQuantityText.trim().toIntOrNull()?.coerceAtLeast(0)
+    /** Only a real sale: strictly above the price, and only against one price. */
+    val compareAtMinor: Long?
+        get() {
+            val now = priceMinor ?: return null
+            val was = Money.parsePositiveMinor(compareAtText) ?: return null
+            return if (was > now) was else null
+        }
     val valid: Boolean get() = name.trim().length >= 2 && priceMinor != null && !uploading && !saving
 }
 
@@ -80,6 +94,11 @@ class ProductFormViewModel(
                             description = product.description.orEmpty(),
                             categoryId = product.categoryId,
                             inStock = product.stockStatus == "in_stock",
+                            stockQuantityText = product.stockQuantity?.toString().orEmpty(),
+                            compareAtText = product.compareAtPriceMinor
+                                ?.let { minor -> Money.format(minor, product.currency) }
+                                ?.filter { c -> c.isDigit() || c == ',' || c == '.' }
+                                .orEmpty(),
                             published = product.status == "published",
                             photoKeys = product.images,
                         )
@@ -96,6 +115,10 @@ class ProductFormViewModel(
     fun setPrice(value: String) = _state.update { it.copy(priceText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
     fun setDescription(value: String) = _state.update { it.copy(description = value) }
     fun setInStock(value: Boolean) = _state.update { it.copy(inStock = value) }
+    fun setStockQuantity(value: String) =
+        _state.update { it.copy(stockQuantityText = value.filter { c -> c.isDigit() }.take(7)) }
+    fun setCompareAt(value: String) =
+        _state.update { it.copy(compareAtText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
     fun setPublished(value: Boolean) = _state.update { it.copy(published = value) }
     fun setCategory(id: String?) = _state.update { it.copy(categoryId = id) }
 
@@ -135,6 +158,8 @@ class ProductFormViewModel(
                             priceMinor = price,
                             categoryId = current.categoryId,
                             stockStatus = stock,
+                            stockQuantity = current.stockQuantity,
+                            compareAtPriceMinor = current.compareAtMinor,
                             status = status,
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
@@ -148,6 +173,10 @@ class ProductFormViewModel(
                             priceMinor = price,
                             categoryId = current.categoryId,
                             stockStatus = stock,
+                            // Sent through `jsonOut`, so a null here *clears*
+                            // the count rather than leaving the old number.
+                            stockQuantity = current.stockQuantity,
+                            compareAtPriceMinor = current.compareAtMinor,
                             status = status,
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
@@ -295,4 +324,104 @@ class StoreFormViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun logoUrl(): String? = container.api.mediaUrl(_state.value.logoKey)
+}
+
+data class StoreSettingsState(
+    val loading: Boolean = true,
+    val storeId: String? = null,
+    val slug: String = "",
+    val title: String = "",
+    val description: String = "",
+    val city: String = "",
+    val whatsapp: String = "",
+    val deliveryTerms: String = "",
+    val paymentTerms: String = "",
+    val kingschatUserId: String = "",
+    val saving: Boolean = false,
+    val error: String? = null,
+) {
+    val valid: Boolean get() = title.trim().length >= 2 && whatsappIsValid(whatsapp) && !saving
+}
+
+/**
+ * Edit the shop's settings from the phone.
+ *
+ * The app could open a store and could never change one afterwards — the vendor
+ * had to find a browser to fix a typo in their own address. `PATCH /stores/:id`
+ * existed the whole time; the client simply had no screen and no call.
+ *
+ * One rule drives the whole thing: what the vendor types is what gets sent,
+ * including empty. Empty means "remove it", not "leave it alone", so clearing
+ * the delivery terms in this form really does clear them on the storefront.
+ * That is why [StorePatch] goes out through the write encoder.
+ */
+class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() {
+    private val _state = MutableStateFlow(StoreSettingsState())
+    val state: StateFlow<StoreSettingsState> = _state.asStateFlow()
+
+    private val _events = Channel<VendorFormEvent>(Channel.BUFFERED)
+    val events: Flow<VendorFormEvent> = _events.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            try {
+                val store = container.api.myStores().firstOrNull()
+                if (store == null) {
+                    _state.update { it.copy(loading = false, error = "You do not have a store yet.") }
+                } else {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            storeId = store.id,
+                            slug = store.slug,
+                            title = store.title,
+                            description = store.description.orEmpty(),
+                            city = store.city.orEmpty(),
+                            whatsapp = store.whatsappE164,
+                            deliveryTerms = store.deliveryTerms.orEmpty(),
+                            paymentTerms = store.paymentTerms.orEmpty(),
+                            kingschatUserId = store.kingschatUserId.orEmpty(),
+                        )
+                    }
+                }
+            } catch (error: Exception) {
+                _state.update { it.copy(loading = false, error = error.message ?: "Could not load your store.") }
+            }
+        }
+    }
+
+    fun setTitle(value: String) = _state.update { it.copy(title = value) }
+    fun setDescription(value: String) = _state.update { it.copy(description = value.take(1000)) }
+    fun setCity(value: String) = _state.update { it.copy(city = value) }
+    fun setWhatsapp(value: String) = _state.update { it.copy(whatsapp = value) }
+    fun setDeliveryTerms(value: String) = _state.update { it.copy(deliveryTerms = value.take(400)) }
+    fun setPaymentTerms(value: String) = _state.update { it.copy(paymentTerms = value.take(400)) }
+    fun setKingschatUserId(value: String) =
+        _state.update { it.copy(kingschatUserId = value.trim().take(64)) }
+
+    fun submit() {
+        val current = _state.value
+        val id = current.storeId ?: return
+        if (!current.valid) return
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true, error = null) }
+            try {
+                container.api.patchStore(
+                    id,
+                    StorePatch(
+                        title = current.title.trim(),
+                        description = current.description.trim().ifEmpty { null },
+                        city = current.city.trim().ifEmpty { null },
+                        whatsappE164 = current.whatsapp.replace(Regex("[\\s()-]"), ""),
+                        deliveryTerms = current.deliveryTerms.trim().ifEmpty { null },
+                        paymentTerms = current.paymentTerms.trim().ifEmpty { null },
+                        kingschatUserId = current.kingschatUserId.trim().ifEmpty { null },
+                    ),
+                )
+                _events.send(VendorFormEvent.Saved)
+            } catch (error: Exception) {
+                _state.update { it.copy(saving = false, error = error.message ?: "Could not save.") }
+            }
+        }
+    }
 }

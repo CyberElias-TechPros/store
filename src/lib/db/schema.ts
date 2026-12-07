@@ -214,6 +214,13 @@ export const stores = sqliteTable(
     stateId: integer("state_id").references(() => states.id),
     postalCode: text("postal_code"),
     whatsappE164: text("whatsapp_e164").notNull(),
+    /**
+     * Optional second messaging channel. KingsChat user ids are opaque and
+     * unrelated to a phone number, so the vendor pastes theirs and we do not
+     * try to derive it. NULL means "WhatsApp only", which stays the default
+     * for every existing store and every new one that does not fill it in.
+     */
+    kingschatUserId: text("kingschat_user_id"),
     logoKey: text("logo_key"),
     currency: text("currency").notNull().default("NGN"),
     status: text("status", { enum: ["draft", "published", "suspended"] })
@@ -236,6 +243,18 @@ export const stores = sqliteTable(
     /** How this store expects to be paid — the sentence the advance-payment
      *  warning tells buyers to compare the chat against. */
     paymentTerms: text("payment_terms"),
+    /**
+     * Where this store delivers: "nationwide", "local", "pickup", or null when
+     * the vendor has not said. A fixed vocabulary, not prose, so the storefront
+     * can show it as a badge and search can filter on it.
+     */
+    deliversTo: text("delivers_to", { enum: ["nationwide", "local", "pickup"] }),
+    /** Flat delivery fee in minor units, or null for "ask in the chat". */
+    deliveryFeeMinor: integer("delivery_fee_minor"),
+    /** Typical delivery time in days, or null when the vendor has not said. */
+    deliveryEtaDays: integer("delivery_eta_days"),
+    /** The places covered, in the vendor's own words, when not nationwide. */
+    deliveryAreas: text("delivery_areas"),
     /** Paid plan tier (`0004_monetization_gamification.sql`). Defaults to the
      *  free "Starter" tier; see `monetization/plans.ts` for what each allows. */
     plan: text("plan", { enum: ["free", "pro", "business"] })
@@ -323,6 +342,27 @@ export const products = sqliteTable(
     stockStatus: text("stock_status", { enum: ["in_stock", "out_of_stock"] })
       .notNull()
       .default("in_stock"),
+    /**
+     * How many the vendor has left. NULL means "the vendor is not counting" —
+     * which is different from zero, and must stay different: zero means sold
+     * out, and a listing that has never been counted must not claim that.
+     *
+     * `stock_status` is kept as the vendor-facing toggle ("In stock" /
+     * "Out of stock") that every surface already reads, and stays the source
+     * of truth for *availability*. This column adds the number the buyer sees
+     * ("Only 3 left") and the number low-stock alerts fire from. The two are
+     * written together by `applyStock`: a quantity of 0 forces
+     * `out_of_stock`, and marking a counted listing in-stock with no quantity
+     * is refused rather than silently published as available.
+     */
+    stockQuantity: integer("stock_quantity"),
+    /**
+     * The pre-discount price, when the vendor is running a sale. NULL is the
+     * ordinary case. A value here is only shown when it is strictly greater
+     * than `price_minor` — otherwise it is ignored, so a stale column can
+     * never render "-20%" against itself.
+     */
+    compareAtPriceMinor: integer("compare_at_price_minor"),
     status: text("status", { enum: ["draft", "published", "hidden"] })
       .notNull()
       .default("draft"),
@@ -698,6 +738,56 @@ export const fcmTokens = sqliteTable(
 );
 
 export type FcmToken = typeof fcmTokens.$inferSelect;
+
+/**
+ * KingsChat outbound messages, one row per attempt.
+ *
+ * KingsChat's developer platform authenticates with OAuth2 and can be called
+ * with the `send_chat_message` scope, but it is a *user* token: the access
+ * token belongs to whoever signed in, expires, and has to be refreshed. That
+ * makes it unsuitable for a fire-and-forget call inside a request handler —
+ * a vendor opening a product must never wait on (or fail because of) a third
+ * party's OAuth dance.
+ *
+ * So a notification is written here first and delivered by a drain pass. The
+ * row is the retry state: `status` moves pending → sending → sent/failed, and
+ * `attempts` bounds the retries so a permanent failure (a user id that does
+ * not exist) stops being retried instead of collecting forever.
+ *
+ * Nothing about a buyer's identity lives here — `enquiry_id` points at the
+ * same anonymous token row the WhatsApp link uses, and `body` is the message
+ * the vendor would have received.
+ */
+export const kingschatOutbox = sqliteTable(
+  "kingschat_outbox",
+  {
+    id: text("id").primaryKey(),
+    /** KingsChat user id the vendor supplied for their store. */
+    toUserId: text("to_user_id").notNull(),
+    storeId: text("store_id").references(() => stores.id, { onDelete: "cascade" }),
+    /** The enquiry that caused this, when there is one. */
+    enquiryId: text("enquiry_id").references(() => enquiries.id, { onDelete: "set null" }),
+    /** What was asked of KingsChat. Plain text, never HTML. */
+    body: text("body").notNull(),
+    status: text("status", { enum: ["pending", "sending", "sent", "failed"] })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    /** Set once delivered, so a drain can prove it and a UI can show it. */
+    sentAt: integer("sent_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    /* The drain query: oldest pending first, and never the ones that have
+       already run out of attempts. */
+    index("idx_kingschat_outbox_pending").on(t.status, t.createdAt),
+    index("idx_kingschat_outbox_store").on(t.storeId),
+  ],
+);
+
+export type KingschatOutboxRow = typeof kingschatOutbox.$inferSelect;
 
 export type User = typeof users.$inferSelect;
 export type Merchant = typeof merchants.$inferSelect;

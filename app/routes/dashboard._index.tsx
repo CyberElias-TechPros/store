@@ -4,7 +4,7 @@ import { BRAND_NAME } from "~/lib/brand";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { EmptyState } from "~/ui/components/EmptyState";
-import { PackageIcon, StoreIcon } from "~/ui/components/icons";
+import { PackageIcon } from "~/ui/components/icons";
 import { CopyButton } from "~/ui/components/CopyButton";
 import { TimeAgo } from "~/ui/components/TimeAgo";
 import type { DashboardLoaderData } from "./dashboard";
@@ -36,23 +36,69 @@ export default function DashboardHome() {
   const productCount = totals.productCount;
 
   if (!store) {
+    /*
+     * A signed-in person with no shop is not an unfinished vendor.
+     *
+     * Everybody who signs in to save a search, keep a list of shops they like
+     * or leave a review lands here, and until now the only thing this page said
+     * to them was "create your store" — which answers a question they did not
+     * ask. They are a buyer, which is the larger half of the market and the
+     * half the platform has never given an account to.
+     *
+     * So: what a buyer's account is *for*, and one honest door to selling for
+     * the minority who came to sell. There is deliberately no fake dashboard
+     * below it — order history and saved searches are not built, and a card
+     * counting zero of something that does not exist is worse than a sentence
+     * saying so.
+     */
     return (
-      <EmptyState
-        titleAs="h1"
-        title="Create your store"
-        description="Your permanent online shop takes about a minute to set up. You can change everything later."
-        action={
-          <Button
-            component={RouterLink}
-            to="/dashboard/onboarding"
-            variant="contained"
-            size="large"
-          >
-            Open my store
-          </Button>
-        }
-        icon={<StoreIcon className="size-7" />}
-      />
+      <Stack spacing={2}>
+        <Box>
+          <Typography variant="h5" sx={{ fontWeight: 800 }}>
+            Your account
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            You are signed in as a buyer. {BRAND_NAME} keeps the shopping side small on purpose: the
+            conversation, the price and the delivery all happen with the seller, and we never stand
+            between you and them.
+          </Typography>
+        </Box>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Typography variant="subtitle2" gutterBottom>
+              What having an account does
+            </Typography>
+            <Stack component="ul" spacing={1} sx={{ pl: 2.5, m: 0 }}>
+              <Typography component="li" variant="body2">
+                Leaving a review on something you actually enquired about — reviews here need a real
+                “Chat to buy” tap, which is why they are worth reading.
+              </Typography>
+              <Typography component="li" variant="body2">
+                Reporting a listing or a shop, and having the report traceable.
+              </Typography>
+              <Typography component="li" variant="body2">
+                Keeping your saved items across devices, in the app.
+              </Typography>
+            </Stack>
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Typography variant="subtitle2" gutterBottom>
+              Thinking of selling?
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              A shop is free, takes about a minute, and buyers reach you on your own WhatsApp —
+              nothing is paid for here and no commission is taken.
+            </Typography>
+            <Button component={RouterLink} to="/dashboard/onboarding" variant="outlined">
+              Open a store
+            </Button>
+          </CardContent>
+        </Card>
+      </Stack>
     );
   }
 

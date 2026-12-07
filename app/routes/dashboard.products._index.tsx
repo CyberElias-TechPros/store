@@ -39,6 +39,7 @@ import { EmptyState } from "~/ui/components/EmptyState";
 import { ImageIcon, PackageIcon } from "~/ui/components/icons";
 import { PriceTag } from "~/ui/components/PriceTag";
 import { availabilityLabel } from "~/modules/listings/kinds";
+import { listingFunnel } from "~/modules/products/funnel";
 import { useToast } from "~/ui/components/Toast";
 import type { ProductListItem } from "~/modules/products/service";
 import type { DashboardLoaderData } from "./dashboard";
@@ -195,7 +196,10 @@ function nextMove(product: ProductListItem): string | null {
       : `Marked ${availabilityLabel(product.listingType, false).toLowerCase()} — people can still ask about similar, or unpublish to take it down.`;
   if (product.images.length === 0)
     return "No photo yet — listings with a photo get the chats; add one in the editor.";
-  return null;
+  // Last, and only when the listing is otherwise complete: a listing missing a
+  // photo has a known problem, and telling the vendor about its conversion rate
+  // at the same time is telling them about the symptom instead of the cause.
+  return listingFunnel(product).hint;
 }
 
 export default function ProductList() {
