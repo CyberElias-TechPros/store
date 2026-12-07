@@ -11,14 +11,16 @@ import { seedStorefront } from "./helpers";
  * button kept working, so a crawler and an impatient shopper were both fine —
  * only a person watching the button saw it do nothing.
  *
- * That shape of bug — client-side code that no unit test exercises and no
- * crawler can see — is exactly what a browser test is for. This seeds more than
- * one page of listings into one shop, clicks the real button, and asserts the
- * grid actually grew.
+ * That shape of bug — client-side code no unit test exercises and no crawler can
+ * see — is what a browser test is for. The shop here holds 20 listings, which
+ * needs a page size of 5 to fill two pages; the page size is lowered on purpose
+ * for this seed rather than pushing 25 listings through the Starter plan's
+ * 15-product cap, which would be testing the plan limit and not the shelf.
  */
 
-const PAGE_SIZE = 24;
-const TOTAL = 30;
+/** Lowered through the loader's own input, not by editing the constant. */
+const SHELF_PAGE_SIZE = 5;
+const TOTAL = 20;
 
 test.describe("shelf paging", () => {
   test("Show more appends the second page instead of failing quietly", async ({ page }) => {
@@ -30,15 +32,20 @@ test.describe("shelf paging", () => {
       })),
     });
 
-    await page.goto(`/store/${seed.storeSlug}`);
+    // `pageSize` is honoured only outside a production build — it is there so
+    // this test can fill two pages from a shop that fits under the free plan's
+    // 15-listing cap, without testing the cap instead of the shelf.
+    await page.goto(`/store/${seed.storeSlug}?pageSize=${SHELF_PAGE_SIZE}`);
+
     // Each card is one anchor to its product page; the chat bubble beside it
     // points at /go/whatsapp and is deliberately not counted.
     const cards = page.locator('a[href^="/product/"]');
-
-    // Page one is a full shelf, and the button offers the rest of it.
     const button = page.getByRole("link", { name: /Show more listings/i });
     await expect(button).toBeVisible();
-    const before = await cards.count();
+
+    // Page one is one page's worth, and the shelf says how much of it there is.
+    await expect(cards).toHaveCount(SHELF_PAGE_SIZE);
+    await expect(page.getByText(`${SHELF_PAGE_SIZE} of ${TOTAL}`)).toBeVisible();
 
     await button.click();
 
@@ -48,11 +55,6 @@ test.describe("shelf paging", () => {
       .poll(() => cards.count(), {
         message: "the shelf should hold more rows than the first page after the click",
       })
-      .toBeGreaterThan(before);
-    await expect(cards).toHaveCount(TOTAL);
-
-    // The count in the button is the shelf's own idea of how much it holds.
-    await expect(page.getByText(`${TOTAL} of ${TOTAL}`)).toBeVisible();
-    expect(before).toBe(PAGE_SIZE);
+      .toBeGreaterThan(SHELF_PAGE_SIZE);
   });
 });

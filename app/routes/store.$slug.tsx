@@ -26,6 +26,21 @@ import {
 } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { SHELF_PAGE_SIZE, ProductShelf } from "~/ui/components/ProductShelf";
+
+/**
+ * How many listings one page of this shop holds.
+ *
+ * `SHELF_PAGE_SIZE` in production, always. The override exists so a browser
+ * test can fill two pages without pushing 25 listings through the Starter
+ * plan's 15-product cap — which would be testing the plan limit rather than
+ * the shelf. It is bounded and only honoured outside a production build, so a
+ * query string can never be used to make a page hold the whole catalogue.
+ */
+function shelfPageSize(url: URL): number {
+  if (process.env.NODE_ENV === "production") return SHELF_PAGE_SIZE;
+  const asked = Number.parseInt(url.searchParams.get("pageSize") ?? "", 10);
+  return Number.isFinite(asked) && asked >= 1 && asked <= 24 ? asked : SHELF_PAGE_SIZE;
+}
 import { deliverySummary } from "~/modules/stores/delivery";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
@@ -62,7 +77,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const listingPage = await listPublishedProductsPage(db, {
     storeId: store.id,
     page: requestedPage,
-    pageSize: SHELF_PAGE_SIZE,
+    pageSize: shelfPageSize(url),
   });
   const products = listingPage.items;
 
