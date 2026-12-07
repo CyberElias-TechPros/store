@@ -146,6 +146,7 @@ export default function HowItWorks() {
                     hue is reserved for "this opens a conversation". */}
                 <RouterLink
                   to="/login"
+                  reloadDocument
                   className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
                 >
                   <StoreIcon className="size-4" aria-hidden="true" />
@@ -264,6 +265,7 @@ export default function HowItWorks() {
                   </p>
                   <RouterLink
                     to="/login"
+                    reloadDocument
                     className="press mt-6 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-amber-ink transition-colors hover:bg-amber/85"
                   >
                     Be the first — open your store
@@ -454,6 +456,7 @@ export default function HowItWorks() {
               </ol>
               <RouterLink
                 to="/login"
+                reloadDocument
                 className="press mt-7 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
               >
                 Start with your WhatsApp number
@@ -639,6 +642,7 @@ export default function HowItWorks() {
                 <div className="mt-7 flex flex-wrap gap-3">
                   <RouterLink
                     to="/login"
+                    reloadDocument
                     className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
                   >
                     <StoreIcon className="size-4" aria-hidden="true" />

@@ -291,6 +291,7 @@ export default function Home() {
                     form, and the reserved green may only mean "opens a chat". */}
                 <RouterLink
                   to="/login"
+                  reloadDocument
                   className="press inline-flex items-center gap-2 rounded-full border border-paper/25 px-6 py-3.5 text-sm font-bold text-paper transition-colors hover:border-amber hover:text-amber"
                 >
                   <StoreIcon className="size-4" aria-hidden="true" />
@@ -439,6 +440,7 @@ export default function Home() {
                           Nothing listed here yet.{" "}
                           <RouterLink
                             to="/login"
+                            reloadDocument
                             className="font-bold text-green underline-offset-4 hover:underline"
                           >
                             List yours free
@@ -554,6 +556,7 @@ export default function Home() {
                   ) : (
                     <RouterLink
                       to="/login"
+                      reloadDocument
                       className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
                     >
                       <StoreIcon className="size-4" />
@@ -596,6 +599,7 @@ export default function Home() {
                   chat green. */}
               <RouterLink
                 to="/login"
+                reloadDocument
                 className="press mt-6 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
               >
                 <StoreIcon className="size-4" aria-hidden="true" />
@@ -734,6 +738,7 @@ export default function Home() {
               </div>
               <RouterLink
                 to="/login"
+                reloadDocument
                 className={cx(
                   "press inline-flex shrink-0 items-center gap-2 rounded-full bg-amber px-6 py-3.5",
                   "text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85",

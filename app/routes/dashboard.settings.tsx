@@ -15,7 +15,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { DELIVERY_SCOPE_OPTIONS } from "~/modules/stores/delivery";
 import { useState } from "react";
 import { eq } from "drizzle-orm";
-import { Form, redirect, useRevalidator, useRouteLoaderData } from "react-router";
+import { Form, redirect, redirectDocument, useRevalidator, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { toWhatsAppE164 } from "~/lib/location/phone";
 import { normalizeWhatsAppNumber } from "~/modules/enquiries/message";
@@ -89,7 +89,7 @@ export async function action(args: ActionFunctionArgs) {
   // cookie taken before this moment must stop working now.
   await revokeSession(db, parseSessionCookie(args.request.headers.get("cookie")));
   const secure = new URL(args.request.url).protocol === "https:";
-  return redirect("/login?deleted=1", {
+  return redirectDocument("/login?deleted=1", {
     headers: { "Set-Cookie": clearSessionCookie({ secure }) },
   });
 }

@@ -85,7 +85,7 @@ export default function VerifyApp() {
                 <Typography variant="body1" color="text.secondary">
                   This sign-in link is incomplete or has already been used. Request a new one from
                   the app or from the{" "}
-                  <RouterLink to="/login" style={{ fontWeight: 600 }}>
+                  <RouterLink to="/login" reloadDocument style={{ fontWeight: 600 }}>
                     sign-in page
                   </RouterLink>
                   .

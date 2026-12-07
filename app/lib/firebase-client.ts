@@ -126,7 +126,10 @@ export async function authWith(config: FirebaseWebConfig): Promise<typeof import
       // Idempotent: several links can be opened in one tab session.
       if (getApps().length === 0) initializeApp(config);
       return auth;
-    })();
+    })().catch((error: unknown) => {
+      loaded = null;
+      throw error;
+    });
   }
   return loaded;
 }
@@ -179,14 +182,12 @@ export async function completeOob(
  * keeping the Firebase object out of component state means nothing downstream
  * can accidentally treat an unverified Firebase account as a signed-in user.
  */
-export type GoogleSignInResult = { ok: true } | { ok: false; code: string; message: string };
+export type WebSignInResult = { ok: true } | { ok: false; code: string; message: string };
 
-export async function signInWithGoogle(config: FirebaseWebConfig): Promise<GoogleSignInResult> {
-  const auth = await authWith(config);
-  const { GoogleAuthProvider, getAuth, signInWithPopup } = auth;
-
+export async function signInWithGoogle(config: FirebaseWebConfig): Promise<WebSignInResult> {
   let idToken: string;
   try {
+    const { GoogleAuthProvider, getAuth, signInWithPopup } = await authWith(config);
     const provider = new GoogleAuthProvider();
     // Always let the person choose, rather than silently reusing whichever
     // Google account the browser last used — vendors often run two.
@@ -222,9 +223,14 @@ export async function signInWithGoogle(config: FirebaseWebConfig): Promise<Googl
     };
   }
 
-  // The session is created by our own server, never by Firebase alone: this is
-  // the exchange that proves the ID token came from our project and turns it
-  // into the same HttpOnly cookie the magic link issues.
+  return establishWebSession(idToken);
+}
+
+/**
+ * Exchange a Firebase identity for Bizz's HttpOnly cookie. The mobile endpoint
+ * returns a bearer token instead, which cannot sign a browser into the dashboard.
+ */
+export async function establishWebSession(idToken: string): Promise<WebSignInResult> {
   try {
     const response = await fetch("/api/v1/auth/firebase", {
       method: "POST",
@@ -232,19 +238,36 @@ export async function signInWithGoogle(config: FirebaseWebConfig): Promise<Googl
       credentials: "same-origin",
       body: JSON.stringify({ idToken }),
     });
-    if (response.ok) return { ok: true };
-
     const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      data?: { user?: { id?: string } };
       error?: { code?: string; message?: string };
     } | null;
-    return {
-      ok: false,
-      code: payload?.error?.code ?? "EXCHANGE_FAILED",
-      message:
-        payload?.error?.code === "SUSPENDED"
-          ? "This account cannot sign in right now."
-          : (payload?.error?.message ?? "Could not complete sign-in. Try the email link below."),
-    };
+    const userId = payload?.data?.user?.id;
+    if (!response.ok || payload?.success !== true || !userId) {
+      return {
+        ok: false,
+        code: payload?.error?.code ?? "EXCHANGE_FAILED",
+        message: payload?.error?.message ?? "Could not complete sign-in. Try again.",
+      };
+    }
+
+    // A successful exchange doesn't prove the browser kept the cookie. Check
+    // it on a fresh request before telling the user they're signed in.
+    const session = await fetch("/api/v1/auth/me", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const current = (await session.json().catch(() => null)) as typeof payload;
+    if (!session.ok || current?.success !== true || current.data?.user?.id !== userId) {
+      return {
+        ok: false,
+        code: "SESSION_NOT_CONFIRMED",
+        message:
+          "Bizz couldn’t confirm your sign-in. Open bizz.name.ng in your usual browser, allow cookies, and try again.",
+      };
+    }
+    return { ok: true };
   } catch {
     return {
       ok: false,

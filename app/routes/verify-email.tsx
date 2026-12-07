@@ -126,7 +126,7 @@ export default function VerifyEmail() {
         </p>
       )}
 
-      <Link className="text-sm font-medium underline" to="/login">
+      <Link className="text-sm font-medium underline" to="/login" reloadDocument>
         Back to sign in
       </Link>
 

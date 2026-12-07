@@ -15,6 +15,15 @@ export function withSecurityHeaders(response: Response, url: URL, isProduction: 
     isHttps: url.protocol === "https:",
     isProduction,
   });
+  // Firebase's Google popup crosses origins. Keep its opener relationship on
+  // the login document only; SPA navigation cannot change a document's COOP.
+  if (
+    /^\/login\/?$/.test(url.pathname) &&
+    response.ok &&
+    headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase() === "text/html"
+  ) {
+    computed["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups";
+  }
   for (const [name, value] of Object.entries(computed)) {
     if (value === "") headers.delete(name);
     else headers.set(name, value);

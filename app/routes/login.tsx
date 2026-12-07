@@ -3,7 +3,7 @@ import {
   data,
   Form,
   Link as RouterLink,
-  redirect,
+  redirectDocument,
   useActionData,
   useLoaderData,
   useNavigation,
@@ -62,7 +62,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     getDb(env),
     parseSessionCookie(request.headers.get("Cookie")),
   );
-  if (sessionUser) return redirect("/dashboard");
+  if (sessionUser) return redirectDocument("/dashboard");
   const params = url.searchParams;
   // `/login?ref=CODE` is the invite link from the Points page. The code is
   // parked in a cookie now because the magic-link email lands on
@@ -331,6 +331,7 @@ export default function Login() {
         <div>
           <RouterLink
             to="/"
+            reloadDocument
             className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
           >
             <Wordmark tone="dark" />
@@ -354,6 +355,7 @@ export default function Login() {
                 nobody should ever be isolated on a sign-in form. */}
             <RouterLink
               to="/"
+              reloadDocument
               className="inline-flex items-center gap-1.5 text-sm font-bold text-ink-muted underline-offset-4 transition-colors hover:text-green hover:underline"
             >
               ← Back to {BRAND_NAME}
