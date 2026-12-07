@@ -36,8 +36,8 @@ FreeLLMAPI's [maintainer README](https://github.com/tashfeenahmed/freellmapi/blo
   unsupported factual claims, median latency and availability, then prefer the
   smallest reliable model. Rate limits or outages return to the copyable prompt;
   the listing remains editable. Bizz does not silently add a paid fallback.
-- The shared UI starts text-only. The server makes one completion request, caps
-  output at 420 tokens, limits text evidence, and attaches at most one product
+- The shared UI starts text-only. The authenticated route makes one completion request
+  capped at 420 tokens, limits text evidence, and attaches at most one product
   photo only by request. The existing five attempts per seller per UTC day stay
   in place. The authenticated gateway can enforce its own rate and spend limits.
 
@@ -53,15 +53,20 @@ unset for a no-budget rollout. Do not treat the consumer tool as a free bulk API
 ## Running the synthetic pilot
 
 `node scripts/smoke-free-listing-ai.mjs` discovers at most two explicitly zero-price
-Kilo `:free` text models and probes a single OVH candidate. It uses only invented
+Kilo `:free` text models, probes the listed-free OVH Olala chat model, and
+compares an anonymous GPT-OSS baseline (not eligible for the deployed chain). It uses only invented
 fixtures and reports schema/basic factual checks and latency, not generated copy
 or credentials. The non-gating GitHub Actions job runs on relevant PR changes.
 A passing probe is evidence of current reachability, not a data-handling review.
 
 After a successful probe and before enabling it for real sellers, an operator
-can set `LISTING_AI_KEYLESS_OVH_MODEL` to the reviewed OVH model. With anonymous
+can set `LISTING_AI_KEYLESS_OVH_MODEL=Olala-v1.0-mini-7A1B`; other OVH models
+are not accepted by the fallback. With anonymous
 Kilo enabled this permits a single anonymous OVH fallback on quota, outage,
 missing model, timeout, or malformed draft. It does not retry auth failures and
-is not used for photos, private drafts, or authenticated routes. If neither
+is not used for photos, private drafts, or authenticated routes. Published text
+is taken directly from the storefront projection. Both anonymous requests cap
+generation at 768 tokens including reasoning and are limited to nine seconds
+each when the fallback is enabled. If neither
 provider can draft, return to the copyable prompt. No key is needed for this
 pilot and no metered fallback is configured.

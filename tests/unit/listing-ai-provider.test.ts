@@ -79,9 +79,13 @@ it("allows only explicit free Kilo text requests for live public listings", asyn
   const requester = vi.fn<typeof fetch>(async () =>
     Response.json({ choices: [{ message: { content: JSON.stringify(draft) } }] }),
   );
-  const opts = { mediaOrigin: "https://bizz.name.ng", includePhotos: false, isPublicListing: true };
+  const opts = {
+    mediaOrigin: "https://bizz.name.ng",
+    includePhotos: false,
+    publicEvidence: { ...listing, name: "Public shoulder bag" },
+  };
   await expect(
-    suggestListingCopy(env, otherOwner, listing, { ...opts, isPublicListing: false }, requester),
+    suggestListingCopy(env, otherOwner, listing, { ...opts, publicEvidence: undefined }, requester),
   ).rejects.toMatchObject({ status: 503 });
   await expect(
     suggestListingCopy(env, otherOwner, listing, { ...opts, includePhotos: true }, requester),
@@ -111,8 +115,9 @@ it("allows only explicit free Kilo text requests for live public listings", asyn
   const init = requester.mock.calls[0]?.[1];
   expect(new Headers(init?.headers).has("Authorization")).toBe(false);
   const body = JSON.parse(String(init?.body));
-  expect(body).toMatchObject({ model: "sample/text:free", max_tokens: 420 });
-  expect(typeof body.messages[1].content).toBe("string");
+  expect(body).toMatchObject({ model: "sample/text:free", max_tokens: 768 });
+  expect(body.messages[1].content).toContain("Public shoulder bag");
+  expect(body.messages[1].content).not.toContain(listing.name);
 });
 
 it("uses only one anonymous OVH attempt after a Kilo quota response", async () => {
@@ -123,7 +128,7 @@ it("uses only one anonymous OVH attempt after a Kilo quota response", async () =
     LISTING_AI_ENDPOINT: KILO_DRAFT_ENDPOINT,
     LISTING_AI_TEXT_MODEL: "sample/text:free",
     LISTING_AI_KEYLESS_KILO: "true",
-    LISTING_AI_KEYLESS_OVH_MODEL: "gpt-oss-120b",
+    LISTING_AI_KEYLESS_OVH_MODEL: "Olala-v1.0-mini-7A1B",
   };
   const draft = { title: null, description: null, questions: ["What is the exact size?"] };
   const requester = vi.fn<typeof fetch>(async (url) =>
@@ -131,7 +136,11 @@ it("uses only one anonymous OVH attempt after a Kilo quota response", async () =
       ? new Response(null, { status: 429 })
       : Response.json({ choices: [{ message: { content: JSON.stringify(draft) } }] }),
   );
-  const opts = { mediaOrigin: "https://bizz.name.ng", includePhotos: false, isPublicListing: true };
+  const opts = {
+    mediaOrigin: "https://bizz.name.ng",
+    includePhotos: false,
+    publicEvidence: { ...listing, name: "Public shoulder bag" },
+  };
   await expect(suggestListingCopy(env, thirdOwner, listing, opts, requester)).resolves.toEqual(
     draft,
   );
@@ -149,7 +158,7 @@ it("uses only one anonymous OVH attempt after a Kilo quota response", async () =
   expect(requester).toHaveBeenCalledTimes(1);
   requester.mockClear();
   await expect(
-    suggestListingCopy(env, thirdOwner, listing, { ...opts, isPublicListing: false }, requester),
+    suggestListingCopy(env, thirdOwner, listing, { ...opts, publicEvidence: undefined }, requester),
   ).rejects.toMatchObject({ status: 503 });
   expect(requester).not.toHaveBeenCalled();
 });

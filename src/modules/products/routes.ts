@@ -53,14 +53,15 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       .json<{ includePhotos?: boolean; includeVisualSearch?: boolean }>()
       .catch(() => null);
     const env = c.env as CloudflareEnvironment & ListingAiEnv;
-    const isPublicListing =
+    const publicProduct =
       env.LISTING_AI_KEYLESS_KILO === "true" &&
       !env.LISTING_AI_KEY &&
+      input?.includePhotos !== true &&
       product.status === "published"
-        ? (await getPublishedProductBySlug(db, product.slug))?.id === product.id
-        : false;
+        ? await getPublishedProductBySlug(db, product.slug)
+        : null;
     const draft = await suggestListingCopy(env, user.id, product, {
-      isPublicListing,
+      publicEvidence: publicProduct ?? undefined,
       includePhotos: input?.includePhotos === true,
       includeVisualSearch: input?.includeVisualSearch === true,
       mediaOrigin: `https://${BRAND_DOMAIN}`,
