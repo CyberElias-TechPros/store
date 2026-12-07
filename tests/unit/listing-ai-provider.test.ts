@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getDb } from "~/lib/db";
 import { getProductForUser } from "~/modules/products/service";
-import { suggestListingCopy } from "~/modules/seo/listing-ai.server";
+import {
+  KILO_DRAFT_ENDPOINT,
+  OVH_DRAFT_ENDPOINT,
+  suggestListingCopy,
+} from "~/modules/seo/listing-ai.server";
 import { openPreviewDatabase } from "../../server/shims/d1-sqlite";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -109,4 +113,43 @@ it("allows only explicit free Kilo text requests for live public listings", asyn
   const body = JSON.parse(String(init?.body));
   expect(body).toMatchObject({ model: "sample/text:free", max_tokens: 420 });
   expect(typeof body.messages[1].content).toBe("string");
+});
+
+it("uses only one anonymous OVH attempt after a Kilo quota response", async () => {
+  const listing = await getProductForUser(getDb({ DB: db }), owner, owner);
+  const thirdOwner = "00000000-0000-4000-8000-000000000003";
+  const env = {
+    DB: db,
+    LISTING_AI_ENDPOINT: KILO_DRAFT_ENDPOINT,
+    LISTING_AI_TEXT_MODEL: "sample/text:free",
+    LISTING_AI_KEYLESS_KILO: "true",
+    LISTING_AI_KEYLESS_OVH_MODEL: "gpt-oss-120b",
+  };
+  const draft = { title: null, description: null, questions: ["What is the exact size?"] };
+  const requester = vi.fn<typeof fetch>(async (url) =>
+    url === KILO_DRAFT_ENDPOINT
+      ? new Response(null, { status: 429 })
+      : Response.json({ choices: [{ message: { content: JSON.stringify(draft) } }] }),
+  );
+  const opts = { mediaOrigin: "https://bizz.name.ng", includePhotos: false, isPublicListing: true };
+  await expect(suggestListingCopy(env, thirdOwner, listing, opts, requester)).resolves.toEqual(
+    draft,
+  );
+  expect(requester.mock.calls.map(([url]) => url)).toEqual([
+    KILO_DRAFT_ENDPOINT,
+    OVH_DRAFT_ENDPOINT,
+  ]);
+  expect(
+    requester.mock.calls.every(([, init]) => !new Headers(init?.headers).has("Authorization")),
+  ).toBe(true);
+  requester.mockClear().mockResolvedValue(new Response(null, { status: 401 }));
+  await expect(suggestListingCopy(env, thirdOwner, listing, opts, requester)).rejects.toMatchObject(
+    { status: 502 },
+  );
+  expect(requester).toHaveBeenCalledTimes(1);
+  requester.mockClear();
+  await expect(
+    suggestListingCopy(env, thirdOwner, listing, { ...opts, isPublicListing: false }, requester),
+  ).rejects.toMatchObject({ status: 503 });
+  expect(requester).not.toHaveBeenCalled();
 });

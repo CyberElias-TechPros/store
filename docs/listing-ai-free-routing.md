@@ -49,3 +49,19 @@ terms back in the listing. Bizz cannot retrieve those consumer results as an API
 response. Automatic SerpApi lookup is a separate integration and stays disabled
 unless `LISTING_VISUAL_SEARCH_KEY` is configured and the seller opts in. Leave it
 unset for a no-budget rollout. Do not treat the consumer tool as a free bulk API.
+
+## Running the synthetic pilot
+
+`node scripts/smoke-free-listing-ai.mjs` discovers at most two explicitly zero-price
+Kilo `:free` text models and probes a single OVH candidate. It uses only invented
+fixtures and reports schema/basic factual checks and latency, not generated copy
+or credentials. The non-gating GitHub Actions job runs on relevant PR changes.
+A passing probe is evidence of current reachability, not a data-handling review.
+
+After a successful probe and before enabling it for real sellers, an operator
+can set `LISTING_AI_KEYLESS_OVH_MODEL` to the reviewed OVH model. With anonymous
+Kilo enabled this permits a single anonymous OVH fallback on quota, outage,
+missing model, timeout, or malformed draft. It does not retry auth failures and
+is not used for photos, private drafts, or authenticated routes. If neither
+provider can draft, return to the copyable prompt. No key is needed for this
+pilot and no metered fallback is configured.
