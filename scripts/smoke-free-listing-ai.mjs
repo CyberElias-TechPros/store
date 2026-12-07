@@ -101,11 +101,17 @@ try {
   );
   // Test compact or low-latency candidates before large reasoning models. A
   // currently listed candidate is still not approved for Bizz production.
-  free.sort(
-    (a, b) =>
-      Number(!/flash|lightning|mini|nano/i.test(a.id)) -
-      Number(!/flash|lightning|mini|nano/i.test(b.id)),
-  );
+  const rank = ({ id, supported_parameters }) => {
+    if (id === "google/gemma-4-26b-a4b-it:free") return 0;
+    if (
+      Array.isArray(supported_parameters) &&
+      !supported_parameters.some((param) => param.includes("reasoning"))
+    )
+      return 1;
+    if (/flash|lightning|mini|nano/i.test(id) && !/reasoning/i.test(id)) return 2;
+    return 3;
+  };
+  free.sort((a, b) => rank(a) - rank(b));
   if (!free.length) report("Kilo catalogue has no eligible explicit free text model.", "warning");
   for (const { id } of free.slice(0, 2)) {
     const results = [];
