@@ -77,17 +77,19 @@ const PRICE_TYPE_OPTIONS: ReadonlyArray<{ value: PriceType; label: string }> = [
 
 type Props = {
   mode: "create" | "edit";
+  draftScope?: string;
   initial?: ProductFormInitial;
   categories: Category[];
   onSaved: (result: { id?: string; slug?: string; status?: "published" | "draft" }) => void;
   onCancel?: () => void;
 };
 
-const DRAFT_KEY = "store:draft:product";
+const DRAFT_KEY = "store:draft:product:v2";
 const LAST_CATEGORY_KEY = "store:lastCategory";
 const MAX_IMAGES = 4;
 
 type Draft = {
+  requestId: string;
   name: string;
   price: string;
   priceType: PriceType;
@@ -108,6 +110,7 @@ type Draft = {
 type DraftState = Draft & { restored: boolean };
 
 const EMPTY_DRAFT: DraftState = {
+  requestId: "",
   name: "",
   price: "",
   priceType: "fixed",
@@ -132,15 +135,19 @@ function draftAttributes(value: unknown): Attributes {
 }
 
 /** SSR-safe: reads the autosaved draft and last-used category once, on the client. */
-function readDraftState(): DraftState {
+function readDraftState(scope: string): DraftState {
   if (typeof window === "undefined") return EMPTY_DRAFT;
   try {
-    const lastCategory = localStorage.getItem(LAST_CATEGORY_KEY) ?? "";
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const lastCategory = localStorage.getItem(`${LAST_CATEGORY_KEY}:${scope}`) ?? "";
+    const raw = localStorage.getItem(`${DRAFT_KEY}:${scope}`);
     if (!raw) return { ...EMPTY_DRAFT, categoryId: lastCategory };
     const parsed = JSON.parse(raw) as Partial<Draft>;
     if (typeof parsed.name !== "string") return { ...EMPTY_DRAFT, categoryId: lastCategory };
     return {
+      requestId:
+        typeof parsed.requestId === "string" && /^[a-f0-9-]{36}$/i.test(parsed.requestId)
+          ? parsed.requestId
+          : "",
       name: parsed.name,
       price: parsed.price ?? "",
       priceType: isPriceType(parsed.priceType) ? parsed.priceType : "fixed",
@@ -159,17 +166,17 @@ function readDraftState(): DraftState {
   }
 }
 
-function saveDraft(draft: Draft) {
+function saveDraft(scope: string, draft: Draft) {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    localStorage.setItem(`${DRAFT_KEY}:${scope}`, JSON.stringify(draft));
   } catch {
     // storage full/blocked — draft persistence is best-effort
   }
 }
 
-function clearDraft() {
+function clearDraft(scope: string) {
   try {
-    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(`${DRAFT_KEY}:${scope}`);
   } catch {
     // ignore
   }
@@ -270,7 +277,7 @@ function AttributeField({
  * kind, and the kind (see `kindCopy`) decides the labels, the price controls
  * and which detail fields appear. Nothing here is per-kind except the data.
  */
-export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Props) {
+export function ProductForm({ mode, draftScope, initial, categories, onSaved, onCancel }: Props) {
   const { show } = useToast();
 
   const [name, setName] = useState(initial?.name ?? "");
@@ -301,6 +308,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
   const [uploading, setUploading] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState("");
   const [showRestored, setShowRestored] = useState(false);
 
   // M2 acceptance metric: wall-clock time from opening the form to publishing,
@@ -311,14 +319,16 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
   // Restore the autosaved draft after hydration (localStorage is client-only;
   // reading it during render would mismatch the server markup).
   useEffect(() => {
-    if (mode !== "create") return;
+    if (mode !== "create" || !draftScope) return;
     const timer = setTimeout(() => {
-      const draft = readDraftState();
+      const draft = readDraftState(draftScope);
+      setRequestId(draft.requestId || crypto.randomUUID());
       if (draft.restored) {
         setName(draft.name);
         setPrice(draft.price);
         setPriceType(draft.priceType);
         setPricePeriod(draft.pricePeriod);
+        setStockStatus(draft.stockStatus);
         setStockQuantity(draft.stockQuantity);
         setCompareAtPrice(draft.compareAtPrice);
         setAttributes(draft.attributes);
@@ -329,30 +339,44 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
       if (draft.categoryId) setCategoryId(draft.categoryId);
     }, 0);
     return () => clearTimeout(timer);
-  }, [mode]);
+  }, [mode, draftScope]);
 
-  // Debounced draft persistence (create mode only; skip empty forms).
+  // Keep the latest complete snapshot on-device before the next navigation.
   useEffect(() => {
-    if (mode !== "create") return;
-    if (!name.trim() && !price.trim() && !description.trim() && images.length === 0) return;
-    const timer = setTimeout(() => {
-      saveDraft({
-        name,
-        price,
-        priceType,
-        pricePeriod,
-        categoryId,
-        stockStatus,
-        stockQuantity,
-        compareAtPrice,
-        description,
-        images,
-        attributes,
-      });
-    }, 500);
-    return () => clearTimeout(timer);
+    if (mode !== "create" || !draftScope || !requestId || submitting) return;
+    if (
+      !name.trim() &&
+      !price.trim() &&
+      !description.trim() &&
+      images.length === 0 &&
+      !compareAtPrice &&
+      !stockQuantity &&
+      stockStatus === "in_stock" &&
+      priceType === "fixed" &&
+      !Object.keys(attributes).length
+    ) {
+      clearDraft(draftScope);
+      return;
+    }
+    saveDraft(draftScope, {
+      requestId,
+      name,
+      price,
+      priceType,
+      pricePeriod,
+      categoryId,
+      stockStatus,
+      stockQuantity,
+      compareAtPrice,
+      description,
+      images,
+      attributes,
+    });
   }, [
     mode,
+    draftScope,
+    requestId,
+    submitting,
     name,
     price,
     priceType,
@@ -409,7 +433,8 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     priceType === "negotiable"
       ? priceMinor === null || priceMinor >= 0
       : priceMinor !== null && priceMinor > 0;
-  const valid = name.trim().length >= 2 && priceOk && uploading === 0;
+  const valid =
+    (mode !== "create" || !!requestId) && name.trim().length >= 2 && priceOk && uploading === 0;
   const priceMinorToSave = priceMinor ?? 0;
 
   // A count only means something for goods the vendor actually holds. A
@@ -500,7 +525,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
       if (mode === "create") {
         const res = await fetch("/api/v1/products", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": requestId },
           body: JSON.stringify({
             name: name.trim(),
             priceMinor: priceMinorToSave,
@@ -524,8 +549,15 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
           setError(body.error.message ?? "Could not publish.");
           return;
         }
-        if (categoryId) localStorage.setItem(LAST_CATEGORY_KEY, categoryId);
-        clearDraft();
+        if (draftScope) {
+          clearDraft(draftScope);
+          try {
+            if (categoryId) localStorage.setItem(`${LAST_CATEGORY_KEY}:${draftScope}`, categoryId);
+          } catch {
+            // Storage access must not turn an acknowledged save into a failure.
+          }
+        }
+        setRequestId("");
         const seconds = (Date.now() - openedAt) / 1000;
         // The one metric M2 is judged on (plan §9): vendor login → published product.
         console.info("[publish-timing] seconds", seconds.toFixed(1), "media ms", mediaMs);
@@ -584,18 +616,31 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
           <CardContent>
             <Stack spacing={2.5}>
               {showRestored ? (
-                <Alert
-                  severity="info"
-                  onClose={() => {
-                    clearDraft();
-                    setShowRestored(false);
-                    setName("");
-                    setPrice("");
-                    setImages([]);
-                    setDescription("");
-                  }}
-                >
-                  Draft restored — pick up where you left off.
+                <Alert severity="info" onClose={() => setShowRestored(false)}>
+                  Draft restored on this device.{" "}
+                  <Button
+                    size="small"
+                    color="inherit"
+                    disabled={submitting || uploading > 0}
+                    onClick={() => {
+                      if (draftScope) clearDraft(draftScope);
+                      setRequestId(crypto.randomUUID());
+                      setShowRestored(false);
+                      setName("");
+                      setPrice("");
+                      setImages([]);
+                      setDescription("");
+                      setCategoryId("");
+                      setAttributes({});
+                      setPriceType("fixed");
+                      setPricePeriod("");
+                      setStockStatus("in_stock");
+                      setStockQuantity("");
+                      setCompareAtPrice("");
+                    }}
+                  >
+                    Discard draft
+                  </Button>
                 </Alert>
               ) : null}
               {error ? <Alert severity="error">{error}</Alert> : null}

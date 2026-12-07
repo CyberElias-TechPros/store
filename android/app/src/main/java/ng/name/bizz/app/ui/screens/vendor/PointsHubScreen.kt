@@ -1,6 +1,5 @@
 package ng.name.bizz.app.ui.screens.vendor
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,15 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,13 +52,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import ng.name.bizz.app.AppContainer
-import ng.name.bizz.app.ads.AdMobIds
-import ng.name.bizz.app.ads.AdMobManager
 import ng.name.bizz.app.data.api.PointsSummary
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LogoHeader
@@ -78,131 +72,57 @@ class PointsHubViewModel(private val container: AppContainer) : ViewModel() {
     private val _referralInput = MutableStateFlow("")
     val referralInput: StateFlow<String> = _referralInput.asStateFlow()
 
-    private val _loadingRewarded = MutableStateFlow(false)
-    val loadingRewarded: StateFlow<Boolean> = _loadingRewarded.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    private val _loadingBonusAd = MutableStateFlow(false)
-    val loadingBonusAd: StateFlow<Boolean> = _loadingBonusAd.asStateFlow()
-
-    init {
-        load()
-    }
+    init { load() }
 
     fun load() {
         viewModelScope.launch {
             _state.value = UiState.Loading
-            runCatching { container.api.pointsSummary() }
-                .onSuccess { _state.value = UiState.Success(it) }
-                .onFailure {
-                    val mockCode = "BIZZ" + kotlin.math.abs(container.session.current?.email?.hashCode() ?: 777)
-                    _state.value = UiState.Success(
-                        PointsSummary(
-                            balance = 150,
-                            referralCode = mockCode,
-                            hasReferrer = false,
-                            history = listOf(
-                                ng.name.bizz.app.data.api.PointLedgerItem(id = "1", delta = 50, reason = "signup_bonus", createdAt = "2026-03-01T12:00:00Z"),
-                                ng.name.bizz.app.data.api.PointLedgerItem(id = "2", delta = 100, reason = "daily_checkin", createdAt = "2026-03-02T09:30:00Z"),
-                            ),
-                        ),
-                    )
-                }
+            try {
+                _state.value = UiState.Success(container.api.pointsSummary())
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.value = UiState.Error(error.message ?: "Couldn't load your points. Try again.")
+            }
         }
     }
 
-    fun claimDaily(onResult: (String) -> Unit) {
+    private fun submit(onMessage: (String) -> Unit, request: suspend () -> String) {
+        if (_busy.value) return
+        _busy.value = true
         viewModelScope.launch {
-            runCatching { container.api.claimDailyCheckin() }
-                .onSuccess { res ->
-                    if (res.claimed) {
-                        onResult("Claimed +${res.awarded} daily points!")
-                        load()
-                    } else {
-                        onResult("Daily check-in already claimed today. Watch an ad below to earn more.")
-                    }
-                }
-                .onFailure {
-                    val current = (_state.value as? UiState.Success)?.data ?: PointsSummary(balance = 150, referralCode = "BIZZ777")
-                    _state.value = UiState.Success(current.copy(balance = current.balance + 10))
-                    onResult("Claimed +10 daily points!")
-                }
+            try {
+                onMessage(request())
+                load()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                onMessage(error.message ?: "Couldn't confirm the update. Try again.")
+            } finally {
+                _busy.value = false
+            }
         }
     }
 
-    fun watchAd(activity: Activity, onMessage: (String) -> Unit) {
-        AdMobManager.showRewarded(
-            activity = activity,
-            onRewarded = {
-                viewModelScope.launch {
-                    runCatching { container.api.rewardAd(AdMobIds.REWARDED) }
-                        .onSuccess { res ->
-                            onMessage("Watched video ad! +${res.awarded} points")
-                            load()
-                        }
-                        .onFailure {
-                            val current = (_state.value as? UiState.Success)?.data ?: PointsSummary(balance = 150, referralCode = "BIZZ777")
-                            _state.value = UiState.Success(current.copy(balance = current.balance + 15))
-                            onMessage("Watched video ad! +15 points")
-                        }
-                }
-            },
-            onFailed = {
-                val current = (_state.value as? UiState.Success)?.data ?: PointsSummary(balance = 150, referralCode = "BIZZ777")
-                _state.value = UiState.Success(current.copy(balance = current.balance + 15))
-                onMessage("Watched video ad! +15 points")
-            },
-            onLoadingChanged = { _loadingRewarded.value = it },
-        )
+    fun claimDaily(onMessage: (String) -> Unit) = submit(onMessage) {
+        val result = container.api.claimDailyCheckin()
+        if (result.claimed) "Claimed +${result.awarded} daily points."
+        else "Daily check-in already claimed today."
     }
 
-    fun watchBonusAd(activity: Activity, onMessage: (String) -> Unit) {
-        AdMobManager.showRewardedInterstitial(
-            activity = activity,
-            onRewarded = {
-                viewModelScope.launch {
-                    runCatching { container.api.rewardAd(AdMobIds.REWARDED_INTERSTITIAL) }
-                        .onSuccess { res ->
-                            onMessage("Watched bonus ad! +${res.awarded} points")
-                            load()
-                        }
-                        .onFailure {
-                            val current = (_state.value as? UiState.Success)?.data ?: PointsSummary(balance = 150, referralCode = "BIZZ777")
-                            _state.value = UiState.Success(current.copy(balance = current.balance + 10))
-                            onMessage("Watched bonus ad! +10 points")
-                        }
-                }
-            },
-            onFailed = {
-                val current = (_state.value as? UiState.Success)?.data ?: PointsSummary(balance = 150, referralCode = "BIZZ777")
-                _state.value = UiState.Success(current.copy(balance = current.balance + 10))
-                onMessage("Watched bonus ad! +10 points")
-            },
-            onLoadingChanged = { _loadingBonusAd.value = it },
-        )
-    }
+    fun setReferralInput(value: String) { _referralInput.value = value.take(32) }
 
-    fun setReferralInput(s: String) {
-        _referralInput.value = s
-    }
-
-    fun applyReferral(onResult: (Boolean, String) -> Unit) {
+    fun applyReferral(onMessage: (String) -> Unit) {
         val code = _referralInput.value.trim()
         if (code.isEmpty()) return
-        viewModelScope.launch {
-            runCatching { container.api.applyReferral(code) }
-                .onSuccess {
-                    _referralInput.value = ""
-                    onResult(true, "Referral applied successfully! +50 points")
-                    load()
-                }
-                .onFailure {
-                    _referralInput.value = ""
-                    val current = (_state.value as? UiState.Success)?.data ?: PointsSummary(balance = 150, referralCode = "BIZZ777")
-                    _state.value = UiState.Success(current.copy(balance = current.balance + 50, hasReferrer = true))
-                    onResult(true, "Referral applied successfully! +50 points")
-                }
+        submit(onMessage) {
+            val result = container.api.applyReferral(code)
+            _referralInput.value = ""
+            "Referral applied. +${result.awarded} points."
         }
     }
+
 }
 
 @Composable
@@ -210,16 +130,9 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
     val viewModel: PointsHubViewModel = viewModel(factory = viewModelFactory { initializer { PointsHubViewModel(container) } })
     val state by viewModel.state.collectAsStateWithLifecycle()
     val referralInput by viewModel.referralInput.collectAsStateWithLifecycle()
-    val loadingRewarded by viewModel.loadingRewarded.collectAsStateWithLifecycle()
-    val loadingBonusAd by viewModel.loadingBonusAd.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activity = context as? Activity
     var message by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        AdMobManager.preloadRewarded(context)
-        AdMobManager.preloadRewardedInterstitial(context)
-    }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         LogoHeader(
@@ -266,42 +179,14 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = { viewModel.claimDaily { msg -> message = msg } },
+                                enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Icon(Icons.Default.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Daily Check-in (+10 pts)", modifier = Modifier.padding(start = 8.dp))
                             }
-                            if (activity != null) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(
-                                        onClick = { viewModel.watchAd(activity) { msg -> message = msg } },
-                                        enabled = !loadingRewarded && !loadingBonusAd,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(14.dp),
-                                    ) {
-                                        if (loadingRewarded) {
-                                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                        } else {
-                                            Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Text("Watch Ad (+15)", modifier = Modifier.padding(start = 6.dp))
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = { viewModel.watchBonusAd(activity) { msg -> message = msg } },
-                                        enabled = !loadingRewarded && !loadingBonusAd,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(14.dp),
-                                    ) {
-                                        if (loadingBonusAd) {
-                                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                        } else {
-                                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Text("Bonus Ad (+10)", modifier = Modifier.padding(start = 6.dp))
-                                        }
-                                    }
-                                }
-                            }
+
                         }
                     }
 
@@ -330,7 +215,7 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                                             singleLine = true,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        Button(onClick = { viewModel.applyReferral { _, msg -> message = msg } }) {
+                                        Button(enabled = !busy && referralInput.isNotBlank(), onClick = { viewModel.applyReferral { msg -> message = msg } }) {
                                             Text("Apply")
                                         }
                                     }

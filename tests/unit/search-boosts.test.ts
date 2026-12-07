@@ -7,6 +7,7 @@ import { getDb } from "~/lib/db";
 import { productBoosts, products, stores } from "~/lib/db/schema";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
+import { listPublishedProducts } from "~/modules/storefront/service";
 import { openPreviewDatabase } from "../../server/shims/d1-sqlite";
 
 it("ranks active promotion first across sorts without bypassing search or stock filters", async () => {
@@ -58,6 +59,19 @@ it("ranks active promotion first across sorts without bypassing search or stock 
         promote(free[3]!, "2098-01-01T00:00:00.000Z", future),
         promote(paidBoosted!.slug, past, future),
       ]);
+    await db
+      .insert(productBoosts)
+      .values({ ...promote(free[3]!, past, future), id: "city-pin-fixture", kind: "city_pin" });
+    const home = await listPublishedProducts(db, { promotion: "featured", limit: 100 });
+    expect(home[0]?.promoted).toBe(true);
+    expect(home.find((item) => item.slug === free[3])?.promoted).toBe(false);
+    const city = await listPublishedProducts(db, {
+      city: "Port Harcourt",
+      promotion: "city_pin",
+      limit: 100,
+    });
+    expect(city[0]).toMatchObject({ slug: free[3], promoted: true });
+    expect(city.find((item) => item.slug === free[0])?.promoted).toBe(false);
     for (const sort of ["relevance", "price_asc", "price_desc", "newest"]) {
       const page = await searchProducts(
         db,
@@ -66,6 +80,7 @@ it("ranks active promotion first across sorts without bypassing search or stock 
       const [first, second, third, ...ordinary] = page.items.map((row) => row.slug);
       expect([first, second, third]).toEqual([paidBoosted!.slug, free[0], paidNormal!.slug]);
       expect(ordinary.sort()).toEqual([free[1], free[3]].sort());
+      expect(page.items.find((p) => p.slug === free[3])?.promoted).toBe(false);
     }
     const unmatched = await searchProducts(
       db,

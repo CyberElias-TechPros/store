@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import {
   categories,
@@ -153,17 +153,32 @@ export async function createProduct(
   db: Database,
   userId: string,
   input: CreateProductInput,
+  creationKey?: string,
 ): Promise<{ id: string; slug: string }> {
   const storeId = await getOwnedStoreIdForUser(db, userId);
   if (!storeId) {
     throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
   }
 
-  // Enforce the store's paid-plan product cap (free = 7). The limit check is
+  async function replay() {
+    if (!creationKey || !storeId) return undefined;
+    const [row] = await db
+      .select({ id: products.id, slug: products.slug })
+      .from(products)
+      .where(and(eq(products.storeId, storeId), eq(products.creationKey, creationKey)))
+      .limit(1);
+    return row;
+  }
+  const existing = await replay();
+  if (existing) return existing;
+
+  // Enforce the store's paid-plan product cap. The limit check is
   // the single choke point for product creation, so `duplicateProduct` is
   // covered by the same guard.
   const limit = await checkStorePlanLimits(db, storeId, { addingProduct: true });
   if (!limit.ok) {
+    const retry = await replay();
+    if (retry) return retry;
     throw new ApiError(409, "PLAN_LIMIT_REACHED", limit.error);
   }
 
@@ -190,8 +205,9 @@ export async function createProduct(
   });
   const compareAt = normalizeCompareAt(input.priceMinor, input.compareAtPriceMinor);
 
-  await db.insert(products).values({
+  const insert = db.insert(products).values({
     id,
+    creationKey,
     storeId,
     name: input.name,
     slug,
@@ -210,15 +226,28 @@ export async function createProduct(
     publishedAt: input.status === "published" ? now : null,
   });
 
-  if (input.images.length > 0) {
-    await db.insert(productImages).values(
-      input.images.map((baseKey, index) => ({
-        id: uuidv7(),
-        productId: id,
-        r2Key: baseKey,
-        sortOrder: index,
-      })),
-    );
+  try {
+    if (input.images.length > 0) {
+      await db.batch([
+        insert,
+        db.insert(productImages).values(
+          input.images.map((baseKey, index) => ({
+            id: uuidv7(),
+            productId: id,
+            r2Key: baseKey,
+            sortOrder: index,
+          })),
+        ),
+      ]);
+    } else {
+      await insert;
+    }
+  } catch (error) {
+    // A concurrent request with the same key may have committed while this
+    // request was computing the slug. Its listing and images are one write.
+    const retry = await replay();
+    if (retry) return retry;
+    throw error;
   }
 
   return { id, slug };
@@ -441,6 +470,7 @@ export async function patchProduct(
   }
   if (patch.description !== undefined) updates.description = patch.description;
   if (patch.status !== undefined) {
+    if (current.status === "hidden") throw moderationLocked();
     updates.status = patch.status;
     if (patch.status === "published") {
       // Publishing is the moment a listing becomes findable, so it is the
@@ -466,7 +496,17 @@ export async function patchProduct(
   }
 
   if (Object.keys(updates).length > 1) {
-    await db.update(products).set(updates).where(eq(products.id, productId));
+    const changed = await db
+      .update(products)
+      .set(updates)
+      .where(
+        and(
+          eq(products.id, productId),
+          patch.status === undefined ? undefined : ne(products.status, "hidden"),
+        ),
+      )
+      .returning({ id: products.id });
+    if (!changed.length && patch.status !== undefined) throw moderationLocked();
   }
 
   // Replace image set (diff by base key; R2 objects for removed keys linger — M5 cleanup).
@@ -511,6 +551,14 @@ export async function patchProduct(
   }
 }
 
+function moderationLocked() {
+  return new ApiError(
+    409,
+    "MODERATION_LOCKED",
+    "This listing is hidden by moderation. Use your dashboard to appeal the decision.",
+  );
+}
+
 export async function duplicateProduct(
   db: Database,
   userId: string,
@@ -520,6 +568,7 @@ export async function duplicateProduct(
   const full = await db.select().from(products).where(eq(products.id, productId)).limit(1);
   const source = full[0];
   if (!source) throw notFound("Product not found.");
+  if (source.status === "hidden") throw moderationLocked();
 
   const images = (
     await db

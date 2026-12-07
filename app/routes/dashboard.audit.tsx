@@ -13,8 +13,7 @@ import {
 } from "@mui/material";
 import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
-import { eq } from "drizzle-orm";
-import { dailyStats } from "~/lib/db/schema";
+import { csvCell } from "~/lib/csv";
 import { guardLoader, requireAdminConsole } from "../guards";
 import { TimeAgo } from "~/ui/components/TimeAgo";
 import {
@@ -68,21 +67,12 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       db,
       entries.map((e) => e.target ?? ""),
     );
-    // A dead-man's switch for the nightly rollup. Once the cron has run at
-    // least once, a missing yesterday means it died — and the console that
-    // reads these numbers should say so out loud instead of quietly ageing.
-    // A brand-new database has no rows at all, which is "not started", not
-    // "broken", so it stays silent.
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-    const anyRow = await db.select({ day: dailyStats.day }).from(dailyStats).limit(1);
-    const yesterdayRow = anyRow.length
-      ? await db
-          .select({ day: dailyStats.day })
-          .from(dailyStats)
-          .where(eq(dailyStats.day, yesterday))
-          .limit(1)
-      : [];
-    const cronStale = anyRow.length > 0 && yesterdayRow.length === 0;
+    const lastRun = await db.$client
+      .prepare("SELECT last_run_ms FROM analytics_rollup_health WHERE id = 1")
+      .first<number>("last_run_ms");
+    // Allow for scheduler jitter without mistaking a day with zero buyer
+    // traffic for an outage. A new database never run yet is not marked stale.
+    const cronStale = lastRun !== null && Date.now() - lastRun > 30 * 3_600_000;
 
     return {
       days,
@@ -130,7 +120,6 @@ export default function AuditPage() {
 
   function exportCsv() {
     const head = ["when", "actor", "action", "target", "target_status", "reason", "report_id"];
-    const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
     const lines = entries.map((row) =>
       [
         new Date(row.createdAt).toISOString(),
@@ -159,9 +148,9 @@ export default function AuditPage() {
     <Stack spacing={2}>
       {cronStale ? (
         <Alert severity="warning">
-          The nightly analytics rollup has not written yesterday&apos;s row — the cron may be dead.
-          Counts below are cumulative and still correct, but anything phrased as
-          &ldquo;yesterday&rdquo; or &ldquo;last week&rdquo; is stale until it runs again.
+          The nightly analytics rollup has not written a successful run in the last 30 hours. Counts
+          below are cumulative and still correct, but anything phrased as &ldquo;yesterday&rdquo; or
+          &ldquo;last week&rdquo; is stale until it runs again.
         </Alert>
       ) : null}
       <MuiLink component={Link} to="/dashboard/reports" variant="body2">

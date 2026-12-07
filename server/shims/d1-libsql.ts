@@ -307,7 +307,7 @@ export async function openTursoDatabase(
   const client = createClient({ url, authToken, intMode: "number" });
   await migrate(client);
   await seed(client);
-  console.log(`[db] Turso/libSQL backend at ${url}`);
+  console.log("[db] Turso/libSQL backend ready");
   return new LibsqlD1Database(client);
 }
 

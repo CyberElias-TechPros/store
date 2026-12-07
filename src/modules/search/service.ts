@@ -1,3 +1,4 @@
+import { activePromotion, SQL_UTC_NOW } from "~/modules/monetization/promotion";
 import { sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { Database } from "~/lib/db";
@@ -34,6 +35,7 @@ export type SearchPage = {
 
 type SearchRow = {
   id: string;
+  promoted: number;
   slug: string;
   name: string;
   price_minor: number;
@@ -73,18 +75,10 @@ const RELEVANCE_SQL = sql`bm25(products_fts) ASC, p.wa_clicks DESC, p.published_
  * small, and it only runs against the matched rows) so the cost is negligible.
  * Comparison uses ISO-8601 strings, matching how boosts are written.
  */
-const BOOST_RANK_SQL = sql`
-  (
-    CASE WHEN EXISTS (
-      SELECT 1 FROM product_boosts AS pb
-      WHERE pb.product_id = p.id
-        AND pb.starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-        AND pb.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-    ) THEN 1 ELSE 0 END
-  ) * 10 +
-  (
-    CASE WHEN s.plan IN ('pro', 'business') AND s.verified = 1 THEN 1 ELSE 0 END
-  )`;
+const featured = activePromotion(sql`p.id`, sql`s.id`, "featured");
+const planPriority = sql`(s.plan IN ('pro', 'business') AND s.verified = 1
+  AND (s.plan_expires_at IS NULL OR s.plan_expires_at > ${SQL_UTC_NOW}))`;
+const BOOST_RANK_SQL = sql`(${featured}) * 10 + (${planPriority})`;
 
 /** Relevance needs a MATCH to rank against; fall back when there is none. */
 export function effectiveSort(filters: SearchFilters): SortKey {
@@ -151,6 +145,7 @@ function buildFromWhere(filters: SearchFilters): SQL {
 }
 
 const SELECT_COLUMNS = sql`
+  (${featured} OR ${planPriority}) AS promoted,
   p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status, p.listing_type,
   p.price_type, p.price_period, p.stock_quantity, p.compare_at_price_minor,
   s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
@@ -182,6 +177,7 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
   return {
     items: rows.map((row) => ({
       id: row.id,
+      promoted: Boolean(row.promoted),
       slug: row.slug,
       name: row.name,
       priceMinor: row.price_minor,

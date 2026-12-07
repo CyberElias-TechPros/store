@@ -39,6 +39,7 @@ class AppContainer(private val app: Application) {
 
     val session by lazy { SessionStore(app) }
     internal val inquiryBasket by lazy { ng.name.bizz.app.data.local.InquiryBasket() }
+    internal val listingDrafts by lazy { ng.name.bizz.app.data.local.ListingDraftStore(app) }
     val favorites by lazy { FavoritesStore(app) }
     val themeStore by lazy { ng.name.bizz.app.data.local.ThemeStore(app) }
     val searchHistory by lazy { ng.name.bizz.app.data.local.SearchHistoryStore(app) }

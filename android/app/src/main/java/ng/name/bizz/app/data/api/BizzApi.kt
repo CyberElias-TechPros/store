@@ -7,6 +7,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import ng.name.bizz.BuildConfig
 import ng.name.bizz.app.data.config.MobileConfigDto
 import ng.name.bizz.app.data.session.SessionStore
@@ -229,15 +232,23 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
 
     suspend fun vendorProduct(id: String): VendorProduct = execute<VendorProductResponse>(get("api/v1/products/$id")).product
 
-    suspend fun createProduct(input: ProductInput): IdSlug =
-        execute<IdResponse>(post("api/v1/products", jsonBody(input))).product
+    suspend fun createProduct(input: ProductInput, requestId: String): IdSlug =
+        execute<IdResponse>(post("api/v1/products", jsonBody(input)).newBuilder()
+            .header("Idempotency-Key", requestId).build()).product
             ?: throw ApiException("BAD_RESPONSE", "The server did not return the new product.", 201)
 
     suspend fun generateSeoDraft(id: String, includePhotos: Boolean, includeVisualSearch: Boolean): SeoDraft =
         execute<SeoDraftResponse>(post("api/v1/products/$id/seo-draft", jsonBody(SeoDraftRequest(includePhotos, includeVisualSearch)))).draft
 
-    suspend fun patchProduct(id: String, patch: ProductPatch) {
-        execute<JsonElement>(patch("api/v1/products/$id", jsonBody(patch)))
+    suspend fun patchProduct(id: String, patch: ProductPatch, clearEditorFields: Boolean = false) {
+        val body = if (!clearEditorFields) jsonBody(patch) else {
+            val fields = jsonOut.encodeToJsonElement(ProductPatch.serializer(), patch).jsonObject.toMutableMap()
+            listOf("categoryId", "description", "stockQuantity", "compareAtPriceMinor").forEach {
+                fields.putIfAbsent(it, JsonNull)
+            }
+            jsonBody(JsonObject(fields))
+        }
+        execute<JsonElement>(patch("api/v1/products/$id", body))
     }
 
     suspend fun duplicateProduct(id: String): IdSlug =
@@ -314,10 +325,7 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
 
     suspend fun claimDailyCheckin(): ClaimDailyResponse = execute(post("api/v1/monetization/claim-daily", emptyBody))
 
-    suspend fun rewardAd(adUnitId: String? = null): RewardAdResponse =
-        execute(post("api/v1/monetization/reward-ad", jsonBody(mapOf("adUnitId" to adUnitId))))
-
-    suspend fun applyReferral(code: String): JsonElement =
+    suspend fun applyReferral(code: String): ReferralResponse =
         execute(post("api/v1/monetization/referral", jsonBody(ReferralRequest(code))))
 
     suspend fun boostProduct(productId: String, kind: String): BoostResponse =

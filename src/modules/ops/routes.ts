@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { auditConfig, hasCriticalIssue } from "~/lib/config";
+import { hmacSha256Hex, timingSafeEqualHex } from "~/lib/crypto";
 import { getDb } from "~/lib/db";
 import { ApiError, fail, ok, unauthorized } from "~/lib/http";
 import { requireAdmin, requireUserFromRequest } from "~/modules/auth/guards";
+import { runDailyRollup } from "~/modules/analytics/rollup";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { verifyCronToken } from "./sync-token";
 
@@ -51,6 +53,25 @@ export const opsRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
         requestedBy: user.id,
       }),
     );
+  })
+
+  // Vercel sends this header when CRON_SECRET is configured. User sessions
+  // cannot call this endpoint; operators retain the separate admin POST.
+  .get("/cron/daily-rollup", async (c) => {
+    const secret = c.env.CRON_SECRET;
+    const presented = c.req.header("authorization")?.match(/^Bearer ([^\s]{1,512})$/i)?.[1];
+    if (!secret || !presented) throw unauthorized("A valid cron token is required.");
+    const domain = "bizz:cron:daily-rollup";
+    const [actual, expected] = await Promise.all([
+      hmacSha256Hex(presented, domain),
+      hmacSha256Hex(secret, domain),
+    ]);
+    if (!timingSafeEqualHex(actual, expected))
+      throw unauthorized("A valid cron token is required.");
+    const summary = await runDailyRollup(getDb(c.env));
+    console.info(JSON.stringify({ event: "daily_rollup", ...summary }));
+    c.header("Cache-Control", "no-store");
+    return c.json(ok(summary));
   })
 
   /**

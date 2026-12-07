@@ -366,6 +366,7 @@ export const products = sqliteTable(
     status: text("status", { enum: ["draft", "published", "hidden"] })
       .notNull()
       .default("draft"),
+    creationKey: text("creation_key"),
     /** Derived from the category's `kind` on every write; never chosen directly. */
     listingType: text("listing_type", {
       enum: ["goods", "vehicle", "property", "service", "job"],
@@ -388,6 +389,7 @@ export const products = sqliteTable(
   },
   (t) => [
     uniqueIndex("products_store_slug_uq").on(t.storeId, t.slug),
+    uniqueIndex("products_store_creation_key_uq").on(t.storeId, t.creationKey),
     index("products_status_published_idx").on(t.status, t.publishedAt),
     index("products_store_idx").on(t.storeId),
     index("products_category_idx").on(t.categoryId),
@@ -616,6 +618,11 @@ export const dailyStats = sqliteTable(
     index("daily_stats_store_day_idx").on(t.storeId, t.day),
   ],
 );
+
+export const analyticsRollupHealth = sqliteTable("analytics_rollup_health", {
+  id: integer("id").primaryKey(),
+  lastRunMs: integer("last_run_ms").notNull(),
+});
 
 export const statsCursors = sqliteTable("stats_cursors", {
   productId: text("product_id")

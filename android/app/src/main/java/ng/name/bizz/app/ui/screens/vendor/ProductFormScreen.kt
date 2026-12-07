@@ -1,5 +1,6 @@
 package ng.name.bizz.app.ui.screens.vendor
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -82,6 +83,15 @@ fun ProductFormScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    BackHandler(enabled = state.saving) { /* Let the save result settle before leaving. */ }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    if (confirmDiscard) AlertDialog(
+        onDismissRequest = { confirmDiscard = false },
+        title = { Text("Discard the local draft?") },
+        text = { Text("This removes the unfinished listing from this device. It does not delete anything already saved to Bizz.") },
+        confirmButton = { TextButton(onClick = { confirmDiscard = false; viewModel.discardLocalDraft() }) { Text("Discard") } },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
+    )
     var confirmAi by remember { mutableStateOf(false) }
     var includePhoto by remember { mutableStateOf(false) }
     var visualSearch by remember { mutableStateOf(false) }
@@ -135,19 +145,19 @@ fun ProductFormScreen(
             LogoHeader(title = if (productId == null) "Add product" else "Edit product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
             LoadingState()
         }
-        state.error != null && state.categories.isEmpty() -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        state.loadError != null -> Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             LogoHeader(title = "Product", actions = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
-            ErrorState(state.error, onRetry = onBack)
+            ErrorState(state.loadError, onRetry = viewModel::load)
         }
         else -> Column(Modifier.fillMaxSize()) {
             LogoHeader(
                 title = if (productId == null) "Add product" else "Edit product",
                 actions = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = onBack) {
+                        IconButton(enabled = !state.saving, onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
-                        if (productId != null) TextButton(onClick = viewModel::duplicate) { Text("Duplicate") }
+                        if (productId != null && !state.visibilityLocked) TextButton(enabled = !state.saving && !state.uploading, onClick = viewModel::duplicate) { Text("Duplicate") }
                         TextButton(onClick = viewModel::submit, enabled = state.valid) {
                             Text(if (state.saving) "Saving…" else "Save")
                         }
@@ -163,6 +173,11 @@ fun ProductFormScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (productId == null) {
+                    Text(if (state.restored) "Draft restored from this device." else "Unfinished work is kept on this device. Save a private draft to keep it on Bizz.",
+                        style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !state.saving && !state.uploading, onClick = { confirmDiscard = true }) { Text("Discard local draft") }
+                }
                 Photos(state, viewModel, onPick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                 OutlinedTextField(
                     value = state.name,
@@ -181,6 +196,7 @@ fun ProductFormScreen(
                     supportingText = { Text(state.priceMinor?.let { "Buyers see ${ng.name.bizz.app.util.Money.format(it)}" } ?: "Enter a price, e.g. 35,000") },
                 )
                 SectionTitle("Category")
+                if (state.categoriesError) TextButton(onClick = viewModel::load) { Text("Categories unavailable. Retry") }
                 ChipRow(items = state.categories.map { it.id to it.name }, selected = state.categoryId, onSelect = viewModel::setCategory)
                 OutlinedTextField(
                     value = state.description,
@@ -250,7 +266,14 @@ fun ProductFormScreen(
                     },
                 )
                 ToggleRow("In stock", state.inStock, viewModel::setInStock)
-                ToggleRow("Published", state.published, viewModel::setPublished)
+                if (state.visibilityLocked) {
+                    Text("Hidden by moderation. Use the web dashboard to appeal.", color = MaterialTheme.colorScheme.error)
+                } else {
+                    ToggleRow("Publish publicly", state.published, viewModel::setPublished)
+                    if (state.published && state.originalStatus != "published" && state.description.trim().length < 40) {
+                        Text("Add a description of at least 40 characters to publish.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 Button(
                     onClick = viewModel::submit,

@@ -172,6 +172,9 @@ export function ChatCard({
           {/* `group` on the anchor makes the whole card one hover target: lifting
             the card and greening the title have to read as one event, or the
             lift looks like a layout glitch. */}
+          {product.promoted ? (
+            <span className="text-xs font-semibold text-ink-muted">Promoted</span>
+          ) : null}
           <h3 className="line-clamp-2 text-[14.5px] leading-snug font-bold text-ink transition-colors group-hover:text-green">
             {product.name}
           </h3>

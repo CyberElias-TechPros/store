@@ -40,6 +40,7 @@ data class StoreRef(
 @Serializable
 data class ProductCard(
     val id: String,
+    val promoted: Boolean = false,
     val slug: String,
     val name: String,
     val priceMinor: Long,
@@ -540,10 +541,7 @@ data class ClaimDailyResponse(
 )
 
 @Serializable
-data class RewardAdResponse(
-    val awarded: Int,
-    val balance: Int,
-)
+data class ReferralResponse(val awarded: Int)
 
 @Serializable
 data class BoostRequest(

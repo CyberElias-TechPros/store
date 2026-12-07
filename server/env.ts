@@ -39,14 +39,26 @@ function secret(
 export function previewEnv(): Promise<CloudflareEnvironment> {
   // Memoised as a promise, not a value: two first requests arriving together
   // must not both run the migrations.
-  cached ??= open();
+  cached ??= open().catch((error) => {
+    // A transient database/bootstrap error must not poison a warm function.
+    cached = undefined;
+    throw error;
+  });
   return cached;
 }
 
 async function open(): Promise<CloudflareEnvironment> {
   const root = join(tmpdir(), "store-preview");
   const tursoUrl = secret("TURSO_DATABASE_URL");
+  const tursoToken = secret("TURSO_AUTH_TOKEN");
+  if (
+    process.env.VERCEL_ENV === "production" &&
+    (!tursoUrl?.startsWith("libsql://") || !tursoToken)
+  ) {
+    throw new Error("Persistent database configuration is required in production.");
+  }
   return {
+    CRON_SECRET: secret("CRON_SECRET"),
     TOKEN_SIGNING_KEY: secret("TOKEN_SIGNING_KEY"),
     GMAIL_SMTP_USER: secret("GMAIL_SMTP_USER"),
     GMAIL_SMTP_PASS: secret("GMAIL_SMTP_PASS"),
@@ -116,7 +128,7 @@ async function open(): Promise<CloudflareEnvironment> {
     APP_STORE_URL: secret("APP_STORE_URL"),
     // Turso when configured (persistent), else the per-instance preview file.
     DB: tursoUrl
-      ? await openTursoDatabase(tursoUrl, secret("TURSO_AUTH_TOKEN"))
+      ? await openTursoDatabase(tursoUrl, tursoToken)
       : await openPreviewDatabase(join(root, "store.db")),
     MEDIA: openPreviewBucket(join(root, "media")),
   } as unknown as CloudflareEnvironment;

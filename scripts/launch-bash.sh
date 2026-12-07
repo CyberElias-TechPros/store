@@ -973,15 +973,10 @@ LOC2=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_A" -X POST "$
   --data-urlencode "message=Nothing is enforced any more, so this appeal has nothing at all to stand on. $TS")
 contains "a live listing cannot be appealed, and the refusal travels" "$LOC2" "nothing%20to%20appeal"
 
-# The nightly dead-man: once the rollup has ever run, a missing yesterday is a
-# dead cron, and the audit page says so instead of quietly ageing.
-OLD_DAY=$(date -u -d '2 days ago' +%F)
-# Reset first: §6 runs the rollup, so yesterday's row exists by now — and a
-# present yesterday is exactly what would hide the dead-man banner.
-d1 "DELETE FROM daily_stats" >/dev/null
-d1 "INSERT INTO daily_stats (day, product_id, store_id, views, wa_clicks) VALUES ('$OLD_DAY','$PID2','$SID_A',1,1)" >/dev/null
-contains "the audit page warns when the nightly row is missing" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
-d1 "DELETE FROM daily_stats WHERE day='$OLD_DAY'" >/dev/null
+# A quiet day is not an outage. Warn on an old heartbeat, not on missing daily stats.
+d1 "UPDATE analytics_rollup_health SET last_run_ms = 1 WHERE id = 1" >/dev/null
+contains "the audit page warns on an old rollup heartbeat" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
+d1 "DELETE FROM analytics_rollup_health" >/dev/null
 absent "and goes quiet on a database the rollup never ran on" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
 
 echo "== cleanup =="

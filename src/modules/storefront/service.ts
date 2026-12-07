@@ -1,3 +1,5 @@
+import { activePromotion } from "~/modules/monetization/promotion";
+import type { BoostKind } from "~/modules/monetization/plans";
 import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "~/lib/db";
@@ -60,6 +62,7 @@ export type PublicStore = {
 };
 
 export type PublicProductSummary = {
+  promoted?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -224,6 +227,7 @@ export async function listPublishedProducts(
   db: Database,
   opts: {
     storeId?: string;
+    promotion?: BoostKind;
     categorySlug?: string;
     /** Case-insensitive substring filter within the listing. */
     q?: string | null;
@@ -269,9 +273,13 @@ export async function listPublishedProducts(
     );
   }
 
+  const promoted = opts.promotion
+    ? activePromotion(products.id, stores.id, opts.promotion)
+    : sql<number>`0`;
   const rows = await db
     .select({
       ...SUMMARY_COLUMNS,
+      promoted,
       firstImage: productImages.r2Key,
       firstImageOrder: productImages.sortOrder,
       publishedAt: products.publishedAt,
@@ -284,12 +292,18 @@ export async function listPublishedProducts(
       and(eq(productImages.productId, products.id), eq(productImages.sortOrder, 0)),
     )
     .where(and(...conditions))
-    .orderBy(desc(products.publishedAt), desc(products.createdAt))
+    .orderBy(
+      ...(opts.promotion ? [desc(promoted)] : []),
+      desc(products.publishedAt),
+      desc(products.createdAt),
+      asc(products.id),
+    )
     .limit(opts.limit ?? 24)
     .offset(opts.offset ?? 0);
 
   return rows.map((r) => ({
     id: r.id,
+    promoted: Boolean(r.promoted),
     slug: r.slug,
     name: r.name,
     priceMinor: r.priceMinor,

@@ -33,6 +33,7 @@ import type {
 export type ApiImageUrls = { thumb: string | null; medium: string | null; large: string | null };
 
 export type ApiProductCard = {
+  promoted: boolean;
   id: string;
   slug: string;
   name: string;
@@ -207,6 +208,7 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
   });
   return {
     id: product.id,
+    promoted: product.promoted === true,
     slug: product.slug,
     name: product.name,
     priceMinor: product.priceMinor,

@@ -67,6 +67,8 @@ interface Env {
   TURSO_DATABASE_URL?: string;
   /** Turso auth token paired with `TURSO_DATABASE_URL`. */
   TURSO_AUTH_TOKEN?: string;
+  /** Vercel production cron authentication; not sent to browsers. */
+  CRON_SECRET?: string;
   // --- Remote config (`/api/v1/mobile/config`) -------------------------
   // All optional. With none set the app uses the copy baked into its
   // strings.xml and the force-update gate stays disabled (0). These are plain

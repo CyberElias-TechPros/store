@@ -16,18 +16,21 @@ export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);
   const storeId = await getOwnedStoreIdForUser(db, user.id);
   if (!storeId) throw redirect("/dashboard/onboarding");
-  return { categories: await listCategoryOptions(db) };
+  return { categories: await listCategoryOptions(db), draftScope: storeId };
 }
 
 export default function NewProduct() {
-  const { categories } = useRouteLoaderData("routes/dashboard.products.new") as {
+  const { categories, draftScope } = useRouteLoaderData("routes/dashboard.products.new") as {
     categories: CategoryOption[];
+    draftScope: string;
   };
   const navigate = useNavigate();
 
   return (
     <Stack spacing={2}>
       <ProductForm
+        key={draftScope}
+        draftScope={draftScope}
         mode="create"
         categories={categories}
         onSaved={({ id, status }) =>
