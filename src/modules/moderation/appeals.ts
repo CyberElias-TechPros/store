@@ -2,7 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { uuidv7 } from "~/lib/domain/ids";
 import { ApiError } from "~/lib/http";
 import type { Database } from "~/lib/db";
-import { appeals, auditLogs, products, stores } from "~/lib/db/schema";
+import { appeals, products, stores } from "~/lib/db/schema";
 
 /**
  * Merchant appeals against enforcement.
@@ -53,41 +53,46 @@ export async function createAppeal(
     throw new ApiError(409, "NOTHING_ENFORCED", "That is live — there is nothing to appeal.");
   }
 
-  const existing = await db
-    .select({ id: appeals.id })
-    .from(appeals)
-    .where(
-      and(
-        eq(appeals.targetType, input.targetType),
-        eq(appeals.targetId, input.targetId),
-        eq(appeals.status, "open"),
-      ),
-    )
-    .limit(1);
-  if (existing[0]) {
+  const id = uuidv7();
+  const now = Date.now();
+  const client = db.$client;
+  // The guarded insert and its audit row are one serialized write. A retry
+  // from the web or phone can't leave two open appeals or an orphan audit row.
+  const targetStillEnforced =
+    input.targetType === "product"
+      ? client.prepare(`INSERT INTO appeals (id, store_id, target_type, target_id, message, created_at, updated_at)
+        SELECT ?, store_id, 'product', id, ?, ?, ? FROM products AS p
+        WHERE id = ? AND store_id = ? AND status = 'hidden' AND NOT EXISTS (
+          SELECT 1 FROM appeals WHERE target_type = 'product' AND target_id = p.id AND status = 'open'
+        ) RETURNING id`)
+      : client.prepare(`INSERT INTO appeals (id, store_id, target_type, target_id, message, created_at, updated_at)
+        SELECT ?, id, 'store', id, ?, ?, ? FROM stores AS s
+        WHERE id = ? AND id = ? AND status = 'suspended' AND NOT EXISTS (
+          SELECT 1 FROM appeals WHERE target_type = 'store' AND target_id = s.id AND status = 'open'
+        ) RETURNING id`);
+  const [result] = await client.batch<{ id: string }>([
+    targetStillEnforced.bind(id, message, now, now, input.targetId, input.storeId),
+    client
+      .prepare(
+        `INSERT INTO audit_logs (id, action, target, meta_json, created_at)
+        SELECT ?, 'appeal.opened', target_id, ?, ? FROM appeals WHERE id = ?`,
+      )
+      .bind(uuidv7(), JSON.stringify({ appealId: id, storeId: input.storeId }), now, id),
+  ]);
+  if (!result?.results[0]) {
+    const status = await latestAppealStatus(db, input.storeId, input.targetType, input.targetId);
+    if (status === "open")
+      throw new ApiError(
+        409,
+        "APPEAL_EXISTS",
+        "There is already an open appeal. Refresh to see its status.",
+      );
     throw new ApiError(
       409,
-      "APPEAL_EXISTS",
-      "There is already an open appeal on this — we are on it.",
+      "NOTHING_ENFORCED",
+      "This action is no longer in place. Refresh to see its status.",
     );
   }
-
-  const id = uuidv7();
-  await db.insert(appeals).values({
-    id,
-    storeId: input.storeId,
-    targetType: input.targetType,
-    targetId: input.targetId,
-    message,
-  });
-  await db.insert(auditLogs).values({
-    id: uuidv7(),
-    actorUserId: null,
-    action: "appeal.opened",
-    target: input.targetId,
-    metaJson: JSON.stringify({ appealId: id, storeId: input.storeId }),
-    createdAt: new Date(),
-  });
   return { id };
 }
 
@@ -138,7 +143,7 @@ export async function listAppealStatusForStore(
     })
     .from(appeals)
     .where(eq(appeals.storeId, storeId))
-    .orderBy(desc(appeals.createdAt));
+    .orderBy(desc(appeals.createdAt), desc(appeals.id));
   const out: Record<string, AppealStatus> = {};
   for (const r of rows) {
     // Newest first, so the first write per target wins: the latest word on a
@@ -146,6 +151,27 @@ export async function listAppealStatusForStore(
     out[`${r.targetType}:${r.targetId}`] ??= r.status;
   }
   return out;
+}
+
+export async function latestAppealStatus(
+  db: Database,
+  storeId: string,
+  targetType: "product" | "store",
+  targetId: string,
+): Promise<AppealStatus | null> {
+  const [row] = await db
+    .select({ status: appeals.status })
+    .from(appeals)
+    .where(
+      and(
+        eq(appeals.storeId, storeId),
+        eq(appeals.targetType, targetType),
+        eq(appeals.targetId, targetId),
+      ),
+    )
+    .orderBy(desc(appeals.createdAt), desc(appeals.id))
+    .limit(1);
+  return row?.status ?? null;
 }
 
 export async function decideAppeal(
@@ -162,31 +188,48 @@ export async function decideAppeal(
   const now = Date.now();
   const auditId = uuidv7();
   const action = input.decision === "overturned" ? "appeal.overturned" : "appeal.upheld";
-  const statements: unknown[] = [
-    db
-      .update(appeals)
-      .set({ status: input.decision, decidedByUserId: input.actorUserId, updatedAt: new Date(now) })
-      .where(eq(appeals.id, appeal.id)),
-    db.insert(auditLogs).values({
-      id: auditId,
-      actorUserId: input.actorUserId,
-      action,
-      target: appeal.targetId,
-      metaJson: JSON.stringify({ appealId: appeal.id, storeId: appeal.storeId }),
-      createdAt: new Date(now),
-    }),
+  const client = db.$client;
+  const writes = [
+    client
+      .prepare(
+        `INSERT INTO audit_logs (id, actor_user_id, action, target, meta_json, created_at)
+      SELECT ?, ?, ?, target_id, ?, ? FROM appeals WHERE id = ? AND status = 'open' RETURNING id`,
+      )
+      .bind(
+        auditId,
+        input.actorUserId,
+        action,
+        JSON.stringify({ appealId: appeal.id, storeId: appeal.storeId }),
+        now,
+        appeal.id,
+      ),
+    client
+      .prepare(
+        `UPDATE appeals SET status = ?, decided_by_user_id = ?, updated_at = ?
+      WHERE id = ? AND EXISTS (SELECT 1 FROM audit_logs WHERE id = ?)`,
+      )
+      .bind(input.decision, input.actorUserId, now, appeal.id, auditId),
   ];
   if (input.decision === "overturned") {
-    // Overturning means the enforcement was wrong, so the target goes back
-    // live in the same batch — a republish without the trail, or a trail
-    // without the republish, are both lies half told.
-    statements.push(
+    writes.push(
       appeal.targetType === "product"
-        ? db.update(products).set({ status: "published" }).where(eq(products.id, appeal.targetId))
-        : db.update(stores).set({ status: "published" }).where(eq(stores.id, appeal.targetId)),
+        ? client
+            .prepare(
+              `UPDATE products SET status = 'published' WHERE id = ? AND store_id = ? AND status = 'hidden'
+          AND EXISTS (SELECT 1 FROM audit_logs WHERE id = ?)`,
+            )
+            .bind(appeal.targetId, appeal.storeId, auditId)
+        : client
+            .prepare(
+              `UPDATE stores SET status = 'published' WHERE id = ? AND id = ? AND status = 'suspended'
+          AND EXISTS (SELECT 1 FROM audit_logs WHERE id = ?)`,
+            )
+            .bind(appeal.targetId, appeal.storeId, auditId),
     );
   }
-  await db.batch(statements as unknown as Parameters<Database["batch"]>[0]);
+  const [result] = await client.batch<{ id: string }>(writes);
+  if (!result?.results[0])
+    throw new ApiError(409, "ALREADY_DECIDED", "This appeal was already decided.");
   return { ok: true, action };
 }
 

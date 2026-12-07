@@ -141,6 +141,24 @@ fun StoreSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     supportingText = { Text("Shown on your shop page above the chat button.") },
                 )
                 OutlinedTextField(
+                    value = state.weeklyHours, onValueChange = viewModel::setWeeklyHours,
+                    label = { Text("Usual opening hours (optional)") },
+                    supportingText = { Text("For example: Mon–Fri 09:00–17:00. Clear all three fields to remove your hours.") },
+                    modifier = Modifier.fillMaxWidth(), maxLines = 5,
+                )
+                OutlinedTextField(
+                    value = state.hoursZone, onValueChange = viewModel::setHoursZone,
+                    label = { Text("Opening hours time zone") }, singleLine = true,
+                    supportingText = { Text("Required with hours, for example Africa/Lagos.") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = state.hoursExceptions, onValueChange = viewModel::setHoursExceptions,
+                    label = { Text("Holiday hours and exceptions (optional)") },
+                    supportingText = { Text("Include specific dates and keep them up to date.") },
+                    modifier = Modifier.fillMaxWidth(), maxLines = 4,
+                )
+                OutlinedTextField(
                     value = state.paymentTerms,
                     onValueChange = viewModel::setPaymentTerms,
                     label = { Text("How you accept payment") },

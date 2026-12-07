@@ -12,6 +12,7 @@ async function probeDatabase(db: ReturnType<typeof getDb>): Promise<boolean> {
     const rows = await db.all<{ ok: number }>(sql`
       SELECT 1 AS ok FROM (SELECT creation_key, creation_fingerprint FROM products LIMIT 0)
       UNION ALL SELECT 1 AS ok FROM (SELECT last_run_ms FROM analytics_rollup_health LIMIT 0)
+      UNION ALL SELECT 1 AS ok FROM (SELECT opening_hours FROM stores LIMIT 0)
       UNION ALL SELECT 1 AS ok
     `);
     return rows[0]?.ok === 1;

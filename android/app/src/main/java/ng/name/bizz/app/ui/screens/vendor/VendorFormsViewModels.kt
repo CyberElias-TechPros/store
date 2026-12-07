@@ -47,6 +47,10 @@ data class ProductFormState(
     val compareAtText: String = "",
     val published: Boolean = false,
     val originalStatus: String? = null,
+    val appealStatus: String? = null,
+    val appealMessage: String = "",
+    val appealError: String? = null,
+    val appealBusy: Boolean = false,
     val restored: Boolean = false,
     val loadError: String? = null,
     val categoriesError: Boolean = false,
@@ -70,7 +74,7 @@ data class ProductFormState(
             return if (was > now) was else null
         }
     val valid: Boolean get() = !loading && loadError == null && name.trim().length in 2..200 &&
-        priceMinor != null && !uploading && !saving && (stockQuantity ?: 0) <= 1_000_000 &&
+        priceMinor != null && !uploading && !saving && !appealBusy && (stockQuantity ?: 0) <= 1_000_000 &&
         (!published || originalStatus == "published" || description.trim().length >= 40)
     val visibilityChange: String? get() = (if (published) "published" else "draft")
         .takeIf { originalStatus != "hidden" && it != originalStatus }
@@ -118,7 +122,8 @@ class ProductFormViewModel(
                     }
                 }
                 if (productId != null && _state.value.originalStatus == null) {
-                    val product = container.api.vendorProduct(productId)
+                    val details = container.api.vendorProductDetails(productId)
+                    val product = details.product
                     _state.update {
                         it.copy(
                             name = product.name,
@@ -133,6 +138,7 @@ class ProductFormViewModel(
                                 .orEmpty(),
                             published = product.status == "published",
                             originalStatus = product.status,
+                            appealStatus = details.appealStatus,
                             photoKeys = product.images,
                         )
                     }
@@ -148,6 +154,43 @@ class ProductFormViewModel(
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update { it.copy(loading = false, loadError = error.message ?: "Could not load the listing.") }
+            }
+        }
+    }
+
+    fun setAppealMessage(message: String) = _state.update { it.copy(appealMessage = message.take(2000)) }
+
+    fun refreshAppeal() = appealRequest { id ->
+        val details = container.api.vendorProductDetails(id)
+        _state.update { current ->
+            val statusChanged = current.originalStatus != details.product.status
+            current.copy(appealStatus = details.appealStatus, originalStatus = details.product.status,
+                published = if (statusChanged) details.product.status == "published" else current.published)
+        }
+    }
+
+    fun submitAppeal() {
+        val current = _state.value
+        val message = current.appealMessage.trim()
+        if (!current.visibilityLocked || current.appealStatus == "open" || message.length !in 20..2000) return
+        appealRequest { id ->
+            container.api.submitProductAppeal(id, message)
+            _state.update { it.copy(appealStatus = "open", appealMessage = "") }
+        }
+    }
+
+    private fun appealRequest(request: suspend (String) -> Unit) {
+        val id = productId ?: return
+        if (_state.value.appealBusy || _state.value.saving) return
+        _state.update { it.copy(appealBusy = true, appealError = null) }
+        viewModelScope.launch {
+            try {
+                request(id)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.update { it.copy(appealError = error.message ?: "Could not reach appeals. Try again.") }
+            } finally {
+                _state.update { it.copy(appealBusy = false) }
             }
         }
     }
@@ -436,6 +479,9 @@ data class StoreSettingsState(
     val whatsapp: String = "",
     val deliveryTerms: String = "",
     val paymentTerms: String = "",
+    val weeklyHours: String = "",
+    val hoursZone: String = "",
+    val hoursExceptions: String = "",
     val kingschatUserId: String = "",
     val saving: Boolean = false,
     val error: String? = null,
@@ -480,6 +526,9 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                             whatsapp = store.whatsappE164,
                             deliveryTerms = store.deliveryTerms.orEmpty(),
                             paymentTerms = store.paymentTerms.orEmpty(),
+                            weeklyHours = store.openingHours?.weekly.orEmpty(),
+                            hoursZone = store.openingHours?.timeZone.orEmpty(),
+                            hoursExceptions = store.openingHours?.exceptions.orEmpty(),
                             kingschatUserId = store.kingschatUserId.orEmpty(),
                         )
                     }
@@ -495,6 +544,9 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
     fun setCity(value: String) = _state.update { it.copy(city = value) }
     fun setWhatsapp(value: String) = _state.update { it.copy(whatsapp = value) }
     fun setDeliveryTerms(value: String) = _state.update { it.copy(deliveryTerms = value.take(400)) }
+    fun setWeeklyHours(value: String) = _state.update { it.copy(weeklyHours = value.take(500)) }
+    fun setHoursZone(value: String) = _state.update { it.copy(hoursZone = value.take(64)) }
+    fun setHoursExceptions(value: String) = _state.update { it.copy(hoursExceptions = value.take(300)) }
     fun setPaymentTerms(value: String) = _state.update { it.copy(paymentTerms = value.take(400)) }
     fun setKingschatUserId(value: String) =
         _state.update { it.copy(kingschatUserId = value.trim().take(64)) }
@@ -515,6 +567,8 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                         whatsappE164 = current.whatsapp.replace(Regex("[\\s()-]"), ""),
                         deliveryTerms = current.deliveryTerms.trim().ifEmpty { null },
                         paymentTerms = current.paymentTerms.trim().ifEmpty { null },
+                        openingHours = if (current.weeklyHours.isBlank() && current.hoursZone.isBlank() && current.hoursExceptions.isBlank()) null
+                        else ng.name.bizz.app.data.api.StoreHours(current.weeklyHours.trim(), current.hoursZone.trim(), current.hoursExceptions.trim().ifEmpty { null }),
                         kingschatUserId = current.kingschatUserId.trim().ifEmpty { null },
                     ),
                 )

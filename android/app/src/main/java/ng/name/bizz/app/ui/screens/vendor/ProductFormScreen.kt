@@ -267,12 +267,38 @@ fun ProductFormScreen(
                 )
                 ToggleRow("In stock", state.inStock, viewModel::setInStock)
                 if (state.visibilityLocked) {
-                    Text("Hidden by moderation. Use the web dashboard to appeal.", color = MaterialTheme.colorScheme.error)
+                    Text("Hidden by moderation", color = MaterialTheme.colorScheme.error)
                 } else {
                     ToggleRow("Publish publicly", state.published, viewModel::setPublished)
                     if (state.published && state.originalStatus != "published" && state.description.trim().length < 40) {
                         Text("Add a description of at least 40 characters to publish.", style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                if (state.visibilityLocked || state.appealStatus != null) {
+                    state.appealStatus?.let { status ->
+                        Text(when (status) {
+                            "open" -> "Appeal pending review"
+                            "upheld" -> "Appeal decided: moderation action upheld"
+                            "overturned" -> "Appeal decided: moderation action overturned"
+                            else -> "Appeal status unavailable"
+                        }, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick = viewModel::refreshAppeal, enabled = !state.appealBusy && !state.saving) {
+                        Text(if (state.appealBusy) "Contacting appeals…" else "Refresh appeal status")
+                    }
+                    if (state.visibilityLocked && state.appealStatus != "open") {
+                        OutlinedTextField(
+                            value = state.appealMessage, onValueChange = viewModel::setAppealMessage,
+                            label = { Text("Why should this listing be restored?") },
+                            supportingText = { Text("20–2,000 characters. Only the moderation team sees this.") },
+                            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+                        )
+                        TextButton(onClick = viewModel::submitAppeal,
+                            enabled = !state.appealBusy && !state.saving && state.appealMessage.trim().length >= 20) {
+                            Text("Submit appeal")
+                        }
+                    }
+                    state.appealError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 Button(

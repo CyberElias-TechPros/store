@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { opsRoutes } from "~/modules/ops/routes";
 import { runDailyRollup } from "~/modules/analytics/rollup";
+import { productRoutes } from "~/modules/products/routes";
+import { decideAppeal } from "~/modules/moderation/appeals";
+import { createSession } from "~/modules/auth/session";
 import { getDb } from "~/lib/db";
 import {
   applyReferralCode,
@@ -239,6 +242,82 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
       await db.prepare("SELECT status FROM products WHERE id=?").bind(productId).first("status"),
     ).toBe("hidden");
     expect(await getPublishedProductBySlug(service, "leather-handbag-123")).toBeNull();
+  });
+  it("keeps native appeals owner-only, deduplicated and atomic with the audit trail", async () => {
+    const service = getDb({ DB: db });
+    await db.prepare("UPDATE products SET status = 'hidden' WHERE id = ?").bind(productId).run();
+    const [seller, outsider] = await Promise.all([
+      createSession(service, owner),
+      createSession(service, other),
+    ]);
+    const fetch = (path: string, token?: string, method = "GET") =>
+      productRoutes.request(
+        path,
+        {
+          method,
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          },
+          body:
+            method === "POST"
+              ? JSON.stringify({
+                  message: "Please check this synthetic appeal evidence carefully.",
+                })
+              : undefined,
+        },
+        { DB: db } as CloudflareEnvironment,
+      );
+    const detail = `/${productId}`;
+    const path = `${detail}/appeal`;
+    expect((await fetch(detail)).status).toBe(401);
+    expect((await fetch(path, outsider.token, "POST")).status).toBe(404);
+    expect((await fetch(detail, outsider.token)).status).toBe(404);
+    await db.exec(
+      "CREATE TRIGGER stop_appeal BEFORE INSERT ON audit_logs WHEN NEW.action = 'appeal.opened' BEGIN SELECT RAISE(ABORT, 'audit failed'); END;",
+    );
+    try {
+      const { createAppeal } = await import("~/modules/moderation/appeals");
+      await expect(
+        createAppeal(service, {
+          storeId: "00000000-0000-4000-8000-000000000021",
+          targetId: productId,
+          targetType: "product",
+          message: "Please check synthetic rollback evidence carefully.",
+        }),
+      ).rejects.toThrow("audit failed");
+      expect(await (await fetch(detail, seller.token)).json()).toMatchObject({
+        data: { appealStatus: null },
+      });
+    } finally {
+      await db.exec("DROP TRIGGER stop_appeal");
+    }
+    const attempts = await Promise.all([
+      fetch(path, seller.token, "POST"),
+      fetch(path, seller.token, "POST"),
+    ]);
+    expect(attempts.map((r) => r.status).sort()).toEqual([201, 409]);
+    const body = (await attempts.find((r) => r.status === 201)!.json()) as {
+      data: { appeal: { id: string } };
+    };
+    expect(await (await fetch(detail, seller.token)).json()).toMatchObject({
+      data: { appealStatus: "open" },
+    });
+    const appealId = body.data.appeal.id;
+    const decisions = await Promise.allSettled([
+      decideAppeal(service, { appealId, decision: "overturned", actorUserId: third }),
+      decideAppeal(service, { appealId, decision: "overturned", actorUserId: third }),
+    ]);
+    expect(decisions.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await (await fetch(detail, seller.token)).json()).toMatchObject({
+      data: { appealStatus: "overturned", product: { status: "published" } },
+    });
+    expect(
+      await db
+        .prepare("SELECT count(*) AS n FROM audit_logs WHERE target = ? AND action LIKE 'appeal.%'")
+        .bind(productId)
+        .first("n"),
+    ).toBe(2);
   });
 });
 

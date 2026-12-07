@@ -10,6 +10,7 @@ import { listStoresForUser } from "~/modules/auth/session";
 import { checkSlugSchema, createStoreSchema, e164Schema } from "./schema";
 import { rewardReferrerForStoreOpened } from "~/modules/monetization/points";
 import { checkSlugAvailability, createStoreForUser } from "./service";
+import { openingHoursSchema } from "./hours";
 import { resolveStoreLocation } from "~/modules/locations/service";
 
 export const patchStoreSchema = z
@@ -27,6 +28,7 @@ export const patchStoreSchema = z
     logoKey: z.string().min(1).max(300).nullable(),
     deliveryTerms: z.string().trim().max(400).nullable(),
     paymentTerms: z.string().trim().max(400).nullable(),
+    openingHours: openingHoursSchema.nullable(),
     /**
      * Structured delivery. Each is independent and nullable, and null means
      * "the vendor has not said" — which is different from "free" and from

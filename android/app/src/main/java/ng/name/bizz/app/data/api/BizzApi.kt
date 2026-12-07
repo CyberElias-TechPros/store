@@ -230,7 +230,11 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     suspend fun myProducts(): List<VendorProduct> =
         execute<VendorProductsResponse>(get("api/v1/products/mine")).products
 
-    suspend fun vendorProduct(id: String): VendorProduct = execute<VendorProductResponse>(get("api/v1/products/$id")).product
+    suspend fun vendorProductDetails(id: String): VendorProductResponse = execute(get("api/v1/products/$id"))
+
+    suspend fun submitProductAppeal(id: String, message: String) {
+        execute<JsonElement>(post("api/v1/products/$id/appeal", jsonBody(ProductAppealInput(message))))
+    }
 
     suspend fun createProduct(input: ProductInput, requestId: String): IdSlug =
         execute<IdResponse>(post("api/v1/products", jsonBody(input)).newBuilder()
@@ -267,7 +271,11 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
 
     /** Edit the shop's own settings — the app had no way to do this at all. */
     suspend fun patchStore(id: String, patch: StorePatch) {
-        execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(patch)))
+        val fields = jsonOut.encodeToJsonElement(StorePatch.serializer(), patch).jsonObject.toMutableMap()
+        listOf("description", "city", "deliveryTerms", "paymentTerms", "kingschatUserId", "openingHours").forEach {
+            fields.putIfAbsent(it, JsonNull)
+        }
+        execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(JsonObject(fields))))
     }
 
     suspend fun createStore(input: StoreInput): IdSlug =

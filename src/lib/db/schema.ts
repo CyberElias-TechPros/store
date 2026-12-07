@@ -243,6 +243,9 @@ export const stores = sqliteTable(
     /** How this store expects to be paid — the sentence the advance-payment
      *  warning tells buyers to compare the chat against. */
     paymentTerms: text("payment_terms"),
+    openingHours: text("opening_hours", { mode: "json" }).$type<
+      import("~/modules/stores/hours").OpeningHours
+    >(),
     /**
      * Where this store delivers: "nationwide", "local", "pickup", or null when
      * the vendor has not said. A fixed vocabulary, not prose, so the storefront

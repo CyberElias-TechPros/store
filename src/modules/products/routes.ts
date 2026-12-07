@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createAppeal, latestAppealStatus } from "~/modules/moderation/appeals";
 import { Hono } from "hono";
 import { BRAND_DOMAIN } from "~/lib/brand";
 import { suggestListingCopy, type ListingAiEnv } from "~/modules/seo/listing-ai.server";
@@ -12,6 +14,7 @@ import {
   getProductForUser,
   listProductsForUser,
   patchProduct,
+  requireOwnedProduct,
 } from "./service";
 
 export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
@@ -46,7 +49,27 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const db = getDb(c.env);
     const user = await requireUserFromRequest(db, c.req.raw);
     const product = await getProductForUser(db, user.id, c.req.param("id"));
-    return c.json(ok({ product }));
+    const owned = await requireOwnedProduct(db, user.id, product.id);
+    const appealStatus = await latestAppealStatus(db, owned.storeId, "product", product.id);
+    return c.json(ok({ product, appealStatus }));
+  })
+
+  .post("/:id/appeal", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const target = await requireOwnedProduct(db, user.id, c.req.param("id"));
+    const parsed = z
+      .object({ message: z.string().trim().min(20).max(2000) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      throw new ApiError(400, "VALIDATION_ERROR", "Explain the appeal in 20–2,000 characters.");
+    const appeal = await createAppeal(db, {
+      storeId: target.storeId,
+      targetType: "product",
+      targetId: target.id,
+      message: parsed.data.message,
+    });
+    return c.json(ok({ appeal }), 201);
   })
 
   .post("/:id/seo-draft", async (c) => {
