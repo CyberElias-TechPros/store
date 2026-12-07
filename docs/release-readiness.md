@@ -76,6 +76,7 @@ analytics and support, on both web and Android.
 - `npm run test:e2e -- tests/e2e/listing-draft.spec.ts` — uses the browser to switch
   accounts, retain local work and simulate a server response lost after commit.
 - `npm run test:e2e -- tests/e2e/enquiry-basket.spec.ts` — keyboard activation, same-store list and live offer validation, plus storefront and mobile opening hours.
+- `E2E_PERF=1 E2E_PERF_PRODUCT_SLUG=<published-fixture> BASE_URL=<isolated-built-preview> npm run test:e2e -- --project=android --grep "under simulated slow 3G"` — synthetic Chromium timing, not a device or field performance gate.
 - `npm run recovery:inventory -- verify <snapshot> <media-dir> <manifest>` — offline verification, not a provider restore.
 - The Android workflow builds debug and R8 release paths and runs native unit
   tests. Only an explicitly requested, verified signed build is published as a
