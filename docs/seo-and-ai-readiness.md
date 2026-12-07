@@ -116,3 +116,26 @@ Last verified: 2026-12-03 against `bizz.name.ng`.
 - In Search Console, submit the sitemap index and inspect the canonical city,
   a populated category, a storefront and a listing. Track indexed URLs and
   impressions before expanding the number of location or category pages.
+
+## Draft better copy for current and new listings
+
+- **New or existing listing:** open the web listing editor, fill in the known
+  facts, and choose **Draft better listing copy with AI**. Copy the prompt to
+  your assistant and attach the seller-approved photos. Paste back the JSON,
+  preview it, verify every claim, and use the reviewed copy in the form. Save
+  or publish separately. A null field leaves any existing copy in place.
+- **Current catalogue:** with Node 22.18+ and network access to Bizz, run
+  `node scripts/catalog-seo-review.mjs https://bizz.name.ng > catalog-review.jsonl`.
+  It reads the public product sitemap and listing API, prioritizes simple
+  problems, and outputs one evidence packet and pasteable prompt per listed
+  product. It calls no AI service, sends no photos to search engines and makes
+  no writes. Rerun it as inventory changes. The report covers the listings in
+  the product sitemap, not drafts, hidden listings or pages beyond its cap.
+- Similar product results can suggest the terms people use. They don't prove
+  the listed item has the same brand, measurements, condition or parts. Use
+  photo search only with permission. If details are missing, ask the seller
+  before saving. Add real product photos where missing and keep existing URLs.
+- After deployment and copy updates, inspect the existing product URLs in
+  Search Console and sample structured data. Compare indexing, impressions
+  and clicks over time; neither a prompt nor paid placement in Bizz can
+  guarantee a top Google result.

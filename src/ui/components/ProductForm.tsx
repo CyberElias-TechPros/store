@@ -38,6 +38,7 @@ import { createProductImageVariants } from "~/ui/image-pipeline";
 import { HEIC_DECODE_MESSAGE, IMAGE_FILE_ACCEPT, isHeicLike } from "./accept";
 import { variantUrl } from "~/modules/products/images";
 import { useToast } from "./Toast";
+import { ListingCopyAssist } from "./ListingCopyAssist";
 
 type Category = {
   id: string;
@@ -891,6 +892,32 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 helperText={copy.descriptionHint}
+              />
+
+              <ListingCopyAssist
+                evidence={{
+                  title: name,
+                  description,
+                  kind,
+                  category: categoryName,
+                  details: Object.fromEntries(
+                    copy.attributes.flatMap(({ key, label, options }) => {
+                      const value = attributes[key]?.trim();
+                      return value
+                        ? [
+                            [
+                              label,
+                              options?.find((option) => option.value === value)?.label ?? value,
+                            ],
+                          ]
+                        : [];
+                    }),
+                  ),
+                }}
+                onApply={(draft) => {
+                  if (draft.title !== null) setName(draft.title);
+                  if (draft.description !== null) setDescription(draft.description);
+                }}
               />
 
               {/* Three exits, each labelled with its consequence: a form whose

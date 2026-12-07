@@ -77,6 +77,12 @@ export function variantUrl(baseKey: string, variant: Variant, encoding?: Encodin
   return `/media/${variantKey(baseKey, variant, encoding)}`;
 }
 
+/** Public catalogue photos may be an uploaded base key, an existing size, or a remote URL. */
+export function cataloguePhotoUrl(key: string, variant: Variant): string {
+  if (/^https?:\/\//i.test(key)) return key;
+  return isVariantKey(key) ? `/media/${key}` : variantUrl(key, variant);
+}
+
 /** True when the key already names one size (`…-thumb.webp`), not a base key. */
 export function isVariantKey(key: string): boolean {
   return VARIANT_SUFFIX_RE.test(key);

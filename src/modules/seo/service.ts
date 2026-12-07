@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, productImages, products, stores } from "~/lib/db/schema";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
-import { variantUrl } from "~/modules/products/images";
+import { cataloguePhotoUrl } from "~/modules/products/images";
 import { buildRobotsTxt } from "./sitemap";
 
 /**
@@ -140,7 +140,7 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
     // modules/products/images.ts); a dropshipped row stores a full remote URL
     // instead. Both are legitimate `<image:loc>` values — the extension allows
     // any crawlable URL — so only local keys get the variant suffix.
-    const loc = row.imageKey.startsWith("http") ? row.imageKey : variantUrl(row.imageKey, "medium");
+    const loc = cataloguePhotoUrl(row.imageKey, "medium");
 
     entry.images.push({
       loc,

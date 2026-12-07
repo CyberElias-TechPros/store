@@ -96,7 +96,7 @@ function orderClause(filters: SearchFilters): SQL {
   const sort = effectiveSort(filters);
   // Boost/priority rank leads every sort; within the same rank the chosen
   // ordering (relevance/newest/price) decides the tiebreak.
-  return sql`${BOOST_RANK_SQL} ASC, ${sort === "relevance" ? RELEVANCE_SQL : SORT_SQL[sort]}`;
+  return sql`${BOOST_RANK_SQL} DESC, ${sort === "relevance" ? RELEVANCE_SQL : SORT_SQL[sort]}`;
 }
 
 /** Structured filters — identical on both paths, applied to the real columns. */
