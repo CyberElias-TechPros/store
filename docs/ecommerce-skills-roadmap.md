@@ -74,3 +74,32 @@ were installed or executed. The collections were read as reference material.
   proof of Google ranking. The first meaningful finish line is every live
   listing reviewed or marked **waiting on seller facts**, with no invented
   claims and stable URLs. Follow up with indexing and enquiry data.
+
+## Implementation follow-up: checkout handoff, attribution and drafts
+
+- Android now has a temporary, same-store WhatsApp enquiry basket for fixed-price
+  goods. It includes selected options and quantities and marks the subtotal as an
+  estimate. It doesn't reserve stock or take payment. Multi-item enquiries open
+  WhatsApp directly and do not masquerade as individually tracked leads.
+- The vendor screens show **product views → WhatsApp link opens**. Points remain
+  separate; Bizz cannot observe the chat, a sale, or whether points were earned
+  because of a particular click. Referrers are coarse surface labels, not raw
+  URLs, shopper search text or contact details. Link attribution is best-effort
+  when a browser sends no referrer.
+- Store markup includes the displayed aggregate rating and seller-entered delivery
+  and payment terms where present. Opening hours are not included because the
+  seller settings do not collect structured business hours. The optional
+  `/llms.txt` directory lists stores by live catalogue size, not by recommendation.
+- Paystack fulfilment validates reference, currency and amount, and grants the
+  benefit and settles the status in a single SQL batch. Old `success` rows are
+  recognized but not replayed. Reconcile legacy rows against the ledger before
+  any manual correction.
+- Automated drafting on web and Android currently works one **saved listing** at
+  a time, including private drafts. Deployment needs `LISTING_AI_ENDPOINT` (an
+  HTTPS vision-capable chat-completions endpoint), `LISTING_AI_MODEL` and
+  `LISTING_AI_KEY`. Optional `LISTING_VISUAL_SEARCH_KEY` enables SerpApi Google Lens
+  terminology lookup only when the seller separately opts in. Use account-level
+  provider spend limits as well as the five attempts per seller per UTC day
+  enforced by Bizz. Provider credentials and models have not been verified in
+  production. The catalogue exporter and copyable prompts remain usable without a
+  provider. Apply results only after review; no automatic bulk write was added.

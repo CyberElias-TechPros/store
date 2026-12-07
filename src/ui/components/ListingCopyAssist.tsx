@@ -1,4 +1,12 @@
-import { Alert, Button, Stack, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { useState } from "react";
 import {
   buildListingDraftPrompt,
@@ -10,11 +18,15 @@ import {
 
 export function ListingCopyAssist({
   evidence,
+  productId,
   onApply,
 }: {
   evidence: ListingEvidence;
+  productId?: string;
   onApply: (draft: ListingDraft) => void;
 }) {
+  const [visualSearch, setVisualSearch] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [open, setOpen] = useState(false);
   const [pasted, setPasted] = useState("");
   const [draft, setDraft] = useState<ListingDraft | null>(null);
@@ -39,6 +51,66 @@ export function ListingCopyAssist({
             want it to describe what it can see. Share only details and photos you have permission
             to send. Bizz does not send anything automatically.
           </Typography>
+          {productId && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={visualSearch}
+                  onChange={(_, checked) => setVisualSearch(checked)}
+                />
+              }
+              label="Allow optional visual search using the first photo (similar-item terminology only)"
+            />
+          )}
+          {productId ? (
+            <Button
+              disabled={generating}
+              sx={{ alignSelf: "flex-start" }}
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    "Send this saved listing and up to two product photos to Bizz's AI provider to generate a draft? Only continue if you have permission to share the photos.",
+                  )
+                )
+                  return;
+                setGenerating(true);
+                setError("");
+                setMessage("");
+                setDraft(null);
+                try {
+                  const result = await fetch(
+                    `/api/v1/products/${encodeURIComponent(productId)}/seo-draft`,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        includePhotos: true,
+                        includeVisualSearch: visualSearch,
+                      }),
+                    },
+                  );
+                  const body = (await result.json()) as {
+                    success?: boolean;
+                    data?: { draft?: unknown };
+                    error?: { message?: string };
+                  };
+                  if (!result.ok || !body.success)
+                    throw new Error(body.error?.message ?? "Couldn't generate a draft.");
+                  setDraft(parseListingDraft(JSON.stringify(body.data?.draft ?? null)));
+                } catch (error) {
+                  setError(error instanceof Error ? error.message : "Couldn't generate a draft.");
+                } finally {
+                  setGenerating(false);
+                }
+              }}
+            >
+              {generating ? "Drafting…" : "Generate from saved listing and photos"}
+            </Button>
+          ) : (
+            <Typography variant="body2">
+              Save a draft first to generate copy with Bizz’s provider.
+            </Typography>
+          )}
           <TextField
             label="Copyable AI prompt"
             value={prompt}

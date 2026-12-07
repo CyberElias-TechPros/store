@@ -1,3 +1,4 @@
+import { variantSlug } from "~/modules/products/variants";
 import {
   availabilityLabel,
   displayAttributes,
@@ -109,6 +110,7 @@ export type ApiStoreDetail = ApiStoreCard & {
  */
 export type ApiVariant = {
   id: string;
+  handle: string;
   sku: string | null;
   /** Display-ready pairs, in the order the vendor defined the axes. */
   options: Array<{ name: string; value: string }>;
@@ -311,6 +313,7 @@ export function toProductDetail(
       const priceMinor = variant.priceMinor ?? product.priceMinor;
       return {
         id: variant.id,
+        handle: variantSlug(variant),
         sku: variant.sku,
         options: variant.options,
         priceMinor,

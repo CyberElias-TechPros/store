@@ -105,7 +105,11 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
         product.stockStatus === "in_stock"
           ? buildWhatsAppMessage({ productName: product.name, priceLabel, productUrl, kind })
           : buildRestockMessage({ productName: product.name, productUrl, kind });
-      const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
+      const link = await mintTrackedLink(env, {
+        productId: product.id,
+        nonce: mintNonce(),
+        source: "store",
+      });
       return {
         id: product.id,
         href: link.tracked ? link.href : (buildWaMeUrl(store.whatsappE164, message) ?? null),
@@ -148,7 +152,7 @@ type LoaderData = Awaited<ReturnType<typeof loader>>;
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   if (!loaderData)
     return [{ title: `Store not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
-  const { store, canonical, ogImage, products } = loaderData;
+  const { store, canonical, ogImage, products, storeRating } = loaderData;
   const origin = new URL(canonical).origin;
   const title = `${store.title}${store.city ? ` — ${store.city}` : ""} | ${BRAND_NAME}`;
   const description =
@@ -180,13 +184,28 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
           addressCountry: store.country,
           ...(store.postalCode ? { postalCode: store.postalCode } : {}),
         },
-        // Deliberately `priceRange: "₦₦"` rather than a currency range: the
-        // catalogue's own prices are on the product pages, and a fabricated
-        // "₦5,000–₦50,000" would go stale with the vendor's next edit.
-        priceRange: "₦₦",
-        // A WhatsApp shop answers when the vendor does; there are no opening
-        // hours to publish, and inventing 9–5 would be a claim the platform
-        // cannot honour. `contactPoint` is the honest way to say "message them".
+        ...(storeRating.count > 0 && storeRating.average !== null
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: storeRating.average,
+                reviewCount: storeRating.count,
+              },
+            }
+          : {}),
+        ...(store.deliveryTerms?.trim() || store.paymentTerms?.trim()
+          ? {
+              additionalProperty: (
+                [
+                  ["Seller delivery terms", store.deliveryTerms],
+                  ["Seller payment terms", store.paymentTerms],
+                ] as const
+              ).flatMap(([name, value]) =>
+                value?.trim() ? [{ "@type": "PropertyValue", name, value: value.trim() }] : [],
+              ),
+            }
+          : {}),
+        // Do not publish fabricated hours or imply store checkout.
         contactPoint: {
           "@type": "ContactPoint",
           contactType: "sales",

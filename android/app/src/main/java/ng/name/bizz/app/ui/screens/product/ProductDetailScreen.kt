@@ -1,5 +1,9 @@
 package ng.name.bizz.app.ui.screens.product
 
+import android.net.Uri
+import ng.name.bizz.app.data.local.InquiryItem
+import ng.name.bizz.app.data.local.inquiryMessage
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,6 +101,7 @@ import ng.name.bizz.app.util.Links
 fun ProductDetailScreen(
     container: AppContainer,
     slug: String,
+    initialVariant: String? = null,
     onBack: () -> Unit,
     onOpenProduct: (ProductCard) -> Unit,
     onOpenStore: (String) -> Unit,
@@ -152,6 +158,43 @@ fun ProductDetailScreen(
     }
 
     val successProduct = (state as? UiState.Success<ProductDetailResponse>)?.data?.product
+    var chosenVariantId by rememberSaveable(slug, initialVariant) { mutableStateOf<String?>(null) }
+    val chosenVariant = successProduct?.variants?.let { variants ->
+        if (chosenVariantId == null) variants.firstOrNull { initialVariant != null && it.handle.equals(initialVariant, ignoreCase = true) }
+        else variants.firstOrNull { it.id == chosenVariantId }
+    }
+    val baskets by container.inquiryBasket.stores.collectAsStateWithLifecycle()
+    var showBasket by rememberSaveable(slug) { mutableStateOf(false) }
+    val basketStore = successProduct?.store
+    val basketItems = basketStore?.let { baskets[it.slug] }.orEmpty()
+    if (showBasket && basketStore != null) {
+        AlertDialog(
+            onDismissRequest = { showBasket = false },
+            title = { Text("WhatsApp enquiry · ${basketStore.title}") },
+            text = {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    Text("Prices and stock are estimates until the seller confirms them. Bizz takes no payment.")
+                    if (basketItems.isEmpty()) Text("No items selected.")
+                    basketItems.forEach { item ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${item.title} × ${item.quantity}", Modifier.weight(1f))
+                            TextButton(onClick = { container.inquiryBasket.removeOne(basketStore.slug, item.key) }) { Text("Remove one") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                val phone = basketStore.whatsappE164.filter { it in '0'..'9' }
+                TextButton(enabled = basketItems.isNotEmpty() && phone.length in 8..15, onClick = {
+                    val url = Uri.parse("https://wa.me/$phone").buildUpon()
+                        .appendQueryParameter("text", inquiryMessage(basketItems, basketStore.webUrl)).build()
+                    Links.open(context, url.toString())
+                    showBasket = false
+                }) { Text("Open WhatsApp") }
+            },
+            dismissButton = { TextButton(onClick = { showBasket = false }) { Text("Keep browsing") } },
+        )
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -171,7 +214,12 @@ fun ProductDetailScreen(
                             )
                         }
                         successProduct?.let { p ->
-                            IconButton(onClick = { Links.share(context, "${p.name} — ${p.priceLabel}\n${p.webUrl}") }) {
+                            IconButton(onClick = {
+                                val url = withVariant(p.webUrl, chosenVariant?.handle)
+                                val options = chosenVariant?.options?.joinToString(", ") { it.value }
+                                val label = if (options == null) p.name else "${p.name} ($options)"
+                                Links.share(context, "$label — ${chosenVariant?.priceLabel ?: p.priceLabel}\n$url")
+                            }) {
                                 Icon(Icons.Default.Share, contentDescription = "Share")
                             }
                             // Report lives beside Share, not buried in a menu:
@@ -195,13 +243,6 @@ fun ProductDetailScreen(
             }
             is UiState.Success -> {
                 val product = detail.data.product
-                // Which combination the buyer has picked, if the listing varies.
-                // Chosen here rather than in the view model: the choice is
-                // derived entirely from data already in hand (stock, price) and
-                // resets naturally when the screen is reopened, which is what a
-                // shopper expects. The view model stays about fetching.
-                var chosenVariantId by rememberSaveable(product.id) { mutableStateOf<String?>(null) }
-                val chosenVariant = product.variants.firstOrNull { it.id == chosenVariantId }
                 // The combination can be sold out even when the product is not —
                 // this is the bug the web page had: "Chat to buy" on a size that
                 // does not exist. Availability is already resolved server-side.
@@ -261,7 +302,7 @@ fun ProductDetailScreen(
                         if (product.variants.isNotEmpty()) {
                             VariantChips(
                                 variants = product.variants,
-                                chosenId = chosenVariantId,
+                                chosenId = chosenVariant?.id,
                                 onChoose = { chosenVariantId = it },
                             )
                         }
@@ -313,9 +354,28 @@ fun ProductDetailScreen(
                             Text(description, style = MaterialTheme.typography.bodyMedium)
                         }
 
+                        if (canBuy && product.listingType == "goods" && product.priceType == "fixed" &&
+                            (product.variants.isEmpty() || chosenVariant != null)) {
+                            OutlinedButton(onClick = {
+                                val variant = chosenVariant
+                                val options = variant?.options?.joinToString(", ") { it.value }
+                                container.inquiryBasket.add(product.store.slug, InquiryItem(
+                                    key = "${product.id}:${variant?.id.orEmpty()}",
+                                    title = if (options == null) product.name else "${product.name} ($options)",
+                                    url = withVariant(product.webUrl, variant?.handle),
+                                    priceMinor = variant?.priceMinor ?: product.priceMinor,
+                                    currency = product.currency,
+                                ))
+                                showBasket = true
+                            }) { Text("Add to WhatsApp enquiry") }
+                        }
+                        if (basketItems.isNotEmpty()) {
+                            TextButton(onClick = { showBasket = true }) { Text("View enquiry (${basketItems.sumOf { it.quantity }})") }
+                        }
+
                         if (canBuy) {
                             Button(
-                                onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
+                                onClick = { product.whatsapp.url?.let { Links.open(context, withVariant(it, chosenVariant?.handle.takeIf { product.whatsapp.tracked })) } },
                                 enabled = product.whatsapp.url != null,
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(50),
@@ -334,7 +394,7 @@ fun ProductDetailScreen(
                             }
                         } else {
                             OutlinedButton(
-                                onClick = { product.whatsapp.url?.let { Links.open(context, it) } },
+                                onClick = { product.whatsapp.url?.let { Links.open(context, withVariant(it, chosenVariant?.handle.takeIf { product.whatsapp.tracked })) } },
                                 enabled = product.whatsapp.url != null,
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(50),
@@ -496,27 +556,14 @@ private fun VariantChips(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (value in values) {
-                        // Any combination with this value that can actually be
-                        // sold? Then the value is live, whatever else is gone.
-                        val anyAvailable = variants.any { variant ->
-                            variant.available && variant.options.any {
-                                it.name == axis && it.value == value
-                            }
-                        }
-                        // Picking a value resolves to the first combination that
-                        // has it and is available, falling back to the first
-                        // that merely has it — so a tap always lands somewhere.
-                        val target = variants.firstOrNull { variant ->
-                            variant.available && variant.options.any { it.name == axis && it.value == value }
-                        } ?: variants.firstOrNull { variant ->
-                            variant.options.any { it.name == axis && it.value == value }
-                        }
-                        val pressed = target?.id != null && target.id == chosenId
+                        val current = variants.firstOrNull { it.id == chosenId }
+                        val target = chooseVariant(variants, current, axis, value)
+                        val pressed = current?.options?.any { it.name == axis && it.value == value } == true
                         FilterChip(
                             selected = pressed,
                             onClick = { target?.let { onChoose(it.id) } },
                             label = { Text(value) },
-                            enabled = anyAvailable || target != null,
+                            enabled = target != null,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -537,3 +584,6 @@ private fun VariantChips(
         }
     }
 }
+
+private fun withVariant(url: String, handle: String?): String =
+    if (handle.isNullOrBlank()) url else Uri.parse(url).buildUpon().appendQueryParameter("variant", handle).build().toString()

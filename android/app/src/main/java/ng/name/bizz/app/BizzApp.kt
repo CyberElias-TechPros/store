@@ -130,7 +130,7 @@ private fun BizzContent(
                 // Firebase's own sign-in link. Handled here rather than in a
                 // screen so it works whichever page the user was on.
                 is DeepLink.FirebaseEmailLink -> container.signIn.signInWithFirebaseLink(link.url)
-            is DeepLink.Product -> navController.navigate(Routes.product(link.slug)) { launchSingleTop = true }
+            is DeepLink.Product -> navController.navigate(Routes.product(link.slug, link.variant)) { launchSingleTop = true }
             is DeepLink.Store -> navController.navigate(Routes.store(link.slug)) { launchSingleTop = true }
             null -> Unit
         }

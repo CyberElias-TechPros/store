@@ -9,6 +9,7 @@ import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
 import { sendEnquiryPush } from "./fcm";
+import type { EnquirySource } from "./source";
 import { verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
 
@@ -26,6 +27,7 @@ export type ClickContext = {
   /** Absolute origin, for the product URL inside the prefilled message. */
   origin: string;
   referrerHost: string | null;
+  source?: EnquirySource;
   /** False for bots/previews — the redirect still happens, the count does not. */
   count: boolean;
   /**
@@ -72,12 +74,17 @@ async function findVariantForProduct(
   db: Database,
   productId: string,
   handle: string,
-): Promise<{ priceMinor: number | null; options: Array<{ name: string; value: string }> } | null> {
+): Promise<{
+  priceMinor: number | null;
+  stockStatus: string;
+  options: Array<{ name: string; value: string }>;
+} | null> {
   const rows = await db
     .select({
       sku: productVariants.sku,
       optionsJson: productVariants.optionsJson,
       priceMinor: productVariants.priceMinor,
+      stockStatus: productVariants.stockStatus,
     })
     .from(productVariants)
     .where(eq(productVariants.productId, productId));
@@ -109,7 +116,10 @@ export async function resolveWhatsAppRedirect(
     ? await findVariantForProduct(db, product.productId, ctx.variantHandle)
     : null;
 
-  const productUrl = `${ctx.origin}/product/${product.productSlug}`;
+  const listingUrl = new URL(`/product/${product.productSlug}`, ctx.origin);
+  if (variant && ctx.variantHandle) listingUrl.searchParams.set("variant", ctx.variantHandle);
+  const productUrl = listingUrl.href;
+  const variantLabel = variant ? variant.options.map((option) => option.value).join(", ") : null;
   const kind = toListingKind(product.listingType);
   // Digits only, clamped to a plausible order. `Number.parseInt("12abc")` is
   // 12, which is fine — the URL is the buyer's own input and the message shows
@@ -121,7 +131,7 @@ export async function resolveWhatsAppRedirect(
   // An unavailable listing is still a lead, but the honest opener is a question
   // about a restock, a similar car or the next opening — not an order for the
   // thing the page just said is gone.
-  const available = product.stockStatus === "in_stock";
+  const available = product.stockStatus === "in_stock" && variant?.stockStatus !== "out_of_stock";
   const message = available
     ? buildWhatsAppMessage({
         productName: product.productName,
@@ -132,12 +142,18 @@ export async function resolveWhatsAppRedirect(
             ? formatMoney(variant.priceMinor, product.currency)
             : formatListingPrice(product),
         productUrl,
-        variantLabel: variant ? variant.options.map((option) => option.value).join(", ") : null,
+        variantLabel,
         kind,
         quantity,
         deliverTo,
       })
-    : buildRestockMessage({ productName: product.productName, productUrl, kind });
+    : buildRestockMessage({
+        productName: variantLabel
+          ? `${product.productName} (${variantLabel})`
+          : product.productName,
+        productUrl,
+        kind,
+      });
   const url = buildWaMeUrl(product.whatsappE164, message);
   if (!url) {
     throw new ApiError(502, "NO_WHATSAPP_NUMBER", "This store has no valid WhatsApp number yet.");
@@ -155,6 +171,7 @@ export async function resolveWhatsAppRedirect(
       productId: product.productId,
       storeId: product.storeId,
       referrerHost: ctx.referrerHost,
+      source: payload.source ?? ctx.source ?? null,
     })
     .onConflictDoNothing({ target: enquiries.token })
     .returning({ id: enquiries.id });
@@ -193,6 +210,7 @@ export type VendorRequest = {
   /** Pre-written message that names the item, so replying is one tap. */
   replyUrl: string | null;
   referrerHost: string | null;
+  source: string | null;
   createdAt: Date;
 };
 
@@ -225,6 +243,7 @@ export async function listVendorRequests(
       productName: products.name,
       productSlug: products.slug,
       referrerHost: enquiries.referrerHost,
+      source: enquiries.source,
       createdAt: enquiries.createdAt,
       whatsappE164: stores.whatsappE164,
     })
@@ -250,6 +269,7 @@ export async function listVendorRequests(
         : `Hello — you asked about an item on ${BRAND_NAME}. How can I help?`,
     ),
     referrerHost: row.referrerHost,
+    source: row.source,
     createdAt: row.createdAt,
   }));
 }

@@ -456,6 +456,7 @@ export const enquiries = sqliteTable(
     productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
     storeId: text("store_id").references(() => stores.id, { onDelete: "set null" }),
     referrerHost: text("referrer_host"),
+    source: text("source"),
     createdAt: createdAt(),
   },
   (t) => [

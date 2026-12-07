@@ -29,7 +29,9 @@ import { openPreviewBucket } from "./shims/r2-fs";
 
 let cached: Promise<CloudflareEnvironment> | undefined;
 
-function secret(name: keyof CloudflareEnvironment): string | undefined {
+function secret(
+  name: keyof CloudflareEnvironment | keyof import("~/modules/seo/listing-ai.server").ListingAiEnv,
+): string | undefined {
   const value = process.env[name];
   return value === undefined || value === "" ? undefined : value;
 }
@@ -55,6 +57,10 @@ async function open(): Promise<CloudflareEnvironment> {
     RESEND_FROM: secret("RESEND_FROM"),
     BREVO_FROM: secret("BREVO_FROM"),
     PAYSTACK_SECRET_KEY: secret("PAYSTACK_SECRET_KEY"),
+    LISTING_AI_ENDPOINT: secret("LISTING_AI_ENDPOINT"),
+    LISTING_AI_MODEL: secret("LISTING_AI_MODEL"),
+    LISTING_AI_KEY: secret("LISTING_AI_KEY"),
+    LISTING_VISUAL_SEARCH_KEY: secret("LISTING_VISUAL_SEARCH_KEY"),
     R2_ACCOUNT_ID: secret("R2_ACCOUNT_ID"),
     R2_ACCESS_KEY_ID: secret("R2_ACCESS_KEY_ID"),
     R2_SECRET_ACCESS_KEY: secret("R2_SECRET_ACCESS_KEY"),

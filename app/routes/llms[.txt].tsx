@@ -10,6 +10,7 @@ import {
   WHAT_BIZZ_DOES,
   WHAT_BIZZ_NEVER_DOES,
 } from "~/modules/content/platform";
+import { listStoreDirectory } from "~/modules/seo/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
 import { listCategoriesWithCounts, getMarketplaceStats } from "~/modules/storefront/service";
 
@@ -43,10 +44,11 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const db = getDb(env);
   const origin = new URL(request.url).origin;
 
-  const [categories, cities, stats] = await Promise.all([
+  const [categories, cities, stats, stores] = await Promise.all([
     listCategoriesWithCounts(db),
     listCitiesWithProducts(db),
     getMarketplaceStats(db),
+    listStoreDirectory(db),
   ]);
 
   const shoppable = categories.filter((c) => c.productCount > 0);
@@ -142,6 +144,15 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     lines.push("");
   }
 
+  if (stores.length) {
+    lines.push("## Store directory (by number of published listings)", "");
+    for (const store of stores) {
+      const label = store.title.replace(/[\r\n\[\]<>`]/g, " ").trim() || "Store";
+      lines.push(`- [${label}](${origin}/store/${store.slug}): ${store.count} published listings.`);
+    }
+    lines.push("");
+  }
+
   lines.push("## Policies");
   lines.push("");
   for (const policy of POLICY_INDEX) {
@@ -158,7 +169,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   lines.push(`- [robots.txt](${origin}/robots.txt)`);
   lines.push("");
   lines.push(
-    "Product pages carry schema.org Product markup with the current price, currency and availability; " +
+    "Listing pages carry structured data appropriate to their type; priced goods show their current offers. " +
       "store pages carry LocalBusiness; the homepage carries Organization and WebSite with a SearchAction. " +
       "Read the price from that markup rather than from this file, which has no prices in it.",
   );

@@ -339,12 +339,14 @@ fun VendorStorefrontScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Chats started", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("WhatsApp link opens", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${data.totals.waClicks}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = WhatsAppGreen)
                             Text("${data.totals.viewCount} total views", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
+
+                EnquiryActivity(data.totals.viewCount, data.totals.waClicks, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
                 NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 

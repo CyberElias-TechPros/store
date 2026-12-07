@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { BRAND_DOMAIN } from "~/lib/brand";
+import { suggestListingCopy, type ListingAiEnv } from "~/modules/seo/listing-ai.server";
 import { getDb } from "~/lib/db";
 import { ApiError, fail, ok } from "~/lib/http";
 import { requireUserFromRequest } from "~/modules/auth/guards";
@@ -40,6 +42,26 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const user = await requireUserFromRequest(db, c.req.raw);
     const product = await getProductForUser(db, user.id, c.req.param("id"));
     return c.json(ok({ product }));
+  })
+
+  .post("/:id/seo-draft", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const product = await getProductForUser(db, user.id, c.req.param("id"));
+    const input = await c.req
+      .json<{ includePhotos?: boolean; includeVisualSearch?: boolean }>()
+      .catch(() => null);
+    const draft = await suggestListingCopy(
+      c.env as CloudflareEnvironment & ListingAiEnv,
+      user.id,
+      product,
+      {
+        includePhotos: input?.includePhotos === true,
+        includeVisualSearch: input?.includeVisualSearch === true,
+        mediaOrigin: `https://${BRAND_DOMAIN}`,
+      },
+    );
+    return c.json(ok({ draft }));
   })
 
   .patch("/:id", async (c) => {

@@ -179,12 +179,14 @@ fun AccountScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatTile("${data.totals.viewCount}", "Views", Modifier.weight(1f))
-                        StatTile("${data.totals.waClicks}", "Chats", Modifier.weight(1f))
+                        StatTile("${data.totals.waClicks}", "Chat opens", Modifier.weight(1f))
                         StatTile("${data.totals.publishedCount}/${data.totals.productCount}", "Published", Modifier.weight(1f))
                     }
 
                     PointsHubEntryCard(onClick = onOpenPointsHub)
                     NativeAdCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+
+                    ng.name.bizz.app.ui.screens.vendor.EnquiryActivity(data.totals.viewCount, data.totals.waClicks)
 
                     if (data.totals.nextMoves.isNotEmpty()) {
                         SectionTitle("Do next")

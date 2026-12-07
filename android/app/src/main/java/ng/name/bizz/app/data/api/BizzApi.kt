@@ -233,6 +233,9 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
         execute<IdResponse>(post("api/v1/products", jsonBody(input))).product
             ?: throw ApiException("BAD_RESPONSE", "The server did not return the new product.", 201)
 
+    suspend fun generateSeoDraft(id: String, includePhotos: Boolean, includeVisualSearch: Boolean): SeoDraft =
+        execute<SeoDraftResponse>(post("api/v1/products/$id/seo-draft", jsonBody(SeoDraftRequest(includePhotos, includeVisualSearch)))).draft
+
     suspend fun patchProduct(id: String, patch: ProductPatch) {
         execute<JsonElement>(patch("api/v1/products/$id", jsonBody(patch)))
     }

@@ -67,11 +67,15 @@ fun BizzNavHost(navController: NavHostController, container: AppContainer, modif
                 onOpenPointsHub = { navController.navigate(Routes.POINTS_HUB) },
             )
         }
-        composable(Routes.PRODUCT, arguments = listOf(navArgument("slug") { type = NavType.StringType })) { entry ->
+        composable(Routes.PRODUCT, arguments = listOf(
+            navArgument("slug") { type = NavType.StringType },
+            navArgument("variant") { type = NavType.StringType; nullable = true; defaultValue = null },
+        )) { entry ->
             val slug = entry.arguments?.getString("slug").orEmpty()
             ProductDetailScreen(
                 container = container,
                 slug = slug,
+                initialVariant = entry.arguments?.getString("variant"),
                 onBack = { navController.popBackStack() },
                 onOpenProduct = { navController.navigate(Routes.product(it.slug)) },
                 onOpenStore = { storeSlug -> navController.navigate(Routes.store(storeSlug)) },

@@ -15,7 +15,7 @@ import ng.name.bizz.BuildConfig
  */
 sealed interface DeepLink {
     data class VerifyToken(val token: String) : DeepLink
-    data class Product(val slug: String) : DeepLink
+    data class Product(val slug: String, val variant: String? = null) : DeepLink
     data class Store(val slug: String) : DeepLink
 
     /**
@@ -43,7 +43,7 @@ sealed interface DeepLink {
      */
     fun toStateString(): String = when (this) {
         is VerifyToken -> "verify:$token"
-        is Product -> "product:$slug"
+        is Product -> "product:$slug" + (variant?.let { "\t$it" } ?: "")
         is Store -> "store:$slug"
         // The URL itself contains ':', so it follows the first separator
         // unharmed: "firebase-link:https://…".
@@ -61,7 +61,7 @@ sealed interface DeepLink {
             if (value.isBlank()) return null
             return when (kind) {
                 "verify" -> VerifyToken(value)
-                "product" -> Product(value)
+                "product" -> Product(value.substringBefore('\t'), value.substringAfter('\t', "").takeIf { it.isNotBlank() })
                 "store" -> Store(value)
                 "firebase-link" -> FirebaseEmailLink(value)
                 else -> null
@@ -75,6 +75,7 @@ sealed interface DeepLink {
                 host = uri.host,
                 path = uri.path,
                 token = uri.getQueryParameter("token"),
+                variant = uri.getQueryParameter("variant"),
                 appHost = BuildConfig.APP_LINK_HOST,
                 url = uri.toString(),
             )
@@ -92,6 +93,7 @@ sealed interface DeepLink {
             token: String?,
             appHost: String,
             url: String?,
+            variant: String? = null,
         ): DeepLink? {
             val normalizedScheme = scheme?.lowercase() ?: return null
             val segments = path.orEmpty().trim('/').split('/').filter { it.isNotEmpty() }
@@ -111,7 +113,7 @@ sealed interface DeepLink {
 
             return when {
                 segments == listOf("verify", "app") -> token?.takeIf { it.isNotBlank() }?.let { VerifyToken(it) }
-                segments.size == 2 && segments[0] == "product" -> Product(segments[1])
+                segments.size == 2 && segments[0] == "product" -> Product(segments[1], variant?.takeIf { it.isNotBlank() && it.length <= 120 && it.none { character -> character.isISOControl() } })
                 segments.size == 2 && segments[0] == "store" -> Store(segments[1])
                 else -> null
             }

@@ -79,7 +79,7 @@ type Props = {
   mode: "create" | "edit";
   initial?: ProductFormInitial;
   categories: Category[];
-  onSaved: (result: { id?: string; slug?: string }) => void;
+  onSaved: (result: { id?: string; slug?: string; status?: "published" | "draft" }) => void;
   onCancel?: () => void;
 };
 
@@ -491,7 +491,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
     }
   }
 
-  async function submit() {
+  async function submit(status: "published" | "draft" = "published") {
     if (!valid) return;
     setSubmitting(true);
     setError(null);
@@ -512,7 +512,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
             stockStatus,
             stockQuantity: stockQuantityToSave,
             compareAtPriceMinor: compareAtMinorToSave,
-            status: "published",
+            status,
             description: description.trim() || undefined,
             images,
           }),
@@ -529,8 +529,10 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
         const seconds = (Date.now() - openedAt) / 1000;
         // The one metric M2 is judged on (plan §9): vendor login → published product.
         console.info("[publish-timing] seconds", seconds.toFixed(1), "media ms", mediaMs);
-        show(`Published in ${seconds.toFixed(1)}s`);
-        onSaved(body.data.product);
+        show(
+          status === "published" ? `Published in ${seconds.toFixed(1)}s` : "Private draft saved",
+        );
+        onSaved({ ...body.data.product, status });
       } else if (initial) {
         const res = await fetch(`/api/v1/products/${initial.id}`, {
           method: "PATCH",
@@ -895,6 +897,7 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
               />
 
               <ListingCopyAssist
+                productId={initial?.id}
                 evidence={{
                   title: name,
                   description,
@@ -950,11 +953,16 @@ export function ProductForm({ mode, initial, categories, onSaved, onCancel }: Pr
                       Cancel
                     </Button>
                   ) : null}
+                  {mode === "create" && (
+                    <Button disabled={!valid || submitting} onClick={() => void submit("draft")}>
+                      Save private draft
+                    </Button>
+                  )}
                   <Button
                     variant="contained"
                     size="large"
                     disabled={!valid || submitting}
-                    onClick={submit}
+                    onClick={() => void submit()}
                     sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
                     startIcon={
                       submitting ? <CircularProgress size={16} color="inherit" /> : undefined

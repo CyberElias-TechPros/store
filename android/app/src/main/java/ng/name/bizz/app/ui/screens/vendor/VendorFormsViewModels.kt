@@ -43,6 +43,8 @@ data class ProductFormState(
     /** R2 base keys already uploaded (`products/<uuid>`). */
     val photoKeys: List<String> = emptyList(),
     val uploading: Boolean = false,
+    val drafting: Boolean = false,
+    val seoDraft: ng.name.bizz.app.data.api.SeoDraft? = null,
     val saving: Boolean = false,
     val error: String? = null,
     val categories: List<Category> = emptyList(),
@@ -121,6 +123,30 @@ class ProductFormViewModel(
         _state.update { it.copy(compareAtText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) }
     fun setPublished(value: Boolean) = _state.update { it.copy(published = value) }
     fun setCategory(id: String?) = _state.update { it.copy(categoryId = id) }
+
+    fun generateSeoDraft(includeVisualSearch: Boolean) {
+        val id = _state.value.existingId ?: return
+        if (_state.value.drafting) return
+        viewModelScope.launch {
+            _state.update { it.copy(drafting = true, seoDraft = null, error = null) }
+            try {
+                val draft = container.api.generateSeoDraft(id, includePhotos = true, includeVisualSearch = includeVisualSearch)
+                _state.update { it.copy(seoDraft = draft) }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _state.update { it.copy(error = error.message ?: "Couldn't draft listing copy.") }
+            } finally {
+                _state.update { it.copy(drafting = false) }
+            }
+        }
+    }
+
+    fun dismissSeoDraft() = _state.update { it.copy(seoDraft = null) }
+
+    fun applySeoDraft() = _state.update { current ->
+        val draft = current.seoDraft ?: return@update current
+        current.copy(name = draft.title ?: current.name, description = draft.description ?: current.description, seoDraft = null)
+    }
 
     /** Decode → three WebP variants → upload → remember the base key. */
     fun addPhoto(uri: Uri) {

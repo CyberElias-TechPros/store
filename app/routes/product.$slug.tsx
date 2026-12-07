@@ -17,6 +17,7 @@ import {
 } from "~/modules/listings/kinds";
 import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
+import { classifyEnquirySource } from "~/modules/enquiries/source";
 import { cataloguePhotoUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
@@ -86,7 +87,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
 
   // Tracked when the signing key is present; a direct wa.me link when it is not.
   // A missing secret degrades attribution, it does not 500 the storefront.
-  const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
+  const source = classifyEnquirySource(headers.get("Referer"), origin);
+  const link = await mintTrackedLink(env, {
+    productId: product.id,
+    nonce: mintNonce(),
+    ...(source !== "unknown" && source !== "product" ? { source } : {}),
+  });
   const waHref = link.tracked
     ? link.href
     : (buildWaMeUrl(

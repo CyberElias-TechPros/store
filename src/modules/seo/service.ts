@@ -170,6 +170,18 @@ export async function listStoreEntries(db: Database): Promise<SitemapEntry[]> {
   return rows.map((row) => ({ loc: `/store/${row.slug}`, lastmod: row.lastmod }));
 }
 
+/** A small public directory, ranked by live catalogue size, not reviews or boosts. */
+export async function listStoreDirectory(db: Database) {
+  return db
+    .select({ title: stores.title, slug: stores.slug, count: sql<number>`count(${products.id})` })
+    .from(stores)
+    .innerJoin(products, eq(products.storeId, stores.id))
+    .where(and(eq(stores.status, "published"), eq(products.status, "published")))
+    .groupBy(stores.id)
+    .orderBy(sql`count(${products.id}) DESC`, stores.slug)
+    .limit(12);
+}
+
 /** City pages only exist where there is something to buy (no thin pages). */
 export async function listCityEntries(db: Database): Promise<SitemapEntry[]> {
   const cities = await listCitiesWithProducts(db);

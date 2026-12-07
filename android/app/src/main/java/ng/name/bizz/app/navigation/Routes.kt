@@ -14,8 +14,8 @@ object Routes {
     fun search(category: String? = null, city: String? = null): String =
         "search?category=${category ?: ""}&city=${city?.let(Uri::encode) ?: ""}"
 
-    const val PRODUCT = "product/{slug}"
-    fun product(slug: String) = "product/$slug"
+    const val PRODUCT = "product/{slug}?variant={variant}"
+    fun product(slug: String, variant: String? = null) = "product/${Uri.encode(slug)}" + (variant?.let { "?variant=${Uri.encode(it)}" } ?: "")
 
     const val STORE = "store/{slug}"
     fun store(slug: String) = "store/$slug"

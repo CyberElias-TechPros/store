@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,7 +28,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,11 +41,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import ng.name.bizz.app.util.Links
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -72,6 +80,34 @@ fun ProductFormScreen(
     val viewModel: ProductFormViewModel =
         viewModel(key = productId ?: "new", factory = viewModelFactory { initializer { ProductFormViewModel(container, productId) } })
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var confirmAi by remember { mutableStateOf(false) }
+    var visualSearch by remember { mutableStateOf(false) }
+    if (confirmAi) AlertDialog(
+        onDismissRequest = { confirmAi = false }, title = { Text("Generate an AI draft?") },
+        text = { Column {
+            Text("Bizz will send your saved listing details and up to two saved photos to its AI provider. Continue only if you have permission to share the photos.")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = visualSearch, onCheckedChange = { visualSearch = it })
+                Text("Allow optional visual search using the first photo")
+            }
+        } },
+        confirmButton = { TextButton(onClick = { confirmAi = false; viewModel.generateSeoDraft(visualSearch) }) { Text("Generate draft") } },
+        dismissButton = { TextButton(onClick = { confirmAi = false }) { Text("Cancel") } },
+    )
+    state.seoDraft?.let { draft ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSeoDraft, title = { Text("Verify before applying") },
+            text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                draft.title?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                draft.description?.let { Text(it) }
+                draft.questions.forEach { Text("Confirm: $it") }
+            } },
+            confirmButton = { TextButton(enabled = draft.title != null || draft.description != null, onClick = viewModel::applySeoDraft) { Text("Use reviewed copy") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissSeoDraft) { Text("Cancel") } },
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -146,6 +182,23 @@ fun ProductFormScreen(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (state.existingId != null) {
+                    TextButton(enabled = !state.drafting, onClick = { visualSearch = false; confirmAi = true }) {
+                        Text(if (state.drafting) "Drafting…" else "Generate copy from saved listing and photos")
+                    }
+                }
+                TextButton(onClick = {
+                    val category = state.categories.firstOrNull { it.id == state.categoryId }?.name.orEmpty()
+                    Links.share(context, """
+                        Draft accurate, buyer-friendly copy for this Bizz listing. Name the actual item first, then its most useful verified difference. Aim for a title below 70 characters and a helpful description above 40 characters. Use natural search terms, not keyword lists.
+                        Attach approved product photos separately; describe only what is clearly visible. Never infer brand, model, size, material, mileage, bedrooms, condition, or availability from similar photos. Ask for missing facts rather than guessing. Return a title, a description and up to five questions for the seller. Review the copy before saving it.
+
+                        Existing title: ${state.name}
+                        Category: $category
+                        Existing description: ${state.description}
+                    """.trimIndent())
+                }) { Text("Share AI drafting prompt") }
+                Text("Attach approved photos in your assistant, verify the draft, then paste the copy here.", style = MaterialTheme.typography.bodySmall)
                 // The old price, above the stock toggle and only once a price
                 // exists: a discount is a comparison, and there is nothing to
                 // compare against an empty price box. The view model refuses a
