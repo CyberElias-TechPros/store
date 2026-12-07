@@ -53,6 +53,7 @@ async function open(): Promise<CloudflareEnvironment> {
     BREVO_API_KEY: secret("BREVO_API_KEY"),
     EMAIL_FROM: secret("EMAIL_FROM"),
     RESEND_FROM: secret("RESEND_FROM"),
+    BREVO_FROM: secret("BREVO_FROM"),
     PAYSTACK_SECRET_KEY: secret("PAYSTACK_SECRET_KEY"),
     R2_ACCOUNT_ID: secret("R2_ACCOUNT_ID"),
     R2_ACCESS_KEY_ID: secret("R2_ACCESS_KEY_ID"),

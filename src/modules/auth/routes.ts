@@ -68,6 +68,9 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
     const result = await sendMagicLink(c.env, email, new URL(c.req.url).origin);
 
     if (!result.ok) {
+      if (result.reason === "WRONG_ORIGIN") {
+        throw badRequest("Request your sign-in link on bizz.name.ng.");
+      }
       throw new ApiError(502, "EMAIL_SEND_FAILED", "Could not send the email. Try again shortly.");
     }
 

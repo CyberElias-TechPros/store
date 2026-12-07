@@ -182,10 +182,10 @@ not both.
 - Configure `RESEND_API_KEY` or `BREVO_API_KEY` with a verified sender to
   deliver Bizz App Links. Turn off email click tracking if the provider
   rewrites the destination. Local dev can use console delivery.
-- If neither sender can deliver, the server tries Firebase instead. Firebase
-  generates its own link (not a Bizz App Link). The web fallback remembers the
-  address in the requesting browser; a different browser may need to ask for
-  it. Do not put the address in the fallback URL.
+- New sign-in email is branded-only: it does not fall back to Firebase or to
+  provider sandbox addresses. Keep at least one working sender verified for
+  `bizz.name.ng`. Existing Firebase links still have their completion route;
+  Google sign-in and Firebase account-management emails are separate.
 
 ### What the server refuses
 

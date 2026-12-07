@@ -188,4 +188,27 @@ describe("createEmailSender", () => {
       }),
     ).resolves.toBe(false);
   });
+
+  it("skips a sender using another domain without changing the good provider's address", async () => {
+    const env = envWith({
+      RESEND_API_KEY: "re",
+      RESEND_FROM: "Resend <test@resend.dev>",
+      BREVO_API_KEY: "br",
+      BREVO_FROM: "Bizz <access@bizz.name.ng>",
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    try {
+      await expect(
+        createEmailSender(env).send({ to: "a@b.c", subject: "s", text: "t" }),
+      ).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe("https://api.brevo.com/v3/smtp/email");
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).sender).toEqual({
+        name: "Bizz",
+        email: "access@bizz.name.ng",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
