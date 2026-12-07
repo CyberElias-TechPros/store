@@ -271,6 +271,7 @@ export default function CityPage() {
                     </RouterLink>
                     <RouterLink
                       to="/login"
+                      reloadDocument
                       className="press inline-flex items-center gap-2 rounded-full border border-green px-5 py-2.5 text-sm font-bold text-green transition-colors hover:bg-green-soft"
                     >
                       <StoreIcon className="size-4" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { Box, Button, Container, Typography } from "@mui/material";
-import { Link as RouterLink, NavLink, Outlet, redirect, useLoaderData } from "react-router";
+import { Link as RouterLink, NavLink, Outlet, redirectDocument, useLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { CompanyLine } from "~/ui/components/CompanyLine";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -51,7 +51,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const db = getDb(env);
   const token = parseSessionCookie(request.headers.get("Cookie"));
   const user = await getUserForSession(db, token);
-  if (!user) return redirect("/login");
+  if (!user) return redirectDocument("/login");
 
   const [storeRows, totals, range] = await Promise.all([
     listStoresForUser(db, user.id),

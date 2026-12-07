@@ -120,7 +120,7 @@ export default function ResetPassword() {
             Password reset is not switched on for this site yet. Until it is, use the sign-in link
             option in the app or on the web — no password needed.
           </p>
-          <Link className="font-medium underline" to="/login">
+          <Link className="font-medium underline" to="/login" reloadDocument>
             Back to sign in
           </Link>
         </>
@@ -136,7 +136,7 @@ export default function ResetPassword() {
           <p className="text-neutral-700">
             Request a new one from the sign-in screen — open the app and tap “Forgot password?”.
           </p>
-          <Link className="font-medium underline" to="/login">
+          <Link className="font-medium underline" to="/login" reloadDocument>
             Back to sign in
           </Link>
         </>
@@ -192,7 +192,7 @@ export default function ResetPassword() {
           <p className="text-neutral-700">
             Your password has been changed. Open the app and sign in with your new password.
           </p>
-          <Link className="font-medium underline" to="/login">
+          <Link className="font-medium underline" to="/login" reloadDocument>
             Back to sign in
           </Link>
         </>

@@ -216,6 +216,7 @@ export function SiteHeader({
             the promise the product actually keeps — free, and no commission. */}
         <RouterLink
           to="/login"
+          reloadDocument
           className="press ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-amber px-4 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85 sm:ml-0"
         >
           <StoreIcon className="size-4" aria-hidden="true" />
@@ -318,6 +319,7 @@ export function SiteFooter({ browse }: { browse?: Navigation | null }) {
             </RouterLink>
             <RouterLink
               to="/login"
+              reloadDocument
               className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
             >
               Open your store

@@ -1,4 +1,4 @@
-import { useLoaderData, useSearchParams } from "react-router";
+import { useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
@@ -6,6 +6,7 @@ import { CompanyLine } from "~/ui/components/CompanyLine";
 import {
   EMAIL_FOR_SIGN_IN_KEY,
   completeEmailLinkSignIn,
+  establishWebSession,
   firebaseWebConfig,
 } from "../lib/firebase-client";
 import { useEffect, useRef, useState } from "react";
@@ -53,7 +54,6 @@ type Phase =
 
 export default function SignInEmailLink() {
   const { config } = useLoaderData() as LoaderData;
-  const [params] = useSearchParams();
   // Derived, not assigned in the effect: without a web config there is
   // nothing to check, so start there instead of rendering a spinner first.
   const [phase, setPhase] = useState<Phase>(() =>
@@ -85,7 +85,12 @@ export default function SignInEmailLink() {
     if (!config) return;
 
     void (async () => {
-      const remembered = localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY);
+      let remembered: string | null = null;
+      try {
+        remembered = localStorage.getItem(EMAIL_FOR_SIGN_IN_KEY);
+      } catch {
+        // Blocked storage should not prevent the person entering their address.
+      }
       if (!remembered) {
         // Asking costs nothing and is safe: Firebase compares the answer
         // against the address the link was minted for and rejects a mismatch.
@@ -108,10 +113,11 @@ export default function SignInEmailLink() {
           setPhase({ kind: "ask-email" });
           return;
         }
-        setPhase({
-          kind: result.code === "NOT_A_LINK" ? "not-a-link" : "error",
-          message: result.message,
-        } as never);
+        setPhase(
+          result.code === "NOT_A_LINK"
+            ? { kind: "not-a-link" }
+            : { kind: "error", message: result.message },
+        );
         return;
       }
       await exchange(result.idToken);
@@ -124,38 +130,18 @@ export default function SignInEmailLink() {
    * and nobody else.
    */
   async function exchange(idToken: string) {
-    try {
-      const response = await fetch("/api/v1/mobile/auth/firebase", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-        setPhase({
-          kind: "error",
-          message: body?.error?.message ?? "Could not complete sign-in.",
-        });
-        return;
-      }
-      localStorage.removeItem(EMAIL_FOR_SIGN_IN_KEY);
-      setPhase({ kind: "done" });
-      // Go where the sign-in is *for*. Stopping on a screen that says "you are
-      // signed in" with a link to click makes the person do the last step of a
-      // flow they already finished — and if they close the tab instead, it
-      // looks like nothing happened. The hard navigation (not a client-side
-      // transition) guarantees every loader, including the dashboard's, reads
-      // the new HttpOnly cookie rather than reusing cached route data.
-      //
-      // A short beat first, so the confirmation is not a flash of text that
-      // never gets read: `prefers-reduced-motion` users skip it entirely.
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      window.setTimeout(() => window.location.assign("/dashboard"), reduced ? 0 : 1200);
-    } catch {
-      setPhase({ kind: "error", message: "Network problem. Check your connection and retry." });
+    const result = await establishWebSession(idToken);
+    if (!result.ok) {
+      setPhase({ kind: "error", message: result.message });
+      return;
     }
+    try {
+      localStorage.removeItem(EMAIL_FOR_SIGN_IN_KEY);
+    } catch {
+      // A confirmed server session does not depend on browser local storage.
+    }
+    setPhase({ kind: "done" });
+    window.location.replace("/dashboard");
   }
 
   async function submitAddress(event: React.FormEvent) {
@@ -235,9 +221,6 @@ export default function SignInEmailLink() {
       {phase.kind === "done" && (
         <>
           <p className="text-neutral-700">You are signed in. Taking you to your dashboard…</p>
-          {/* Still a real link, not only a timer: if the redirect is blocked,
-              interrupted, or simply slower than the person, this is the way
-              out, and it works with JavaScript disabled. */}
           <a className="font-medium underline" href="/dashboard">
             Go now
           </a>
@@ -245,15 +228,17 @@ export default function SignInEmailLink() {
       )}
 
       {phase.kind === "error" && (
-        <p className="text-red-700" role="alert">
-          {phase.message}
-        </p>
+        <div>
+          <p className="text-red-700" role="alert">
+            {phase.message}
+          </p>
+          <a className="font-medium underline" href="/login">
+            Return to sign-in
+          </a>
+        </div>
       )}
 
-      <p className="text-xs text-neutral-500">
-        {params.get("mode") === "signIn" ? "" : ""}
-        The same account works here and in the Bizz app.
-      </p>
+      <p className="text-xs text-neutral-500">The same account works here and in the Bizz app.</p>
 
       <CompanyLine tone="light" className="mt-4" />
     </main>

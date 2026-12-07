@@ -1,4 +1,4 @@
-import { redirect } from "react-router";
+import { redirect, redirectDocument } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -16,7 +16,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const url = new URL(request.url);
   const token = url.searchParams.get("token");
   const secure = url.protocol === "https:";
-  const fail = (reason: string) => redirect(`/login?error=${reason}`);
+  const fail = (reason: string) => redirectDocument(`/login?error=${reason}`);
 
   if (!token) return fail("missing");
 

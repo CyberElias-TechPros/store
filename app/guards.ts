@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { redirect } from "react-router";
+import { redirectDocument } from "react-router";
 import { cloudflareContext } from "./cloudflare";
 import { getDb } from "~/lib/db";
 import type { Database } from "~/lib/db";
@@ -22,7 +22,7 @@ export async function requireDashboardUser({
   const db = getDb(env);
   const token = parseSessionCookie(request.headers.get("Cookie"));
   const user = await getUserForSession(db, token);
-  if (!user) throw redirect("/login");
+  if (!user) throw redirectDocument("/login");
   return { env, db, user };
 }
 

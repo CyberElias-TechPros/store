@@ -16,7 +16,13 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
-import { Link as RouterLink, redirect, useLoaderData, useNavigate } from "react-router";
+import {
+  Link as RouterLink,
+  redirect,
+  redirectDocument,
+  useLoaderData,
+  useNavigate,
+} from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
@@ -66,7 +72,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const db = getDb(env);
   const token = parseSessionCookie(request.headers.get("Cookie"));
   const user = await getUserForSession(db, token);
-  if (!user) return redirect("/login");
+  if (!user) return redirectDocument("/login");
   const stores = await listStoresForUser(db, user.id);
   if (stores.length > 0) return redirect("/dashboard");
   const categoryRows = await listCategoryOptions(db);

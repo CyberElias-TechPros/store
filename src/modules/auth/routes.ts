@@ -136,6 +136,7 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
     // steal a session.
     return c.json(ok({ user: session.user, expiresAt: session.expiresAt.toISOString() }), 200, {
       "Set-Cookie": serializeSessionCookie(session.token, { secure }),
+      "Cache-Control": "no-store",
     });
   })
 
@@ -143,7 +144,7 @@ export const authRoutes = new Hono<{ Bindings: CloudflareEnvironment; Variables:
   .get("/me", async (c) => {
     const db = getDb(c.env);
     const user = await getUserForSession(db, sessionTokenFromRequest(c.req.raw));
-    return c.json(ok({ user }));
+    return c.json(ok({ user }), 200, { "Cache-Control": "no-store" });
   })
 
   /** Logout (revokes the session and clears the cookie). */
