@@ -356,14 +356,9 @@ export default function Login() {
                   </div>
                 ) : null}
 
-                {/*
-                  Spam is the real failure mode of a magic link on a new domain,
-                  and "it didn't arrive" is the moment someone gives up. Saying
-                  so up front costs one line and prevents a support email.
-                */}
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  It can take a minute. If it is not there, check your spam folder — mail from a new
-                  sender often lands there the first time.
+                  The mail service accepted the request, but delivery can take a minute. If the
+                  email doesn&apos;t arrive, check your spam folder.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

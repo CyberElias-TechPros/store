@@ -210,4 +210,49 @@ describe("createEmailSender", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it.each([
+    ["resend", { RESEND_API_KEY: "re" }, { id: "resend-receipt" }, "resend-receipt"],
+    ["brevo", { BREVO_API_KEY: "br" }, { messageId: "<brevo-receipt>" }, "<brevo-receipt>"],
+  ] as const)("logs only the %s acceptance receipt", async (provider, keys, body, messageId) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(body));
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      await expect(
+        createEmailSender(envWith(keys)).send({
+          to: "test@example.test",
+          subject: "Sign-in",
+          text: "https://bizz.name.ng/verify/app?token=example",
+        }),
+      ).resolves.toBe(true);
+      expect(info).toHaveBeenCalledExactlyOnceWith("[mailer] sign-in email accepted", {
+        provider,
+        messageId,
+      });
+    } finally {
+      info.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("does not queue a second message if an accepting provider returns no receipt", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const sender = createEmailSender(envWith({ RESEND_API_KEY: "re", BREVO_API_KEY: "br" }));
+      await expect(
+        sender.send({ to: "test@example.test", subject: "Sign-in", text: "link" }),
+      ).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        "[mailer] sign-in email accepted without a receipt",
+        expect.objectContaining({ status: 204 }),
+      );
+    } finally {
+      warn.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
 });

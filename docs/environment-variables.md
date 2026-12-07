@@ -90,7 +90,11 @@ the original URL. Firebase is not a fallback sender for
 new Bizz sign-in links.
 
 `/healthz` checks configuration, not actual delivery. Verify the From address
-and direct link in a real test inbox before changing the production mail flow.
+and direct link in a real test inbox before changing the production mail flow. When a request was
+accepted but the email did not arrive, find `[mailer] sign-in email accepted`
+in the runtime logs and look up its `messageId` in that provider's delivery
+logs for the final status. The app does not log the link or recipient with the
+receipt.
 
 ### 3. Push notifications (FCM)
 

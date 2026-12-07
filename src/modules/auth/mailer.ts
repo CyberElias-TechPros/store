@@ -26,6 +26,22 @@ export const consoleEmailSender: EmailSender = {
   },
 };
 
+/** A provider receipt is useful for tracing delivery, but is not proof of it. */
+async function logAcceptance(provider: "resend" | "brevo", response: Response): Promise<void> {
+  const receipt = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  const id = receipt?.[provider === "resend" ? "id" : "messageId"];
+  if (typeof id === "string" && id.length > 0) {
+    console.info("[mailer] sign-in email accepted", { provider, messageId: id });
+  } else {
+    // Don't retry through another provider after a successful HTTP response:
+    // the first message may already be queued even if its receipt was lost.
+    console.warn("[mailer] sign-in email accepted without a receipt", {
+      provider,
+      status: response.status,
+    });
+  }
+}
+
 /**
  * Brevo, as the stand-in when Resend refuses.
  *
@@ -56,6 +72,7 @@ export function brevoEmailSender(creds: { apiKey: string; from: string }): Email
           console.error("Brevo send failed:", res.status, await res.text().catch(() => ""));
           return false;
         }
+        await logAcceptance("brevo", res);
         return true;
       } catch (err) {
         console.error("Brevo send failed:", err);
@@ -245,6 +262,7 @@ export function resendEmailSender(creds: { apiKey: string; from: string }): Emai
           console.error("Resend send failed:", res.status, await res.text().catch(() => ""));
           return false;
         }
+        await logAcceptance("resend", res);
         return true;
       } catch (err) {
         console.error("Resend send failed:", err);
