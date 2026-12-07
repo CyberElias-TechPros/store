@@ -83,17 +83,25 @@ fun ProductFormScreen(
     val context = LocalContext.current
 
     var confirmAi by remember { mutableStateOf(false) }
+    var includePhoto by remember { mutableStateOf(false) }
     var visualSearch by remember { mutableStateOf(false) }
     if (confirmAi) AlertDialog(
         onDismissRequest = { confirmAi = false }, title = { Text("Generate an AI draft?") },
         text = { Column {
-            Text("Bizz will send your saved listing details and up to two saved photos to its AI provider. Continue only if you have permission to share the photos.")
+            Text("Bizz sends saved listing text to its AI provider. A photo is optional; only share it if you have permission.")
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = includePhoto, onCheckedChange = {
+                    includePhoto = it
+                    if (!it) visualSearch = false
+                })
+                Text("Include the first saved photo")
+            }
+            if (includePhoto) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = visualSearch, onCheckedChange = { visualSearch = it })
                 Text("Allow optional visual search using the first photo")
             }
         } },
-        confirmButton = { TextButton(onClick = { confirmAi = false; viewModel.generateSeoDraft(visualSearch) }) { Text("Generate draft") } },
+        confirmButton = { TextButton(onClick = { confirmAi = false; viewModel.generateSeoDraft(includePhoto, visualSearch) }) { Text("Generate draft") } },
         dismissButton = { TextButton(onClick = { confirmAi = false }) { Text("Cancel") } },
     )
     state.seoDraft?.let { draft ->
@@ -183,10 +191,11 @@ fun ProductFormScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (state.existingId != null) {
-                    TextButton(enabled = !state.drafting, onClick = { visualSearch = false; confirmAi = true }) {
-                        Text(if (state.drafting) "Drafting…" else "Generate copy from saved listing and photos")
+                    TextButton(enabled = !state.drafting, onClick = { includePhoto = false; visualSearch = false; confirmAi = true }) {
+                        Text(if (state.drafting) "Drafting…" else "Generate copy from saved listing")
                     }
                 }
+                TextButton(onClick = { Links.open(context, "https://lens.google/") }) { Text("Open Google Lens manually") }
                 TextButton(onClick = {
                     val category = state.categories.firstOrNull { it.id == state.categoryId }?.name.orEmpty()
                     Links.share(context, """

@@ -124,13 +124,13 @@ class ProductFormViewModel(
     fun setPublished(value: Boolean) = _state.update { it.copy(published = value) }
     fun setCategory(id: String?) = _state.update { it.copy(categoryId = id) }
 
-    fun generateSeoDraft(includeVisualSearch: Boolean) {
+    fun generateSeoDraft(includePhotos: Boolean, includeVisualSearch: Boolean) {
         val id = _state.value.existingId ?: return
         if (_state.value.drafting) return
         viewModelScope.launch {
             _state.update { it.copy(drafting = true, seoDraft = null, error = null) }
             try {
-                val draft = container.api.generateSeoDraft(id, includePhotos = true, includeVisualSearch = includeVisualSearch)
+                val draft = container.api.generateSeoDraft(id, includePhotos = includePhotos, includeVisualSearch = includeVisualSearch)
                 _state.update { it.copy(seoDraft = draft) }
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error

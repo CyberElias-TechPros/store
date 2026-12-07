@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { BRAND_DOMAIN } from "~/lib/brand";
 import { suggestListingCopy, type ListingAiEnv } from "~/modules/seo/listing-ai.server";
+import { getPublishedProductBySlug } from "~/modules/storefront/service";
 import { getDb } from "~/lib/db";
 import { ApiError, fail, ok } from "~/lib/http";
 import { requireUserFromRequest } from "~/modules/auth/guards";
@@ -51,16 +52,19 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const input = await c.req
       .json<{ includePhotos?: boolean; includeVisualSearch?: boolean }>()
       .catch(() => null);
-    const draft = await suggestListingCopy(
-      c.env as CloudflareEnvironment & ListingAiEnv,
-      user.id,
-      product,
-      {
-        includePhotos: input?.includePhotos === true,
-        includeVisualSearch: input?.includeVisualSearch === true,
-        mediaOrigin: `https://${BRAND_DOMAIN}`,
-      },
-    );
+    const env = c.env as CloudflareEnvironment & ListingAiEnv;
+    const isPublicListing =
+      env.LISTING_AI_KEYLESS_KILO === "true" &&
+      !env.LISTING_AI_KEY &&
+      product.status === "published"
+        ? (await getPublishedProductBySlug(db, product.slug))?.id === product.id
+        : false;
+    const draft = await suggestListingCopy(env, user.id, product, {
+      isPublicListing,
+      includePhotos: input?.includePhotos === true,
+      includeVisualSearch: input?.includeVisualSearch === true,
+      mediaOrigin: `https://${BRAND_DOMAIN}`,
+    });
     return c.json(ok({ draft }));
   })
 

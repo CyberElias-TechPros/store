@@ -25,6 +25,7 @@ export function ListingCopyAssist({
   productId?: string;
   onApply: (draft: ListingDraft) => void;
 }) {
+  const [includePhoto, setIncludePhoto] = useState(false);
   const [visualSearch, setVisualSearch] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [open, setOpen] = useState(false);
@@ -51,7 +52,32 @@ export function ListingCopyAssist({
             want it to describe what it can see. Share only details and photos you have permission
             to send. Bizz does not send anything automatically.
           </Typography>
+          <Button
+            href="https://lens.google/"
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{ alignSelf: "flex-start" }}
+          >
+            Open Google Lens manually
+          </Button>
+          <Typography variant="body2">
+            Choose the photo in Lens yourself. Bizz does not send it with this link.
+          </Typography>
           {productId && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={includePhoto}
+                  onChange={(_, checked) => {
+                    setIncludePhoto(checked);
+                    if (!checked) setVisualSearch(false);
+                  }}
+                />
+              }
+              label="Include the first saved photo with the AI draft"
+            />
+          )}
+          {productId && includePhoto && (
             <FormControlLabel
               control={
                 <Checkbox
@@ -69,7 +95,9 @@ export function ListingCopyAssist({
               onClick={async () => {
                 if (
                   !window.confirm(
-                    "Send this saved listing and up to two product photos to Bizz's AI provider to generate a draft? Only continue if you have permission to share the photos.",
+                    includePhoto
+                      ? "Send saved listing text and the first photo to Bizz’s AI provider? Only continue if you have permission to share the photo."
+                      : "Send saved listing text to Bizz’s AI provider? No photo is sent.",
                   )
                 )
                   return;
@@ -84,7 +112,7 @@ export function ListingCopyAssist({
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({
-                        includePhotos: true,
+                        includePhotos: includePhoto,
                         includeVisualSearch: visualSearch,
                       }),
                     },
@@ -104,7 +132,11 @@ export function ListingCopyAssist({
                 }
               }}
             >
-              {generating ? "Drafting…" : "Generate from saved listing and photos"}
+              {generating
+                ? "Drafting…"
+                : includePhoto
+                  ? "Generate draft with photo"
+                  : "Generate text-only draft"}
             </Button>
           ) : (
             <Typography variant="body2">

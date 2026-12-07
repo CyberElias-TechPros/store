@@ -147,7 +147,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   if (stores.length) {
     lines.push("## Store directory (by number of published listings)", "");
     for (const store of stores) {
-      const label = store.title.replace(/[\r\n\[\]<>`]/g, " ").trim() || "Store";
+      const label = store.title.replace(/[\r\n[\]<>`]/g, " ").trim() || "Store";
       lines.push(`- [${label}](${origin}/store/${store.slug}): ${store.count} published listings.`);
     }
     lines.push("");

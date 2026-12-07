@@ -61,3 +61,52 @@ it("honors the photo opt-in, labels visual results untrusted and caps daily usag
   ).rejects.toMatchObject({ status: 429 });
   expect(requester).toHaveBeenCalledTimes(6);
 });
+
+it("allows only explicit free Kilo text requests for live public listings", async () => {
+  const listing = await getProductForUser(getDb({ DB: db }), owner, owner);
+  const otherOwner = "00000000-0000-4000-8000-000000000002";
+  const env = {
+    DB: db,
+    LISTING_AI_ENDPOINT: "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+    LISTING_AI_TEXT_MODEL: "sample/text:free",
+    LISTING_AI_KEYLESS_KILO: "true",
+  };
+  const draft = { title: null, description: null, questions: ["What type of bag is it?"] };
+  const requester = vi.fn<typeof fetch>(async () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify(draft) } }] }),
+  );
+  const opts = { mediaOrigin: "https://bizz.name.ng", includePhotos: false, isPublicListing: true };
+  await expect(
+    suggestListingCopy(env, otherOwner, listing, { ...opts, isPublicListing: false }, requester),
+  ).rejects.toMatchObject({ status: 503 });
+  await expect(
+    suggestListingCopy(env, otherOwner, listing, { ...opts, includePhotos: true }, requester),
+  ).rejects.toMatchObject({ status: 503 });
+  await expect(
+    suggestListingCopy(
+      { ...env, LISTING_AI_TEXT_MODEL: "sample/paid" },
+      otherOwner,
+      listing,
+      opts,
+      requester,
+    ),
+  ).rejects.toMatchObject({ status: 503 });
+  await expect(
+    suggestListingCopy(
+      { ...env, LISTING_AI_ENDPOINT: "https://example.test/chat" },
+      otherOwner,
+      listing,
+      opts,
+      requester,
+    ),
+  ).rejects.toMatchObject({ status: 503 });
+  await expect(suggestListingCopy(env, otherOwner, listing, opts, requester)).resolves.toEqual(
+    draft,
+  );
+  expect(requester).toHaveBeenCalledTimes(1);
+  const init = requester.mock.calls[0]?.[1];
+  expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+  const body = JSON.parse(String(init?.body));
+  expect(body).toMatchObject({ model: "sample/text:free", max_tokens: 420 });
+  expect(typeof body.messages[1].content).toBe("string");
+});

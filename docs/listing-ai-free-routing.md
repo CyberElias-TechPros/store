@@ -1,0 +1,51 @@
+# Bizz listing AI: free-first routing
+
+Both clients call Bizz's existing authenticated `POST /api/v1/products/:id/seo-draft`.
+Provider endpoints and credentials belong on the server only. No attached key
+export, test key, or gateway credential should be committed or sent to a client.
+
+## Which route to use
+
+| Provider | Role for Bizz |
+| --- | --- |
+| [Kilo Gateway](https://kilo.ai/docs/gateway/authentication) | Trial candidate for short text drafts using a currently listed `:free` model. Anonymous quota is shared by IP; Bizz deployment egress can share that quota. Some routes log or reuse inputs; use only already-public listings in anonymous mode and test synthetic data first. |
+| OVH AI Endpoints | Optional text research fallback only after a current anonymous route passes a synthetic smoke test and provider terms allow it. Do not route through the failing authenticated entry. |
+| HAL-X / AI SENSE | Decision-only integrations; they do not write the listing. A fixed task-based route avoids an extra model call. |
+| Parallel / KeenAble | `/v1/search` providers in FreeLLMAPI, not chat or reverse-image providers. Separate from drafting. No search call on every draft. |
+| AI Horde | Volunteer queue; not a good interactive or private-listing route. Keep out of Bizz's default chain. |
+| Keyed providers | Keep approved credentials in the gateway. Choose proven compact text or vision models with a genuinely capped free plan and acceptable retention and production terms. Disable any metered or trial route that can incur charges. |
+
+FreeLLMAPI's [maintainer README](https://github.com/tashfeenahmed/freellmapi/blob/8ae40a6/README.md) describes the proxy as intended for experimentation, not production; its own status lights are not service guarantees. Review upstream provider terms, data handling and rate limits before forwarding seller data. Gateway hosting is separate from model charges.
+
+## Pilot wiring
+
+- **Authenticated gateway pilot:** configure `LISTING_AI_ENDPOINT` as the gateway's
+  reachable HTTPS `/v1/chat/completions` URL and `LISTING_AI_KEY` as the
+  gateway-issued unified key. The upstream-provider JSON export is not either of
+  those. Import allowable upstream keys through the authorized gateway's Keys UI,
+  not Bizz and not the Android app. Configure an explicit free text model/profile
+  with `LISTING_AI_TEXT_MODEL` and, only where approved, a free vision profile with
+  `LISTING_AI_VISION_MODEL`; `LISTING_AI_MODEL` remains the compatible default.
+  Use an explicit, constrained profile, not global `auto` or an unrestricted chain.
+- **Optional direct anonymous Kilo pilot:** set `LISTING_AI_KEYLESS_KILO=true`,
+  `LISTING_AI_ENDPOINT=https://ai-gateway.kilo.ai/api/v1/chat/completions`, and
+  `LISTING_AI_TEXT_MODEL` to a currently available `:free` model. Leave
+  `LISTING_AI_KEY` unset. Bizz refuses private listings and photo mode on that path.
+  This is opt-in, not the default production configuration.
+- Compare supported candidates with synthetic Bizz fixtures. Score valid JSON,
+  unsupported factual claims, median latency and availability, then prefer the
+  smallest reliable model. Rate limits or outages return to the copyable prompt;
+  the listing remains editable. Bizz does not silently add a paid fallback.
+- The shared UI starts text-only. The server makes one completion request, caps
+  output at 420 tokens, limits text evidence, and attaches at most one product
+  photo only by request. The existing five attempts per seller per UTC day stay
+  in place. The authenticated gateway can enforce its own rate and spend limits.
+
+## Google Lens
+
+The app and web open the [official consumer Lens experience](https://lens.google/)
+without attaching an image. The seller chooses what to share and can enter usable
+terms back in the listing. Bizz cannot retrieve those consumer results as an API
+response. Automatic SerpApi lookup is a separate integration and stays disabled
+unless `LISTING_VISUAL_SEARCH_KEY` is configured and the seller opts in. Leave it
+unset for a no-budget rollout. Do not treat the consumer tool as a free bulk API.
