@@ -7028,6 +7028,7 @@ INSERT INTO city_aliases (country_code, key, alias, city_id) VALUES
 ('NG', 'porthartcourt', 'Port Hartcourt', 148552),
 ('NG', 'portharcourtrivers', 'Port Harcourt Rivers', 148552),
 ('NG', 'portharcourtriversstate', 'Port Harcourt Rivers State', 148552),
+('NG', 'porthacourtriversstate', 'Porthacourt Rivers State', 148552),
 ('NG', 'pitakwa', 'Pitakwa', 148552),
 ('NG', 'lagoscity', 'Lagos City', 77002),
 ('NG', 'lagosnigeria', 'Lagos Nigeria', 77002),

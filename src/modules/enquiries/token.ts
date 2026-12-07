@@ -1,3 +1,4 @@
+import { parseEnquirySource, type EnquirySource } from "./source";
 import { ApiError } from "~/lib/http";
 import { hmacSha256Hex, randomToken, timingSafeEqualHex } from "~/lib/crypto";
 
@@ -15,7 +16,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** 128-bit truncated MAC — short enough for a mobile URL, unforgeable in practice. */
 const SIG_HEX_LENGTH = 32;
 
-export type EnquiryTokenPayload = { productId: string; nonce: string };
+export type EnquiryTokenPayload = { productId: string; nonce: string; source?: EnquirySource };
 
 export function mintNonce(): string {
   return randomToken(6);
@@ -25,7 +26,9 @@ export async function signEnquiryToken(
   payload: EnquiryTokenPayload,
   secret: string,
 ): Promise<string> {
-  const body = `${payload.productId}.${payload.nonce}`;
+  const body = [payload.productId, payload.nonce, ...(payload.source ? [payload.source] : [])].join(
+    ".",
+  );
   const sig = (await hmacSha256Hex(secret, body)).slice(0, SIG_HEX_LENGTH);
   return `${body}.${sig}`;
 }
@@ -37,17 +40,20 @@ export async function verifyEnquiryToken(
   const invalid = () => new ApiError(404, "INVALID_LINK", "This WhatsApp link is no longer valid.");
 
   const parts = token.split(".");
-  if (parts.length !== 3) throw invalid();
-  const [productId, nonce, sig] = parts as [string, string, string];
+  if (parts.length !== 3 && parts.length !== 4) throw invalid();
+  const sig = parts.pop()!;
+  const [productId, nonce, sourceField] = parts as [string, string, string?];
+  const source = parseEnquirySource(sourceField);
+  if (sourceField !== undefined && !source) throw invalid();
 
   if (!UUID_RE.test(productId)) throw invalid();
   if (nonce.length < 4 || nonce.length > 32) throw invalid();
   if (sig.length !== SIG_HEX_LENGTH || !/^[0-9a-f]+$/.test(sig)) throw invalid();
 
-  const expected = (await hmacSha256Hex(secret, `${productId}.${nonce}`)).slice(0, SIG_HEX_LENGTH);
+  const expected = (await hmacSha256Hex(secret, parts.join("."))).slice(0, SIG_HEX_LENGTH);
   if (!timingSafeEqualHex(expected, sig)) throw invalid();
 
-  return { productId, nonce };
+  return { productId, nonce, ...(source ? { source } : {}) };
 }
 
 /**

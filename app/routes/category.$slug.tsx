@@ -71,7 +71,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
       { title: `Category not found — ${BRAND_NAME}` },
       { name: "robots", content: "noindex" },
     ];
-  const { category, products, canonical } = loaderData;
+  const { category, products, canonical, q, city } = loaderData;
   const origin = new URL(canonical).origin;
   const copy = kindCopy(category.kind);
   // "Cars for sale in Nigeria", but "Houses & Flats for Rent in Nigeria" and
@@ -85,6 +85,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   return [
     ...siteMeta({ origin }),
     { title },
+    ...(q || city || products.length === 0 ? [{ name: "robots", content: "noindex,follow" }] : []),
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: canonical },
     { property: "og:title", content: title },

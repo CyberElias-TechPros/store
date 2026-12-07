@@ -4,6 +4,7 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { ApiError } from "~/lib/http";
 import { resolveWhatsAppRedirect } from "~/modules/enquiries/service";
+import { classifyEnquirySource } from "~/modules/enquiries/source";
 import { getSigningKey } from "~/modules/enquiries/token";
 import {
   readEnquiryCookie,
@@ -20,7 +21,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
   const headers = request.headers;
-  const { protocol } = new URL(request.url);
+  const { protocol, origin } = new URL(request.url);
 
   try {
     const result = await resolveWhatsAppRedirect(
@@ -28,7 +29,8 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
       {
         token: params.token ?? "",
         secret: getSigningKey(env),
-        origin: new URL(request.url).origin,
+        origin,
+        source: classifyEnquirySource(headers.get("Referer"), origin),
         referrerHost: referrerHost(headers.get("Referer")),
         count: !isBot(headers.get("User-Agent")),
         // The picker appends `?variant=` to this link as a shopper changes size,

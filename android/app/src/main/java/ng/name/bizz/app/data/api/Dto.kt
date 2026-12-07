@@ -164,6 +164,7 @@ data class WhatsAppLink(val url: String? = null, val tracked: Boolean = false)
 @Serializable
 data class ProductVariant(
     val id: String,
+    val handle: String? = null,
     val sku: String? = null,
     val options: List<VariantOption> = emptyList(),
     val priceMinor: Long = 0,
@@ -184,6 +185,7 @@ data class ProductDetail(
     val priceMinor: Long,
     val currency: String = "NGN",
     val priceLabel: String,
+    val priceType: String? = null,
     val stockStatus: String = "in_stock",
     /** How many are left, or null when the vendor is not counting. */
     val stockQuantity: Int? = null,
@@ -329,6 +331,15 @@ data class MeResponse(
     val totals: VendorTotals = VendorTotals(),
 )
 
+@Serializable
+data class SeoDraft(val title: String? = null, val description: String? = null, val questions: List<String> = emptyList())
+
+@Serializable
+data class SeoDraftResponse(val draft: SeoDraft)
+
+@Serializable
+data class SeoDraftRequest(val includePhotos: Boolean, val includeVisualSearch: Boolean = false)
+
 /** `GET /api/v1/products/mine` / `GET /api/v1/products/:id` — image fields are R2 base keys. */
 @Serializable
 data class VendorProduct(
@@ -434,6 +445,7 @@ data class VendorRequest(
     /** A `wa.me` link to the vendor's own number, with the item named. */
     val replyUrl: String? = null,
     val referrerHost: String? = null,
+    val source: String? = null,
     val createdAt: String,
 )
 

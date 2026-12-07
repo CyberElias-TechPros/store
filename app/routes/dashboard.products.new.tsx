@@ -30,7 +30,11 @@ export default function NewProduct() {
       <ProductForm
         mode="create"
         categories={categories}
-        onSaved={() => navigate("/dashboard/products", { replace: true })}
+        onSaved={({ id, status }) =>
+          navigate(status === "draft" && id ? `/dashboard/products/${id}` : "/dashboard/products", {
+            replace: true,
+          })
+        }
         onCancel={() => navigate("/dashboard/products")}
       />
     </Stack>

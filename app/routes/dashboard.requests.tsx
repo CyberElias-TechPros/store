@@ -39,6 +39,7 @@ export default function Requests() {
           productSlug: string | null;
           replyUrl: string | null;
           referrerHost: string | null;
+          source?: string | null;
           createdAt: string;
         }>;
       }
@@ -82,7 +83,14 @@ export default function Requests() {
                       <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
                         {request.productName ?? "A removed listing"}
                       </Typography>
-                      {request.referrerHost ? (
+                      {request.source &&
+                      request.source !== "unknown" &&
+                      request.source !== "external" ? (
+                        <Chip
+                          size="small"
+                          label={`via ${request.source === "android" ? "Android app" : request.source}`}
+                        />
+                      ) : request.referrerHost ? (
                         <Chip size="small" label={`via ${request.referrerHost}`} />
                       ) : null}
                     </Stack>

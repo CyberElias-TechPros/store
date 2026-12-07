@@ -132,7 +132,7 @@ fun RequestsScreen(container: AppContainer, onBack: () -> Unit) {
                                             Text(
                                                 buildString {
                                                     append(Dates.timeAgo(request.createdAt) ?: "just now")
-                                                    request.referrerHost?.let { append(" · via $it") }
+                                                    (request.source?.takeUnless { it == "unknown" || it == "external" } ?: request.referrerHost)?.let { append(" · via $it") }
                                                 },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

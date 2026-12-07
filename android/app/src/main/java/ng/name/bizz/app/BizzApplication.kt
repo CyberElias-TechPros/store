@@ -38,6 +38,7 @@ class AppContainer(private val app: Application) {
     val appLinkHost: String = BuildConfig.APP_LINK_HOST
 
     val session by lazy { SessionStore(app) }
+    internal val inquiryBasket by lazy { ng.name.bizz.app.data.local.InquiryBasket() }
     val favorites by lazy { FavoritesStore(app) }
     val themeStore by lazy { ng.name.bizz.app.data.local.ThemeStore(app) }
     val searchHistory by lazy { ng.name.bizz.app.data.local.SearchHistoryStore(app) }

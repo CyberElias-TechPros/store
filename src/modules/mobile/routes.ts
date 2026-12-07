@@ -163,7 +163,11 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     // Same tracked click-to-chat link the product page mints; the app opens it
     // in a Custom Tab, which 302s to WhatsApp and attributes the enquiry.
     const webUrl = productWebUrl(origin, product.slug);
-    const tracked = await mintTrackedLink(c.env, { productId: product.id, nonce: mintNonce() });
+    const tracked = await mintTrackedLink(c.env, {
+      productId: product.id,
+      nonce: mintNonce(),
+      source: "android",
+    });
     const whatsappUrl = tracked.tracked
       ? absoluteUrl(origin, tracked.href)
       : buildWaMeUrl(

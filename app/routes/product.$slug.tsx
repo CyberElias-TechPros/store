@@ -17,7 +17,8 @@ import {
 } from "~/modules/listings/kinds";
 import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
-import { variantUrl } from "~/modules/products/images";
+import { classifyEnquirySource } from "~/modules/enquiries/source";
+import { cataloguePhotoUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
 import { shouldCountView } from "~/modules/storefront/analytics";
@@ -86,7 +87,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
 
   // Tracked when the signing key is present; a direct wa.me link when it is not.
   // A missing secret degrades attribution, it does not 500 the storefront.
-  const link = await mintTrackedLink(env, { productId: product.id, nonce: mintNonce() });
+  const source = classifyEnquirySource(headers.get("Referer"), origin);
+  const link = await mintTrackedLink(env, {
+    productId: product.id,
+    nonce: mintNonce(),
+    ...(source !== "unknown" && source !== "product" ? { source } : {}),
+  });
   const waHref = link.tracked
     ? link.href
     : (buildWaMeUrl(
@@ -100,7 +106,9 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
       ) ?? `/go/whatsapp/unavailable`);
 
   const canonical = productUrl;
-  const ogImage = product.image ? `${origin}${variantUrl(product.image, "medium")}` : null;
+  const ogImage = product.image
+    ? new URL(cataloguePhotoUrl(product.image, "medium"), origin).href
+    : null;
   const storeUrl = `${origin}/store/${product.storeSlug}`;
 
   // One round trip for everything the page reads *about* the product. The
@@ -193,7 +201,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     ogImage,
     /** Every gallery photo, absolutised — schema.org `Product.image` accepts a
      *  set, and a rich result with one image is a worse carousel than with four. */
-    imageUrls: product.images.map((key) => `${origin}${variantUrl(key, "medium")}`),
+    imageUrls: product.images.map((key) => new URL(cataloguePhotoUrl(key, "medium"), origin).href),
     waHref,
     navigation: await listNavigation(db),
     origin,
@@ -270,7 +278,9 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
           .map((variant) => ({
             name: `${product.name} — ${variant.options.map((o: { value: string }) => o.value).join(", ")}`,
             sku: variant.sku ?? variant.id,
-            image: variant.imageKey ? `${origin}${variantUrl(variant.imageKey, "medium")}` : null,
+            image: variant.imageKey
+              ? new URL(cataloguePhotoUrl(variant.imageKey, "medium"), origin).href
+              : null,
             priceMinor: variant.priceMinor ?? product.priceMinor,
             available: variant.stockStatus === "in_stock",
           })),
@@ -411,7 +421,7 @@ export default function ProductPage() {
               {activeKey ? (
                 <img
                   // The first image is the LCP element: eager + high priority.
-                  src={variantUrl(activeKey, "medium")}
+                  src={cataloguePhotoUrl(activeKey, "medium")}
                   alt={product.name}
                   width={800}
                   height={600}
@@ -447,7 +457,7 @@ export default function ProductPage() {
                     )}
                   >
                     <img
-                      src={variantUrl(key, "thumb")}
+                      src={cataloguePhotoUrl(key, "thumb")}
                       alt=""
                       loading="lazy"
                       decoding="async"

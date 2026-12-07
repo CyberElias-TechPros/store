@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, productImages, products, stores } from "~/lib/db/schema";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
-import { variantUrl } from "~/modules/products/images";
+import { cataloguePhotoUrl } from "~/modules/products/images";
 import { buildRobotsTxt } from "./sitemap";
 
 /**
@@ -140,7 +140,7 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
     // modules/products/images.ts); a dropshipped row stores a full remote URL
     // instead. Both are legitimate `<image:loc>` values — the extension allows
     // any crawlable URL — so only local keys get the variant suffix.
-    const loc = row.imageKey.startsWith("http") ? row.imageKey : variantUrl(row.imageKey, "medium");
+    const loc = cataloguePhotoUrl(row.imageKey, "medium");
 
     entry.images.push({
       loc,
@@ -168,6 +168,18 @@ export async function listStoreEntries(db: Database): Promise<SitemapEntry[]> {
     .limit(MAX_URLS_PER_SITEMAP);
 
   return rows.map((row) => ({ loc: `/store/${row.slug}`, lastmod: row.lastmod }));
+}
+
+/** A small public directory, ranked by live catalogue size, not reviews or boosts. */
+export async function listStoreDirectory(db: Database) {
+  return db
+    .select({ title: stores.title, slug: stores.slug, count: sql<number>`count(${products.id})` })
+    .from(stores)
+    .innerJoin(products, eq(products.storeId, stores.id))
+    .where(and(eq(stores.status, "published"), eq(products.status, "published")))
+    .groupBy(stores.id)
+    .orderBy(sql`count(${products.id}) DESC`, stores.slug)
+    .limit(12);
 }
 
 /** City pages only exist where there is something to buy (no thin pages). */

@@ -99,7 +99,7 @@ export const WHAT_BIZZ_DOES: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "Puts you in front of strangers",
-    body: "Category, city and search pages are indexable and submitted in sitemaps, which is how somebody who has never heard of you finds the item.",
+    body: "Published listings, storefronts, populated categories and cities are listed in sitemaps so search engines can discover them. Bizz search results are for browsing within the site, not for search engine indexing.",
   },
   {
     title: "Pre-writes the first message",

@@ -147,7 +147,7 @@ describe("GET /api/v1/mobile/products/:slug", () => {
     expect(json.data.product.webUrl).toBe(`https://bizz.name.ng/product/${slug}`);
     expect(json.data.product.whatsapp.tracked).toBe(true);
     expect(json.data.product.whatsapp.url).toMatch(
-      /^https:\/\/bizz\.name\.ng\/go\/whatsapp\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/,
+      /^https:\/\/bizz\.name\.ng\/go\/whatsapp\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.android\.[0-9a-f]{32}$/,
     );
     expect(json.data.product.store.whatsappE164).toMatch(/^\+234/);
   });

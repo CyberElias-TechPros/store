@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cataloguePhotoUrl,
   encodingOf,
   isImageBaseKey,
   isVariantKey,
@@ -20,6 +21,16 @@ describe("image variant helpers", () => {
     expect(variantKey(base, "thumb")).toBe(`${base}-thumb.webp`);
     expect(variantKey(base, "large")).toBe(`${base}-large.webp`);
     expect(variantUrl(base, "medium")).toBe(`/media/${base}-medium.webp`);
+  });
+
+  it("preserves remote and pre-sized catalogue photos for pages and metadata", () => {
+    const remote = "https://cdn.example.test/bag.jpg?width=1024";
+    const uploaded = "products/0199b000-0000-7000-8000-000000000001";
+    expect(cataloguePhotoUrl(remote, "medium")).toBe(remote);
+    expect(cataloguePhotoUrl(`${uploaded}-thumb.webp`, "medium")).toBe(
+      `/media/${uploaded}-thumb.webp`,
+    );
+    expect(cataloguePhotoUrl(uploaded, "medium")).toBe(`/media/${uploaded}-medium.webp`);
   });
 
   it("keeps WebP for keys written before the JPEG fallback existed", () => {

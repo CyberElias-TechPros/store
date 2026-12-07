@@ -142,6 +142,10 @@ class SqliteStatement {
   }
 
   async all<T = Row>(): Promise<D1Result<T>> {
+    return this.allSync<T>();
+  }
+
+  allSync<T = Row>(): D1Result<T> {
     const startedAt = performance.now();
     const rows = this.prepare().all(...this.args());
     const results = rows.map((row) => normalizeRow<T>(row as Row));
@@ -189,7 +193,9 @@ class SqliteD1Database {
     this.db.exec("BEGIN");
     try {
       const results: D1Result[] = [];
-      for (const statement of statements) results.push(await statement.all());
+      // No awaits inside a synchronous SQLite transaction: a second request
+      // on this connection must not enter the batch before COMMIT.
+      for (const statement of statements) results.push(statement.allSync());
       this.db.exec("COMMIT");
       return results;
     } catch (error) {

@@ -1,5 +1,4 @@
 import { PLANS, POINT_PACKS, type PlanId } from "./plans";
-import { awardPoints } from "./points";
 import { timingSafeEqualHex } from "~/lib/crypto";
 
 function randomId(prefix: string): string {
@@ -84,13 +83,32 @@ export async function initializePaystackPayment(opts: {
   return { ok: true, authorizationUrl: json.data.authorization_url, reference };
 }
 
+export type PaystackCharge = {
+  reference?: unknown;
+  amount?: unknown;
+  currency?: unknown;
+  status?: unknown;
+};
+
 export async function settlePaystackTransaction(
   db: D1Database,
-  reference: string,
+  charge: PaystackCharge,
+  ownerUserId?: string,
 ): Promise<{ ok: true; alreadySettled?: boolean } | { ok: false; error: string }> {
+  const { reference, amount, currency, status } = charge;
+  if (
+    typeof reference !== "string" ||
+    !reference ||
+    !Number.isSafeInteger(amount) ||
+    currency !== "NGN" ||
+    status !== "success"
+  ) {
+    return { ok: false, error: "Invalid payment details" };
+  }
   const tx = await db
     .prepare(
-      "SELECT id, user_id, store_id, kind, meta_json, status FROM payment_transactions WHERE reference = ?",
+      `SELECT id, user_id, store_id, kind, meta_json, status, amount_minor, currency
+     FROM payment_transactions WHERE reference = ?`,
     )
     .bind(reference)
     .first<{
@@ -100,28 +118,80 @@ export async function settlePaystackTransaction(
       kind: string;
       meta_json: string;
       status: string;
+      amount_minor: number;
+      currency: string;
     }>();
-  if (!tx) return { ok: false, error: "Transaction not found" };
-  if (tx.status === "success") return { ok: true, alreadySettled: true };
+  if (!tx || (ownerUserId !== undefined && tx.user_id !== ownerUserId)) {
+    return { ok: false, error: "Transaction not found" };
+  }
+  if (tx.amount_minor !== amount || tx.currency !== currency) {
+    return { ok: false, error: "Payment amount or currency does not match" };
+  }
+  // Preserve legacy success rows. An audit must reconcile them, not replay them.
+  if (tx.status === "success" || tx.status === "succeeded")
+    return { ok: true, alreadySettled: true };
+  if (tx.status !== "pending") return { ok: false, error: "Transaction is not pending" };
+  let meta: { points?: number; planId?: PlanId };
+  try {
+    meta = JSON.parse(tx.meta_json);
+  } catch {
+    return { ok: false, error: "Invalid purchase metadata" };
+  }
+  if (!meta || typeof meta !== "object") return { ok: false, error: "Invalid purchase metadata" };
 
   const now = new Date().toISOString();
-  await db
-    .prepare("UPDATE payment_transactions SET status = 'success', updated_at = ? WHERE id = ?")
-    .bind(now, tx.id)
-    .run();
-
-  const meta = JSON.parse(tx.meta_json || "{}") as { points?: number; planId?: PlanId };
-  if (tx.kind === "points" && meta.points) {
-    await awardPoints(db, tx.user_id, meta.points, "paystack_purchase", reference);
-  } else if (tx.kind === "plan" && meta.planId && tx.store_id) {
+  // Both D1 and the libSQL shim run batch writes in a transaction. Every
+  // entitlement write checks pending in SQL; status is flipped LAST so a
+  // failed batch rolls back all effects and a concurrent retry does nothing.
+  const pending = "EXISTS (SELECT 1 FROM payment_transactions WHERE id = ? AND status = 'pending')";
+  const statements: D1PreparedStatement[] = [];
+  if (tx.kind === "points" && meta.points && Number.isSafeInteger(meta.points) && meta.points > 0) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO points_ledger (id, user_id, delta, reason, ref_id, created_at)
+        SELECT ?, ?, ?, 'paystack_purchase', ?, ? WHERE ${pending}`,
+        )
+        .bind(randomId("pts"), tx.user_id, meta.points, reference, now, tx.id),
+      db
+        .prepare(`UPDATE users SET points_balance = points_balance + ? WHERE id = ? AND ${pending}`)
+        .bind(meta.points, tx.user_id, tx.id),
+    );
+  } else if (
+    tx.kind === "plan" &&
+    (meta.planId === "pro" || meta.planId === "business") &&
+    tx.store_id
+  ) {
     const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
-    const plan = PLANS[meta.planId];
-    await db
-      .prepare("UPDATE stores SET plan = ?, plan_expires_at = ?, verified = ? WHERE id = ?")
-      .bind(meta.planId, expiresAt, plan?.verifiedBadge ? 1 : 0, tx.store_id)
-      .run();
+    statements.push(
+      db
+        .prepare(
+          `UPDATE stores SET plan = ?, plan_expires_at = ?, verified = ? WHERE id = ? AND ${pending}`,
+        )
+        .bind(meta.planId, expiresAt, PLANS[meta.planId].verifiedBadge ? 1 : 0, tx.store_id, tx.id),
+    );
+  } else {
+    return { ok: false, error: "Purchase cannot be fulfilled" };
   }
-  return { ok: true };
+  // A deleted store nulls its FK. If it disappears between reading and writing,
+  // leave the row pending for reconciliation rather than marking it fulfilled.
+  statements.push(
+    db
+      .prepare(
+        `UPDATE payment_transactions SET status = 'succeeded', updated_at = ?
+    WHERE id = ? AND status = 'pending' AND (kind <> 'plan' OR store_id IS NOT NULL) RETURNING id`,
+      )
+      .bind(now, tx.id),
+  );
+  const results = await db.batch(statements);
+  if (results.at(-1)?.results?.length === 1) return { ok: true };
+  const final = await db
+    .prepare("SELECT status FROM payment_transactions WHERE id = ?")
+    .bind(tx.id)
+    .first<{ status: string }>();
+  if (final?.status === "succeeded" || final?.status === "success")
+    return { ok: true, alreadySettled: true };
+  return { ok: false, error: "Purchase could not be fulfilled" };
 }
 
 export async function verifyPaystackSignature(

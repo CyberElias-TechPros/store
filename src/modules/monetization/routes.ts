@@ -12,6 +12,7 @@ import {
 import {
   initializePaystackPayment,
   settlePaystackTransaction,
+  type PaystackCharge,
   verifyPaystackSignature,
 } from "./paystack";
 
@@ -227,15 +228,20 @@ monetizationRoutes.get("/paystack/verify", async (c) => {
   );
   const json = (await res.json().catch(() => null)) as {
     status?: boolean;
-    data?: { status?: string };
+    data?: PaystackCharge;
   } | null;
-  if (!res.ok || !json?.status || json.data?.status !== "success") {
+  if (
+    !res.ok ||
+    !json?.status ||
+    json.data?.status !== "success" ||
+    json.data.reference !== reference
+  ) {
     return c.json(
       { success: false, error: { code: "PAYMENT_NOT_VERIFIED", message: "Payment not completed" } },
       400,
     );
   }
-  const settled = await settlePaystackTransaction(c.env.DB, reference);
+  const settled = await settlePaystackTransaction(c.env.DB, json.data, user.userId);
   if (!settled.ok)
     return c.json({ success: false, error: { code: "SETTLE_ERROR", message: settled.error } }, 400);
   return c.json({ success: true, data: settled });
@@ -250,9 +256,15 @@ monetizationRoutes.post("/paystack/webhook", async (c) => {
   const valid = await verifyPaystackSignature(secretKey, rawBody, sig);
   if (!valid) return c.text("Invalid signature", 401);
 
-  const event = JSON.parse(rawBody) as { event?: string; data?: { reference?: string } };
-  if (event.event === "charge.success" && event.data?.reference) {
-    await settlePaystackTransaction(c.env.DB, event.data.reference);
+  let event: { event?: string; data?: PaystackCharge } | null;
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    return c.text("Invalid event", 400);
+  }
+  if (event?.event === "charge.success") {
+    const settlement = await settlePaystackTransaction(c.env.DB, event.data ?? {});
+    if (!settlement.ok) return c.text("Payment could not be settled", 422);
   }
   return c.json({ received: true });
 });

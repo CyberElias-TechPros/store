@@ -205,7 +205,7 @@ const KIND_COPY: Record<ListingKind, KindCopy> = {
     unavailableQuestion: "It shows as sold out — when will you have more?",
     descriptionLabel: "Description (optional)",
     descriptionHint:
-      "Size, material, what is included — the questions your chat answers ten times a day.",
+      "Describe the actual item: size, material, model, condition, what’s included, and pickup or delivery if offered.",
     photosHint:
       "The first photo is the cover, and the cover is what Google and WhatsApp previews show.",
     detailsHeading: "Details",
@@ -217,6 +217,12 @@ const KIND_COPY: Record<ListingKind, KindCopy> = {
     allowsVariants: true,
     attributes: [
       { key: "condition", label: "Condition", type: "select", options: CONDITION_GOODS },
+      {
+        key: "brand",
+        label: "Brand",
+        type: "text",
+        hint: "Use the product’s actual brand, not your store name. Leave blank if unknown.",
+      },
     ],
   },
   vehicle: {
