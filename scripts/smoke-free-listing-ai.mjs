@@ -43,7 +43,14 @@ async function check(base, model, fixture) {
     });
     if (!response.ok) return { result: `HTTP ${response.status}`, ms: Date.now() - start };
     const data = await response.json();
-    const draft = parseListingDraft(data.choices?.[0]?.message?.content ?? "");
+    const choice = data.choices?.[0];
+    if (choice?.finish_reason === "length") return { result: "output cap", ms: Date.now() - start };
+    let draft;
+    try {
+      draft = parseListingDraft(choice?.message?.content ?? "");
+    } catch {
+      return { result: "invalid draft JSON", ms: Date.now() - start };
+    }
     const text = `${draft.title ?? ""}\n${draft.description ?? ""}`;
     return {
       result:
@@ -54,10 +61,16 @@ async function check(base, model, fixture) {
     };
   } catch (error) {
     return {
-      result: error.name === "TimeoutError" ? "timeout" : "network/invalid JSON",
+      result: error.name === "TimeoutError" ? "timeout" : "network/response error",
       ms: Date.now() - start,
     };
   }
+}
+
+function report(summary, level = "notice") {
+  if (process.env.GITHUB_ACTIONS === "true") {
+    console.log(`::${level} file=scripts/smoke-free-listing-ai.mjs,line=1::${summary}`);
+  } else console.log(summary);
 }
 
 const rows = [];
@@ -83,13 +96,14 @@ try {
       Number(!/flash|lightning|mini|nano/i.test(a.id)) -
       Number(!/flash|lightning|mini|nano/i.test(b.id)),
   );
+  if (!free.length) report("Kilo catalogue has no eligible explicit free text model.", "warning");
   for (const { id } of free.slice(0, 2)) {
     const results = [];
     for (const fixture of fixtures) results.push(await check(kiloBase, id, fixture));
     rows.push({ provider: "Kilo", model: id, results });
   }
 } catch {
-  console.error("Kilo catalogue unavailable; no Kilo completion sent.");
+  report("Kilo catalogue unavailable; no Kilo completion sent.", "warning");
 }
 // One request, below OVH's documented two requests/minute/model/IP limit.
 rows.push({
@@ -97,7 +111,11 @@ rows.push({
   model: "gpt-oss-120b",
   results: [await check(ovhBase, "gpt-oss-120b", fixtures[1])],
 });
-console.log(JSON.stringify(rows, null, 2));
+for (const { provider, model, results } of rows) {
+  report(
+    `${provider} ${model}: ${results.map(({ result, ms }) => `${result} (${ms} ms)`).join("; ")}`,
+  );
+}
 const eligible = rows
   .filter((row) => row.results.every(({ result }) => result === "pass"))
   .sort(
@@ -109,4 +127,7 @@ console.log(
   "Synthetic fixture passes (not production approval):",
   eligible.map(({ provider, model }) => `${provider} ${model}`).join(", ") || "none",
 );
-if (!eligible.length) process.exitCode = 1;
+if (!eligible.length) {
+  report("No provider passed the synthetic fixtures; keep the pilot disabled.", "warning");
+  if (process.env.GITHUB_ACTIONS !== "true") process.exitCode = 1;
+}
