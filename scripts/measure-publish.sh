@@ -3,6 +3,7 @@
 # Server-side round trips only (human typing + on-device image encoding are
 # measured separately on a real phone). Not part of CI.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/dev-magic-link.sh"
 BASE="${BASE:-http://127.0.0.1:5173}"
 JAR="$(mktemp)"
 EMAIL="timing+$(date +%s%N)@example.com"
@@ -12,7 +13,7 @@ t0=$(ms)
 LINK=$(curl -s -X POST "$BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' \
   -d "{\"email\":\"$EMAIL\"}" | python3 -c "import sys,json;print(json.load(sys.stdin)['data']['devLink'])")
 t1=$(ms)
-curl -s -o /dev/null -c "$JAR" -L "$LINK"
+redeem_dev_magic_link "$BASE" "$LINK" -o /dev/null -c "$JAR"
 t2=$(ms)
 CAT_ID=$(curl -s "$BASE/api/v1/categories" | python3 -c "import sys,json;print(json.load(sys.stdin)['data']['categories'][0]['id'])")
 SLUG="timing-$(date +%s%N)"

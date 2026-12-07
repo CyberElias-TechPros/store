@@ -15,6 +15,7 @@
 # Requires local D1 access (admin promotion + assertion queries shell out to
 # `wrangler d1 execute --local`). Not part of CI.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/dev-magic-link.sh"
 BASE="${BASE:-http://127.0.0.1:5199}"
 AUTH_BASE="${AUTH_BASE:-http://127.0.0.1:5173}"
 JAR_VENDOR="$(mktemp)"; JAR_SHOPPER="$(mktemp)"
@@ -34,7 +35,7 @@ try: v = eval('d' + sys.argv[1])
 except Exception: print('None'); sys.exit(0)
 print(('true' if v else 'false') if isinstance(v, bool) else ('None' if v is None else v))
 " "$1" 2>/dev/null; }
-login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  (no devLink — is AUTH_BASE a dev server?)" >&2; return 1; fi; curl -s -o /dev/null -c "$2" -L "$link"; }
+login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  (no devLink — is AUTH_BASE a dev server?)" >&2; return 1; fi; redeem_dev_magic_link "$AUTH_BASE" "$link" -o /dev/null -c "$2"; }
 status() { curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$1"; }
 status_b() { curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" -b "$2" "$1"; }
 page()   { curl -s -A "$BROWSER_UA" "$1" | sed 's/<!-- -->//g'; }

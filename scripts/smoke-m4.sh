@@ -7,6 +7,7 @@
 # Every product is named with a unique token so the suite is independent of
 # whatever earlier runs left in the database.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/dev-magic-link.sh"
 BASE="${BASE:-http://127.0.0.1:5173}"
 JAR_A="$(mktemp)"; JAR_B="$(mktemp)"; JAR_ADMIN="$(mktemp)"
 TS=$(date +%s%N)
@@ -25,7 +26,7 @@ try: v = eval('d' + sys.argv[1])
 except Exception: print('None'); sys.exit(0)
 print(('true' if v else 'false') if isinstance(v, bool) else ('None' if v is None else v))
 " "$1" 2>/dev/null; }
-login() { local body link; body=$(curl -s -X POST "$BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); curl -s -o /dev/null -c "$2" -L "$link"; }
+login() { local body link; body=$(curl -s -X POST "$BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); redeem_dev_magic_link "$BASE" "$link" -o /dev/null -c "$2"; }
 # Status code only, for URL-encoded adversarial queries.
 status() { curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$1"; }
 # React SSR separates adjacent text nodes with <!-- -->, so "0 products" arrives

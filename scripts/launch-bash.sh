@@ -21,6 +21,7 @@
 # Not part of CI: it mutates a database, and a CI job that mutates a database
 # cannot be trusted to clean up after itself.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/dev-magic-link.sh"
 BASE="${BASE:-http://127.0.0.1:5199}"           # production build
 AUTH_BASE="${AUTH_BASE:-http://127.0.0.1:5173}" # dev server
 TS=$(date +%s%N)
@@ -50,7 +51,7 @@ try: v = eval('d' + sys.argv[1])
 except Exception: print('None'); sys.exit(0)
 print(('true' if v else 'false') if isinstance(v, bool) else ('None' if v is None else v))
 " "$1" 2>/dev/null; }
-login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  login failed for $1: $(printf '%s' "$body" | head -c 160)" >&2; return 1; fi; curl -s -o /dev/null -c "$2" -L "$link"; printf '%s' "$link"; }
+login() { local body link; body=$(curl -s -X POST "$AUTH_BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}"); link=$(printf '%s' "$body" | jqv "['data']['devLink']"); if [[ "$link" == "None" || -z "$link" ]]; then echo "  login failed for $1: $(printf '%s' "$body" | head -c 160)" >&2; return 1; fi; redeem_dev_magic_link "$AUTH_BASE" "$link" -o /dev/null -c "$2"; printf '%s' "$link"; }
 status()   { curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$1"; }
 status_b() { curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$2" "$1"; }
 page()     { curl -s -A "$UA" "$1" | sed 's/<!-- -->//g'; }
@@ -99,10 +100,10 @@ check "the link was consumed" "1" "$(d1v "SELECT COUNT(*) AS n FROM magic_links 
 TOKEN_PLAIN=$(printf '%s' "$LINK_A" | sed 's/.*token=//')
 absent "only the hash is stored, never the token" "$(d1 "SELECT token_hash AS h FROM magic_links WHERE email='$EMAIL_A' LIMIT 1")" "$TOKEN_PLAIN"
 rm -f "$JAR_SHOPPER"; JAR_SHOPPER="$(mktemp)"
-curl -s -o /dev/null -L -c "$JAR_SHOPPER" "$AUTH_BASE/auth/verify?token=$TOKEN_PLAIN" >/dev/null
+redeem_dev_magic_link "$AUTH_BASE" "$LINK_A" -o /dev/null -c "$JAR_SHOPPER"
 check "replaying a consumed link does not sign anyone in" "None" \
   "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
-check "a tampered token is refused" "302" "$(curl -s -o /dev/null -w '%{http_code}' "$AUTH_BASE/auth/verify?token=${TOKEN_PLAIN}x")"
+check "a tampered token is refused" "303" "$(redeem_dev_magic_link "$AUTH_BASE" "${LINK_A}x" -o /dev/null -w '%{http_code}')"
 check "the tampered token signed nobody in" "None" "$(curl -s -b "$JAR_SHOPPER" "$AUTH_BASE/api/v1/auth/me" | jqv "['data']['user']")"
 
 echo

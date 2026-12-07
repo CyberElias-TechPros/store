@@ -2,6 +2,7 @@
 # M2 end-to-end smoke test against the local dev server (NOT part of CI).
 # Usage: bash scripts/smoke-m2.sh
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/dev-magic-link.sh"
 BASE="${BASE:-http://127.0.0.1:5173}"
 JAR_A="$(mktemp)"; JAR_B="$(mktemp)"
 EMAIL_A="smoke-m2-a+$(date +%s)@example.com"
@@ -38,12 +39,12 @@ else:
     print(v)
 " "$1" 2>/dev/null; }
 
-login() { # login <email> <jar>  — devLink is absolute in dev, so follow it as-is
+login() { # login <email> <jar>  — redeem devLink with browser confirmation
   local email="$1" jar="$2" body link
   body=$(curl -s -X POST "$BASE/api/v1/auth/magic-link" -H 'Content-Type: application/json' \
     -d "{\"email\":\"$email\"}")
   link=$(printf '%s' "$body" | jqv "['data']['devLink']")
-  curl -s -o /dev/null -c "$jar" -L --max-redirs 5 "$link"
+  redeem_dev_magic_link "$BASE" "$link" -o /dev/null -c "$jar"
 }
 whoami() { curl -s -b "$1" "$BASE/api/v1/auth/me" | jqv "['data']['user']['id']"; }
 
