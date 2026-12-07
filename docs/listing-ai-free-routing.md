@@ -70,3 +70,22 @@ generation at 768 tokens including reasoning and are limited to nine seconds
 each when the fallback is enabled. If neither
 provider can draft, return to the copyable prompt. No key is needed for this
 pilot and no metered fallback is configured.
+
+### Latest live decision: keep both routes disabled for sellers
+
+The [PR smoke run](https://github.com/CyberElias-TechPros/store/actions/runs/47836114176/job/146687363106)
+used the same compact instructions and anonymous generation limits as the app:
+
+- Kilo Nemotron 3.5 Lightning timed out on one fixture and hit the output cap on
+  the other. Kilo ScaleDown Toolcall returned HTTP 400 on both.
+- OVH Olala hit the output cap and then returned HTTP 429. OVH advertises an
+  anonymous rate limit of two requests per minute per IP and model; it should not
+  be treated as capacity reserved for Bizz.
+- Anonymous OVH GPT-OSS 120B passed a single baseline fixture in 3.26 seconds,
+  but a previous run returned HTTP 429. It is not in the runtime chain. A single
+  completion does not demonstrate reliable capacity or establish whether the
+  anonymous trial is appropriate for commercial traffic.
+
+No listing text, image, or credentials were used in these probes. The CI check
+is intentionally non-gating; look at the annotations, not the green check, to
+see if a candidate passed. No preview or production provider flags were enabled.

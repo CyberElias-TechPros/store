@@ -161,4 +161,26 @@ it("uses only one anonymous OVH attempt after a Kilo quota response", async () =
     suggestListingCopy(env, thirdOwner, listing, { ...opts, publicEvidence: undefined }, requester),
   ).rejects.toMatchObject({ status: 503 });
   expect(requester).not.toHaveBeenCalled();
+  requester.mockResolvedValue(new Response(null, { status: 429 }));
+  await expect(suggestListingCopy(env, thirdOwner, listing, opts, requester)).rejects.toMatchObject(
+    {
+      status: 502,
+      message: expect.stringContaining("copyable prompt"),
+    },
+  );
+  expect(requester.mock.calls.map(([url]) => url)).toEqual([
+    KILO_DRAFT_ENDPOINT,
+    OVH_DRAFT_ENDPOINT,
+  ]);
+  requester.mockClear();
+  await expect(
+    suggestListingCopy(
+      { ...env, LISTING_AI_KEYLESS_OVH_MODEL: "gpt-oss-120b" },
+      thirdOwner,
+      listing,
+      opts,
+      requester,
+    ),
+  ).rejects.toMatchObject({ status: 502 });
+  expect(requester.mock.calls.map(([url]) => url)).toEqual([KILO_DRAFT_ENDPOINT]);
 });
