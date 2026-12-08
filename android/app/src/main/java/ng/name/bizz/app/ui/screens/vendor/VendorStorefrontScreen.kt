@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.AlertDialog
@@ -143,6 +144,40 @@ fun VendorStorefrontScreen(
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             var boostingProductId by remember { mutableStateOf<String?>(null) }
             var boostResultMsg by remember { mutableStateOf<String?>(null) }
+            var showQrDialog by remember { mutableStateOf(false) }
+
+            if (showQrDialog) {
+                AlertDialog(
+                    onDismissRequest = { showQrDialog = false },
+                    title = { Text("Store QR Code 📱") },
+                    text = {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            coil.compose.AsyncImage(
+                                model = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${android.net.Uri.encode(storeUrl)}",
+                                contentDescription = "Store QR Code",
+                                modifier = Modifier.size(200.dp),
+                            )
+                            Text(
+                                "Show or share this QR code with customers to let them open your store instantly.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showQrDialog = false
+                            Links.share(context, "${store.title} QR Link\n$storeUrl")
+                        }) { Text("Share QR Link") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showQrDialog = false }) { Text("Close") }
+                    },
+                )
+            }
 
             if (boostingProductId != null) {
                 AlertDialog(
@@ -271,6 +306,14 @@ fun VendorStorefrontScreen(
                                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.size(6.dp))
                                 Text("Copy link", color = MaterialTheme.colorScheme.primary)
+                            }
+                            OutlinedButton(
+                                onClick = { showQrDialog = true },
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.height(44.dp),
+                            ) {
+                                Icon(Icons.Default.QrCode, contentDescription = "QR Code", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                             }
                             Button(
                                 onClick = { Links.share(context, "${store.title} on Bizz\n$storeUrl") },
