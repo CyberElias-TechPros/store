@@ -130,3 +130,23 @@ curl -s https://bizz.name.ng/healthz | jq '.checks.mediaPersistent'   # true
 Upload a product photo, wait for a cold start (or redeploy), and reload — the
 photo must still be there. That reload, after a redeploy, is the only test that
 actually proves it.
+
+### Google sign-in and Arena's Live Preview
+
+Arena's preview runs the local Vite Worker, not the Vercel deployment. Only this
+serving mode allows its `*.e2b.app` proxy page to be framed by Arena. Production
+and hosted preview responses still reject embedding. Use the development
+sign-in link on the Arena login screen and complete it in a separate tab if the
+iframe cannot keep the session cookie. The local seed does not contain product
+photos; use the normal upload flow to review images in an isolated preview.
+
+Google sign-in appears only when a Firebase Web API key and project ID are
+available to the running server and Google is enabled in that Firebase project.
+Use a separate test Firebase project for development or staging. Set
+`FIREBASE_WEB_API_KEY` and `FIREBASE_PROJECT_ID` (the project whose tokens the
+server verifies) in the local `.dev.vars`, or set `STAGING_FIREBASE_WEB_API_KEY`
+and `STAGING_FIREBASE_PROJECT_ID` in the Vercel Preview environment. If an
+explicit `FIREBASE_WEB_PROJECT_ID` is supplied, it must match the verifier's
+project; otherwise the web config uses the configured verifier project.
+Authorize the exact test hostname in Firebase Authentication. Do not reuse
+production Firebase secrets to make a disposable preview show the button.
