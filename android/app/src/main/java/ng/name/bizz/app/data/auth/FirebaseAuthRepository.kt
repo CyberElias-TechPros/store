@@ -101,7 +101,7 @@ class FirebaseAuthRepository(private val context: Context) {
     suspend fun signInWithGoogle(serverClientId: String): FirebaseAuthOutcome {
         if (serverClientId.isBlank()) {
             return FirebaseAuthOutcome.Unavailable(
-                "Google Sign-In is not configured for this build.",
+                "Google Sign-In requires your Firebase Web Client ID. Set it with `-PbizzGoogleWebClientId=...` (see docs/firebase-setup.md).",
             )
         }
 
