@@ -463,6 +463,13 @@ private fun PhotoPager(context: android.content.Context, urls: List<String>, nam
         return
     }
     val pagerState = rememberPagerState(pageCount = { urls.size })
+    if (urls.size > 1) {
+        LaunchedEffect(pagerState.currentPage) {
+            kotlinx.coroutines.delay(4000)
+            val next = (pagerState.currentPage + 1) % urls.size
+            pagerState.animateScrollToPage(next)
+        }
+    }
     Box {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth().aspectRatio(1f)) { page ->
             AsyncImage(
