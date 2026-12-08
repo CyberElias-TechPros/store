@@ -30,3 +30,17 @@ To prevent overwriting your existing production secrets for the main app, use th
   ```bash
   ./gradlew assemblePlayRelease
   ```
+
+---
+
+## 🔒 Critical Firebase Console Verification Checklist (`bizz-name-ng-play`)
+
+Before releasing the Google Play build (`ng.name.bizz.play`), ensure you have completed these two steps in the **bizz-name-ng-play** Firebase Console:
+
+1. **Enable Google Sign-In Provider**:
+   - Go to **Authentication** → **Sign-in method** → **Google**.
+   - Enable the provider, enter your support email, and click **Save**.
+2. **Register Android App Fingerprints (SHA-1 & SHA-256)**:
+   - Go to **Project settings** → Your apps → Android app (`ng.name.bizz.play`).
+   - Add your **Debug keystore SHA-1/SHA-256** (for local testing).
+   - **Crucial**: Go to your **Google Play Console** → Setup → **App integrity** → copy your **App signing key certificate SHA-1 and SHA-256** and add them to this Firebase Android app. Without this, Google Sign-In will fail in production release builds downloaded from the Play Store.
