@@ -300,31 +300,51 @@ export default function ProductList() {
 
   return (
     <Stack spacing={2}>
-      {/* State filters. A count on every pill, because a filter that could be
-          empty must say so before it is tapped. */}
-      <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
-        {(
-          [
-            ["all", "All"],
-            ["live", "Live"],
-            ["sold_out", "Unavailable"],
-            ["draft", "Drafts"],
-            ["hidden", "Hidden"],
-          ] as Array<[FilterKey, string]>
-        ).map(([key, label]) => (
-          <Chip
-            key={key}
-            label={`${label} · ${counts[key]}`}
-            onClick={() => setFilter(key)}
-            color={filter === key ? "primary" : "default"}
-            variant={filter === key ? "filled" : "outlined"}
-            sx={{ fontWeight: 700 }}
-          />
-        ))}
-        <Typography variant="caption" sx={{ alignSelf: "center", ml: 0.5 }} color="text.secondary">
-          {visible.length} {visible.length === 1 ? "row" : "rows"}
+      <Box
+        component="section"
+        aria-label="Catalogue filters"
+        sx={{
+          p: 2,
+          border: "1px solid",
+          borderColor: "divider",
+          borderRadius: "12px",
+          bgcolor: "background.paper",
+        }}
+      >
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          Listing status
         </Typography>
-      </Stack>
+        {/* State filters. A count on every pill, because a filter that could be
+          empty must say so before it is tapped. */}
+        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+          {(
+            [
+              ["all", "All"],
+              ["live", "Live"],
+              ["sold_out", "Unavailable"],
+              ["draft", "Drafts"],
+              ["hidden", "Moderation"],
+            ] as Array<[FilterKey, string]>
+          ).map(([key, label]) => (
+            <Chip
+              key={key}
+              label={`${label} · ${counts[key]}`}
+              onClick={() => setFilter(key)}
+              aria-pressed={filter === key}
+              color={filter === key ? "primary" : "default"}
+              variant={filter === key ? "filled" : "outlined"}
+              sx={{ fontWeight: 700 }}
+            />
+          ))}
+          <Typography
+            variant="caption"
+            sx={{ alignSelf: "center", ml: 0.5 }}
+            color="text.secondary"
+          >
+            {visible.length} {visible.length === 1 ? "row" : "rows"}
+          </Typography>
+        </Stack>
+      </Box>
 
       {visible.length === 0 ? (
         <Card variant="outlined">

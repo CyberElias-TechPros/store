@@ -5,9 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -63,15 +59,13 @@ import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.ui.components.ChipRow
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.MarketTitle
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.ProductRow
 import ng.name.bizz.app.ui.components.StockBadge
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.screens.account.AccountViewModel
 import ng.name.bizz.app.ui.theme.BizzMonoSm
-import ng.name.bizz.app.ui.theme.BizzNavy
-import ng.name.bizz.app.ui.theme.BizzOrange
-import ng.name.bizz.app.ui.theme.WhatsAppGreen
 import ng.name.bizz.app.ui.components.VerifiedBadge
 import ng.name.bizz.app.util.BiometricGate
 import ng.name.bizz.app.util.BiometricHelper
@@ -197,38 +191,12 @@ fun VendorStorefrontScreen(
                 LogoHeader(
                     title = "Your storefront",
                     actions = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row {
+                            IconButton(onClick = onOpenPointsHub) {
+                                Icon(Icons.Default.Stars, contentDescription = "Points Hub")
+                            }
                             IconButton(onClick = onBack) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
-                            Surface(
-                                onClick = onOpenPointsHub,
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(Icons.Default.Stars, contentDescription = "Points Hub", tint = BizzOrange, modifier = Modifier.size(14.dp))
-                                    Text("Points", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Box(Modifier.size(8.dp).clip(CircleShape).background(WhatsAppGreen))
-                                    Text("0% fee", style = MaterialTheme.typography.labelSmall)
-                                }
                             }
                         }
                     },
@@ -238,9 +206,9 @@ fun VendorStorefrontScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                    border = BorderStroke(2.dp, BizzNavy),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -252,16 +220,20 @@ fun VendorStorefrontScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(store.title, style = MaterialTheme.typography.headlineSmall)
+                                MarketTitle(store.title, modifier = Modifier.weight(1f))
                                 if (store.isVerified) {
                                     VerifiedBadge()
                                 }
                             }
-                            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                            Surface(shape = RoundedCornerShape(50), color = if (store.status == "suspended") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer) {
                                 Text(
-                                    "Live",
+                                    when (store.status) {
+                                        "published" -> "Live"
+                                        "suspended" -> "Suspended"
+                                        else -> store.status.replaceFirstChar { it.uppercase() }
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    color = if (store.status == "suspended") MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
@@ -281,9 +253,9 @@ fun VendorStorefrontScreen(
                                 Text(
                                     storeUrl.removePrefix("https://"),
                                     style = BizzMonoSm,
-                                    color = BizzNavy,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open", tint = BizzNavy, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -293,17 +265,17 @@ fun VendorStorefrontScreen(
                                     cm.setPrimaryClip(ClipData.newPlainText("Bizz Store Link", storeUrl))
                                 },
                                 shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, BizzNavy),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                                 modifier = Modifier.weight(1f).height(44.dp),
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = BizzNavy)
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.size(6.dp))
-                                Text("Copy link", color = BizzNavy)
+                                Text("Copy link", color = MaterialTheme.colorScheme.primary)
                             }
                             Button(
                                 onClick = { Links.share(context, "${store.title} on Bizz\n$storeUrl") },
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = BizzOrange, contentColor = Color.White),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                                 modifier = Modifier.weight(1f).height(44.dp),
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -322,7 +294,7 @@ fun VendorStorefrontScreen(
                 ) {
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
@@ -334,13 +306,13 @@ fun VendorStorefrontScreen(
                     }
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("WhatsApp link opens", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${data.totals.waClicks}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = WhatsAppGreen)
+                            Text("${data.totals.waClicks}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Text("${data.totals.viewCount} total views", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -361,7 +333,7 @@ fun VendorStorefrontScreen(
                     Button(
                         onClick = { requireBiometric { onAddProduct() } },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = BizzOrange, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(34.dp),
                     ) {

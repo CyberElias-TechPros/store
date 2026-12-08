@@ -1,11 +1,13 @@
 package ng.name.bizz.app.ui.screens.browse
 
 import android.app.Activity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -16,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,6 +41,7 @@ import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.MarketTitle
 import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.components.ProductRow
 import ng.name.bizz.app.ui.components.SectionTitle
@@ -105,12 +109,21 @@ fun CityScreen(
                     header = {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column {
-                                Text(
-                                    "${city.productCount} products from ${city.storeCount} store${if (city.storeCount == 1) "" else "s"}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                )
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("LOCAL CITY MARKET", style = MaterialTheme.typography.labelSmall)
+                                        MarketTitle(city.city)
+                                        Text(
+                                            "${city.productCount} listings · ${city.storeCount} storefronts",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                }
                                 SectionTitle("Stores in ${city.city}")
                                 for (store in data.data.stores) {
                                     ProductRow(

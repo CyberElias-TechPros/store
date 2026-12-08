@@ -14,3 +14,6 @@ src/lib/location/countries.generated.ts
 database/seed/locations/
 android/app/google-services.json
 firestore.rules
+
+# Static Stitch reference exports; keep the original design source unchanged.
+newbizzuiux/

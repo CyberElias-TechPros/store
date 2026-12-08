@@ -59,6 +59,7 @@ import ng.name.bizz.app.data.auth.FirebaseAuthOutcome
 import ng.name.bizz.app.data.session.SignInState
 import ng.name.bizz.R
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.TaskPanel
 import ng.name.bizz.app.util.Links
 
 sealed interface SignInUi {
@@ -192,10 +193,10 @@ fun SignInScreen(container: AppContainer) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LogoHeader(title = "Sign in")
-        Text(
-            "The same account works on bizz.name.ng.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        TaskPanel(
+            "YOUR BIZZ ACCOUNT",
+            if (creatingAccount && tab == 0) "Create an account" else "Sign in to Bizz",
+            "Use the same account on this device and at bizz.name.ng.",
         )
 
         // Password first: it is the fast path and it sends no email. The magic
@@ -217,11 +218,7 @@ fun SignInScreen(container: AppContainer) {
 
         if (tab == 0) {
             if (passwordState == PasswordUi.ResetSent) {
-                Text("Check your inbox", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "If that address has an account, a reset link is on its way.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                TaskPanel("PASSWORD RECOVERY", "Check your inbox", "If that address has an account, a reset link is on its way.")
                 TextButton(onClick = viewModel::reset) { Text("Back to sign in") }
             } else {
                 OutlinedTextField(
@@ -268,14 +265,14 @@ fun SignInScreen(container: AppContainer) {
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(50),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
-                        contentColor = androidx.compose.ui.graphics.Color.White,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
                     if (passwordBusy) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     } else {
-                        Text(if (creatingAccount) "Create account" else "Sign in", color = androidx.compose.ui.graphics.Color.Black)
+                        Text(if (creatingAccount) "Create account" else "Sign in")
                     }
                 }
 
@@ -332,8 +329,8 @@ fun SignInScreen(container: AppContainer) {
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(50),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
-                        contentColor = androidx.compose.ui.graphics.Color.White,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
                     if (s == SignInUi.Sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Send sign-in link")

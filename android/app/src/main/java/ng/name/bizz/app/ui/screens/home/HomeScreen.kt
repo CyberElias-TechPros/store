@@ -1,26 +1,22 @@
 package ng.name.bizz.app.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
@@ -37,16 +33,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import ng.name.bizz.R
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ads.NativeAdCard
+import ng.name.bizz.app.data.api.City
 import ng.name.bizz.app.data.api.ProductCard
 import ng.name.bizz.app.ui.components.ChipRow
 import ng.name.bizz.app.ui.components.ErrorState
@@ -55,12 +49,11 @@ import ng.name.bizz.app.ui.components.LogoHeader
 import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.UiState
-import ng.name.bizz.app.ui.theme.WhatsAppGreen
+import ng.name.bizz.app.ui.components.MarketTitle
 
 /**
- * Home: one scrollable grid — search entry, category and city chips, then
- * the newest products. One `LazyVerticalGrid` with full-span header items so
- * the whole page scrolls together and pull-to-refresh covers all of it.
+ * Search, category links, listings and city markets share one scrollable
+ * grid and one pull-to-refresh surface.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,44 +95,7 @@ fun HomeScreen(
                     header = {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    val isDark = isSystemInDarkTheme()
-                                    val logoRes = if (isDark) R.drawable.bizz_logo_light else R.drawable.bizz_logo
-                                    Image(
-                                        painter = painterResource(logoRes),
-                                        contentDescription = "Bizz",
-                                        modifier = Modifier.height(32.dp),
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Box(
-                                                Modifier
-                                                    .size(8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(WhatsAppGreen),
-                                            )
-                                            Text(
-                                                home.stats,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                    }
-                                }
+                                LogoHeader(title = null)
                                 state.refreshError?.let { err ->
                                     Text(
                                         text = "Could not refresh: $err",
@@ -157,23 +113,30 @@ fun HomeScreen(
                                 ChipRow(items = home.categories, selected = null, onSelect = { slug -> slug?.let(onOpenCategory) }, allLabel = null)
                             }
                         }
-                        if (home.cities.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Column {
-                                    SectionTitle("Browse by city")
-                                    ChipRow(
-                                        items = home.cities.map { it.slug to "${it.city} (${it.productCount})" },
-                                        selected = null,
-                                        onSelect = { slug -> slug?.let(onOpenCity) },
-                                        allLabel = null,
-                                    )
-                                }
-                            }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            MarketIntro(stats = home.stats)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            SectionTitle("Newest products", trailing = {
+                            SectionTitle("Fresh finds", trailing = {
                                 TextButton(onClick = onOpenSearch) { Text("See all") }
                             })
+                        }
+                        if (home.latest.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    "No listings yet. Try searching or browsing a city market.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                    },
+                    footer = {
+                        if (home.cities.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                CityMarkets(home.cities, onOpenCity)
+                            }
                         }
                     },
                 )
@@ -185,7 +148,7 @@ fun HomeScreen(
 @Composable
 private fun SearchEntry(onOpenSearch: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
@@ -201,7 +164,59 @@ private fun SearchEntry(onOpenSearch: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 10.dp).weight(1f),
             )
-            Icon(Icons.Default.Place, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun MarketIntro(stats: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("THE NIGERIAN MARKETPLACE", style = MaterialTheme.typography.labelSmall)
+            MarketTitle("Discover local Nigerian sellers")
+            Text("Explore storefronts and chat with sellers on WhatsApp.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(stats, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun CityMarkets(cities: List<City>, onOpenCity: (String) -> Unit) {
+    Column {
+        SectionTitle("Local city markets")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(cities, key = { it.slug }) { city ->
+                Surface(
+                    onClick = { onOpenCity(city.slug) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Default.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Column {
+                            Text(city.city, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${city.productCount} ${if (city.productCount == 1) "listing" else "listings"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

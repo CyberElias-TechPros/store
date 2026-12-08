@@ -16,6 +16,7 @@ are read from the files under test, so repainting the whole brand is a change to
 two files and this script still tells the truth.
 
     design-tokens.py pair <css-var> <ts-const>       # the two files agree
+    design-tokens.py stitch                     # web/Compose parity and light/dark AA
     design-tokens.py theme-color                     # SEO constant == ink token
     design-tokens.py css <built.css> <var> [<var>…]  # the build emitted them
     design-tokens.py contrast <fg> <bg> <label>      # WCAG 2.2 AA, 4.5:1
@@ -379,21 +380,21 @@ def cmd_shelf() -> int:
     """`shelf <html-file> <cap>` — the number a page claims to hold must equal
     the number of listings it actually renders, unless the shelf is at its cap.
 
-    Reads the claim out of the page's own "N live items" copy and counts the
+    Reads the claim out of the page's own "N live listings" copy and counts the
     product links, so neither side is typed into the gate.
     """
     path, cap = pathlib.Path(sys.argv[2]), int(sys.argv[3])
     body = path.read_text()
-    claim = re.search(r"(\d[\d,]*)\s+live items?", body)
+    claim = re.search(r"(\d[\d,]*)\s+live listings?", body)
     if not claim:
-        out(False, "the shelf states how many live items it holds", "no 'N live items' copy")
+        out(False, "the shelf states how many live listings it holds", "no 'N live listings' copy")
         return 1
     claimed = int(claim.group(1).replace(",", ""))
     rendered = len(set(re.findall(r'href="(/product/[a-z0-9-]+)"', body)))
     if rendered < cap:
         out(
             claimed == rendered,
-            f"the shelf's claim ({claimed} live items) equals the listings it renders ({rendered})",
+            f"the shelf's claim ({claimed} live listings) equals the listings it renders ({rendered})",
             f"claims {claimed}, renders {rendered}",
         )
     else:
@@ -637,6 +638,52 @@ def cmd_assets() -> None:
     print(f"assets wa_pixels {total} files {len(files)}")
 
 
+def cmd_stitch() -> int:
+    """Keep shared roles and actual text pairs in the first redesign slice aligned."""
+    light = css_tokens()
+    css = CSS.read_text()
+    scope = re.search(r"\.market-color-mode\s*\{([^}]*)\}", css, re.S)
+    if not scope:
+        out(False, "Stitch dark-mode scope is present")
+        return 0
+    dark = light | dict(re.findall(r"(--color-[\w-]+):\s*(#[0-9a-fA-F]{6})", scope[1]))
+    colors = ROOT / "android/app/src/main/java/ng/name/bizz/app/ui/theme/Color.kt"
+    native = {
+        name: "#" + value.lower()
+        for name, value in re.findall(r"val (\w+) = Color\(0xFF([0-9A-Fa-f]{6})\)", colors.read_text())
+    }
+    for web, compose, palette in (
+        ("paper", "BackgroundLight", light), ("ink", "OnSurfaceLight", light),
+        ("green", "PrimaryLight", light), ("card", "SurfaceContainerLowestLight", light),
+        ("paper", "BackgroundDark", dark), ("ink", "OnSurfaceDark", dark),
+        ("green", "PrimaryDark", dark), ("green-soft", "PrimaryContainerDark", dark),
+        ("card", "SurfaceContainerLowestDark", dark), ("wa", "WhatsAppGreen", light),
+        ("wa-ink", "OnWhatsAppGreen", light),
+    ):
+        value = palette.get("--color-" + web)
+        out(bool(value) and value == native.get(compose), f"Stitch web/Compose palette: {compose}")
+
+    def check(palette: dict[str, str], fg: str, bg: str, label: str) -> None:
+        if fg not in palette or bg not in palette:
+            out(False, label, f"missing {fg} or {bg}")
+            return
+        result = ratio(palette[fg], palette[bg])
+        out(result >= 4.5, label, f"{result:.2f}:1")
+
+    for mode, palette in (("light", light), ("dark", dark)):
+        for fg, bg in (("ink", "paper"), ("ink-2", "green-soft"), ("green", "green-soft"),
+                       ("ink-muted", "card"), ("green", "card"), ("on-brand-accent", "brand-accent"),
+                       ("on-primary", "green-deep"), ("paper", "clay-deep")):
+            check(palette, "--color-" + fg, "--color-" + bg, f"Stitch web {mode}: {fg} on {bg}")
+    for mode in ("Light", "Dark"):
+        for fg, bg in (("OnPrimary", "Primary"), ("OnPrimaryContainer", "PrimaryContainer"),
+                       ("OnSurface", "SurfaceContainerLowest"), ("OnSurfaceVariant", "SurfaceContainerLowest"),
+                       ("Primary", "Background")):
+            check(native, fg + mode, bg + mode, f"Stitch Compose {mode.lower()}: {fg} on {bg}")
+    check(native, "OnWhatsAppGreen", "WhatsAppGreen", "Stitch Compose WhatsApp action")
+    return 0
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
@@ -644,6 +691,7 @@ def main() -> int:
     return {
         "pair": cmd_pair,
         "theme-color": cmd_theme_color,
+        "stitch": cmd_stitch,
         "css": cmd_css,
         "contrast": cmd_contrast,
         "panel": cmd_panel,

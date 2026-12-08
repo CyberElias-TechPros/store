@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import ng.name.bizz.app.data.api.Sort
 import ng.name.bizz.app.ui.components.ChipRow
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.MarketTitle
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.NoResultsState
 import ng.name.bizz.app.ui.components.ProductGrid
@@ -178,12 +180,23 @@ private fun Filters(state: SearchUiState, viewModel: SearchViewModel) {
                 FilterChip(selected = state.filters.sort == key, onClick = { viewModel.setSort(key) }, label = { Text(label) })
             }
         }
-        Text(
-            if (state.total > 0) "${state.total} product${if (state.total == 1) "" else "s"}" else "",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        if (state.total > 0) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    MarketTitle("Search results")
+                    Text(
+                        "${state.total} ${if (state.total == 1) "listing" else "listings"}" +
+                            (state.filters.city?.let { " in $it" } ?: ""),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
         if (state.filters.category != null || state.filters.city != null || state.filters.inStockOnly) {
             TextButton(
                 onClick = viewModel::clearFilters,

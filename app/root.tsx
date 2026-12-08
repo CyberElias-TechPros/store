@@ -1,6 +1,7 @@
 import { EnquiryBasketProvider } from "~/ui/components/EnquiryBasket";
 import type { ReactNode } from "react";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import "@fontsource/alata/latin-400.css";
 import "@fontsource-variable/bricolage-grotesque/index.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "./app.css";

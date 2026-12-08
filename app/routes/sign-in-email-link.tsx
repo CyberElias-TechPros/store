@@ -2,7 +2,7 @@ import { useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
-import { CompanyLine } from "~/ui/components/CompanyLine";
+import { AuthFrame, authAction } from "~/ui/components/AuthFrame";
 import {
   EMAIL_FOR_SIGN_IN_KEY,
   completeEmailLinkSignIn,
@@ -163,38 +163,36 @@ export default function SignInEmailLink() {
   }
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center gap-5 px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-
+    <AuthFrame title="Complete sign in">
       {phase.kind === "checking" && (
-        <p className="text-neutral-600" role="status">
+        <p className="text-ink-muted" role="status">
           Checking your link…
         </p>
       )}
 
       {phase.kind === "unconfigured" && (
-        <p className="text-neutral-700">
+        <p className="text-ink-2">
           Sign-in links are handled inside the Bizz app. Open the app and use the “Email link”
           option there.
         </p>
       )}
 
       {phase.kind === "not-a-link" && (
-        <p className="text-neutral-700">
+        <p className="text-ink-2">
           This page expects a sign-in link. Open the app to sign in, or request a new link from
           there.
         </p>
       )}
 
       {phase.kind === "working" && (
-        <p className="text-neutral-600" role="status">
+        <p className="text-ink-muted" role="status">
           Signing you in…
         </p>
       )}
 
       {phase.kind === "ask-email" && (
         <form onSubmit={submitAddress} className="flex flex-col gap-4">
-          <p className="text-neutral-700">
+          <p className="text-ink-2">
             This link was sent to an email address. Type it to confirm — the link only works for the
             address it was sent to.
           </p>
@@ -206,13 +204,10 @@ export default function SignInEmailLink() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="rounded-xl border border-neutral-300 px-4 py-3"
+              className="rounded-xl border border-line bg-paper px-4 py-3 text-ink"
             />
           </label>
-          <button
-            type="submit"
-            className="rounded-full bg-emerald-600 px-6 py-3 font-semibold text-white"
-          >
+          <button type="submit" className={authAction}>
             Continue
           </button>
         </form>
@@ -220,7 +215,7 @@ export default function SignInEmailLink() {
 
       {phase.kind === "done" && (
         <>
-          <p className="text-neutral-700">You are signed in. Taking you to your dashboard…</p>
+          <p className="text-ink-2">You are signed in. Taking you to your dashboard…</p>
           <a className="font-medium underline" href="/dashboard">
             Go now
           </a>
@@ -229,7 +224,7 @@ export default function SignInEmailLink() {
 
       {phase.kind === "error" && (
         <div>
-          <p className="text-red-700" role="alert">
+          <p className="text-clay-deep" role="alert">
             {phase.message}
           </p>
           <a className="font-medium underline" href="/login">
@@ -238,9 +233,7 @@ export default function SignInEmailLink() {
         </div>
       )}
 
-      <p className="text-xs text-neutral-500">The same account works here and in the Bizz app.</p>
-
-      <CompanyLine tone="light" className="mt-4" />
-    </main>
+      <p className="text-xs text-ink-muted">The same account works here and in the Bizz app.</p>
+    </AuthFrame>
   );
 }

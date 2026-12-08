@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, redirect, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
@@ -53,8 +54,8 @@ export default function DashboardHome() {
      */
     return (
       <Stack spacing={2}>
-        <Box>
-          <Typography variant="h5" sx={{ fontWeight: 800 }}>
+        <WorkspacePanel eyebrow="Account">
+          <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
             Your account
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -62,7 +63,7 @@ export default function DashboardHome() {
             conversation, the price and the delivery all happen with the seller, and we never stand
             between you and them.
           </Typography>
-        </Box>
+        </WorkspacePanel>
 
         <Card variant="outlined">
           <CardContent>
@@ -107,7 +108,7 @@ export default function DashboardHome() {
 
   return (
     <Stack spacing={3}>
-      <Box>
+      <WorkspacePanel eyebrow="Shop counter">
         <Typography variant="h5" component="h1" sx={{ fontWeight: 800, overflowWrap: "anywhere" }}>
           {store.title}
         </Typography>
@@ -132,7 +133,7 @@ export default function DashboardHome() {
             {totals.publishedCount} live {totals.publishedCount === 1 ? "item" : "items"}
           </Typography>
         </Stack>
-      </Box>
+      </WorkspacePanel>
 
       <Card variant="outlined">
         <CardContent>

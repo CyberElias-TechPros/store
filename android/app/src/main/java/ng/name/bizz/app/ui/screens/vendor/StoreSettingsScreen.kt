@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -41,7 +40,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
-import ng.name.bizz.app.ui.theme.BizzOrange
+import ng.name.bizz.app.ui.components.TaskPanel
 
 /**
  * The shop's settings, editable from the phone.
@@ -90,10 +89,8 @@ fun StoreSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    "bizz.name.ng/store/${state.slug}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                TaskPanel(
+                    "STOREFRONT SETUP", "Shop settings", "bizz.name.ng/store/${state.slug}",
                 )
                 if (state.storeStatus == "suspended" || state.appealStatus != null || state.appealError != null) {
                     if (state.storeStatus == "suspended") {
@@ -227,12 +224,12 @@ fun StoreSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = BizzOrange,
-                        contentColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
                     if (state.saving) {
-                        CircularProgressIndicator(Modifier.height(20.dp), strokeWidth = 2.dp, color = Color.White)
+                        CircularProgressIndicator(Modifier.height(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     } else {
                         Text("Save settings")
                     }

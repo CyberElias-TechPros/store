@@ -16,8 +16,8 @@ import { createTheme } from "@mui/material/styles";
  *
  * Market OS colour discipline (docs/design-system.md):
  *
- *   primary  `green` #0e6b4a — the brand and the trust colour. Contained buttons
- *            put white text on it: 6.52:1 on white, AA. `greenDeep` is the hover.
+ *   primary  `green` #003b1b — the brand primary. Contained buttons use white
+ *            text. `greenDeep` is the hover.
  *   chat     `wa` #25d366 — reserved for "this opens a WhatsApp chat". It is NOT
  *            a palette entry here on purpose: nothing in the dashboard starts a
  *            buyer conversation, so no MUI component should be able to reach for
@@ -29,20 +29,20 @@ import { createTheme } from "@mui/material/styles";
  *   error    `clayDeep` #a63a24 (6.46:1 on white); raw clay is graphics-only.
  */
 
-const INK = "#0b241c";
+const INK = "#131b2e";
 const INK_2 = "#33584a";
 const INK_MUTED = "#566d61";
-const PAPER = "#f2efe6";
-const LINE = "#ddd6c6";
-const GREEN = "#0e6b4a";
-const GREEN_DEEP = "#0b5c40";
+const PAPER = "#fbf9f6";
+const LINE = "#e1ded8";
+const GREEN = "#003b1b";
+const GREEN_DEEP = "#002b13";
 const GREEN_SOFT = "#e2efe8";
 const CLAY_DEEP = "#a63a24";
 const CLAY_SOFT = "#f8ddd4";
 const AMBER_NOTE = "#8a5b12";
 const AMBER_SOFT = "#fdeccd";
 /** `card` in app/app.css — the white a listing sits on, and the text colour MUI
- *  puts on the saturated palette entries (6.52:1 on green, 6.46:1 on clayDeep). */
+ *  puts on the dark primary and error entries. */
 const CARD = "#ffffff";
 /** `text.disabled`. Deliberately below AA: WCAG 2.2 1.4.3 exempts inactive
  *  components, and a control that looks readable while it is disabled is a
@@ -59,14 +59,12 @@ const WA = "#25d366";
  * compares them with the `@theme` block in `app/app.css` and fails the launch if
  * the dashboard's chrome drifts from the storefront's.
  *
- * Contrast on ink #0b241c: paper 14.49:1, wa 8.25:1, paper/72 (#f4f1e8b8 →
- * #929c96 composited) 5.78:1, paper/60 (#f2efe699 → #7f8d86 composited) 5.03:1.
  */
 export const inkPanel = {
   bg: INK,
   text: PAPER,
-  textSoft: "#f2efe6b8",
-  textFaint: "#f2efe699",
+  textSoft: "#fbf9f6b8",
+  textFaint: "#fbf9f699",
   hover: "#ffffff14",
   active: "#ffffff1f",
   chat: WA,
@@ -135,7 +133,7 @@ export const theme = createTheme({
   },
   /* Market OS is a round system: cards less round than the pills and bubbles
      inside them, so the hierarchy reads at a glance. */
-  shape: { borderRadius: 14 },
+  shape: { borderRadius: 12 },
   components: {
     MuiButton: {
       defaultProps: { disableElevation: true },

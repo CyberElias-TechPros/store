@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -44,22 +46,15 @@ fun UpdateRequired(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            "Update Bizz to continue",
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            "This version can no longer talk to our servers. A newer version is " +
-                "available in the Galaxy Store — installing it keeps your saved " +
-                "products and your sign-in.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+        LogoHeader(title = null)
+        TaskPanel(
+            "APP UPDATE REQUIRED", "Update Bizz to continue",
+            "This version can no longer connect to Bizz. Install the latest version from the Galaxy Store.",
         )
         Button(
             onClick = { appStoreUrl?.let { Links.open(context, it) } },
@@ -68,8 +63,8 @@ fun UpdateRequired(
             enabled = appStoreUrl != null,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(50),
+                .heightIn(min = 48.dp),
+            shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
         ) {
             Text("Open Galaxy Store", style = MaterialTheme.typography.titleMedium)

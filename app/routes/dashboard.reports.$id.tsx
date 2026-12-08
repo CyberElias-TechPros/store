@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
 import {
   Alert,
@@ -127,14 +128,14 @@ export default function ReportDetail() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+      <WorkspacePanel eyebrow="Case review">
+        <Typography variant="h5" component="h2">
+          Report {report.id.slice(0, 8)}
+        </Typography>
         <MuiLink component={Link} to="/dashboard/reports" variant="body2">
           ← Back to queue
         </MuiLink>
-        <Typography variant="caption" color="text.secondary">
-          › report {report.id.slice(0, 8)}
-        </Typography>
-      </Stack>
+      </WorkspacePanel>
 
       {/* ── The report ───────────────────────────────────────────── */}
       <Paper variant="outlined" sx={{ p: 2.5 }}>

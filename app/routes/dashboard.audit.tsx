@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { BRAND_NAME } from "~/lib/brand";
 import {
   Box,
@@ -162,7 +163,7 @@ export default function AuditPage() {
         spacing={1.5}
         sx={{ alignItems: { sm: "flex-end" } }}
       >
-        <Box sx={{ flexGrow: 1 }}>
+        <WorkspacePanel eyebrow="Operations" sx={{ flexGrow: 1 }}>
           <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
             Audit trail
           </Typography>
@@ -170,7 +171,7 @@ export default function AuditPage() {
             {entries.length} {entries.length === 1 ? "action" : "actions"} in this window, newest
             first. Rows are never edited or deleted.
           </Typography>
-        </Box>
+        </WorkspacePanel>
         {/* The download is the rows already on screen, as CSV — it exposes
             nothing the page does not, so it needs no separate permission. */}
         <Button variant="outlined" size="small" onClick={exportCsv} disabled={entries.length === 0}>

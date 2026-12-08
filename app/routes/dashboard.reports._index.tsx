@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { BRAND_NAME } from "~/lib/brand";
 import {
   Alert,
@@ -117,7 +118,7 @@ export default function ReportQueue() {
           within a day. Status pills are links (they survive JS off and keep the
           filter in the URL, which is what makes a moderation decision
           shareable between two admins). */}
-      <Box>
+      <WorkspacePanel eyebrow="Review reports">
         <Typography variant="h5" component="h2" sx={{ fontWeight: 800 }}>
           Report queue
         </Typography>
@@ -153,7 +154,7 @@ export default function ReportQueue() {
             </MuiLink>
           ))}
         </Stack>
-      </Box>
+      </WorkspacePanel>
 
       {done ? (
         <Alert severity="success" onClose={() => undefined}>
@@ -173,7 +174,7 @@ export default function ReportQueue() {
       ) : null}
 
       {rows.map((row) => (
-        <Paper key={row.id} variant="outlined" sx={{ p: 2 }}>
+        <Paper key={row.id} component="article" variant="outlined" sx={{ p: 2 }}>
           <Stack spacing={1.5}>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
               <Chip

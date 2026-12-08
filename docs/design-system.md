@@ -1,6 +1,6 @@
 # Design system — Market OS
 
-The look of this product is defined in **two files**, on purpose:
+The web palette is declared in **two files**, on purpose:
 
 | File                | Half of the product it paints                                    |
 | ------------------- | ---------------------------------------------------------------- |
@@ -8,11 +8,9 @@ The look of this product is defined in **two files**, on purpose:
 | `src/ui/theme.ts`   | The dashboard and admin console: the same tokens as MUI constants |
 
 Everything below is what those two files mean, which strings are *contracts* the
-gates depend on, and what stops the two files drifting apart.
+gates depend on, and what stops the two files drifting apart. Android maps shared roles to Material 3 in `ui/theme/Color.kt`; the Stitch gate checks the common palette and contrast across both platforms.
 
-The organising idea is the product's one true fact: **every sale ends in a
-WhatsApp chat**. So the storefront speaks chat — a price sticker on a photograph,
-a bubble-shaped call to action, a presence dot — and the merchant side speaks
+The organising idea is the product's one true fact: **buyers discover sellers here and contact them on WhatsApp**. The storefront leads with photos, prices and seller context, then offers chat where there is a seller destination. The merchant side speaks
 operations: a dark rail, a queue, a to-do list. Nothing exists to decorate.
 
 ## Why two files and not one
@@ -43,9 +41,9 @@ is 4.5:1.
 
 | Token         | Value     | On paper  | On a card | Use                                            |
 | ------------- | --------- | --------- | --------- | ---------------------------------------------- |
-| `ink`         | `#0b241c` | **14.23** | **16.36** | Body text, headings, dark panels, the rail     |
-| `ink-2`       | `#33584a` | 6.93      | 7.97      | Secondary text ("Mary Fashion · Lagos")        |
-| `ink-muted`   | `#566d61` | 4.86      | 5.59      | Captions, meta, hints — the floor for text     |
+| `ink`         | `#131b2e` | **16.33** | **17.16** | Body text, headings, dark panels, the rail     |
+| `ink-2`       | `#33584a` | 7.58      | 7.97      | Secondary text ("Mary Fashion · Lagos")        |
+| `ink-muted`   | `#566d61` | 5.32      | 5.59      | Captions, meta, hints — the floor for text     |
 
 `ink-muted` is the faintest colour allowed to carry meaning. Two greener greys
 were rejected during the port at 3.47:1 and 4.34:1 on paper.
@@ -54,10 +52,10 @@ were rejected during the port at 3.47:1 and 4.34:1 on paper.
 
 | Token       | Value     | Use                                                  |
 | ----------- | --------- | ---------------------------------------------------- |
-| `paper`     | `#f2efe6` | The page. Warm off-white, never pure `#fff`          |
-| `paper-dim` | `#e8e2d2` | Recessed panels, table headers, input wells           |
+| `paper`     | `#fbf9f6` | The page. Warm off-white, never pure `#fff`          |
+| `paper-dim` | `#efeeeb` | Recessed panels, table headers, input wells           |
 | `card`      | `#ffffff` | A lifted sheet of paper: every listing, every panel   |
-| `line`      | `#ddd6c6` | Every border and divider                             |
+| `line`      | `#e1ded8` | Every border and divider                             |
 
 A card is white and the page is not. That single step is the whole depth system;
 shadows only reinforce it.
@@ -66,30 +64,28 @@ shadows only reinforce it.
 
 | Token        | Value     | Measured                                            |
 | ------------ | --------- | --------------------------------------------------- |
-| `green`      | `#0e6b4a` | 5.67 on paper · 6.52 on a card · 5.51 on green-soft |
-| `green-deep` | `#0b5c40` | 8.02 on a card — the pressed/hover variant          |
+| `green`      | `#003b1b` | 12.17 on paper · 12.79 on a card · 10.81 on green-soft |
+| `green-deep` | `#002b13` | 15.50 on a card — the pressed/hover variant          |
 | `green-soft` | `#e2efe8` | pill background for "good / live / yours"           |
 
-MUI `primary.main` is `green`, with white text at 6.52:1.
+MUI `primary.main` is `green`, with white text at 12.79:1. The public header, marketplace, report and policy pages use scoped `prefers-color-scheme` overrides. Dashboard and other unmigrated page bodies keep the light palette. Android follows its existing System/Light/Dark setting.
 
 ### WhatsApp green — reserved
 
 | Token    | Value     | Measured                                                        |
 | -------- | --------- | --------------------------------------------------------------- |
-| `wa`     | `#25d366` | 8.25 on ink · **1.9 with white text — never**                    |
+| `wa`     | `#25d366` | 8.65 on ink · **1.9 with white text — never**                    |
 | `wa-ink` | `#073b2c` | **6.34 on `wa`** — the only AA-safe text colour on chat green    |
-| `live`   | `#d9f7e4` | presence pill background; ink on it is 14.32                     |
+| `live`   | `#d9f7e4` | presence pill background; ink on it is 15.01                     |
 
 `wa` means exactly one thing: **this opens a conversation with a seller**. It is
 never the brand primary, never a navigating CTA and never a "you are here"
 marker. The consequences, all of them enforced by a gate:
 
-- "Open your store", "Browse the market" and the search submit are **amber / ink /
-  paper**, not wa-green — they navigate.
+- "Open your store" uses the orange brand accent with navy text in the header. Search and section links use neutral or forest tones, not wa-green.
 - The active chip in the browse rail is `green-soft` + `green`, the same treatment
   as the category sidebar. `aria-current="page"` and the chat hue never co-occur.
-- Text on a wa surface is `wa-ink`. `text-ink` on `bg-wa` is 14.23:1 of the wrong
-  relationship: maximum contrast, wrong meaning.
+- Text on a wa surface is `wa-ink`. Use it consistently rather than taking a surface-dependent text token.
 - **No exceptions.** There used to be one: the wordmark tile wore the chat hue
   while it carried the WhatsApp glyph. The mark is now the brand's own lockup —
   an orange bag, a navy wordmark — served as a raster and carrying no chat hue
@@ -151,7 +147,7 @@ photograph rather than in a row beneath it. Vendor CTAs use the same hue, so
 | Token       | Value     | Measured                                                  |
 | ----------- | --------- | --------------------------------------------------------- |
 | `clay`      | `#d4502e` | **graphics only** — 4.21 with white text, so it fails AA   |
-| `clay-deep` | `#a63a24` | 5.62 on paper · 6.46 on a card — the text and button colour |
+| `clay-deep` | `#a63a24` | 6.14 on paper · 6.46 on a card — the text and button colour |
 | `clay-soft` | `#f8ddd4` | alert panel background                                    |
 | `clay-ink`  | `#a03c22` | 5.15 on clay-soft · 5.77 with paper — and the pressed state |
 
@@ -164,7 +160,7 @@ paints white on a palette `main`. §20 asserts both.
 --shadow-card    0 1px 2px + 0 8px 24px   a listing at rest
 --shadow-lift    0 2px 4px + 0 20px 40px  a listing picked up (card-hover)
 --shadow-sticker 0 2px 10px               the price, because it sits on a photo
---radius-card    18px → rounded-card      cards, panels, table wrappers
+--radius-card    12px → rounded-card      cards, panels, table wrappers
 --radius-sheet   24px → rounded-sheet     page headers, sheets, big blocks
 ```
 
@@ -173,12 +169,13 @@ pills · `rounded-2xl` for controls and inputs · `rounded-card` for the things
 that hold content · `rounded-sheet` for the blocks that hold those things. A card
 is always less round than the sheet it sits on, so the nesting reads at a glance.
 
-Two families, self-hosted from `@fontsource-variable/*` and imported in
-`app/root.tsx`:
+Two default families, self-hosted from `@fontsource-variable/*` and imported in
+`app/root.tsx`, plus a marketplace display face:
 
 - **Bricolage Grotesque Variable** — `font-display`. Headings, prices, numerals
   that need presence. Weight 700–800, tracking `-0.02em`, line-height ~1.08.
 - **Instrument Sans Variable** — `font-sans`, the body default.
+- Marketplace titles use **Alata**, loaded from a local Latin subset on web and an OFL-licensed bundled resource on Android.
 
 Self-hosted on purpose: Google Fonts `<link>`s need a CSP change and fetch from a
 third party on the critical path. `font-src 'self' data:` is already allowed
@@ -211,15 +208,14 @@ All motion is disabled wholesale under `prefers-reduced-motion: reduce`.
 reads every non-ignored file, *prose included*: a weave pattern and two glows
 nobody rendered were shipping as dead CSS because the words appeared in a
 documentation table and in a code comment. `app.css` now excludes `docs/`,
-`mockups/` and `scripts/` with `@source not`, and the utilities themselves were
+`mockups/`, `newbizzuiux/` and `scripts/` with `@source not`, and the utilities themselves were
 removed. If you add one, use it in the same commit.
 
 ## Component idioms
 
 - **Listing card**: `ChatCard` — `rounded-card border border-line bg-card
-  shadow-card`, photograph with a `sticker` price, and a wa-green `BubbleCta`
-  with a presence dot at the end. Sold out keeps the card on the shelf, recesses
-  it to `bg-paper-dim` and swaps the bubble for "Ask about restock".
+  shadow-card`, a photo or neutral fallback, then the price and seller/location.
+  A wa-green `BubbleCta` needs a real handoff link. Sold-out listings keep an availability label and an appropriate restock action when available.
 - **Seller card**: `StoreCard` — initial tile, name, city, live-item count. Store
   logos never go through `variantUrl`: there is no `-thumb.webp` for them in R2.
 - **CTA**: `rounded-full` pill. Navigating/money `bg-amber text-amber-ink`,
@@ -232,9 +228,10 @@ removed. If you add one, use it in the same commit.
   text — `green-soft`+`green` live, `amber-soft`+`amber-note` warning,
   `clay-soft`+`clay-ink` report. A status colour is never the only carrier of
   meaning: every pill also has a word ("In stock", "Sold out", "Draft").
-- **Dashboard**: an ink rail (`inkPanel` from `theme.ts`) as the operations
-  sidebar, a paper `Container` as the work. Stat cards read `k` / `v` / `d` —
-  label, number, and what changed.
+- **Dashboard**: a paper workspace with a bordered navigation rail on desktop
+  and horizontally scrollable role-based navigation on phones. Use
+  `WorkspacePanel` for task headers, including admin queues. Stat cards read
+  `k` / `v` / `d` — label, number, and what changed.
 - **Table**: `overflow-x-auto rounded-card border border-line bg-card
   shadow-card` with a `bg-paper` uppercase `thead`. Tables scroll rather than
   crush their columns.

@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { latestAppealStatus } from "~/modules/moderation/appeals";
 import {
   Alert,
@@ -305,7 +306,7 @@ export default function Settings() {
 
   return (
     <Stack spacing={3}>
-      <Box>
+      <WorkspacePanel eyebrow="Storefront setup">
         <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Store settings
         </Typography>
@@ -336,7 +337,7 @@ export default function Settings() {
             <>Merchant rules apply to this store. The acceptance date was not recorded.</>
           )}
         </Typography>
-      </Box>
+      </WorkspacePanel>
 
       {store.status === "suspended" || storeAppeal ? (
         <Card variant="outlined">

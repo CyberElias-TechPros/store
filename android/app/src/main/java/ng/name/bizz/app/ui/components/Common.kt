@@ -46,7 +46,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ng.name.bizz.app.ui.theme.BizzNavy
-import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
 
 @Composable
 fun BizzTopBar(
@@ -268,13 +267,13 @@ fun VerifiedBadge(modifier: Modifier = Modifier) {
         Icon(
             imageVector = androidx.compose.material.icons.Icons.Default.CheckCircle,
             contentDescription = "Verified seller",
-            tint = WhatsAppGreenDeep,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(14.dp),
         )
         Text(
             text = "Verified",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = WhatsAppGreenDeep,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
     }

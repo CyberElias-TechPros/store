@@ -621,6 +621,7 @@ $TOKENS pair --color-paper inkPanel.text
 $TOKENS pair --color-wa inkPanel.chat
 $TOKENS panel
 $TOKENS theme-color
+$TOKENS stitch
 # Nobody pastes a hex into the MUI theme, and the two sticker colours stay out
 # of it: MUI paints white on a palette `main`, and white on raw amber is 1.9:1.
 $TOKENS stray
@@ -670,7 +671,6 @@ $TOKENS sweep app src
 
 # Alpha surfaces: the blend is the colour a person sees, so composite it over
 # the surface it actually sits on and measure that.
-$TOKENS over --color-wa 12 --color-wa --color-ink "the live-count badge on the ink hero"
 $TOKENS over --color-amber 85 --color-amber-ink --color-paper "an amber CTA on hover"
 $TOKENS over --color-green-soft 50 --color-ink-muted --color-paper "the comparison table's winning column"
 $TOKENS over --color-green-soft 50 --color-green --color-paper "the tick in that column"
@@ -742,7 +742,7 @@ if [[ -n "$DESIGN_SLUG" ]]; then
   # lands on depends on sitemap order, so any of them is the pass.
   check "a seller's shelf ends in a chat bubble" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE 'Chat to (buy|ask|enquire|book|apply)' && echo yes || echo no)"
   contains "a seller's shelf carries the WhatsApp hand-off" "$STORE_RENDER" 'href="/go/whatsapp/'
-  check "a seller's shelf shows the live inventory count" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE '[0-9][0-9,]* live items?' && echo yes || echo no)"
+  check "a seller's shelf shows the live inventory count" "yes" "$(printf '%s' "$STORE_RENDER" | grep -qE '[0-9][0-9,]* live listings?' && echo yes || echo no)"
 
   # Sold-out stock is not removed from the shelf, it is re-pointed at a restock
   # question. Find a listing that is actually out of stock rather than naming
@@ -809,7 +809,7 @@ if [[ "$HIW_STATUS" == "200" ]]; then
   absent "the explanation page is not hidden from crawlers" "$HIW_H" "noindex"
   contains "the explanation page is submitted in the pages sitemap" "$(page "$BASE/sitemap-pages.xml")" "/how-it-works"
 
-  # The example sale is drawn from a real listing, so it names a real store
+  # The illustrative enquiry uses a real listing, so it names a real store
   # address. The domain is read from the brand module, not typed here.
   DOMAIN=$(grep -oE 'export const BRAND_DOMAIN = "[^"]+"' src/lib/brand.ts | sed 's/.*= "//; s/"$//')
   contains "the example sale names a real store address" "$HIW_H" "$DOMAIN/store/"
@@ -817,8 +817,9 @@ if [[ "$HIW_STATUS" == "200" ]]; then
 
   # The phone left the hero: one job per screen. Pin both halves, or it drifts
   # back in the next redesign and the hero competes with itself again.
-  absent "the homepage hero no longer carries the phone demo" "$HOME_CLEAN" "The whole sale, in three bubbles"
-  contains "the phone demo lives on the explanation page" "$HIW_H" "The whole sale, in three bubbles"
+  absent "the homepage hero does not carry the example chat" "$HOME_CLEAN" "Illustrative chat"
+  contains "the example chat lives on the explanation page" "$HIW_H" "Illustrative chat"
+  contains "the explainer distinguishes the example from a real reply" "$HIW_H" "not a transcript or a promise of a reply"
   contains "the homepage links the explanation page" "$HOME_CLEAN" 'href="/how-it-works"'
 
   # Every promise in the content module has to survive the render.

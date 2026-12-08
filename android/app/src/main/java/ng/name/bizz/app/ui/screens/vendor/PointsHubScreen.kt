@@ -61,9 +61,9 @@ import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.data.api.PointsSummary
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.TaskPanel
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.UiState
-import ng.name.bizz.app.ui.theme.BizzOrange
 
 class PointsHubViewModel(private val container: AppContainer) : ViewModel() {
     private val _state = MutableStateFlow<UiState<PointsSummary>>(UiState.Loading)
@@ -157,22 +157,10 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Available Balance", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${data.balance} Points", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = BizzOrange)
-                                Text(
-                                    "Spend points on boosting your products to the top of search.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
-                            }
-                        }
+                        TaskPanel(
+                            "AVAILABLE BALANCE", "${data.balance} points",
+                            "Promotion points help more buyers discover eligible listings.",
+                        )
                     }
 
                     item {
@@ -261,7 +249,7 @@ fun PointsHubScreen(container: AppContainer, onBack: () -> Unit) {
                     }
 
                     item {
-                        Text("Points History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        Text("Points history", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     }
 
                     items(data.history) { item ->

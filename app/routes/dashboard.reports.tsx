@@ -1,5 +1,6 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { BRAND_NAME } from "~/lib/brand";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Button, Stack, Typography } from "@mui/material";
 import { Link, Outlet, useLoaderData, useLocation } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireAdminConsole } from "../guards";
@@ -43,7 +44,7 @@ export default function ReportsLayout() {
 
   return (
     <Stack spacing={3}>
-      <Box>
+      <WorkspacePanel eyebrow="Trust & safety">
         <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Moderation
         </Typography>
@@ -52,7 +53,7 @@ export default function ReportsLayout() {
             ? "No open reports."
             : `${openCount} open ${openCount === 1 ? "report" : "reports"} waiting on a decision.`}
         </Typography>
-      </Box>
+      </WorkspacePanel>
 
       <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap" }}>
         {TABS.map((tab) => {

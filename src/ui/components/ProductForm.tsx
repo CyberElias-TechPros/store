@@ -625,6 +625,9 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2.5}>
+              <Typography variant="h6" component="h2">
+                Listing details
+              </Typography>
               {showRestored ? (
                 <Alert severity="info" onClose={() => setShowRestored(false)}>
                   Draft restored on this device.{" "}
@@ -659,7 +662,6 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
                 label={copy.nameLabel}
                 required
                 fullWidth
-                autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={copy.namePlaceholder}

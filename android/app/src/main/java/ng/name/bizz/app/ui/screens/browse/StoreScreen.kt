@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,7 +28,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,10 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,13 +59,14 @@ import ng.name.bizz.app.data.api.StoreResponse
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
-import ng.name.bizz.app.ui.components.MetaText
+import ng.name.bizz.app.ui.components.MarketTitle
 import ng.name.bizz.app.ui.components.ProductGrid
 import ng.name.bizz.app.ui.components.ReportSheet
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.components.VerifiedBadge
-import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
+import ng.name.bizz.app.ui.theme.OnWhatsAppGreen
+import ng.name.bizz.app.ui.theme.WhatsAppGreen
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
 import ng.name.bizz.app.util.whatsappStoreUrl
@@ -167,42 +168,44 @@ fun StoreScreen(
                     header = {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column {
-                                Row(
-                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 ) {
-                                    Box(
-                                        Modifier
-                                            .size(56.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    Row(
+                                        Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        if (store.logoUrl != null) {
-                                            AsyncImage(model = store.logoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        Box(
+                                            Modifier.size(60.dp).clip(MaterialTheme.shapes.medium)
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (store.logoUrl != null) {
+                                                AsyncImage(
+                                                    model = store.logoUrl,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            } else {
+                                                Text(store.title.take(1).uppercase(), style = MaterialTheme.typography.titleLarge,
+                                                    color = MaterialTheme.colorScheme.onSurface)
+                                            }
                                         }
-                                    }
-                                    Column(Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        store.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (store.isVerified) {
-                                        VerifiedBadge()
-                                    }
-                                }
-                                MetaText(
-                                            store.city,
-                                            "${store.productCount} product${if (store.productCount == 1) "" else "s"}",
-                                            Dates.timeAgo(store.createdAt)?.let { "on Bizz $it" },
-                                        )
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("PUBLIC STOREFRONT", style = MaterialTheme.typography.labelSmall)
+                                            MarketTitle(store.title)
+                                            if (store.isVerified) VerifiedBadge()
+                                            Text(
+                                                listOfNotNull(store.city, "${store.productCount} listings",
+                                                    Dates.timeAgo(store.createdAt)?.let { "on Bizz $it" }).joinToString(" · "),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
                                     }
                                 }
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,12 +241,16 @@ fun StoreScreen(
                                     Button(
                                         onClick = { chatUrl?.let { Links.open(context, it) } },
                                         enabled = chatUrl != null,
-                                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
-                                    ) { Text("Chat with ${store.title}") }
+                                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = OnWhatsAppGreen),
+                                    ) { Text("Message the store on WhatsApp") }
+                                    OutlinedButton(
+                                        onClick = { Links.share(context, "${store.title}\n${store.webUrl}") },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    ) { Text("Share storefront") }
                                 }
-                                SectionTitle("Products")
+                                SectionTitle("Catalogue")
                             }
                         }
                     },

@@ -1,9 +1,7 @@
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Box, Button, Card, CardContent, Stack, Typography } from "@mui/material";
 import { BRAND_DOMAIN, BRAND_NAME } from "~/lib/brand";
-import { Wordmark } from "~/ui/components/SiteHeader";
-import { CompanyLine } from "~/ui/components/CompanyLine";
+import { AuthFrame, authAction } from "~/ui/components/AuthFrame";
 
 import { APP_VERIFY_PATH } from "~/modules/auth/magic-link";
 import { verifyMagicLinkSchema } from "~/modules/auth/schema";
@@ -51,57 +49,35 @@ export default function VerifyApp() {
   const { token, appLink } = useLoaderData<typeof loader>();
 
   return (
-    <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", p: 2 }}>
-      {/* A standalone page still has to say whose it is and offer a way back:
-          the same wordmark-over-card arrangement as the sign-in page. */}
-      <Stack spacing={3} sx={{ width: "100%", maxWidth: 440, alignItems: "center" }}>
-        <RouterLink to="/" aria-label={`${BRAND_NAME} home`} style={{ display: "inline-flex" }}>
-          <Wordmark tone="light" />
-        </RouterLink>
-        <Card sx={{ width: "100%" }}>
-          <CardContent>
-            <Stack spacing={2}>
-              <Typography variant="h5" component="h1">
-                Sign in to {BRAND_NAME}
-              </Typography>
-
-              {token ? (
-                <>
-                  <Typography variant="body1" color="text.secondary">
-                    Finish signing in to {BRAND_NAME}. You don&apos;t need to enter your email
-                    again.
-                  </Typography>
-                  {appLink && (
-                    <Button variant="contained" size="large" fullWidth href={appLink}>
-                      Open the {BRAND_NAME} app
-                    </Button>
-                  )}
-                  <form method="post" action={APP_VERIFY_PATH}>
-                    <input type="hidden" name="token" value={token} />
-                    <Button type="submit" variant="outlined" size="large" fullWidth>
-                      Continue on the web
-                    </Button>
-                  </form>
-                </>
-              ) : (
-                <Typography variant="body1" color="text.secondary">
-                  This sign-in link is incomplete or has already been used. Request a new one from
-                  the app or from the{" "}
-                  <RouterLink to="/login" reloadDocument style={{ fontWeight: 600 }}>
-                    sign-in page
-                  </RouterLink>
-                  .
-                </Typography>
-              )}
-            </Stack>
-          </CardContent>
-        </Card>
-      </Stack>
-
-      {/* The app hands users here from an email link, so this page can be the
-          first thing someone sees of the platform — and it is the page most
-          likely to be open when a user asks "who runs this?". */}
-      <CompanyLine tone="dark" className="px-4 pb-8" />
-    </Box>
+    <AuthFrame title={`Sign in to ${BRAND_NAME}`}>
+      {token ? (
+        <>
+          <p className="text-ink-2">
+            Continue in your browser or open Bizz on Android. You don&apos;t need to enter your
+            email again.
+          </p>
+          {appLink ? (
+            <a className={authAction} href={appLink}>
+              Open the {BRAND_NAME} app
+            </a>
+          ) : null}
+          <form method="post" action={APP_VERIFY_PATH}>
+            <input type="hidden" name="token" value={token} />
+            <button className={authAction} type="submit">
+              Continue on the web
+            </button>
+          </form>
+        </>
+      ) : (
+        <p className="text-ink-2">
+          This sign-in link is incomplete or has already been used. Request a new one from the app
+          or from the{" "}
+          <RouterLink to="/login" reloadDocument className="font-bold text-green underline">
+            sign-in page
+          </RouterLink>
+          .
+        </p>
+      )}
+    </AuthFrame>
   );
 }

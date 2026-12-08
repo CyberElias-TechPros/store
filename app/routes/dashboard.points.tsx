@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import {
   Alert,
   Box,
@@ -269,14 +270,14 @@ export default function DashboardPoints() {
 
   return (
     <Stack spacing={3} sx={{ maxWidth: 900, mx: "auto", py: { xs: 0, sm: 1 } }}>
-      <Box>
+      <WorkspacePanel eyebrow="Seller rewards">
         <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
           Points, Plans &amp; Boosts
         </Typography>
         <Typography color="text.secondary">
           Earn points daily, invite friends, upgrade your store plan, or boost products.
         </Typography>
-      </Box>
+      </WorkspacePanel>
 
       {message ? <Alert severity={message.type}>{message.text}</Alert> : null}
 

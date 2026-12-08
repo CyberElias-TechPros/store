@@ -3,7 +3,7 @@ import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
-import { CompanyLine } from "~/ui/components/CompanyLine";
+import { AuthFrame, authAction } from "~/ui/components/AuthFrame";
 import { completeOob, firebaseWebConfig } from "../lib/firebase-client";
 
 /**
@@ -81,39 +81,34 @@ export default function VerifyEmail() {
   const deepLink = "bizz://verify";
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center gap-5 px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Verify your email</h1>
-
+    <AuthFrame title="Verify your email">
       {phase.kind === "working" && (
-        <p className="text-neutral-600" role="status">
+        <p className="text-ink-muted" role="status">
           Verifying…
         </p>
       )}
 
       {phase.kind === "done" && (
         <>
-          <p className="text-neutral-700">
+          <p className="text-ink-2">
             Your email address is confirmed. Go back to the Bizz app and sign in — the same account
             also works here on bizz.name.ng.
           </p>
-          <a
-            className="rounded-full bg-emerald-600 px-6 py-3 text-center font-semibold text-white"
-            href={deepLink}
-          >
+          <a className={authAction} href={deepLink}>
             Open the Bizz app
           </a>
         </>
       )}
 
       {phase.kind === "unconfigured" && (
-        <p className="text-neutral-700">
+        <p className="text-ink-2">
           This page is not switched on yet. You can still sign in with the email link option, which
           needs no verification step.
         </p>
       )}
 
       {phase.kind === "bad-code" && (
-        <p className="text-neutral-700">
+        <p className="text-ink-2">
           {phase.expired
             ? "This verification link has expired. Open the app and request a new one from the sign-in screen."
             : "This verification link is not valid. It may already have been used."}
@@ -121,7 +116,7 @@ export default function VerifyEmail() {
       )}
 
       {phase.kind === "error" && (
-        <p className="text-red-700" role="alert">
+        <p className="text-clay-deep" role="alert">
           {phase.message}
         </p>
       )}
@@ -129,8 +124,6 @@ export default function VerifyEmail() {
       <Link className="text-sm font-medium underline" to="/login" reloadDocument>
         Back to sign in
       </Link>
-
-      <CompanyLine tone="light" className="mt-4" />
-    </main>
+    </AuthFrame>
   );
 }

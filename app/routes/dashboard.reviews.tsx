@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import {
   Alert,
   Box,
@@ -158,7 +159,7 @@ export default function DashboardReviews() {
 
   return (
     <Stack spacing={2.5}>
-      <Box>
+      <WorkspacePanel eyebrow="Seller feedback">
         <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
           Reviews
         </Typography>
@@ -167,7 +168,7 @@ export default function DashboardReviews() {
           until you approve it, and only approved reviews count toward the rating on the product
           page.
         </Typography>
-      </Box>
+      </WorkspacePanel>
 
       {error ? <Alert severity="error">{error}</Alert> : null}
 

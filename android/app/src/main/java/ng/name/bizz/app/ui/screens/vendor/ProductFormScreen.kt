@@ -66,6 +66,7 @@ import coil.compose.AsyncImage
 import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ui.components.ChipRow
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.TaskPanel
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.SectionTitle
@@ -180,6 +181,10 @@ fun ProductFormScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                TaskPanel(
+                    "CATALOGUE", if (productId == null) "Add a listing" else "Edit listing",
+                    "Update the photos, details and availability buyers see before starting an enquiry.",
+                )
                 if (productId == null) {
                     Text(if (state.restored) "Draft restored from this device." else "Unfinished work is kept on this device. Save a private draft to keep it on Bizz.",
                         style = MaterialTheme.typography.bodySmall)
@@ -334,8 +339,8 @@ fun ProductFormScreen(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(50),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
-                        contentColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
                     if (state.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)

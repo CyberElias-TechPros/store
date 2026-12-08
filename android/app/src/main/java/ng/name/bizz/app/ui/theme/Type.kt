@@ -8,6 +8,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import ng.name.bizz.R
 
+val Alata = FontFamily(Font(R.font.alata_regular, FontWeight.Normal))
+
 val RedHatText = FontFamily(
     Font(R.font.red_hat_text, FontWeight.Bold),
 )
