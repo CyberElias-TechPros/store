@@ -380,21 +380,21 @@ def cmd_shelf() -> int:
     """`shelf <html-file> <cap>` — the number a page claims to hold must equal
     the number of listings it actually renders, unless the shelf is at its cap.
 
-    Reads the claim out of the page's own "N live items" copy and counts the
+    Reads the claim out of the page's own "N live listings" copy and counts the
     product links, so neither side is typed into the gate.
     """
     path, cap = pathlib.Path(sys.argv[2]), int(sys.argv[3])
     body = path.read_text()
-    claim = re.search(r"(\d[\d,]*)\s+live items?", body)
+    claim = re.search(r"(\d[\d,]*)\s+live listings?", body)
     if not claim:
-        out(False, "the shelf states how many live items it holds", "no 'N live items' copy")
+        out(False, "the shelf states how many live listings it holds", "no 'N live listings' copy")
         return 1
     claimed = int(claim.group(1).replace(",", ""))
     rendered = len(set(re.findall(r'href="(/product/[a-z0-9-]+)"', body)))
     if rendered < cap:
         out(
             claimed == rendered,
-            f"the shelf's claim ({claimed} live items) equals the listings it renders ({rendered})",
+            f"the shelf's claim ({claimed} live listings) equals the listings it renders ({rendered})",
             f"claims {claimed}, renders {rendered}",
         )
     else:
