@@ -55,6 +55,19 @@ android {
     namespace = "ng.name.bizz"
     compileSdk = 36
 
+    flavorDimensions.add("store")
+    productFlavors {
+        create("samsung") {
+            dimension = "store"
+            applicationId = "ng.name.bizz"
+        }
+        create("play") {
+            dimension = "store"
+            applicationId = "ng.name.bizz.play"
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"1097680947873-g7glqako5vjh19bdqfqrospsfuh4hr5f.apps.googleusercontent.com\"")
+        }
+    }
+
     defaultConfig {
         applicationId = "ng.name.bizz"
         minSdk = 24

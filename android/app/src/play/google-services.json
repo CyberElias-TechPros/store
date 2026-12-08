@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1097680947873",
+    "project_id": "bizz-name-ng-play",
+    "storage_bucket": "bizz-name-ng-play.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1097680947873:android:007f77a8e60bf94fc57ee0",
+        "android_client_info": {
+          "package_name": "ng.name.bizz.play"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1097680947873-g7glqako5vjh19bdqfqrospsfuh4hr5f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBxsmezuC9XnjX_YIPlmnPyuw-yM2A_2k0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1097680947873-g7glqako5vjh19bdqfqrospsfuh4hr5f.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

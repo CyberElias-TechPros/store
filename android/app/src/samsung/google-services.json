@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "171614619556",
+    "project_id": "bizz-name-ng",
+    "storage_bucket": "bizz-name-ng.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:171614619556:android:09669f7a6cca392713e331",
+        "android_client_info": {
+          "package_name": "ng.name.bizz"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7fqO0iy00kglzGUlLWt_ehIyYMYHuVek"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
