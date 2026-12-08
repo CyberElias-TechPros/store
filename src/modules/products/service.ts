@@ -149,57 +149,21 @@ function normalizePricing(
   return { priceType, pricePeriod: period };
 }
 
-async function creationFingerprint(input: CreateProductInput): Promise<string> {
-  // Field order and attribute key order are not meaningful to a retry. Photo
-  // order is meaningful, so preserve array order while sorting object keys.
-  const json = JSON.stringify(input, (_key, value: unknown) =>
-    value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : value,
-  );
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 export async function createProduct(
   db: Database,
   userId: string,
   input: CreateProductInput,
-  creationKey?: string,
 ): Promise<{ id: string; slug: string }> {
   const storeId = await getOwnedStoreIdForUser(db, userId);
   if (!storeId) {
     throw new ApiError(409, "STORE_REQUIRED", "Create your store before adding products.");
   }
 
-  const fingerprint = creationKey ? await creationFingerprint(input) : undefined;
-  async function replay() {
-    if (!creationKey || !storeId) return undefined;
-    const [row] = await db
-      .select({ id: products.id, slug: products.slug, fingerprint: products.creationFingerprint })
-      .from(products)
-      .where(and(eq(products.storeId, storeId), eq(products.creationKey, creationKey)))
-      .limit(1);
-    if (!row) return undefined;
-    if (row.fingerprint !== fingerprint) {
-      throw new ApiError(
-        409,
-        "LISTING_SAVE_CONFLICT",
-        "An earlier version of this draft was already saved. Your latest changes are still here. Open your listings to edit the saved version.",
-      );
-    }
-    return { id: row.id, slug: row.slug };
-  }
-  const existing = await replay();
-  if (existing) return existing;
-
   // Enforce the store's paid-plan product cap. The limit check is
   // the single choke point for product creation, so `duplicateProduct` is
   // covered by the same guard.
   const limit = await checkStorePlanLimits(db, storeId, { addingProduct: true });
   if (!limit.ok) {
-    const retry = await replay();
-    if (retry) return retry;
     throw new ApiError(409, "PLAN_LIMIT_REACHED", limit.error);
   }
 
@@ -228,8 +192,6 @@ export async function createProduct(
 
   const insert = db.insert(products).values({
     id,
-    creationKey,
-    creationFingerprint: fingerprint,
     storeId,
     name: input.name,
     slug,
@@ -248,28 +210,20 @@ export async function createProduct(
     publishedAt: input.status === "published" ? now : null,
   });
 
-  try {
-    if (input.images.length > 0) {
-      await db.batch([
-        insert,
-        db.insert(productImages).values(
-          input.images.map((baseKey, index) => ({
-            id: uuidv7(),
-            productId: id,
-            r2Key: baseKey,
-            sortOrder: index,
-          })),
-        ),
-      ]);
-    } else {
-      await insert;
-    }
-  } catch (error) {
-    // A concurrent request with the same key may have committed while this
-    // request was computing the slug. Its listing and images are one write.
-    const retry = await replay();
-    if (retry) return retry;
-    throw error;
+  if (input.images.length > 0) {
+    await db.batch([
+      insert,
+      db.insert(productImages).values(
+        input.images.map((baseKey, index) => ({
+          id: uuidv7(),
+          productId: id,
+          r2Key: baseKey,
+          sortOrder: index,
+        })),
+      ),
+    ]);
+  } else {
+    await insert;
   }
 
   return { id, slug };

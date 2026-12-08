@@ -11,7 +11,7 @@
  * `prepare` → `bind` → `all | run | raw | first`, plus `batch` and `exec`.
  *
  * Production verifies the migration ledger and never initializes data on a
- * request. Local or explicitly isolated staging may apply migrations and
+ * request. Local development may apply migrations and
  * reference seeds on startup. The storefront demo stays local-only.
  *
  * Cost note: every statement is an HTTPS round trip to Turso's edge, so the

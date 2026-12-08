@@ -79,12 +79,6 @@ export async function runDailyRollup(db: Database, now = new Date()): Promise<Ro
         wa_clicks_seen = max(stats_cursors.wa_clicks_seen, excluded.wa_clicks_seen), updated_at = excluded.updated_at`,
       )
       .bind(now.getTime()),
-    client
-      .prepare(
-        `INSERT INTO analytics_rollup_health (id, last_run_ms) VALUES (1, ?)
-      ON CONFLICT (id) DO UPDATE SET last_run_ms = max(analytics_rollup_health.last_run_ms, excluded.last_run_ms)`,
-      )
-      .bind(now.getTime()),
   ]);
   const total = totals.results[0];
   return {

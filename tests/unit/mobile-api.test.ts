@@ -133,7 +133,6 @@ describe("toStoreDetail", () => {
       createdAt: new Date("2026-12-01T10:00:00Z"),
       deliveryTerms: null,
       paymentTerms: null,
-      openingHours: null,
       kingschatUserId: null,
       deliversTo: null,
       deliveryFeeMinor: null,

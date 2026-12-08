@@ -5,12 +5,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.UUID
 
 /** Unsubmitted new listing on this device; neither a server draft nor a publication. */
 @Serializable
 internal data class LocalListingDraft(
-    val requestId: String = UUID.randomUUID().toString(),
     val name: String = "",
     val price: String = "",
     val description: String = "",

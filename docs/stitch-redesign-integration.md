@@ -32,7 +32,7 @@ The 14 boards group related screens or states; they do not replace the 39 user-f
 | `marketplace_home` | `/`, `SiteHeader`, `ChatCard`, `ProductShelf`; share the shell/tile primitives with the city and category pages. |
 | `search_filter_explore` | `/search`, `/category/:slug`, `/city/:slug`; keep URL-backed filters, sort, and pagination. Use a mobile filter sheet and desktop filter rail without duplicate active inputs. |
 | `listing_detail_variants` | `/product/:slug`, `VariantPicker`, `EnquiryBasket`, `EnquiryDetails`, `ShareSheet`, `ReviewSection`; retain stock/restock, variant links, related products, eligible reviews and safe handoff. |
-| `public_storefront` | `/store/:slug`; store identity, catalogue paging, contact, terms, opening hours, reviews, report and share. |
+| `public_storefront` | `/store/:slug`; store identity, catalogue paging, contact, terms, reviews, report and share. |
 | `services_vehicles_property_jobs` | Variants of the existing listing and card templates, driven by `src/modules/listings/kinds.ts`; no new routes needed. |
 | `enquiry_list_empty_error_states` | Existing inline enquiry list; shared empty, loading, unavailable, stale-stock, and retry states. Keep buyer review before leaving Bizz. |
 | `sign_in_report_safety` | `/login`, `/report/:slug`, `/report/store/:slug`, `/buyer-safety`; style each independently under shared shells, keeping abuse protection and validation. |
@@ -62,7 +62,7 @@ The exports are browser drawings of Android screens, not Android code. Keep the 
 | `open_a_store` | `StoreFormScreen`, using current validation and fields. |
 | `my_storefront_requests` | `VendorStorefrontScreen` and `RequestsScreen`; retain two destinations, with the board guiding both and a clear transition from the summary to the full inbox. |
 | `add_edit_listing` | `ProductFormScreen`, preserving one add/edit route, private drafts, seller-reviewed text prompts and listing appeals. |
-| `shop_settings_appeals` | `StoreSettingsScreen`, including optional opening hours, exceptions, and appeal states. |
+| `shop_settings_appeals` | `StoreSettingsScreen`, including shop contact details, trade terms, and appeal states. |
 | `points_rewards_hub` | `PointsHubScreen`, with server balances, referral and check-in outcomes, and history. No native plan checkout. |
 | `enquiry_dialog_update_widget` | Existing enquiry overlay, required-update state and home widget. Use a native sheet for enquiry review if it improves focus and screen reader behaviour; treat the widget as constrained native UI, not a copy of the app layout. |
 
@@ -86,6 +86,6 @@ Map tokens to `ui/theme/{Color,Theme,Type}.kt`; map shared UI to `ui/components/
 2. **First working slice, on both platforms.** Restyle Home plus shared listing cards, then Search → Listing Detail → Public Store → WhatsApp. Use fixture data only in tests. Verify keyboard/tap/Back, variant and stock behavior, phone safe areas, and media/low-data loading. Use this slice as the visual checkpoint before extending the pattern.
 3. **Seller tasks.** Sign-in → onboarding → create/save/publish → catalogue → requests → settings. Restyle points and billing after the real listing states are in place. Keep any changes to auth, payment or moderation behaviour separate from styling. Use private/suspended/hidden states in QA, not just happy-path mockups.
 4. **Operational pages and edge states.** Restyle admin queues, policy pages, reset and verification, enquiry sheets, reporting, and Android offline, update and widget states. Run a route-by-route coverage pass to verify that all 39 web pages and 13 Android destinations still function.
-5. **Regression and staging.** Run typecheck, unit tests, browser e2e, the design/security gates, both web builds, Android unit/debug/R8 builds and visual checks in light/dark at desktop, 390 px and a narrow viewport. Compare performance against the built-web baseline on throttled network; keep OCR lazy and avoid added font/image contention. Check VoiceOver or a desktop screen reader on web, TalkBack and large text on Android, contrast and reduced motion. Confirm App Links on a signed test install and verify staging resources separately. Do not combine adopting the design with a production migration, promotion, or store rollout.
+5. **Local regression checks.** Run typecheck, unit tests, browser e2e, the design/security gates, both web builds, Android unit/debug/R8 builds and visual checks in light/dark at desktop, 390 px and a narrow viewport. Compare performance against the built-web baseline on throttled network; keep OCR lazy and avoid added font/image contention. Check VoiceOver or a desktop screen reader on web, TalkBack and large text on Android, contrast and reduced motion. Confirm App Links on a signed test install. Do not combine adopting the design with a production migration, promotion, or store rollout.
 
 **First implementation milestone:** shared tokens, logos and shell, plus one live-data marketplace Home on web and Android with side-by-side visual review. The rest should be small, reviewable changes organized around complete buyer, seller and operator journeys.

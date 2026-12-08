@@ -79,19 +79,31 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
         (await inspect.execute("SELECT name FROM sqlite_master WHERE name = 'd1_migrations'")).rows,
       ).toEqual([]);
       await openTursoDatabase(url, undefined);
+      for (const [table, removed] of [
+        ["products", ["creation_key", "creation_fingerprint"]],
+        ["stores", ["opening_hours"]],
+      ] as const) {
+        const { rows } = await inspect.execute(`PRAGMA table_info(${table})`);
+        for (const column of removed) expect(rows.map((r) => r.name)).not.toContain(column);
+      }
+      expect(
+        (
+          await inspect.execute(
+            "SELECT name FROM sqlite_master WHERE name = 'analytics_rollup_health'",
+          )
+        ).rows,
+      ).toEqual([]);
       await inspect.execute("DELETE FROM d1_seeds");
       await openTursoDatabase(url, undefined, { initialize: false });
       expect((await inspect.execute("SELECT * FROM d1_seeds")).rows).toEqual([]);
-      await inspect.execute(
-        "DELETE FROM d1_migrations WHERE name = '0020_store_opening_hours.sql'",
-      );
+      await inspect.execute("DELETE FROM d1_migrations WHERE name = '0016_listing_ai_quota.sql'");
       await expect(openTursoDatabase(url, undefined, { initialize: false })).rejects.toThrow(
         "1 pending",
       );
       expect(
         (
           await inspect.execute(
-            "SELECT name FROM d1_migrations WHERE name = '0020_store_opening_hours.sql'",
+            "SELECT name FROM d1_migrations WHERE name = '0016_listing_ai_quota.sql'",
           )
         ).rows,
       ).toEqual([]);

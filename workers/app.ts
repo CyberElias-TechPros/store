@@ -22,7 +22,9 @@ export default {
     }
     const routerContext = new RouterContextProvider();
     routerContext.set(cloudflareContext, { env, ctx });
-    return withSecurityHeaders(await requestHandler(request, routerContext), url, isProduction);
+    return withSecurityHeaders(await requestHandler(request, routerContext), url, isProduction, {
+      allowArenaPreview: import.meta.env.DEV,
+    });
   },
 
   /**

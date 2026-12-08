@@ -236,9 +236,8 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
         execute<JsonElement>(post("api/v1/products/$id/appeal", jsonBody(AppealInput(message))))
     }
 
-    suspend fun createProduct(input: ProductInput, requestId: String): IdSlug =
-        execute<IdResponse>(post("api/v1/products", jsonBody(input)).newBuilder()
-            .header("Idempotency-Key", requestId).build()).product
+    suspend fun createProduct(input: ProductInput): IdSlug =
+        execute<IdResponse>(post("api/v1/products", jsonBody(input))).product
             ?: throw ApiException("BAD_RESPONSE", "The server did not return the new product.", 201)
 
     suspend fun generateSeoDraft(id: String, includePhotos: Boolean, includeVisualSearch: Boolean): SeoDraft =
@@ -272,7 +271,7 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
     /** Edit the shop's own settings — the app had no way to do this at all. */
     suspend fun patchStore(id: String, patch: StorePatch) {
         val fields = jsonOut.encodeToJsonElement(StorePatch.serializer(), patch).jsonObject.toMutableMap()
-        listOf("description", "city", "deliveryTerms", "paymentTerms", "kingschatUserId", "openingHours").forEach {
+        listOf("description", "city", "deliveryTerms", "paymentTerms", "kingschatUserId").forEach {
             fields.putIfAbsent(it, JsonNull)
         }
         execute<JsonElement>(patch("api/v1/stores/$id", jsonBody(JsonObject(fields))))

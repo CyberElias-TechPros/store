@@ -15,6 +15,7 @@ import { Wordmark } from "~/ui/components/SiteHeader";
 import { AlertIcon, CheckIcon, GoogleMark, InfoIcon } from "~/ui/components/icons";
 import { sendMagicLink } from "~/modules/auth/magic-link-delivery";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
+import { isArenaPreviewHost } from "~/modules/security/apply-headers";
 import { requestMagicLinkSchema } from "~/modules/auth/schema";
 import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
 import {
@@ -81,6 +82,8 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       // tapped a stale email link must be told why they are looking at a form again.
       linkError: LINK_ERRORS[params.get("error") ?? ""] ?? null,
       referralCode,
+      arenaPreview: import.meta.env.DEV && isArenaPreviewHost(url.hostname),
+      offCanonicalHost: url.hostname !== BRAND_DOMAIN,
       // `null` when the Firebase *Web* app is not configured. The page renders
       // no Google button at all in that case, instead of a button that fails on
       // click — the email link is the method that always works.
@@ -217,7 +220,8 @@ function ResendButton({ email }: { email: string }) {
 }
 
 export default function Login() {
-  const { accountDeleted, linkError, referralCode, firebase } = useLoaderData<typeof loader>();
+  const { accountDeleted, linkError, referralCode, firebase, arenaPreview, offCanonicalHost } =
+    useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const sending = navigation.state === "submitting";
@@ -274,12 +278,18 @@ export default function Login() {
             Your Bizz account
           </p>
           <h1 className="mt-2 font-market-display text-4xl font-normal leading-tight tracking-tight">
-            {sent ? "Check your inbox" : `Sign in to ${BRAND_NAME}`}
+            {sent
+              ? devLink
+                ? "Your sign-in link is ready"
+                : "Check your inbox"
+              : `Sign in to ${BRAND_NAME}`}
           </h1>
           <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
             {sent
               ? "Open the one-time sign-in link to continue."
-              : "Sign in with Google when available, or get a one-time link by email."}
+              : firebase
+                ? "Sign in with Google or get a one-time link by email."
+                : "Get a one-time link to sign in."}
           </p>
 
           <div className="mt-6 max-w-md rounded-card border border-line bg-card p-5 text-ink sm:p-7">
@@ -328,8 +338,18 @@ export default function Login() {
                 <div className="flex gap-3 rounded-2xl border border-green/25 bg-green-soft p-4">
                   <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
                   <p className="text-sm leading-relaxed text-ink-2">
-                    Check <strong className="font-bold text-ink">{displayEmail}</strong> for your
-                    sign-in link. It expires in 30 minutes and works once.
+                    {devLink ? (
+                      <>
+                        Your development link is ready for{" "}
+                        <strong className="font-bold text-ink">{displayEmail}</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Check <strong className="font-bold text-ink">{displayEmail}</strong> for
+                        your sign-in link.
+                      </>
+                    )}{" "}
+                    It expires in 30 minutes and works once.
                   </p>
                 </div>
 
@@ -340,19 +360,25 @@ export default function Login() {
                       Development mode —{" "}
                       <a
                         href={devLink}
+                        target={arenaPreview ? "_blank" : undefined}
+                        rel={arenaPreview ? "noopener noreferrer" : undefined}
                         className="font-bold text-green underline underline-offset-2"
                       >
-                        click here to sign in now
+                        {arenaPreview
+                          ? "open this preview in a new tab to finish signing in"
+                          : "click here to sign in now"}
                       </a>
                       .
                     </p>
                   </div>
                 ) : null}
 
-                <p className="text-xs leading-relaxed text-ink-muted">
-                  The mail service accepted the request, but delivery can take a minute. If the
-                  email doesn&apos;t arrive, check your spam folder.
-                </p>
+                {!devLink ? (
+                  <p className="text-xs leading-relaxed text-ink-muted">
+                    The mail service accepted the request, but delivery can take a minute. If the
+                    email doesn&apos;t arrive, check your spam folder.
+                  </p>
+                ) : null}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <button
@@ -367,6 +393,22 @@ export default function Login() {
               </div>
             ) : (
               <>
+                {offCanonicalHost && !firebase ? (
+                  <p className="mt-5 rounded-lg border border-line bg-paper p-3 text-sm text-ink-2">
+                    Google sign-in isn&apos;t configured for this preview.{" "}
+                    <a
+                      href={`https://${BRAND_DOMAIN}/login`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-green underline"
+                    >
+                      Open Bizz sign-in in a new tab
+                    </a>
+                    {arenaPreview
+                      ? " or use the development sign-in link below to test this preview."
+                      : "."}
+                  </p>
+                ) : null}
                 {/*
                   Google first, email second. The order is the recommendation:
                   one tap beats typing an address and then leaving the site to
@@ -471,7 +513,11 @@ export default function Login() {
                         : "bg-green text-on-primary hover:bg-green-deep",
                     )}
                   >
-                    {sending ? "Sending…" : "Email me a sign-in link"}
+                    {sending
+                      ? "Sending…"
+                      : arenaPreview
+                        ? "Get a development sign-in link"
+                        : "Email me a sign-in link"}
                   </button>
 
                   <p className="text-center text-xs leading-relaxed text-ink-muted">

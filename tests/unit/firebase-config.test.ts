@@ -33,6 +33,39 @@ describe("firebaseWebConfig", () => {
     expect(firebaseWebConfig({ FIREBASE_WEB_API_KEY: "AIza-key" })).toBeNull();
   });
 
+  it("uses the explicit server project if no web project was configured", () => {
+    expect(
+      firebaseWebConfig({
+        FIREBASE_WEB_API_KEY: "public-web-key",
+        FIREBASE_PROJECT_ID: "staging-project",
+      }),
+    ).toMatchObject({
+      projectId: "staging-project",
+      authDomain: "staging-project.firebaseapp.com",
+    });
+  });
+
+  it("reads legacy public values when the new variables are blank", () => {
+    expect(
+      firebaseWebConfig({
+        FIREBASE_WEB_API_KEY: " ",
+        FIREBASE_WEB_PROJECT_ID: " ",
+        VITE_FIREBASE_API_KEY: "legacy-web-key",
+        VITE_FIREBASE_PROJECT_ID: "legacy-project",
+      }),
+    ).toMatchObject({ apiKey: "legacy-web-key", projectId: "legacy-project" });
+  });
+
+  it("does not use an unscoped or non-web API key for browser sign-in", () => {
+    expect(
+      firebaseWebConfig({
+        FIREBASE_PROJECT_ID: "staging-project",
+        FIREBASE_API_KEY: "not-web",
+        STAGING_FIREBASE_WEB_API_KEY: "not-resolved-here",
+      }),
+    ).toBeNull();
+  });
+
   it("carries appId through when it is set", () => {
     expect(firebaseWebConfig({ ...base, FIREBASE_WEB_APP_ID: "1:1:web:abc" })?.appId).toBe(
       "1:1:web:abc",

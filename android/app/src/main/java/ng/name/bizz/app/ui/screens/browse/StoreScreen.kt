@@ -265,12 +265,6 @@ fun StoreScreen(
                                             }
                                         }
                                     }
-                                    store.openingHours?.let { hours ->
-                                        Text("Opening hours (${hours.timeZone})", style = MaterialTheme.typography.labelLarge)
-                                        Text(hours.weekly, style = MaterialTheme.typography.bodySmall)
-                                        hours.exceptions?.takeIf { it.isNotBlank() }?.let { Text("Exceptions: $it", style = MaterialTheme.typography.bodySmall) }
-                                        Text("Confirm with the seller before visiting.", style = MaterialTheme.typography.bodySmall)
-                                    }
                                     store.deliveryTerms?.takeIf { it.isNotBlank() }?.let { Text("Delivery: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     store.paymentTerms?.takeIf { it.isNotBlank() }?.let { Text("Payment: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     Button(

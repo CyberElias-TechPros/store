@@ -78,10 +78,13 @@ export function firebaseWebConfig(
   // be marked secret, which is correct, and the honest fix is a name that says
   // what the value is rather than where it came from.
   const read = (suffix: string): string | undefined =>
-    (env[`FIREBASE_WEB_${suffix}`] ?? env[`VITE_FIREBASE_${suffix}`])?.trim();
+    env[`FIREBASE_WEB_${suffix}`]?.trim() || env[`VITE_FIREBASE_${suffix}`]?.trim();
 
   const apiKey = read("API_KEY");
-  const projectId = read("PROJECT_ID");
+  // If the Web project is omitted, use the explicitly configured project
+  // that the server already verifies tokens against. Never borrow an API key
+  // from the Android app or another environment.
+  const projectId = read("PROJECT_ID") || env.FIREBASE_PROJECT_ID?.trim();
   // `appId` is deliberately NOT required, though the Firebase config snippet
   // always includes it. In the SDK it is used for exactly one thing — the
   // `X-Firebase-gmpid` measurement header — and it is guarded:

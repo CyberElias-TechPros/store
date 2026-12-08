@@ -4,6 +4,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 
+// These four migrations shipped in an unpromoted build. They are retired, not
+// rolled back: rehearse against copies of both schemas and never reuse their IDs.
+const retired = new Set([
+  "migrations/0017_product_creation_key.sql",
+  "migrations/0018_analytics_rollup_health.sql",
+  "migrations/0019_product_creation_fingerprint.sql",
+  "migrations/0020_store_opening_hours.sql",
+]);
+const retiredIds = new Set([...retired].map((name) => name.split("_")[0]));
 const baseline = process.argv[2];
 if (baseline && !/^[0-9a-f]{40}$/i.test(baseline)) {
   throw new Error("Usage: node scripts/check-migrations.mjs [base commit SHA]");
@@ -24,7 +33,11 @@ const prior = baseline
 const lastPrior = prior.at(-1);
 const currentSet = new Set(current);
 const priorSet = new Set(prior);
+for (const name of current) {
+  assert(!retiredIds.has(name.split("_")[0]), `Retired migration ID reused: ${name}`);
+}
 for (const name of prior) {
+  if (retired.has(name)) continue;
   assert(currentSet.has(name), `Already deployed migration was removed: ${name}`);
   if (baseline)
     assert.equal(
@@ -37,11 +50,11 @@ const pending = current.filter((name) => !priorSet.has(name));
 for (const name of pending)
   assert(!lastPrior || name > lastPrior, `Migration must sort after the existing chain: ${name}`);
 
-const migrate = (db, files) => {
+const migrate = (db, files, sha) => {
   for (const name of files) {
     db.exec("BEGIN");
     try {
-      db.exec(readFileSync(name, "utf8"));
+      db.exec(sha ? git("show", `${sha}:${name}`) : readFileSync(name, "utf8"));
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
@@ -73,7 +86,7 @@ try {
 }
 const upgrade = new DatabaseSync(":memory:");
 try {
-  migrate(upgrade, prior);
+  migrate(upgrade, prior, baseline);
   seed(upgrade, baseline);
   const before = snapshot(upgrade);
   migrate(upgrade, pending);

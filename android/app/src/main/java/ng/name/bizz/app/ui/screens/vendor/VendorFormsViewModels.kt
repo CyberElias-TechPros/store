@@ -98,7 +98,6 @@ class ProductFormViewModel(
     val events: Flow<VendorFormEvent> = _events.receiveAsFlow()
 
     private var draftScope: String? = null
-    private var requestId = LocalListingDraft().requestId
     private var loadJob: kotlinx.coroutines.Job? = null
 
     init { load() }
@@ -114,7 +113,6 @@ class ProductFormViewModel(
                     val draft = withContext(Dispatchers.IO) { container.listingDrafts.load(scope) }
                     draftScope = scope
                     if (draft != null) {
-                        requestId = draft.requestId
                         _state.update { it.copy(name = draft.name, priceText = draft.price, description = draft.description,
                             categoryId = draft.categoryId, inStock = draft.inStock, stockQuantityText = draft.quantity,
                             compareAtText = draft.compareAt, published = draft.publish, photoKeys = draft.uploadedPhotos,
@@ -204,7 +202,7 @@ class ProductFormViewModel(
     private fun persistLocalDraft() {
         val scope = draftScope ?: return
         val state = _state.value
-        container.listingDrafts.save(scope, LocalListingDraft(requestId, state.name, state.priceText,
+        container.listingDrafts.save(scope, LocalListingDraft(state.name, state.priceText,
             state.description, state.categoryId, state.inStock, state.stockQuantityText, state.compareAtText,
             state.published, state.photoKeys))
     }
@@ -213,7 +211,6 @@ class ProductFormViewModel(
         val scope = draftScope ?: return
         if (_state.value.saving || _state.value.uploading) return
         container.listingDrafts.clear(scope)
-        requestId = LocalListingDraft().requestId
         _state.update { ProductFormState(loading = false, categories = it.categories, categoriesError = it.categoriesError) }
     }
 
@@ -301,7 +298,6 @@ class ProductFormViewModel(
                             description = current.description.trim().ifEmpty { null },
                             images = current.photoKeys,
                         ),
-                        requestId = requestId,
                     )
                     container.listingDrafts.clear(currentScope)
                 } else {
@@ -324,7 +320,11 @@ class ProductFormViewModel(
                 _events.send(VendorFormEvent.Saved)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(saving = false, error = error.message ?: "Could not save.") }
+                val message = if (current.existingId == null && error is java.io.IOException &&
+                    (error !is ng.name.bizz.app.data.api.ApiException || error.code == "BAD_RESPONSE")) {
+                    "Couldn’t confirm the save. Check your catalogue before trying again so you don’t create a duplicate."
+                } else error.message ?: "Could not save."
+                _state.update { it.copy(saving = false, error = message) }
             }
         }
     }
@@ -484,9 +484,6 @@ data class StoreSettingsState(
     val whatsapp: String = "",
     val deliveryTerms: String = "",
     val paymentTerms: String = "",
-    val weeklyHours: String = "",
-    val hoursZone: String = "",
-    val hoursExceptions: String = "",
     val kingschatUserId: String = "",
     val saving: Boolean = false,
     val error: String? = null,
@@ -532,9 +529,6 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                             whatsapp = store.whatsappE164,
                             deliveryTerms = store.deliveryTerms.orEmpty(),
                             paymentTerms = store.paymentTerms.orEmpty(),
-                            weeklyHours = store.openingHours?.weekly.orEmpty(),
-                            hoursZone = store.openingHours?.timeZone.orEmpty(),
-                            hoursExceptions = store.openingHours?.exceptions.orEmpty(),
                             kingschatUserId = store.kingschatUserId.orEmpty(),
                         )
                     }
@@ -580,9 +574,6 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
         }
     }
 
-    fun setWeeklyHours(value: String) = _state.update { it.copy(weeklyHours = value.take(500)) }
-    fun setHoursZone(value: String) = _state.update { it.copy(hoursZone = value.take(64)) }
-    fun setHoursExceptions(value: String) = _state.update { it.copy(hoursExceptions = value.take(300)) }
     fun setPaymentTerms(value: String) = _state.update { it.copy(paymentTerms = value.take(400)) }
     fun setKingschatUserId(value: String) =
         _state.update { it.copy(kingschatUserId = value.trim().take(64)) }
@@ -603,8 +594,6 @@ class StoreSettingsViewModel(private val container: AppContainer) : ViewModel() 
                         whatsappE164 = current.whatsapp.replace(Regex("[\\s()-]"), ""),
                         deliveryTerms = current.deliveryTerms.trim().ifEmpty { null },
                         paymentTerms = current.paymentTerms.trim().ifEmpty { null },
-                        openingHours = if (current.weeklyHours.isBlank() && current.hoursZone.isBlank() && current.hoursExceptions.isBlank()) null
-                        else ng.name.bizz.app.data.api.StoreHours(current.weeklyHours.trim(), current.hoursZone.trim(), current.hoursExceptions.trim().ifEmpty { null }),
                         kingschatUserId = current.kingschatUserId.trim().ifEmpty { null },
                     ),
                 )

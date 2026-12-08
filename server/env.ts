@@ -6,9 +6,9 @@
  * `process.env` and nothing else, so this builds an object with the same shape
  * once per function instance:
  *
- * Hosted previews use disposable storage by default; only STAGING_* variables
- * may opt them into isolated resources. Production needs persistent Turso and
- * never uses the filesystem for media. Apply production migrations separately.
+ * Non-production hosted builds only use disposable storage. Production needs
+ * persistent Turso and never uses the filesystem for media. Apply required
+ * production migrations separately.
  *
  * `TOKEN_SIGNING_KEY` is deliberately *not* defaulted: a per-instance random
  * key would sign links one instance cannot verify, which is worse than the
@@ -71,8 +71,8 @@ async function open(): Promise<CloudflareEnvironment> {
     R2_SECRET_ACCESS_KEY: settings.media.secretAccessKey,
     R2_BUCKET_NAME: settings.media.bucketName,
     R2_PUBLIC_URL: settings.mediaPublicUrl,
-    TURNSTILE_SITE_KEY: secret("TURNSTILE_SITE_KEY"),
-    TURNSTILE_SECRET_KEY: secret("TURNSTILE_SECRET_KEY"),
+    TURNSTILE_SITE_KEY: scoped("TURNSTILE_SITE_KEY"),
+    TURNSTILE_SECRET_KEY: scoped("TURNSTILE_SECRET_KEY"),
     SUPPORT_EMAIL: secret("SUPPORT_EMAIL"),
     ADMIN_EMAIL: scoped("ADMIN_EMAIL"),
     // FCM push: the service-account credentials that sign the OAuth JWT for

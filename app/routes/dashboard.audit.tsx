@@ -10,7 +10,6 @@ import {
   Stack,
   TextField,
   Typography,
-  Alert,
 } from "@mui/material";
 import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -68,16 +67,8 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       db,
       entries.map((e) => e.target ?? ""),
     );
-    const lastRun = await db.$client
-      .prepare("SELECT last_run_ms FROM analytics_rollup_health WHERE id = 1")
-      .first<number>("last_run_ms");
-    // Allow for scheduler jitter without mistaking a day with zero buyer
-    // traffic for an outage. A new database never run yet is not marked stale.
-    const cronStale = lastRun !== null && Date.now() - lastRun > 30 * 3_600_000;
-
     return {
       days,
-      cronStale,
       action: action ?? null,
       actor: actor ?? null,
       entries: entries.map((e) => ({
@@ -107,7 +98,7 @@ type Row = Awaited<ReturnType<typeof loader>>["entries"][number];
  * scope, because somebody will rely on it.
  */
 export default function AuditPage() {
-  const { entries, days, action, actor, cronStale } = useLoaderData<typeof loader>();
+  const { entries, days, action, actor } = useLoaderData<typeof loader>();
   const [searchParams, setSearchParams] = useSearchParams();
 
   function withParams(next: Record<string, string | null>) {
@@ -147,13 +138,6 @@ export default function AuditPage() {
 
   return (
     <Stack spacing={2}>
-      {cronStale ? (
-        <Alert severity="warning">
-          The nightly analytics rollup has not written a successful run in the last 30 hours. Counts
-          below are cumulative and still correct, but anything phrased as &ldquo;yesterday&rdquo; or
-          &ldquo;last week&rdquo; is stale until it runs again.
-        </Alert>
-      ) : null}
       <MuiLink component={Link} to="/dashboard/reports" variant="body2">
         ← Back to queue
       </MuiLink>

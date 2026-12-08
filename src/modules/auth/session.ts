@@ -117,7 +117,6 @@ export async function listStoresForUser(db: Database, userId: string) {
       deliveryTerms: stores.deliveryTerms,
       paymentTerms: stores.paymentTerms,
       kingschatUserId: stores.kingschatUserId,
-      openingHours: stores.openingHours,
       createdAt: stores.createdAt,
     })
     .from(stores)

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { seedStorefront, type Envelope } from "./helpers";
 
-test("a seller can recover a private draft and retry after a lost response without a duplicate", async ({
+test("a seller keeps private work and is warned to check the catalogue after an unconfirmed save", async ({
   page,
   context,
 }) => {
@@ -41,11 +41,11 @@ test("a seller can recover a private draft and retry after a lost response witho
       { times: 1 },
     );
     await page.getByRole("button", { name: "Save private draft" }).click();
-    await expect(page.getByText("Network error — try again.")).toBeVisible();
+    await expect(page.getByText(/Check your catalogue before trying again/)).toBeVisible();
     expect(acceptedId).toBeTruthy();
     await page.reload();
-    await page.getByRole("button", { name: "Save private draft" }).click();
-    await expect(page).toHaveURL(new RegExp(`/dashboard/products/${acceptedId}$`));
+    await expect(page.getByText("Draft restored on this device.")).toBeVisible();
+    await expect(page.getByLabel("Product name", { exact: false })).toHaveValue(name);
     const body = (await (await first.vendor.get("/api/v1/products/mine")).json()) as Envelope<{
       products: Array<{ id: string; name: string; status: string }>;
     }>;

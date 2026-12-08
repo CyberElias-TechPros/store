@@ -28,7 +28,7 @@ configuration and reachability, not that recent backups are usable.
 3. **Recover.** Retrieve and decrypt in a new private location. Run the same
    command with `verify` against the recovered artifact and original inventory.
    It must reject missing or modified files. Restore into a new **isolated**
-   Turso database and a separate staging bucket; compare counts, check
+   Turso database and a separate recovery bucket; compare counts, check
    representative listings, thumbnails and full images, test search and settings,
    and verify media content types. Use synthetic test identities. Do not enable
    outbound mail, payments, push or analytics jobs against an unsanitized copy
@@ -40,9 +40,10 @@ configuration and reachability, not that recent backups are usable.
 5. **Promote separately.** Under an approved release, verify the latest backup
    again, apply the candidate revision's `db:migrate:turso` and `db:seed:turso`
    against the intended production database, then promote the compatible app.
-   The manual **Turso DB Migrate** workflow accepts an explicit target and a
-   non-secret backup/drill reference. Configure protected `staging` and
-   `production` GitHub environments and their own secrets; require reviewer
-   approval for production. Avoid auto-promoting the app before this step.
+   The manual **Turso DB Migrate** workflow is production-only and takes a
+   non-secret backup/drill reference. Configure a protected `production` GitHub
+   environment with its own secrets and require reviewer approval. When an app
+   change needs new migrations, verify they are applied before merging the app
+   changes to the auto-deploying production branch.
    Roll back the app first; replacing production data is a separate incident
    decision and needs explicit approval.

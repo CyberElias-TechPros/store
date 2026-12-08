@@ -36,11 +36,7 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
         issue ? `${issue.path.join(".")}: ${issue.message}` : "Invalid product data.",
       );
     }
-    const key = c.req.header("Idempotency-Key");
-    if (key !== undefined && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key)) {
-      throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "Invalid listing request ID.");
-    }
-    const product = await createProduct(db, user.id, parsed.data, key?.toLowerCase());
+    const product = await createProduct(db, user.id, parsed.data);
     return c.json(ok({ product }), 201);
   })
 

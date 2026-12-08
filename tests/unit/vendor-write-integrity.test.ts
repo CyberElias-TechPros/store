@@ -34,7 +34,6 @@ const draftInput = createProductSchema.parse({
   status: "draft",
   images: [`products/${owner}`],
 });
-const key = "10000000-0000-4000-8000-000000000001";
 
 describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
   let dir: string;
@@ -61,7 +60,7 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
       .bind(reason)
       .first<number>("n");
 
-  it("does not double-count overlapping rollups and records a zero-traffic heartbeat", async () => {
+  it("does not double-count overlapping or zero-traffic rollups", async () => {
     const dbAccess = getDb({ DB: db });
     const now = new Date("2026-12-01T00:17:00Z");
     const initial = await db
@@ -85,9 +84,6 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
       .run();
     const later = new Date("2026-12-03T00:17:00Z");
     expect(await runDailyRollup(dbAccess, later)).toMatchObject({ views: 0, waClicks: 0 });
-    expect(
-      await db.prepare("SELECT last_run_ms FROM analytics_rollup_health").first("last_run_ms"),
-    ).toBe(later.getTime());
   });
 
   it("requires a cron secret before running a deployment-triggered rollup", async () => {
@@ -182,49 +178,27 @@ describe.each(["SQLite", "libSQL"])("vendor write integrity: %s", (engine) => {
     expect(await balance(owner)).toBe(150);
   });
 
-  it("replays a listing save and its photos once, with tenant-isolated keys", async () => {
+  it("keeps a draft and its photos atomic without the retired migrations", async () => {
     const service = getDb({ DB: db });
     await db.exec(
       "CREATE TRIGGER stop_photos BEFORE INSERT ON product_images BEGIN SELECT RAISE(ABORT, 'photo write failed'); END;",
     );
     try {
-      await expect(createProduct(service, other, draftInput, key)).rejects.toThrow();
+      await expect(createProduct(service, other, draftInput)).rejects.toThrow();
       expect(
-        await db.prepare("SELECT id FROM products WHERE creation_key = ?").bind(key).first(),
+        await db.prepare("SELECT id FROM products WHERE name = ?").bind(draftInput.name).first(),
       ).toBeNull();
     } finally {
       await db.exec("DROP TRIGGER stop_photos");
     }
-    const [first, retry] = await Promise.all([
-      createProduct(service, other, draftInput, key),
-      createProduct(service, other, draftInput, key),
-    ]);
-    expect(retry).toEqual(first);
-    await expect(
-      createProduct(
-        service,
-        other,
-        { ...draftInput, name: "Edited after the response was lost" },
-        key,
-      ),
-    ).rejects.toMatchObject({ status: 409, code: "LISTING_SAVE_CONFLICT" });
+    const saved = await createProduct(service, other, draftInput);
     expect(
       await db
         .prepare("SELECT count(*) AS n FROM product_images WHERE product_id=?")
-        .bind(first.id)
+        .bind(saved.id)
         .first("n"),
     ).toBe(1);
-    expect(await getPublishedProductBySlug(service, first.slug)).toBeNull();
-    expect(
-      (
-        await createProduct(
-          service,
-          third,
-          { ...draftInput, name: "Synthetic second store bag" },
-          key,
-        )
-      ).id,
-    ).not.toBe(first.id);
+    expect(await getPublishedProductBySlug(service, saved.slug)).toBeNull();
   });
 
   it("allows correcting hidden copy but refuses to change visibility or duplicate", async () => {

@@ -24,38 +24,27 @@ it("does not use shared credentials in ordinary or ambiguous hosted previews", (
   }
 });
 
-it("only uses a complete, dedicated set of staging resources", () => {
-  const preview = { ...shared, VERCEL_ENV: "preview" };
-  expect(() =>
-    runtimeSettings({ ...preview, STAGING_TURSO_DATABASE_URL: "libsql://staging.invalid" }),
-  ).toThrow("remote URL and auth token");
-  expect(() =>
-    runtimeSettings({
-      ...preview,
-      STAGING_TURSO_DATABASE_URL: shared.TURSO_DATABASE_URL,
-      STAGING_TURSO_AUTH_TOKEN: "fixture",
-    }),
-  ).toThrow("shared database");
-  expect(() => runtimeSettings({ ...preview, STAGING_R2_ACCOUNT_ID: "some-r2-account" })).toThrow(
-    "all four",
+it("ignores old staging integrations even if they remain configured on the host", () => {
+  const legacy = Object.fromEntries(
+    Object.entries(shared).map(([key, value]) => [`STAGING_${key}`, value]),
   );
-  const staging = {
-    ...preview,
-    STAGING_TURSO_DATABASE_URL: "libsql://staging.invalid",
-    STAGING_TURSO_AUTH_TOKEN: "stage-fixture",
-    STAGING_R2_ACCOUNT_ID: "some-r2-account",
-    STAGING_R2_ACCESS_KEY_ID: "stage-fixture",
-    STAGING_R2_SECRET_ACCESS_KEY: "stage-fixture",
-    STAGING_R2_BUCKET_NAME: "media-staging",
-    STAGING_TOKEN_SIGNING_KEY: "stage-fixture",
-  };
-  expect(() =>
-    runtimeSettings({ ...staging, STAGING_R2_BUCKET_NAME: shared.R2_BUCKET_NAME }),
-  ).toThrow("shared media bucket");
-  const result = runtimeSettings(staging);
-  expect(result.databaseUrl).toBe("libsql://staging.invalid");
-  expect(result.mediaConfig?.bucketName).toBe("media-staging");
-  expect(result.scoped("TOKEN_SIGNING_KEY")).toBe("stage-fixture");
+  for (const mode of ["preview", "development", "staging"]) {
+    const settings = runtimeSettings({ ...legacy, VERCEL_ENV: mode });
+    expect(settings.databaseUrl).toBeUndefined();
+    expect(settings.databaseToken).toBeUndefined();
+    expect(settings.mediaConfig).toBeUndefined();
+    expect(settings.scoped("TOKEN_SIGNING_KEY")).toBeUndefined();
+  }
+});
+
+it("keeps the live and local integration settings under their existing names", () => {
+  for (const mode of [{}, { VERCEL: "1", VERCEL_ENV: "production" }]) {
+    const settings = runtimeSettings({ ...shared, ...mode });
+    expect(settings.databaseUrl).toBe(shared.TURSO_DATABASE_URL);
+    expect(settings.databaseToken).toBe(shared.TURSO_AUTH_TOKEN);
+    expect(settings.mediaConfig?.bucketName).toBe(shared.R2_BUCKET_NAME);
+    expect(settings.scoped("TOKEN_SIGNING_KEY")).toBe(shared.TOKEN_SIGNING_KEY);
+  }
 });
 
 it("requires production DB credentials and never accepts an ephemeral production media upload", async () => {
