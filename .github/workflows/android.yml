@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       signed_release:
-        description: "Build a distributable signed release from main"
+        description: "Build a signed Samsung release from main"
         type: boolean
         default: false
       version_code:
@@ -62,15 +62,16 @@ jobs:
           # Google Sign-In needs the *web* OAuth client id. Absent, the button
           # is hidden at runtime rather than failing at the tap.
           BIZZ_GOOGLE_WEB_CLIENT_ID: ${{ secrets.BIZZ_GOOGLE_WEB_CLIENT_ID }}
+          BIZZ_GOOGLE_WEB_CLIENT_ID_2: ${{ secrets.BIZZ_GOOGLE_WEB_CLIENT_ID_2 }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug 2>&1 | tee build-log.txt
+          ./gradlew --no-daemon --console=plain testSamsungDebugUnitTest testPlayDebugUnitTest assembleSamsungDebug assemblePlayDebug 2>&1 | tee build-log.txt
 
       - name: Exercise R8 (unsigned CI build)
         if: ${{ !inputs.signed_release }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee -a build-log.txt
+          ./gradlew --no-daemon --console=plain assembleSamsungRelease assemblePlayRelease 2>&1 | tee -a build-log.txt
 
       - name: Build signed release from main
         if: ${{ inputs.signed_release }}
@@ -95,14 +96,14 @@ jobs:
           export BIZZ_KEYSTORE_PATH="$RUNNER_TEMP/bizz-release.jks"
           trap 'rm -f "$BIZZ_KEYSTORE_PATH"' EXIT
           printf '%s' "$BIZZ_KEYSTORE_BASE64" | base64 -d > "$BIZZ_KEYSTORE_PATH"
-          ./gradlew --no-daemon --console=plain assembleRelease bundleRelease \
+          ./gradlew --no-daemon --console=plain assembleSamsungRelease bundleSamsungRelease \
             "-PbizzVersionCode=$RELEASE_CODE" "-PbizzVersionName=$RELEASE_NAME" 2>&1 | tee -a build-log.txt
 
       - name: Verify the built APK and declared App Links fingerprints
         if: ${{ inputs.signed_release }}
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release.apk
+          apk=app/build/outputs/apk/samsung/release/app-samsung-release.apk
           signing_sha=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" \
             | awk -F ': ' '/Signer #1 certificate SHA-256 digest/ {print toupper($2)}')
           script_sha=$(sed -nE 's/^RELEASE_SHA256="([0-9A-Fa-f:]+)"$/\1/p' scripts/assetlinks.sh | tr -d ':' | tr 'a-f' 'A-F')
@@ -120,8 +121,8 @@ jobs:
         with:
           name: bizz-android-ci-not-for-distribution
           path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/apk/*/debug/*.apk
+            android/app/build/outputs/apk/*/release/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -130,8 +131,8 @@ jobs:
         with:
           name: bizz-android-verified-release
           path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/apk/samsung/release/app-samsung-release.apk
+            android/app/build/outputs/bundle/samsungRelease/app-samsung-release.aab
             android/release-sha256.txt
           if-no-files-found: error
           retention-days: 14
@@ -162,12 +163,14 @@ jobs:
               }
             }
             const testFailures = [];
-            const resultsDir = path.join(root, 'android', 'app', 'build', 'test-results', 'testDebugUnitTest');
-            if (fs.existsSync(resultsDir)) {
-              for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('.xml'))) {
-                const xml = fs.readFileSync(path.join(resultsDir, file), 'utf8');
-                for (const m of xml.matchAll(/<(failure|error)[^>]*message="([^"]*)"[^>]*>([\s\S]*?)<\/\1>/g)) {
-                  testFailures.push(`TEST ${file}: ${m[2]}\n${m[3].split('\n').slice(0, 6).join('\n')}`);
+            for (const variant of ['testSamsungDebugUnitTest', 'testPlayDebugUnitTest']) {
+              const resultsDir = path.join(root, 'android', 'app', 'build', 'test-results', variant);
+              if (fs.existsSync(resultsDir)) {
+                for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('.xml'))) {
+                  const xml = fs.readFileSync(path.join(resultsDir, file), 'utf8');
+                  for (const m of xml.matchAll(/<(failure|error)[^>]*message="([^"]*)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+                    testFailures.push(`TEST ${file}: ${m[2]}\n${m[3].split('\n').slice(0, 6).join('\n')}`);
+                  }
                 }
               }
             }
