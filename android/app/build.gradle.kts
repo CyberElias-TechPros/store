@@ -91,7 +91,8 @@ android {
          */
         val googleWebClientId = (project.findProperty("bizzGoogleWebClientId") as String?)
             ?.takeIf { it.isNotBlank() }
-            ?: System.getenv("BIZZ_GOOGLE_WEB_CLIENT_ID").orEmpty()
+            ?: System.getenv("BIZZ_GOOGLE_WEB_CLIENT_ID")
+            ?: "171614619556-d4l6r0l4iku36sf34o5se4diu9nctl6o.apps.googleusercontent.com"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
