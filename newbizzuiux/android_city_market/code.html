@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lagos City Market — Bizz Android</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bizz-orange': '#F97316',
+        'on-bizz-orange': '#1B1C1A',
+        'bizz-navy': '#131B2E',
+        'on-bizz-navy': '#FFFFFF',
+        'whatsapp': '#25D366',
+        'on-whatsapp': '#052E16',
+        'status-live': '#14532D',
+        'on-status-live': '#FFFFFF',
+        'status-live-container': '#DCE5DA',
+        'on-status-live-container': '#00391A',
+        'status-draft': '#474745',
+        'on-status-draft': '#FFFFFF',
+        'status-draft-container': '#EFEEEB',
+        'on-status-draft-container': '#30312F',
+        'status-sold-out': '#7F2B00',
+        'on-status-sold-out': '#FFFFFF',
+        'status-sold-out-container': '#FFDBCE',
+        'on-status-sold-out-container': '#5A1C00',
+        'light-primary': '#003B1B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#14532D',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#A73A00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE7',
+        'light-on-secondary-container': '#571A00',
+        'light-tertiary': '#2A3146',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#DAE2FD',
+        'light-on-tertiary-container': '#131B2E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F6',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FBF9F6',
+        'light-surface-dim': '#DBDAD7',
+        'light-surface-bright': '#FBF9F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F0',
+        'light-surface-container': '#EFEEEB',
+        'light-surface-container-high': '#EAE8E5',
+        'light-surface-container-highest': '#E4E2DF',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DCE5DA',
+        'light-on-surface-variant': '#404941',
+        'light-outline': '#717970',
+        'light-outline-variant': '#C0C9BE',
+        'light-inverse-surface': '#30312F',
+        'light-inverse-on-surface': '#F2F0ED',
+        'light-inverse-primary': '#96D5A3',
+        'dark-primary': '#96D5A3',
+        'dark-on-primary': '#00391A',
+        'dark-primary-container': '#14532D',
+        'dark-on-primary-container': '#C3FFCE',
+        'dark-secondary': '#FFB599',
+        'dark-on-secondary': '#5A1C00',
+        'dark-secondary-container': '#7F2B00',
+        'dark-on-secondary-container': '#FFDBCE',
+        'dark-tertiary': '#BEC6E0',
+        'dark-on-tertiary': '#283044',
+        'dark-tertiary-container': '#40485D',
+        'dark-on-tertiary-container': '#DAE2FD',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131412',
+        'dark-on-background': '#E4E2DF',
+        'dark-surface': '#131412',
+        'dark-surface-dim': '#131412',
+        'dark-surface-bright': '#393938',
+        'dark-surface-container-lowest': '#0E0E0D',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#2A2A28',
+        'dark-surface-container-highest': '#343533',
+        'dark-on-surface': '#E4E2DF',
+        'dark-surface-variant': '#404941',
+        'dark-on-surface-variant': '#C0C9BE',
+        'dark-outline': '#8A9389',
+        'dark-outline-variant': '#404941',
+        'dark-inverse-surface': '#E4E2DF',
+        'dark-inverse-on-surface': '#30312F',
+        'dark-inverse-primary': '#2E6A41',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Alata"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes bizzEnter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .bizz-enter { animation: bizzEnter 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+    @media (prefers-reduced-motion: reduce) { .bizz-enter { animation: none; } }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body transition-colors duration-surface-enter ease-surface-enter">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col pb-12" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-lg py-gutter-md flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <a href="#back" aria-label="Back" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div>
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Lagos Market</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Yaba • Ikeja • Lekki • Surulere</p>
+        </div>
+      </div>
+      <button type="button" aria-label="Share city market" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">share</span>
+      </button>
+      <button type="button" onclick="toggleBizzTheme()" aria-label="Toggle light or dark mode" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-transform duration-state-change ease-state-change active:scale-95"><span class="material-symbols-outlined text-[18px] dark:hidden" aria-hidden="true">dark_mode</span><span class="material-symbols-outlined text-[18px] hidden dark:inline-block" aria-hidden="true">light_mode</span></button>
+    </header>
+
+    <main class="flex-1 px-gutter-lg pt-gutter-lg flex flex-col gap-gutter-xl bizz-enter">
+      <!-- City-Pinned Promotion -->
+      <section class="rounded-lg bg-light-secondary-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex items-center justify-between gap-gutter-md">
+        <div class="flex flex-col gap-1">
+          <span class="font-label text-label-sm text-light-on-secondary-container">City-pinned storefront</span>
+          <h2 class="font-title text-title-md text-light-on-secondary-container">Zainab Crafts — Yaba</h2>
+          <p class="font-body text-body-sm text-light-on-secondary-container">Same-day dispatch across Lagos mainland &amp; island.</p>
+        </div>
+        <a href="#store" class="px-3.5 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md shrink-0">Visit</a>
+      </section>
+
+      <!-- Local Storefronts in Lagos -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Active storefronts in Lagos</h2>
+        <div class="flex gap-gutter-sm overflow-x-auto no-scrollbar">
+          <a href="#store-zainab" class="w-40 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-1.5 shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB37546Q61oZulE9c5GTEOm6Jl3fz6quWUFrF2C-cLhz-6O2ZK4z91xFIqMXdwYtJrvccYo0ytBA1qG1nXXjQ0iDbsOXe28RpBCPM62S9dX9lLgVn0J-zQLsSDCdT9VrDQB7fFjfTPQmR-HQQSPVs45u0U4kGKZw7O31I_1F5Zx0h3u0cMKu2R9rDQij66lFEi0KBFqbZyld5vKvDKvX3RawDB-YvvQLyoJ435v5KN9_mhF2W_T560ukz4l4e1R" alt="Zainab Crafts" class="w-10 h-10 rounded-full object-cover">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Zainab Crafts</p>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Yaba • 12 listings</span>
+          </a>
+          <a href="#store-eko" class="w-40 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-1.5 shrink-0">
+            <div class="w-10 h-10 rounded-full bg-light-surface-variant dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">directions_car</span>
+            </div>
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Eko Auto Hub</p>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ikeja • 8 listings</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Listings in Lagos -->
+      <section class="flex flex-col gap-gutter-md">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Listings in Lagos</h2>
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <a href="#listing-corolla" class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden flex flex-col">
+            <div class="aspect-square bg-light-surface-container dark:bg-dark-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCZVWzrJ5FwLmNGLHJk5Ufq0yOk5oSl6pcBrVOWh43LIjE0rjscTuCJ8YCIO1QhdElmluLrLCOiPMfOsJk9d0FGaPL3i8wYn082ed2vbS6AgwCbVbWwBCO0VDH-lckObPD0ONKnNat9HoxpvGr8TiUkUp_iDuGYMvB2GweiWzydphtjvp-cIjQ9iwmnygKOwv-kGsRwBTC-wpDaE6HHutx6_K6eIBo7okIuT_2DXIhEvlcqTHbx67A" alt="2014 Toyota Corolla" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-1">
+              <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface tabular-nums">₦9,800,000</p>
+              <h3 class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface line-clamp-2">2014 Toyota Corolla LE</h3>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Eko Auto Hub • Ikeja</span>
+            </div>
+          </a>
+
+          <a href="#listing-lekki" class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden flex flex-col">
+            <div class="aspect-square bg-light-surface-container dark:bg-dark-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCCXNbm0XshvbTMkxivKeZUHcn603sLuMoLmYdCztrvyekc1wywmS0hFXNe2-SM0TKvTVWWail6yTXrF4gz_cFm7BF6G8CUsxj7czf4Rqv8aikvA_yvxvcM_UEjSZJFjNfD641cfDYDt08y3ls6a1NPzElTJ3hkdJJ8Wl4bFZSg_TGaKv8zOFAit1E56kZA54b0RcyFwUCxF3iJ4bm8T_rkMHiSdkjMa2ZsTb9fiNDVhVcrKcpR-f4aGg" alt="2-Bedroom Flat Lekki" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-1">
+              <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface tabular-nums">₦3.2M / yr</p>
+              <h3 class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface line-clamp-2">2-Bedroom Flat, Lekki</h3>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Adebayo Homes • Lekki</span>
+            </div>
+          </a>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    (function initBizzTheme() {
+      try {
+        if (localStorage.getItem('bizz_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+    function toggleBizzTheme() {
+      var isDark = document.documentElement.classList.toggle('dark');
+      try {
+        localStorage.setItem('bizz_theme', isDark ? 'dark' : 'light');
+      } catch (e) {}
+    }
+  </script>
+
+
+</body></html>
