@@ -63,13 +63,13 @@ import ng.name.bizz.app.ui.theme.BizzOrange
 import java.util.concurrent.atomic.AtomicBoolean
 
 object AdMobIds {
-    const val APP_ID = "ca-app-pub-5010473500037610~1661892727"
-    const val BANNER = "ca-app-pub-5010473500037610/7490640760"
-    const val NATIVE = "ca-app-pub-5010473500037610/8935743088"
-    const val INTERSTITIAL = "ca-app-pub-5010473500037610/2292502014"
-    const val APP_OPEN = "ca-app-pub-5010473500037610/2002510366"
-    const val REWARDED = "ca-app-pub-5010473500037610/7728607624"
-    const val REWARDED_INTERSTITIAL = "ca-app-pub-5010473500037610/9807252887"
+    val APP_ID: String get() = ng.name.bizz.BuildConfig.ADMOB_APP_ID
+    val BANNER: String get() = ng.name.bizz.BuildConfig.ADMOB_BANNER
+    val NATIVE: String get() = ng.name.bizz.BuildConfig.ADMOB_NATIVE
+    val INTERSTITIAL: String get() = ng.name.bizz.BuildConfig.ADMOB_INTERSTITIAL
+    val APP_OPEN: String get() = ng.name.bizz.BuildConfig.ADMOB_APP_OPEN
+    val REWARDED: String get() = ng.name.bizz.BuildConfig.ADMOB_REWARDED
+    val REWARDED_INTERSTITIAL: String get() = ng.name.bizz.BuildConfig.ADMOB_REWARDED_INTERSTITIAL
 }
 
 object AdMobManager {

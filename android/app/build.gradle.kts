@@ -71,11 +71,27 @@ android {
         create("samsung") {
             dimension = "store"
             applicationId = "ng.name.bizz"
+            manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-5010473500037610~1661892727"
+            buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-5010473500037610~1661892727\"")
+            buildConfigField("String", "ADMOB_BANNER", "\"ca-app-pub-5010473500037610/7490640760\"")
+            buildConfigField("String", "ADMOB_NATIVE", "\"ca-app-pub-5010473500037610/8935743088\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL", "\"ca-app-pub-5010473500037610/2292502014\"")
+            buildConfigField("String", "ADMOB_APP_OPEN", "\"ca-app-pub-5010473500037610/2002510366\"")
+            buildConfigField("String", "ADMOB_REWARDED", "\"ca-app-pub-5010473500037610/7728607624\"")
+            buildConfigField("String", "ADMOB_REWARDED_INTERSTITIAL", "\"ca-app-pub-5010473500037610/9807252887\"")
             if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("release")
         }
         create("play") {
             dimension = "store"
             applicationId = "ng.name.bizz.play"
+            manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-9117572925263537~2247927681"
+            buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-9117572925263537~2247927681\"")
+            buildConfigField("String", "ADMOB_BANNER", "\"ca-app-pub-9117572925263537/7308682675\"")
+            buildConfigField("String", "ADMOB_NATIVE", "\"ca-app-pub-9117572925263537/3732012704\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL", "\"ca-app-pub-9117572925263537/6462117821\"")
+            buildConfigField("String", "ADMOB_APP_OPEN", "\"ca-app-pub-9117572925263537/9475293975\"")
+            buildConfigField("String", "ADMOB_REWARDED", "\"ca-app-pub-9117572925263537/8242103351\"")
+            buildConfigField("String", "ADMOB_REWARDED_INTERSTITIAL", "\"ca-app-pub-9117572925263537/2303768000\"")
             val playClientId = providers.gradleProperty("bizzGoogleWebClientId2").orNull?.takeIf { it.isNotBlank() }
                 ?: providers.environmentVariable("BIZZ_GOOGLE_WEB_CLIENT_ID_2").orNull?.takeIf { it.isNotBlank() }
                 // Public client ID from the Play flavor's Firebase config.
