@@ -436,7 +436,7 @@ curated area) in `aliases.json`, then:
 npm run locations:build                         # regenerates seed 004 + countries.generated.ts
 npm run db:seed:locations:local                 # local D1; upserts, re-runnable
 npx wrangler d1 execute store-prod --remote --file=database/seed/004-locations.sql
-# Turso: run the approved staging/production seed step (or seed-locations
+# Turso: run the approved production seed step (or seed-locations
 # with an operator-managed config for the verified target).
 ```
 
@@ -506,13 +506,6 @@ reviewed its bindings, data, routes and scheduler.
 
 Then: `docs/launch-checklist.md`.
 
-## Vercel preview
-
-Separate from the canonical Vercel production deployment, the app can run as
-a *preview* with an ephemeral, self-seeding database. It is not staging and must
-not hold real data. Setup, env vars and the differences are in
-`docs/vercel-preview.md`; the short version is `npx vercel deploy --temporary`.
-
 ## Vercel production (bizz.name.ng)
 
 `bizz.name.ng` runs the Vercel build (`npm run build:vercel`) with a Turso
@@ -526,24 +519,27 @@ database behind the D1 shim. Checklist, in order:
    operator secret manager. The production request runtime is read-only for
    bootstrap: a missing migration receipt yields 503 rather than automatic DDL.
    `npm run db:status:turso` gives table/seed status without changing it.
-   Set up separately protected `staging` and `production` environments in
-   GitHub; require approval for production. Hosted previews use isolated
-   `STAGING_*` settings or disposable seeded SQLite, not production settings.
+   If using the manual migration workflow, protect the GitHub `production`
+   environment and scope its credentials to that environment.
    Production's `categories` predate this repository: ids `…06`–`…09` hold
    `arts-crafts-gifts`, `sports-fitness`, `books-educational` and
    `office-supplies`, four Shop categories the seed does not know and leaves
    alone (the seed's own rows that wanted those ids live under random ids
    there). Merge or retire them by hand if the taxonomy should match the seed
    exactly — re-point their products first (`UPDATE products SET category_id`).
-2. **Redeploy.** Env vars apply to the *next* build: Vercel → Deployments →
-   ⋯ → Redeploy (or push a commit). Every env change ends with a redeploy.
+2. **Publish.** In the Vercel project's **Settings → Environments → Production →
+   Branch Tracking**, select `main` and enable **Auto-assign Custom Production
+   Domains**. Then merge the checked release into `main`. Non-`main` pushes
+   do not trigger Vercel Git deployments. Build a fresh production deployment
+   from the checked commit rather than promoting any previous staged build.
+   Changes to Production env vars take effect on the next deployment.
 3. **Verify.** `curl -s https://bizz.name.ng/healthz | jq` — `checks.database`
    must stay `true` — then create a product on the site and reload after a
    minute: it must still be there (that is the whole point of Turso).
 4. **Images.** Set all four persistent `R2_*` values before launch. Missing
    credentials make production uploads fail rather than accepting data into an
    ephemeral filesystem. `/healthz` → `checks.mediaPersistent` must be `true`;
-   then verify a real staging upload, read and recovery.
+   verify a media read on the live storefront and test upload and recovery locally.
 5. **Secrets.** `TOKEN_SIGNING_KEY`, `GMAIL_SMTP_*`, `TURNSTILE_*`,
    `SUPPORT_EMAIL` — same names as the Worker. The first admin is made with
    SQL against Turso: `UPDATE users SET role = 'admin' WHERE email = '…'`.

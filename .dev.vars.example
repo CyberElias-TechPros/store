@@ -42,8 +42,8 @@ ADMIN_EMAIL=admin@store.test
 
 # The WEB app config, used by /reset-password and /verify-email to redeem the
 # codes in Firebase's emails. These are public client values (the API key is
-# shipped in every web bundle), but they still live in env so a staging deploy
-# can point at a staging project. Without them both pages say "not switched on".
+# shipped in every web bundle), but they still live in env so local development
+# can point at a test project. Without them both pages say "not switched on".
 # The From address. Resend ignores the display name until the domain in it is
 # VERIFIED on the account — set this without verifying `bizz.name.ng` and mail
 # either fails or arrives from the provider's sandbox domain, which is the usual

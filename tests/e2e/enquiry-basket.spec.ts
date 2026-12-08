@@ -84,39 +84,3 @@ test("buyer prepares a single-store enquiry using current prices and in-stock va
     await other.vendor.dispose();
   }
 });
-
-test("seller-entered hours appear on storefront and mobile, and can be cleared", async ({
-  page,
-}) => {
-  const seed = await seedStorefront({ products: [] });
-  try {
-    const mine = await (await seed.vendor.get("/api/v1/stores/mine")).json();
-    const url = `/api/v1/stores/${mine.data.stores[0].id}`;
-    const weekly = "Mon–Fri 09:00–17:00";
-    const exceptions = "Closed on 25 December";
-    expect(
-      (
-        await seed.vendor.patch(url, { data: { openingHours: { weekly, timeZone: "Lagos" } } })
-      ).status(),
-    ).toBe(400);
-    const save = await seed.vendor.patch(url, {
-      data: { openingHours: { weekly, timeZone: "Africa/Lagos", exceptions } },
-    });
-    expect(save.ok(), await save.text()).toBeTruthy();
-    await page.goto(`/store/${seed.storeSlug}`);
-    const hours = page.getByRole("region", { name: "Seller-reported opening hours" });
-    await expect(hours).toContainText("Africa/Lagos");
-    await expect(hours).toContainText(exceptions);
-    const mobile = await (await page.request.get(`/api/v1/mobile/stores/${seed.storeSlug}`)).json();
-    expect(mobile.data.store.openingHours).toEqual({
-      weekly,
-      timeZone: "Africa/Lagos",
-      exceptions,
-    });
-    expect((await seed.vendor.patch(url, { data: { openingHours: null } })).ok()).toBeTruthy();
-    await page.reload();
-    await expect(hours).toHaveCount(0);
-  } finally {
-    await seed.vendor.dispose();
-  }
-});

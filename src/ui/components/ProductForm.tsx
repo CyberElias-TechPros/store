@@ -89,7 +89,6 @@ const LAST_CATEGORY_KEY = "store:lastCategory";
 const MAX_IMAGES = 4;
 
 type Draft = {
-  requestId: string;
   name: string;
   price: string;
   priceType: PriceType;
@@ -110,7 +109,6 @@ type Draft = {
 type DraftState = Draft & { restored: boolean };
 
 const EMPTY_DRAFT: DraftState = {
-  requestId: "",
   name: "",
   price: "",
   priceType: "fixed",
@@ -144,10 +142,6 @@ function readDraftState(scope: string): DraftState {
     const parsed = JSON.parse(raw) as Partial<Draft>;
     if (typeof parsed.name !== "string") return { ...EMPTY_DRAFT, categoryId: lastCategory };
     return {
-      requestId:
-        typeof parsed.requestId === "string" && /^[a-f0-9-]{36}$/i.test(parsed.requestId)
-          ? parsed.requestId
-          : "",
       name: parsed.name,
       price: parsed.price ?? "",
       priceType: isPriceType(parsed.priceType) ? parsed.priceType : "fixed",
@@ -308,7 +302,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
   const [uploading, setUploading] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [requestId, setRequestId] = useState("");
+  const [draftReady, setDraftReady] = useState(false);
   const [showRestored, setShowRestored] = useState(false);
 
   // M2 acceptance metric: wall-clock time from opening the form to publishing,
@@ -319,10 +313,10 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
   // Restore the autosaved draft after hydration (localStorage is client-only;
   // reading it during render would mismatch the server markup).
   useEffect(() => {
-    if (mode !== "create" || !draftScope) return;
+    if (mode !== "create") return;
     const timer = setTimeout(() => {
-      const draft = readDraftState(draftScope);
-      setRequestId(draft.requestId || crypto.randomUUID());
+      const draft = draftScope ? readDraftState(draftScope) : EMPTY_DRAFT;
+      setDraftReady(true);
       if (draft.restored) {
         setName(draft.name);
         setPrice(draft.price);
@@ -343,7 +337,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
 
   // Persist a committed change before the next paint/navigation.
   useLayoutEffect(() => {
-    if (mode !== "create" || !draftScope || !requestId || submitting) return;
+    if (mode !== "create" || !draftScope || !draftReady || submitting) return;
     if (
       !name.trim() &&
       !price.trim() &&
@@ -359,7 +353,6 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
       return;
     }
     saveDraft(draftScope, {
-      requestId,
       name,
       price,
       priceType,
@@ -375,7 +368,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
   }, [
     mode,
     draftScope,
-    requestId,
+    draftReady,
     submitting,
     name,
     price,
@@ -434,7 +427,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
       ? priceMinor === null || priceMinor >= 0
       : priceMinor !== null && priceMinor > 0;
   const valid =
-    (mode !== "create" || !!requestId) && name.trim().length >= 2 && priceOk && uploading === 0;
+    (mode !== "create" || draftReady) && name.trim().length >= 2 && priceOk && uploading === 0;
   const priceMinorToSave = priceMinor ?? 0;
 
   // A count only means something for goods the vendor actually holds. A
@@ -525,7 +518,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
       if (mode === "create") {
         const res = await fetch("/api/v1/products", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Idempotency-Key": requestId },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: name.trim(),
             priceMinor: priceMinorToSave,
@@ -557,7 +550,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
             // Storage access must not turn an acknowledged save into a failure.
           }
         }
-        setRequestId("");
+        setDraftReady(false);
         const seconds = (Date.now() - openedAt) / 1000;
         // The one metric M2 is judged on (plan §9): vendor login → published product.
         console.info("[publish-timing] seconds", seconds.toFixed(1), "media ms", mediaMs);
@@ -594,7 +587,11 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
         onSaved({ id: initial.id });
       }
     } catch {
-      setError("Network error — try again.");
+      setError(
+        mode === "create"
+          ? "We couldn’t confirm the save. Check your catalogue before trying again so you don’t create a duplicate."
+          : "Network error — try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -610,8 +607,8 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
   const available = stockStatus === "in_stock";
 
   // Do not let people type into a server-rendered form before hydration
-  // restores their local draft and assigns its request key.
-  if (mode === "create" && !requestId) {
+  // restores their local draft.
+  if (mode === "create" && !draftReady) {
     return (
       <Alert severity="info" role="status">
         {submitting ? "Saving listing…" : "Loading listing editor…"}
@@ -637,7 +634,6 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
                     disabled={submitting || uploading > 0}
                     onClick={() => {
                       if (draftScope) clearDraft(draftScope);
-                      setRequestId(crypto.randomUUID());
                       setShowRestored(false);
                       setName("");
                       setPrice("");

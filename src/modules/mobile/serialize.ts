@@ -91,7 +91,6 @@ export type ApiStoreDetail = ApiStoreCard & {
   viewCount: number;
   deliveryTerms: string | null;
   paymentTerms: string | null;
-  openingHours: PublicStore["openingHours"];
   /**
    * The delivery badge, already worded — "Delivers nationwide · ₦2,500 · in 3
    * days" — and null when the vendor has said nothing. Pre-wording it here is
@@ -279,7 +278,6 @@ export function toStoreDetail(
     viewCount: store.viewCount,
     deliveryTerms: store.deliveryTerms,
     paymentTerms: store.paymentTerms,
-    openingHours: store.openingHours,
     delivery: deliverySummary(store),
     createdAt: store.createdAt.toISOString(),
     productCount,
@@ -357,7 +355,6 @@ export function toProductDetail(
           deliveryTerms: null,
           delivery: null,
           paymentTerms: null,
-          openingHours: null,
           createdAt: new Date(0).toISOString(),
           productCount: opts.storeProductCount,
           webUrl: storeWebUrl(origin, product.storeSlug),

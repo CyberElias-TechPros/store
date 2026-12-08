@@ -53,7 +53,6 @@ export type PublicStore = {
   createdAt: Date;
   deliveryTerms: string | null;
   paymentTerms: string | null;
-  openingHours: import("~/modules/stores/hours").OpeningHours | null;
   kingschatUserId: string | null;
   /** Structured delivery; `deliverySummary` turns these into one line. */
   deliversTo: "nationwide" | "local" | "pickup" | null;
@@ -147,7 +146,6 @@ export async function getPublishedStoreBySlug(
     createdAt: row.createdAt,
     deliveryTerms: row.deliveryTerms,
     paymentTerms: row.paymentTerms,
-    openingHours: row.openingHours,
     kingschatUserId: row.kingschatUserId,
     deliversTo: row.deliversTo,
     deliveryFeeMinor: row.deliveryFeeMinor,

@@ -49,7 +49,7 @@ describe("server/env.ts forwards the mobile config vars", () => {
  * config vars above.
  */
 describe("server/env.ts forwards the payment key", () => {
-  it("forwards the production key and only an explicitly staged test key in previews", () => {
+  it("forwards the production key and disables payments in all hosted non-production builds", () => {
     const shim = readFileSync("server/env.ts", "utf8");
     expect(shim).toContain("PAYSTACK_SECRET_KEY: settings.paymentKey");
     const credentials = {
@@ -74,7 +74,7 @@ describe("server/env.ts forwards the payment key", () => {
         VERCEL_ENV: "preview",
         STAGING_PAYSTACK_SECRET_KEY: "sk_test_fixture",
       }).paymentKey,
-    ).toBe("sk_test_fixture");
+    ).toBeUndefined();
   });
 
   it("reads the key through the typed env, not an index-signature cast", () => {

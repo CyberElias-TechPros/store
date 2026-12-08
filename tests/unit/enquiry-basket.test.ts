@@ -5,7 +5,6 @@ import {
   basketRequestSchema,
   type BasketItem,
 } from "~/modules/enquiries/basket";
-import { openingHoursSchema } from "~/modules/stores/hours";
 
 const item = { slug: "bag", variant: null, title: "Bag", query: "" };
 
@@ -36,18 +35,4 @@ describe("enquiry lists", () => {
       "Please confirm stock, current prices and delivery.",
     );
   });
-});
-
-it("only accepts nonblank opening hours with a named time zone", () => {
-  expect(
-    openingHoursSchema.parse({ weekly: " Mon–Fri 09:00–17:00 ", timeZone: "Africa/Lagos" }),
-  ).toEqual({
-    weekly: "Mon–Fri 09:00–17:00",
-    timeZone: "Africa/Lagos",
-    exceptions: null,
-  });
-  for (const timeZone of ["Africa/Nowhere", "Lagos", "+01:00", ""]) {
-    expect(openingHoursSchema.safeParse({ weekly: "9–5", timeZone }).success).toBe(false);
-  }
-  expect(openingHoursSchema.safeParse({ weekly: "  ", timeZone: "UTC" }).success).toBe(false);
 });

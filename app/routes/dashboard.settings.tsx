@@ -122,7 +122,6 @@ export default function Settings() {
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
-      openingHours: import("~/modules/stores/hours").OpeningHours | null;
       /** Opt-in: the vendor's KingsChat user id, or null if they have not. */
       kingschatUserId: string | null;
       /** Structured delivery; all null until the vendor says. */
@@ -151,9 +150,6 @@ export default function Settings() {
   });
   const [address, setAddress] = useState(store.address ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
-  const [weeklyHours, setWeeklyHours] = useState(store.openingHours?.weekly ?? "");
-  const [hoursZone, setHoursZone] = useState(store.openingHours?.timeZone ?? "");
-  const [hoursExceptions, setHoursExceptions] = useState(store.openingHours?.exceptions ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
   const [kingschatUserId, setKingschatUserId] = useState(store.kingschatUserId ?? "");
   // The scope is the switch: choosing one reveals the fee and the ETA, because
@@ -206,14 +202,6 @@ export default function Settings() {
           address: address.trim() || null,
           deliveryTerms: deliveryTerms.trim() || null,
           paymentTerms: paymentTerms.trim() || null,
-          openingHours:
-            weeklyHours.trim() || hoursZone.trim() || hoursExceptions.trim()
-              ? {
-                  weekly: weeklyHours,
-                  timeZone: hoursZone,
-                  exceptions: hoursExceptions.trim() || null,
-                }
-              : null,
           // Null clears the opt-in. A vendor who removes this stops being
           // messaged there; nothing already queued is affected.
           kingschatUserId: kingschatUserId.trim() || null,
@@ -417,30 +405,6 @@ export default function Settings() {
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               helperText="Shown on your store page under your city."
-              slotProps={{ htmlInput: { maxLength: 300 } }}
-            />
-            <TextField
-              label="Usual opening hours (optional)"
-              value={weeklyHours}
-              onChange={(e) => setWeeklyHours(e.target.value)}
-              multiline
-              minRows={2}
-              helperText="For example: Mon–Fri 09:00–17:00; weekends closed. Clear all three fields to remove your hours."
-              slotProps={{ htmlInput: { maxLength: 500 } }}
-            />
-            <TextField
-              label="Opening hours time zone"
-              value={hoursZone}
-              onChange={(e) => setHoursZone(e.target.value)}
-              helperText="Required when publishing hours, for example Africa/Lagos."
-              slotProps={{ htmlInput: { maxLength: 64 } }}
-            />
-            <TextField
-              label="Holiday hours and exceptions (optional)"
-              value={hoursExceptions}
-              onChange={(e) => setHoursExceptions(e.target.value)}
-              multiline
-              helperText="Include specific dates and update this when your schedule changes."
               slotProps={{ htmlInput: { maxLength: 300 } }}
             />
             {/* The trade terms, editable where everything else about the store

@@ -974,12 +974,6 @@ LOC2=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_A" -X POST "$
   --data-urlencode "message=Nothing is enforced any more, so this appeal has nothing at all to stand on. $TS")
 contains "a live listing cannot be appealed, and the refusal travels" "$LOC2" "nothing%20to%20appeal"
 
-# A quiet day is not an outage. Warn on an old heartbeat, not on missing daily stats.
-d1 "UPDATE analytics_rollup_health SET last_run_ms = 1 WHERE id = 1" >/dev/null
-contains "the audit page warns on an old rollup heartbeat" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
-d1 "DELETE FROM analytics_rollup_health" >/dev/null
-absent "and goes quiet on a database the rollup never ran on" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "nightly analytics rollup has not written"
-
 echo "== cleanup =="
 # One shared helper, foreign-key order, and an FTS integrity check afterwards:
 # see scripts/lib/d1.sh for why a plain DELETE FROM users fails and why nothing

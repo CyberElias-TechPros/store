@@ -67,7 +67,7 @@ export async function loader(args: LoaderFunctionArgs) {
     // API refuses a second one — so the page does not offer it again.
     referralApplied: Boolean(userRow?.referredBy),
     // Invite links must point at the site the vendor is actually using, so a
-    // preview or staging deployment does not hand out production links.
+    // local development build does not hand out production links.
     origin: new URL(args.request.url).origin,
     store: primary ? { ...primary, plan: planRow?.plan ?? "free" } : null,
     products: products.filter((p) => p.status === "published"),

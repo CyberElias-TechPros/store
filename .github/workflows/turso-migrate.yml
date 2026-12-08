@@ -3,12 +3,6 @@ name: Turso DB Migrate
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: Isolated staging or approved production database
-        required: true
-        type: choice
-        default: staging
-        options: [staging, production]
       backup_reference:
         description: Recovery drill or backup receipt ID (never a link with credentials)
         required: true
@@ -18,50 +12,35 @@ permissions:
   contents: read
 
 concurrency:
-  group: turso-migration-${{ inputs.target }}
+  group: turso-migration-production
   cancel-in-progress: false
 
 jobs:
   migrate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ inputs.target }}
+    environment: production
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
-      - name: Require a backup reference and explicit target credentials
+      - run: npm ci
+      - name: Apply approved production migrations
         env:
           BACKUP_REFERENCE: ${{ inputs.backup_reference }}
-          TARGET: ${{ inputs.target }}
-          PROD_DB: ${{ secrets.TURSO_DATABASE_URL }}
-          STAGING_DB: ${{ secrets.STAGING_TURSO_DATABASE_URL }}
-          PROD_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          STAGING_TOKEN: ${{ secrets.STAGING_TURSO_AUTH_TOKEN }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: |
           if [[ ! "$BACKUP_REFERENCE" =~ [^[:space:]] ]]; then
             echo "::error::A recovery drill or backup reference is required."
             exit 1
           fi
-          if [[ "$TARGET" == production ]]; then
-            url="$PROD_DB"
-            token="$PROD_TOKEN"
-          else
-            if [[ -n "$PROD_DB" && "$PROD_DB" == "$STAGING_DB" ]]; then
-              echo "::error::Configure a separate staging database."
-              exit 1
-            fi
-            url="$STAGING_DB"
-            token="$STAGING_TOKEN"
-          fi
-          if [[ "$url" != libsql://* || -z "$token" || "$url$token" =~ [[:cntrl:]] ]]; then
-            echo "::error::The selected environment needs a Turso URL and token."
+          if [[ "$TURSO_DATABASE_URL" != libsql://* || -z "$TURSO_AUTH_TOKEN" || "$TURSO_DATABASE_URL$TURSO_AUTH_TOKEN" =~ [[:cntrl:]] ]]; then
+            echo "::error::The production environment needs a Turso URL and token."
             exit 1
           fi
-          printf 'TURSO_DATABASE_URL=%s\nTURSO_AUTH_TOKEN=%s\n' "$url" "$token" >> "$GITHUB_ENV"
-      - run: npm ci
-      - run: npm run db:migrate:turso
-      - run: npm run db:seed:turso
-      - run: npm run db:status:turso
+          npm run db:migrate:turso
+          npm run db:seed:turso
+          npm run db:status:turso
