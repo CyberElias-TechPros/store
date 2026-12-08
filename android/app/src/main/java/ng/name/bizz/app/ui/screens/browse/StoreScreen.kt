@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -154,6 +155,40 @@ fun StoreScreen(
                 val store = data.data.store
                 val chatUrl = whatsappStoreUrl(store.whatsappE164, store.title, store.webUrl)
                 val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                var showQrDialog by remember { mutableStateOf(false) }
+
+                if (showQrDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showQrDialog = false },
+                        title = { Text("Store QR Code 📱") },
+                        text = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                AsyncImage(
+                                    model = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${android.net.Uri.encode(store.webUrl)}",
+                                    contentDescription = "Store QR Code",
+                                    modifier = Modifier.size(200.dp),
+                                )
+                                Text(
+                                    "Scan or share this QR code to visit ${store.title} instantly.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showQrDialog = false
+                                Links.share(context, "${store.title} QR Link\n${store.webUrl}")
+                            }) { Text("Share QR Link") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showQrDialog = false }) { Text("Close") }
+                        },
+                    )
+                }
                 ProductGrid(
                     products = data.data.products,
                     savedIds = savedIds,
@@ -239,10 +274,18 @@ fun StoreScreen(
                                         shape = RoundedCornerShape(50),
                                         colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = OnWhatsAppGreen),
                                     ) { Text("Message the store on WhatsApp") }
-                                    OutlinedButton(
-                                        onClick = { Links.share(context, "${store.title}\n${store.webUrl}") },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                    ) { Text("Share storefront") }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = { Links.share(context, "${store.title}\n${store.webUrl}") },
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        ) { Text("Share storefront") }
+                                        OutlinedButton(
+                                            onClick = { showQrDialog = true },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Icon(Icons.Default.QrCode, contentDescription = "Store QR Code")
+                                        }
+                                    }
                                 }
                                 SectionTitle("Catalogue")
                             }

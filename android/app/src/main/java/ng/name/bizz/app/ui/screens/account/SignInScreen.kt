@@ -276,17 +276,13 @@ fun SignInScreen(container: AppContainer) {
                     }
                 }
 
-                // Only shown when a web client id was compiled in — hiding
-                // beats shipping a button that always fails.
-                if (container.googleWebClientId.isNotBlank()) {
-                    Text("or", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(
-                        onClick = viewModel::signInWithGoogle,
-                        enabled = !passwordBusy,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(50),
-                    ) { Text("Continue with Google") }
-                }
+                Text("or", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(
+                    onClick = viewModel::signInWithGoogle,
+                    enabled = !passwordBusy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(50),
+                ) { Text("Continue with Google") }
 
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { creatingAccount = !creatingAccount; viewModel.reset() }) {

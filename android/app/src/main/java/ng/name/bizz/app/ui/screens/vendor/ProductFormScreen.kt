@@ -201,11 +201,17 @@ fun ProductFormScreen(
                 OutlinedTextField(
                     value = state.priceText,
                     onValueChange = viewModel::setPrice,
-                    label = { Text("Price (₦)") },
+                    label = { Text("Price (${state.currency})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    supportingText = { Text(state.priceMinor?.let { "Buyers see ${ng.name.bizz.app.util.Money.format(it)}" } ?: "Enter a price, e.g. 35,000") },
+                    supportingText = { Text(state.priceMinor?.let { "Buyers see ${ng.name.bizz.app.util.Money.format(it, state.currency)}" } ?: "Enter a price, e.g. 35,000") },
+                )
+                SectionTitle("Currency")
+                ChipRow(
+                    items = listOf("NGN", "USD", "EUR", "GBP", "GHS", "KES", "ZAR", "CAD", "AED", "XOF").map { it to it },
+                    selected = state.currency,
+                    onSelect = { it?.let(viewModel::setCurrency) },
                 )
                 SectionTitle("Category")
                 if (state.categoriesError) TextButton(onClick = viewModel::load) { Text("Categories unavailable. Retry") }
