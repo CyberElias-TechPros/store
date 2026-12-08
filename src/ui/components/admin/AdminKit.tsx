@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Box, Chip, Stack, Typography } from "@mui/material";
+import { WorkspacePanel } from "../WorkspacePanel";
 
 /**
  * The small pieces every admin page needs, in one place.
@@ -22,23 +23,25 @@ export function AdminPageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <Stack
-      direction={{ xs: "column", sm: "row" }}
-      spacing={2}
-      sx={{ alignItems: { xs: "flex-start", sm: "center" }, justifyContent: "space-between" }}
-    >
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
-          {title}
-        </Typography>
-        {lead ? (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: "68ch" }}>
-            {lead}
+    <WorkspacePanel eyebrow="Administration">
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={2}
+        sx={{ alignItems: { xs: "flex-start", sm: "center" }, justifyContent: "space-between" }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
+            {title}
           </Typography>
-        ) : null}
-      </Box>
-      {actions ? <Box sx={{ flexShrink: 0 }}>{actions}</Box> : null}
-    </Stack>
+          {lead ? (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: "68ch" }}>
+              {lead}
+            </Typography>
+          ) : null}
+        </Box>
+        {actions ? <Box sx={{ flexShrink: 0 }}>{actions}</Box> : null}
+      </Stack>
+    </WorkspacePanel>
   );
 }
 
@@ -66,7 +69,7 @@ export function AdminKpi({
       sx={{
         display: "block",
         p: 2,
-        borderRadius: 2,
+        borderRadius: "12px",
         border: "1px solid",
         borderColor: tone === "alert" ? "warning.main" : "divider",
         bgcolor: "background.paper",
@@ -145,8 +148,10 @@ export function AdminTableScroll({ children }: { children: ReactNode }) {
         overflowX: "auto",
         border: "1px solid",
         borderColor: "divider",
-        borderRadius: 2,
+        borderRadius: "12px",
         bgcolor: "background.paper",
+        "& thead": { bgcolor: "primary.light" },
+        "& tbody tr:not(:last-child)": { borderBottom: "1px solid", borderColor: "divider" },
         "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main" },
       }}
     >

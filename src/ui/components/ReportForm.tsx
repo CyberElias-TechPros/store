@@ -26,8 +26,8 @@ export function ReportForm({
   notePlaceholder: string;
 }) {
   return (
-    <div className="mt-6 rounded-card border border-line bg-card p-6 shadow-card">
-      <p className="rounded-2xl bg-paper px-4 py-3 text-sm">
+    <div className="mt-6 rounded-card border border-line bg-card p-4 sm:p-6">
+      <p className="rounded-card bg-paper px-4 py-3 text-sm">
         <strong className="font-semibold text-ink">{targetName}</strong>
         {targetLine ? <span className="text-ink-muted"> · {targetLine}</span> : null}
       </p>
@@ -41,7 +41,7 @@ export function ReportForm({
             {reasons.map((r) => (
               <label
                 key={r.value}
-                className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3 text-sm transition-colors has-checked:border-green has-checked:bg-green-soft"
+                className="flex cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-sm transition-colors has-checked:border-green has-checked:bg-green-soft"
               >
                 <input
                   type="radio"
@@ -69,14 +69,14 @@ export function ReportForm({
             rows={3}
             maxLength={1000}
             placeholder={notePlaceholder}
-            className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-green"
+            className="w-full rounded-card border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-green focus-visible:outline-2"
           />
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            className="press inline-flex items-center gap-2 rounded-full bg-clay-deep px-5 py-3 text-sm font-bold text-paper transition-colors hover:bg-clay-ink"
+            className="press inline-flex min-h-11 items-center gap-2 rounded-full bg-clay-deep px-5 py-3 text-sm font-bold text-paper transition-opacity hover:opacity-90"
           >
             <FlagIcon className="size-4" />
             Send report

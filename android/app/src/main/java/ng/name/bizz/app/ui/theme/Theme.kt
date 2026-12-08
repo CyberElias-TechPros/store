@@ -1,10 +1,13 @@
 package ng.name.bizz.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 
 private val LightColors = lightColorScheme(
     primary = PrimaryLight,
@@ -74,6 +77,8 @@ private val DarkColors = darkColorScheme(
     inverseOnSurface = InverseOnSurfaceDark,
 )
 
+private val BizzShapes = Shapes(medium = RoundedCornerShape(12.dp))
+
 @Composable
 fun BizzTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -82,6 +87,7 @@ fun BizzTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = BizzTypography,
+        shapes = BizzShapes,
         content = content,
     )
 }

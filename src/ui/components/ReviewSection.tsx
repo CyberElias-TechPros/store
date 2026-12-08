@@ -201,7 +201,7 @@ export function ReviewSection({
             <button
               type="submit"
               disabled={state === "sending"}
-              className="min-h-11 rounded-full bg-green-deep px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-green disabled:opacity-60"
+              className="min-h-11 rounded-full bg-green-deep px-5 py-2.5 text-sm font-bold text-on-primary transition-colors hover:bg-green disabled:opacity-60"
             >
               {state === "sending" ? "Sending…" : "Submit review"}
             </button>

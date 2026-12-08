@@ -7,6 +7,7 @@
    reference material, not templates. */
 @source not "../docs";
 @source not "../mockups";
+@source not "../newbizzuiux";
 @source not "../scripts";
 
 /* The two faces are imported from root.tsx (Vite resolves node_modules CSS
@@ -48,26 +49,28 @@
  * that `src/ui/theme.ts` (the MUI half) still agrees with this file.
  */
 @theme {
+  --font-market-display: "Alata", "Instrument Sans Variable", sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Trebuchet MS", sans-serif;
   --font-sans: "Instrument Sans Variable", "Instrument Sans", "Segoe UI", sans-serif;
 
-  /* Ink: paper #f2efe6 → 14.23:1. Card #ffffff → 16.36:1. */
-  --color-ink: #0b241c;
-  /* Secondary text ("Mary Fashion · Lagos"). Paper → 6.93:1, card → 7.97:1. */
+  /* Ink, secondary and muted content. Contrast is checked by the design gate. */
+  --color-ink: #131b2e;
   --color-ink-2: #33584a;
-  /* Tertiary text, hints, meta. Paper → 4.86:1, card → 5.59:1. */
   --color-ink-muted: #566d61;
 
   /* Surfaces. `paper` is the page; `card` is a lifted sheet of it. */
-  --color-paper: #f2efe6;
-  --color-paper-dim: #e8e2d2;
+  --color-paper: #fbf9f6;
+  --color-paper-dim: #efeeeb;
   --color-card: #ffffff;
-  --color-line: #ddd6c6;
+  --color-brand-accent: #f97316;
+  --color-on-brand-accent: #131b2e;
+  --color-line: #e1ded8;
 
   /* Brand primary / trust. Paper → 5.67:1, card → 6.52:1, green-soft → 5.51:1. */
-  --color-green: #0e6b4a;
-  /* Pressed + link-on-white variant of the primary. Card → 8.02:1. */
-  --color-green-deep: #0b5c40;
+  --color-green: #003b1b;
+  /* Pressed state of the primary. */
+  --color-green-deep: #002b13;
+  --color-on-primary: #ffffff;
   /* Pill background for "good / live / yours". */
   --color-green-soft: #e2efe8;
 
@@ -100,8 +103,33 @@
 
   /* Radii. A chat-first product is round: bubbles, stickers, pills. Cards stay
      less round than the things inside them so the hierarchy reads. */
-  --radius-card: 18px;
+  --radius-card: 12px;
   --radius-sheet: 24px;
+}
+
+/* The public shell and marketplace pages opt into dark mode. Scope the
+   semantic palette so unmigrated pages and the dashboard keep their contrast. */
+@media (prefers-color-scheme: dark) {
+  .market-shell {
+    background: #131b2e;
+  }
+
+  .market-shell > :not(footer),
+  .market-color-mode {
+    color-scheme: dark;
+    --color-ink: #f5f2ee;
+    --color-ink-2: #d5d3d0;
+    --color-ink-muted: #b6bdc7;
+    --color-paper: #131b2e;
+    --color-paper-dim: #202a3b;
+    --color-card: #1a2436;
+    --color-line: #414c5e;
+    --color-green: #a6d8b5;
+    --color-green-deep: #c2ead0;
+    --color-on-primary: #131b2e;
+    --color-green-soft: #233a32;
+    --color-clay-deep: #ffb8a7;
+  }
 }
 
 @layer base {
@@ -132,7 +160,7 @@
     color: var(--color-wa-ink);
   }
 
-  /* Focus ring in the brand green: 4.9:1 against paper, so it is visible
+  /* Focus ring in the brand green: visible against paper
      without shouting, and it is never the reserved chat hue — a keyboard user
      tabbing through a page is not starting a conversation. */
   :focus-visible {
@@ -315,4 +343,10 @@
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* MUI's unlayered baseline inherits box-sizing. Explicitly size the public
+   controls, including those inside the native details disclosure on Search. */
+:where(.market-shell, .market-color-mode) :is(input, select, textarea) {
+  box-sizing: border-box;
 }

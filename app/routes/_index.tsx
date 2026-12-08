@@ -217,7 +217,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   ];
 };
 
-/** The comparison every vendor has to be shown once, in numbers they recognise. */
+/** Buyer-first discovery; seller education remains below the marketplace. */
 export default function Home() {
   const {
     categories,
@@ -232,128 +232,212 @@ export default function Home() {
     browsePage,
   } = useLoaderData<LoaderData>();
 
-  // A zero next to real counts reads as broken software; see the stat row below.
-  const hasChats = stats.waClicks > 0;
   const filtered = Boolean(q || city);
 
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader hideSearch initialQuery={q} browse={navigation} />
 
-      <main id="main-content" tabIndex={-1} className="flex-1">
-        {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative overflow-hidden border-b border-line bg-ink text-paper">
-          <div className="grain-light absolute inset-0 opacity-50" aria-hidden="true" />
-          <div
-            className="glow-wa absolute -top-40 -right-40 size-[32rem] rounded-full opacity-25 blur-3xl"
-            aria-hidden="true"
-          />
-
-          {/* One column on purpose. The hero has one job — say what this is and
-              put a search box under it — and the phone demo that used to sit
-              beside it needed a page of context to mean anything, so it moved
-              to /how-it-works (page-cro: one job per screen). */}
-          <div className="relative mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:py-20">
-            <div className="fade-up">
-              <p className="tabular inline-flex items-center gap-2 rounded-full border border-wa/40 bg-wa/12 px-3.5 py-1.5 text-xs font-bold text-wa">
-                <span
-                  className="ring-presence size-1.5 shrink-0 rounded-full bg-wa"
-                  aria-hidden="true"
-                />
-                {stats.publishedProducts.toLocaleString("en-NG")} items live right now
-              </p>
-
-              {/* The headline is the pitch in the vendor's own words, not ours:
-                  everyone who sells on WhatsApp already knows the 24-hour
-                  problem. Five seconds to understand what this is (page-cro). */}
-              <h1 className="mt-6 font-display text-[2.6rem] leading-[0.95] font-extrabold tracking-tight min-[400px]:text-5xl sm:text-6xl lg:text-7xl">
-                Your Status disappears
-                <span className="block">in 24 hours.</span>
-                <span className="block text-wa">Your shop shouldn&apos;t.</span>
-              </h1>
-
-              <p className="mt-6 max-w-xl text-lg leading-relaxed text-paper/75">
-                {BRAND_NAME} gives every WhatsApp vendor a permanent, searchable store. Checkout is
-                still the chat you already have.
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                {/* Amber, not wa-green: this scrolls to the shelves. The
-                    reserved green is kept for the one thing it means — the
-                    bubble that opens a chat. */}
-                <a
-                  href="#marketplace"
-                  className="press inline-flex items-center gap-2 rounded-full bg-amber px-6 py-3.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
-                >
-                  Browse the market
-                  <ArrowRightIcon className="size-4" aria-hidden="true" />
-                </a>
-                {/* Amber-bordered, never wa-green: this navigates to a sign-in
-                    form, and the reserved green may only mean "opens a chat". */}
-                <RouterLink
-                  to="/login"
-                  reloadDocument
-                  className="press inline-flex items-center gap-2 rounded-full border border-paper/25 px-6 py-3.5 text-sm font-bold text-paper transition-colors hover:border-amber hover:text-amber"
-                >
-                  <StoreIcon className="size-4" aria-hidden="true" />
-                  Open your store — free
-                </RouterLink>
-                {/* The third exit is for the person who is not sold yet: the
-                    explainer, with the example sale and the boundaries. */}
-                <RouterLink
-                  to="/how-it-works"
-                  className="press inline-flex items-center gap-2 rounded-full px-3 py-3.5 text-sm font-semibold text-paper/75 underline-offset-4 transition-colors hover:text-wa hover:underline"
-                >
-                  How it works
-                  <ArrowRightIcon className="size-4" aria-hidden="true" />
-                </RouterLink>
-              </div>
-
-              <div className="mt-8 max-w-2xl">
-                <SearchForm
-                  size="large"
-                  cities={cities}
-                  initialQuery={q}
-                  initialCity={city}
-                  autoFocus
-                />
-              </div>
-
-              {/* Real counters, never marketing numbers: a shopper who catches
-                  one invented figure stops believing all of them. */}
-              <dl
-                className={cx(
-                  "mt-10 grid max-w-lg grid-cols-1 gap-5 border-t border-paper/15 pt-6",
-                  "min-[400px]:gap-6",
-                  // Two columns until there is a third number worth showing, so
-                  // the row never has a hole in it.
-                  hasChats ? "min-[400px]:grid-cols-3" : "min-[400px]:grid-cols-2",
-                )}
-              >
-                {[
-                  { label: "Items listed", value: stats.publishedProducts.toLocaleString("en-NG") },
-                  { label: "Stores open", value: stats.publishedStores.toLocaleString("en-NG") },
-                  // Hidden at zero rather than shown as 0. "42 listed, 6 stores
-                  // open, 0 chats" reads as broken software; two honest numbers
-                  // read as a young market. `enquiries` counts real redirects,
-                  // so the moment anyone taps through it appears on its own.
-                  ...(hasChats
-                    ? [{ label: "Chats started", value: stats.waClicks.toLocaleString("en-NG") }]
-                    : []),
-                ].map((entry) => (
-                  <div key={entry.label}>
-                    <dt className="text-xs font-semibold tracking-[0.1em] text-paper/60 uppercase">
-                      {entry.label}
-                    </dt>
-                    <dd className="tabular mt-1 font-display text-2xl font-extrabold text-wa sm:text-3xl">
-                      {entry.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
+      <main id="main-content" tabIndex={-1} className="market-color-mode flex-1 bg-paper text-ink">
+        <section className="border-b border-line bg-card" aria-label="Search the marketplace">
+          <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6">
+            <SearchForm
+              key={JSON.stringify([q, city])}
+              cities={cities}
+              initialQuery={q}
+              initialCity={city}
+            />
           </div>
         </section>
+
+        <nav aria-label="Market sections" className="border-b border-line bg-card">
+          <ul className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
+            <li>
+              <RouterLink
+                to="/"
+                aria-current={filtered ? undefined : "page"}
+                className="inline-flex min-h-11 items-center rounded-full bg-ink px-4 text-sm font-bold whitespace-nowrap text-paper"
+              >
+                All listings
+              </RouterLink>
+            </li>
+            {CATEGORY_GROUPS.map((group) => (
+              <li key={group.slug}>
+                <RouterLink
+                  to={buildSearchHref({ group: group.slug, q, city })}
+                  className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm font-semibold whitespace-nowrap text-ink-2 hover:bg-paper-dim"
+                >
+                  {group.name}
+                </RouterLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {!filtered ? (
+          <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-7">
+            <section
+              className="rounded-card border border-line bg-green-soft px-5 py-6 sm:px-8 sm:py-8 lg:px-10"
+              aria-labelledby="market-intro"
+            >
+              <p className="text-xs font-bold tracking-[0.14em] text-green uppercase">
+                The Nigerian marketplace
+              </p>
+              <h1
+                id="market-intro"
+                className="mt-2 max-w-3xl font-market-display text-3xl leading-tight font-normal tracking-tight sm:text-4xl lg:text-5xl"
+              >
+                Discover local Nigerian sellers
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-2 sm:text-base">
+                Find goods, services and more from independent storefronts. Start the conversation
+                directly on WhatsApp.
+              </p>
+              <p className="tabular mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-green sm:text-sm">
+                <span>
+                  {stats.publishedProducts.toLocaleString("en-NG")}
+                  {" items live right now"}
+                </span>
+                <span>{stats.publishedStores.toLocaleString("en-NG")} storefronts</span>
+              </p>
+            </section>
+          </div>
+        ) : null}
+
+        {/* ── Marketplace ──────────────────────────────────────── */}
+        <section
+          id="marketplace"
+          className="mx-auto max-w-7xl scroll-mt-24 px-4 py-7 sm:px-6 sm:py-10"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              {filtered ? (
+                <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
+                  {resultTotal} {resultTotal === 1 ? "result" : "results"}
+                  {city ? ` in ${city}` : ""}
+                  {q ? ` for “${q}”` : ""}
+                </h1>
+              ) : (
+                <h2 className="font-display text-2xl font-extrabold sm:text-3xl">Fresh finds</h2>
+              )}
+              <p className="mt-1 text-sm text-ink-muted">
+                Explore listings and contact sellers directly.
+              </p>
+            </div>
+            <RouterLink
+              to={buildSearchHref({ q, city })}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-green underline-offset-4 hover:underline"
+            >
+              <SearchIcon className="size-4" />
+              Search with filters
+            </RouterLink>
+          </div>
+
+          {products.length === 0 ? (
+            <div className="mt-10">
+              <EmptyState
+                title={filtered ? "No matches" : "Nothing listed yet"}
+                description={
+                  filtered
+                    ? "Try a different word, or clear the city filter. Vendors add new stock every day."
+                    : "Be the first — publish a listing in under 30 seconds."
+                }
+                icon={<SearchIcon className="size-7" />}
+                /* The homepage already loaded categories and city pages to
+                   build its navigation, so suggestions here cost no queries —
+                   and they are the difference between "nothing matched" and
+                   "here is where the stock actually is". */
+                suggestions={
+                  filtered
+                    ? [
+                        ...(q
+                          ? [
+                              {
+                                label: "Clear the search word",
+                                to: city ? `/?city=${encodeURIComponent(city)}` : "/",
+                              },
+                            ]
+                          : []),
+                        ...categories
+                          .filter((c) => c.productCount > 0)
+                          .slice(0, 4)
+                          .map((c) => ({
+                            label: c.name,
+                            to: `/category/${c.slug}`,
+                            meta: String(c.productCount),
+                          })),
+                        ...cityPages.slice(0, 3).map((c) => ({
+                          label: c.city,
+                          to: `/city/${c.slug}`,
+                          meta: String(c.productCount),
+                        })),
+                      ].slice(0, 6)
+                    : undefined
+                }
+                action={
+                  filtered ? (
+                    <RouterLink
+                      to="/"
+                      className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper"
+                    >
+                      Clear filters
+                    </RouterLink>
+                  ) : (
+                    <RouterLink
+                      to="/login"
+                      reloadDocument
+                      className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
+                    >
+                      <StoreIcon className="size-4" />
+                      Open your store
+                    </RouterLink>
+                  )
+                }
+              />
+            </div>
+          ) : (
+            /* Two tiles abreast on a phone, like every other shelf on the
+               site: a single column of 4:3 photographs shows three listings
+               per screen and reads as a feed, not a market. */
+            <ProductShelf
+              products={products}
+              page={browsePage}
+              routeId="routes/_index"
+              endNote={() => <FiltersLink to="/search" />}
+            />
+          )}
+        </section>
+
+        {cityPages.length > 0 ? (
+          <section
+            aria-labelledby="city-markets"
+            className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 sm:pb-12"
+          >
+            <h2 id="city-markets" className="font-display text-2xl font-extrabold sm:text-3xl">
+              Local city markets
+            </h2>
+            <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {cityPages.slice(0, 12).map((place) => (
+                <li key={place.slug}>
+                  <RouterLink
+                    to={`/city/${place.slug}`}
+                    className="flex h-full min-w-0 items-center gap-2 rounded-card border border-line bg-card p-3 text-ink hover:border-green sm:gap-3 sm:p-4"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-green-soft text-green">
+                      <MapPinIcon className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold break-words">{place.city}</span>
+                      <span className="tabular block text-xs text-ink-muted">
+                        {place.productCount} {place.productCount === 1 ? "listing" : "listings"}
+                      </span>
+                    </span>
+                  </RouterLink>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {/* ── The market, by section ───────────────────────────── */}
         {/* Six doors, not forty-eight chips: a shopper decides "car", "flat" or
@@ -364,14 +448,17 @@ export default function Home() {
             of pretending. `aria-label="Browse the market"` is pinned by
             launch-bash §18 as the proof the homepage is not a dead end. */}
         {!filtered ? (
-          <nav aria-label="Browse the market" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+          <nav
+            aria-label="Browse the market"
+            className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 sm:pb-14"
+          >
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
                   Browse the market
                 </p>
                 <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
-                  Things to buy, places to live, people to hire — and work to do.
+                  Explore market sections
                 </h2>
               </div>
             </div>
@@ -457,129 +544,6 @@ export default function Home() {
           </nav>
         ) : null}
 
-        {/* ── Marketplace ──────────────────────────────────────── */}
-        <section id="marketplace" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-3xl font-extrabold sm:text-4xl">
-                {filtered ? (
-                  <>
-                    {resultTotal} {resultTotal === 1 ? "result" : "results"}
-                    {city ? ` in ${city}` : ""}
-                    {q ? ` for “${q}”` : ""}
-                  </>
-                ) : (
-                  "Fresh finds"
-                )}
-              </h2>
-              <p className="mt-2 text-sm text-ink-muted">
-                Every listing links straight to the seller&apos;s WhatsApp — no account, no app, no
-                cart.
-              </p>
-            </div>
-            <RouterLink
-              to="/search"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-green underline-offset-4 hover:underline"
-            >
-              <SearchIcon className="size-4" />
-              Search with filters
-            </RouterLink>
-          </div>
-
-          {cityPages.length > 0 ? (
-            <div className="mt-6 flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1 text-xs font-semibold tracking-[0.1em] text-ink-muted uppercase">
-                <MapPinIcon className="size-3.5" />
-                By city
-              </span>
-              {cityPages.slice(0, 12).map((place) => (
-                <RouterLink
-                  key={place.slug}
-                  to={`/city/${place.slug}`}
-                  className="rounded-full bg-paper-dim px-3 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-line"
-                >
-                  {place.city}
-                  <span className="tabular ml-1 text-ink-muted">{place.productCount}</span>
-                </RouterLink>
-              ))}
-            </div>
-          ) : null}
-
-          {products.length === 0 ? (
-            <div className="mt-10">
-              <EmptyState
-                title={filtered ? "No matches" : "Nothing listed yet"}
-                description={
-                  filtered
-                    ? "Try a different word, or clear the city filter. Vendors add new stock every day."
-                    : "Be the first — publish a listing in under 30 seconds."
-                }
-                icon={<SearchIcon className="size-7" />}
-                /* The homepage already loaded categories and city pages to
-                   build its navigation, so suggestions here cost no queries —
-                   and they are the difference between "nothing matched" and
-                   "here is where the stock actually is". */
-                suggestions={
-                  filtered
-                    ? [
-                        ...(q
-                          ? [
-                              {
-                                label: "Clear the search word",
-                                to: city ? `/?city=${encodeURIComponent(city)}` : "/",
-                              },
-                            ]
-                          : []),
-                        ...categories
-                          .filter((c) => c.productCount > 0)
-                          .slice(0, 4)
-                          .map((c) => ({
-                            label: c.name,
-                            to: `/category/${c.slug}`,
-                            meta: String(c.productCount),
-                          })),
-                        ...cityPages.slice(0, 3).map((c) => ({
-                          label: c.city,
-                          to: `/city/${c.slug}`,
-                          meta: String(c.productCount),
-                        })),
-                      ].slice(0, 6)
-                    : undefined
-                }
-                action={
-                  filtered ? (
-                    <RouterLink
-                      to="/"
-                      className="press inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper"
-                    >
-                      Clear filters
-                    </RouterLink>
-                  ) : (
-                    <RouterLink
-                      to="/login"
-                      reloadDocument
-                      className="press inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85"
-                    >
-                      <StoreIcon className="size-4" />
-                      Open your store
-                    </RouterLink>
-                  )
-                }
-              />
-            </div>
-          ) : (
-            /* Two tiles abreast on a phone, like every other shelf on the
-               site: a single column of 4:3 photographs shows three listings
-               per screen and reads as a feed, not a market. */
-            <ProductShelf
-              products={products}
-              page={browsePage}
-              routeId="routes/_index"
-              endNote={() => <FiltersLink to="/search" />}
-            />
-          )}
-        </section>
-
         {/* ── Status vs a catalogue ────────────────────────────── */}
         <section className="border-y border-line bg-paper-dim/50">
           <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center">
@@ -664,7 +628,7 @@ export default function Home() {
               <ol className="mt-6 space-y-5">
                 {VENDOR_STEPS.map((step, index) => (
                   <li key={step.title} className="flex gap-4">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink font-display text-sm font-bold text-wa">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink font-display text-sm font-bold text-paper">
                       {index + 1}
                     </span>
                     <div>
@@ -721,18 +685,13 @@ export default function Home() {
 
         {/* ── Vendor call to action ────────────────────────────── */}
         <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-          <div className="relative overflow-hidden rounded-sheet bg-ink px-5 py-8 text-paper sm:px-10 sm:py-12">
-            <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
-            <div
-              className="glow-wa absolute -right-24 -bottom-24 size-72 rounded-full opacity-20 blur-3xl"
-              aria-hidden="true"
-            />
+          <div className="rounded-sheet border border-line bg-green-soft px-5 py-8 text-ink sm:px-10 sm:py-12">
             <div className="relative flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
               <div className="min-w-0">
                 <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
                   Already selling on WhatsApp?
                 </h2>
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-paper/70">
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-2">
                   Give your catalogue one permanent link for your bio and your Status. Free during
                   launch — no listing fee, no commission, we never touch the payment.
                 </p>
@@ -753,7 +712,7 @@ export default function Home() {
         </section>
       </main>
 
-      <SiteFooter browse={navigation} />
+      <SiteFooter browse={navigation} flush />
     </div>
   );
 }

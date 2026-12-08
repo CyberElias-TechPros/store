@@ -57,7 +57,6 @@ import ng.name.bizz.app.navigation.navigateTab
 import ng.name.bizz.app.ui.components.AnnouncementBanner
 import ng.name.bizz.app.ui.components.OfflineBanner
 import ng.name.bizz.app.ui.components.UpdateRequired
-import ng.name.bizz.app.ui.theme.BizzOrange
 import ng.name.bizz.app.ui.theme.BizzTheme
 
 /**
@@ -179,9 +178,9 @@ private fun BizzContent(
                                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                                         label = { Text(tab.label) },
                                         colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = BizzOrange,
-                                            selectedTextColor = BizzOrange,
-                                            indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         ),

@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import {
   Alert,
   Box,
@@ -266,7 +267,7 @@ export default function Onboarding() {
 
   return (
     <Box>
-      <Box sx={{ mb: 3 }}>
+      <WorkspacePanel eyebrow="Seller setup" sx={{ mb: 3 }}>
         <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Set up my store
         </Typography>
@@ -274,7 +275,7 @@ export default function Onboarding() {
           One goal: a live link you can put in your Status tonight. Two steps, nothing to pay, no
           card details — free during launch.
         </Typography>
-      </Box>
+      </WorkspacePanel>
 
       {/* Progress in words. A stepper widget with two dots asks the vendor to
           interpret a diagram; "Step 1 of 2" and the name of the step do not. */}

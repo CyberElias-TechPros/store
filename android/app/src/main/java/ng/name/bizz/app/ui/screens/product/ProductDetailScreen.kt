@@ -39,6 +39,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -80,13 +83,15 @@ import ng.name.bizz.app.data.api.ProductDetailResponse
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.MarketTitle
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductCard as ProductCardView
 import ng.name.bizz.app.ui.components.SectionTitle
 import ng.name.bizz.app.ui.components.ReportSheet
 import ng.name.bizz.app.ui.components.StockBadge
 import ng.name.bizz.app.ui.components.UiState
-import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
+import ng.name.bizz.app.ui.theme.OnWhatsAppGreen
+import ng.name.bizz.app.ui.theme.WhatsAppGreen
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
 
@@ -163,6 +168,8 @@ fun ProductDetailScreen(
         if (chosenVariantId == null) variants.firstOrNull { initialVariant != null && it.handle.equals(initialVariant, ignoreCase = true) }
         else variants.firstOrNull { it.id == chosenVariantId }
     }
+    // The selected option can be unavailable even when the listing is live.
+    val canBuy = successProduct?.inStock == true && chosenVariant?.available != false
     val baskets by container.inquiryBasket.stores.collectAsStateWithLifecycle()
     var showBasket by rememberSaveable(slug) { mutableStateOf(false) }
     val basketStore = successProduct?.store
@@ -170,22 +177,25 @@ fun ProductDetailScreen(
     if (showBasket && basketStore != null) {
         AlertDialog(
             onDismissRequest = { showBasket = false },
-            title = { Text("WhatsApp enquiry · ${basketStore.title}") },
+            title = { MarketTitle("Enquiry list") },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(basketStore.title, style = MaterialTheme.typography.titleMedium)
                     Text("Prices and stock are estimates until the seller confirms them. Bizz takes no payment.")
                     if (basketItems.isEmpty()) Text("No items selected.")
                     basketItems.forEach { item ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${item.title} × ${item.quantity}", Modifier.weight(1f))
-                            TextButton(onClick = { container.inquiryBasket.removeOne(basketStore.slug, item.key) }) { Text("Remove one") }
+                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${item.title} × ${item.quantity}", Modifier.weight(1f))
+                                TextButton(onClick = { container.inquiryBasket.removeOne(basketStore.slug, item.key) }) { Text("Remove one") }
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
                 val phone = basketStore.whatsappE164.filter { it in '0'..'9' }
-                TextButton(enabled = basketItems.isNotEmpty() && phone.length in 8..15, onClick = {
+                Button(enabled = basketItems.isNotEmpty() && phone.length in 8..15, colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = OnWhatsAppGreen), onClick = {
                     val url = Uri.parse("https://wa.me/$phone").buildUpon()
                         .appendQueryParameter("text", inquiryMessage(basketItems, basketStore.webUrl)).build()
                     Links.open(context, url.toString())
@@ -235,6 +245,39 @@ fun ProductDetailScreen(
                 },
             )
         },
+        bottomBar = {
+            successProduct?.let { product ->
+                product.whatsapp.url?.let { href ->
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            val variantName = chosenVariant?.options?.joinToString(", ") { it.value }
+                            val label = if (canBuy) {
+                                "${product.ctaLabel ?: "Enquire"} on WhatsApp"
+                            } else {
+                                "${product.ctaLabel?.takeIf { !product.inStock } ?: "Ask about availability"} on WhatsApp"
+                            }
+                            val trackedVariant = chosenVariant?.handle.takeIf { product.whatsapp.tracked }
+                            Button(
+                                onClick = { Links.open(context, withVariant(href, trackedVariant)) },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .heightIn(min = 48.dp),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = OnWhatsAppGreen),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                                    if (!variantName.isNullOrBlank()) {
+                                        Text(variantName, style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
     ) { padding ->
         when (val detail = state) {
             UiState.Loading -> Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) { LoadingState() }
@@ -243,14 +286,13 @@ fun ProductDetailScreen(
             }
             is UiState.Success -> {
                 val product = detail.data.product
-                // The combination can be sold out even when the product is not —
-                // this is the bug the web page had: "Chat to buy" on a size that
-                // does not exist. Availability is already resolved server-side.
-                val canBuy = product.inStock && (chosenVariant?.available != false)
                 Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-                    PhotoPager(context, product.photoUrls, product.name)
+                    Box(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.medium)) {
+                        PhotoPager(context, product.photoUrls, product.name)
+                    }
 
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MarketTitle(product.name)
                         // The price, the crossed-out one if there is a sale,
                         // and the discount. All three conditions were settled
                         // on the server: `compareAtPriceLabel` only exists when
@@ -288,9 +330,8 @@ fun ProductDetailScreen(
                                 }
                             }
                         }
-                        Text(product.name, style = MaterialTheme.typography.headlineSmall)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StockBadge(product.inStock, product.availabilityLabel)
+                            StockBadge(canBuy, product.availabilityLabel.takeIf { chosenVariant?.available != false })
                             product.category?.let { category ->
                                 Text(
                                     category.name ?: category.slug,
@@ -313,7 +354,7 @@ fun ProductDetailScreen(
 
                         Card(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenStore(product.store.slug) },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MaterialTheme.shapes.medium,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
@@ -373,44 +414,6 @@ fun ProductDetailScreen(
                             TextButton(onClick = { showBasket = true }) { Text("View enquiry (${basketItems.sumOf { it.quantity }})") }
                         }
 
-                        if (canBuy) {
-                            Button(
-                                onClick = { product.whatsapp.url?.let { Links.open(context, withVariant(it, chosenVariant?.handle.takeIf { product.whatsapp.tracked })) } },
-                                enabled = product.whatsapp.url != null,
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                                shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreenDeep, contentColor = Color.White),
-                            ) {
-                                Text(
-                                    // Name the combination in the button: the
-                                    // buyer is about to send a message that has
-                                    // to be unambiguous, and "Indigo" is the one
-                                    // word that makes it so.
-                                    chosenVariant?.options?.joinToString(", ") { it.value }?.let { values ->
-                                        "${product.ctaLabel ?: "Order"} $values on WhatsApp · ${chosenVariant.priceLabel}"
-                                    } ?: "${product.ctaLabel ?: "Order"} on WhatsApp · ${product.priceLabel}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { product.whatsapp.url?.let { Links.open(context, withVariant(it, chosenVariant?.handle.takeIf { product.whatsapp.tracked })) } },
-                                enabled = product.whatsapp.url != null,
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                                shape = RoundedCornerShape(50),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, ng.name.bizz.app.ui.theme.BizzNavy),
-                            ) {
-                                // A sold-out combination is a question, not an
-                                // order — the vendor still wants the lead.
-                                Text(
-                                    chosenVariant?.options?.joinToString(", ") { it.value }?.let { values ->
-                                        "Ask about $values on WhatsApp"
-                                    } ?: "${product.ctaLabel ?: "Ask about restock"} on WhatsApp",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = ng.name.bizz.app.ui.theme.BizzNavy,
-                                )
-                            }
-                        }
                         OutlinedButton(
                             onClick = { Links.open(context, product.webUrl) },
                             modifier = Modifier.fillMaxWidth(),
@@ -441,7 +444,7 @@ fun ProductDetailScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.navigationBarsPadding().height(48.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }

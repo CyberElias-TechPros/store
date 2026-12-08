@@ -139,24 +139,23 @@ export default function CategoryPage() {
     .sort((a, b) => b.count - a.count);
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <SiteHeader initialQuery={q} browse={navigation} />
-
+    <div className="market-shell flex min-h-dvh flex-col">
+      <SiteHeader hideSearch browse={navigation} />
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 text-ink py-8 sm:px-6"
       >
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: category.name }]} />
-        <div className="rounded-card border border-line bg-card p-6 shadow-card sm:p-8">
+        <div className="rounded-card border border-line bg-green-soft p-5 sm:p-8">
           <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
             <TagIcon className="size-4" />
             {category.groupName}
           </p>
-          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <h1 className="mt-3 font-market-display text-3xl font-normal tracking-tight sm:text-4xl">
             {category.name}
           </h1>
-          <p className="tabular mt-2 text-sm text-ink-muted">
+          <p className="tabular mt-2 text-sm text-ink-2">
             {`${products.length} ${products.length === 1 ? copy.noun : copy.plural} listed${
               city ? ` in ${city}` : ""
             }${q ? ` matching “${q}”` : ""}`}
@@ -192,17 +191,17 @@ export default function CategoryPage() {
 
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
           {/* The rail: every category with something on it, with the live count.
-              Sideways navigation used to live only in the header and the footer;
-              on a shelf it belongs next to the shelf, and the count tells a
-              shopper whether the next aisle is worth the tap. Categories with
-              nothing published never appear — `listNavigation` shares the
-              category sitemap's inner join, so the rail and the sitemap cannot
-              disagree. */}
+            Sideways navigation used to live only in the header and the footer;
+            on a shelf it belongs next to the shelf, and the count tells a
+            shopper whether the next aisle is worth the tap. Categories with
+            nothing published never appear — `listNavigation` shares the
+            category sitemap's inner join, so the rail and the sitemap cannot
+            disagree. */}
           <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
             {/* `aria-label="Browse categories"` is pinned by launch-bash §18 as
-                the proof that a category page is not a dead end. The rail is
-                grouped the way the market is, with the shopper's own section
-                first so the nearest aisles are the first ones offered. */}
+              the proof that a category page is not a dead end. The rail is
+              grouped the way the market is, with the shopper's own section
+              first so the nearest aisles are the first ones offered. */}
             <nav aria-label="Browse categories">
               {sectionedRail(navigation?.categories ?? [], category.groupSlug).map(
                 ({ group, categories: members }) => (
@@ -297,10 +296,10 @@ export default function CategoryPage() {
               </div>
             ) : (
               /* The shelf mixes product tiles with a labelled seller card: on a
-               category page a buyer often wants the shop rather than the item,
-               and a tile that looks like a product but links to a store is a
-               tile that lies. One seller card per three products, so the grid
-               stays mostly goods. */
+             category page a buyer often wants the shop rather than the item,
+             and a tile that looks like a product but links to a store is a
+             tile that lies. One seller card per three products, so the grid
+             stays mostly goods. */
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
                 {products.map((product, index) => {
                   const seller =
@@ -328,8 +327,7 @@ export default function CategoryPage() {
           </div>
         </div>
       </main>
-
-      <SiteFooter browse={navigation} />
+      <SiteFooter browse={navigation} flush />
     </div>
   );
 }

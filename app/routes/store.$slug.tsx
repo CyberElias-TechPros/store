@@ -282,23 +282,22 @@ export default function StorePage() {
     .join("");
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="market-shell flex min-h-dvh flex-col">
       <SiteHeader browse={data.navigation} />
-
       {/* A shop front, in the grammar a WhatsApp buyer already knows: avatar,
-          name, where they are, how much is live, and one button that opens the
-          chat. The banner is paper rather than ink on purpose — the storefront's
-          dark furniture is the site's own (header, footer), and a shop page that
-          opens with a black slab reads as the platform shouting over the vendor.
-          Nothing here claims a reply time: the database does not record one, and
-          "replies in minutes" that is not measured is a promise the marketplace
-          cannot keep. */}
-      <section className="border-b border-line bg-paper-dim/45">
+        name, where they are, how much is live, and one button that opens the
+        chat. The banner is paper rather than ink on purpose — the storefront's
+        dark furniture is the site's own (header, footer), and a shop page that
+        opens with a black slab reads as the platform shouting over the vendor.
+        Nothing here claims a reply time: the database does not record one, and
+        "replies in minutes" that is not measured is a promise the marketplace
+        cannot keep. */}
+      <section className="border-b border-line bg-green-soft text-ink">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
-          <div className="rounded-sheet border border-line bg-card p-5 shadow-card sm:p-7">
+          <div className="rounded-card border border-line bg-card p-5 sm:p-7">
             {/* Avatar and name share a row from `sm`; the actions sit under
-                them as a wrapping row until `lg`, where a title and a column of
-                buttons can both keep their width. */}
+              them as a wrapping row until `lg`, where a title and a column of
+              buttons can both keep their width. */}
             <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-start lg:flex-nowrap">
               {store.logoKey ? (
                 <img
@@ -309,13 +308,13 @@ export default function StorePage() {
                   className="size-20 shrink-0 rounded-3xl border border-line object-cover"
                 />
               ) : (
-                <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-ink font-display text-2xl font-extrabold text-wa">
+                <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-green-soft font-display text-2xl font-extrabold text-green">
                   {initials}
                 </span>
               )}
 
               <div className="min-w-0 flex-1 basis-60">
-                <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight break-words sm:text-4xl">
+                <h1 className="font-market-display text-3xl leading-tight font-normal tracking-tight break-words sm:text-4xl">
                   {store.title}
                 </h1>
                 <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-ink-2">
@@ -334,13 +333,13 @@ export default function StorePage() {
                   </span>
                   <span className="tabular inline-flex items-center gap-1.5">
                     <PackageIcon className="size-3.5 text-green" aria-hidden="true" />
-                    {products.length} live {products.length === 1 ? "item" : "items"}
+                    {browsePage.total} live {browsePage.total === 1 ? "listing" : "listings"}
                   </span>
                 </p>
 
                 {/* The shop's own rating, not just its listings': a seller whose
-                    five items have one review each looks like five unknown
-                    products until the reviews are added up. */}
+                  five items have one review each looks like five unknown
+                  products until the reviews are added up. */}
                 {storeRating.count > 0 ? (
                   <div className="mt-3">
                     <StarRating
@@ -368,14 +367,14 @@ export default function StorePage() {
                 ) : null}
                 <ShareSheet url={canonical} statusText={statusText} title={store.title} />
                 {/* The store's own trade terms, in the merchant's words, at
-                    the one place they change a decision: above the button
-                    that starts the conversation where money gets discussed.
-                    Empty fields render nothing — the warning below covers
-                    every store, terms or no terms. */}
+                  the one place they change a decision: above the button
+                  that starts the conversation where money gets discussed.
+                  Empty fields render nothing — the warning below covers
+                  every store, terms or no terms. */}
                 {/* Structured delivery first, then the vendor's own words. The
-                    badge answers "do they come here and what does it cost"
-                    before the prose does, and the prose is where the caveats
-                    live ("except during rains"), so both belong. */}
+                  badge answers "do they come here and what does it cost"
+                  before the prose does, and the prose is where the caveats
+                  live ("except during rains"), so both belong. */}
                 {delivery ? (
                   <div className="mt-1 flex w-full flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-green-soft px-3 py-1 text-xs font-bold text-green">
@@ -425,12 +424,12 @@ export default function StorePage() {
                   </dl>
                 ) : null}
                 {/* The hero line this replaces said "we never see the money" in
-                    one clause; the notice says what a buyer should DO about it,
-                    which is the sentence that prevents the loss. */}
+                  one clause; the notice says what a buyer should DO about it,
+                  which is the sentence that prevents the loss. */}
                 <PaymentNotice className="mt-1 w-full" />
                 {/* A buyer scammed by a shop needs a door into moderation that
-                    is not a single listing. Small and quiet on purpose — it is
-                    an exit, not a feature. */}
+                  is not a single listing. Small and quiet on purpose — it is
+                  an exit, not a feature. */}
                 <RouterLink
                   to={`/report/store/${store.slug}`}
                   className="text-xs font-semibold text-ink-muted underline-offset-4 transition-colors hover:text-clay-deep hover:underline sm:ml-auto lg:ml-0"
@@ -446,7 +445,7 @@ export default function StorePage() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 text-ink py-10 sm:px-6"
       >
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: store.title }]} />
         <h2 className="flex items-center gap-2 font-display text-xl font-extrabold sm:text-2xl">
@@ -482,8 +481,8 @@ export default function StorePage() {
         )}
 
         {/* Recent reviews from across the shop, each linking back to what it is
-            about. A store page is where a buyer decides whether to trust the
-            seller, so it is the page that must show what other buyers said. */}
+          about. A store page is where a buyer decides whether to trust the
+          seller, so it is the page that must show what other buyers said. */}
         {recentReviews.length > 0 ? (
           <section className="mt-12 border-t border-line pt-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -522,7 +521,7 @@ export default function StorePage() {
                   ) : null}
 
                   {/* The vendor's answer, indented and quieter than the review:
-                      it should read as a reply, not compete with the buyer. */}
+                    it should read as a reply, not compete with the buyer. */}
                   {review.vendorReply ? (
                     <div className="mt-3 border-l-2 border-green/35 pl-3">
                       <p className="text-[11px] font-bold tracking-wide text-green uppercase">
@@ -561,8 +560,7 @@ export default function StorePage() {
           .
         </p>
       </main>
-
-      <SiteFooter browse={data.navigation} />
+      <SiteFooter browse={data.navigation} flush />
     </div>
   );
 }

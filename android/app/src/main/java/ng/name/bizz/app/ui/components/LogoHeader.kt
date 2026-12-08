@@ -3,6 +3,7 @@ package ng.name.bizz.app.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import ng.name.bizz.R
 
 /**
@@ -23,7 +25,7 @@ import ng.name.bizz.R
  */
 @Composable
 fun LogoHeader(
-    title: String = "Bizz",
+    title: String? = "Bizz",
     actions: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -43,12 +45,18 @@ fun LogoHeader(
             modifier = Modifier.height(32.dp),
         )
         // Center: title
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        if (title.isNullOrBlank() || title == "Bizz") {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+        }
         // Right: actions
         actions()
     }

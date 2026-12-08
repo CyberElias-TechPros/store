@@ -124,26 +124,26 @@ export default function ReportPage() {
   const throttled = searchParams.get("error") === "slow-down";
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="market-shell flex min-h-dvh flex-col">
       <SiteHeader />
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6"
+        className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 text-ink sm:px-6"
       >
         <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-green uppercase">
           <FlagIcon className="size-4" />
           Moderation
         </p>
-        <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="mt-3 font-market-display text-3xl font-normal tracking-tight sm:text-4xl">
           Report this listing
         </h1>
 
         {throttled ? (
           <div className="mt-6 flex gap-3 rounded-2xl border border-amber-note/30 bg-amber-soft p-4">
-            <AlertIcon className="mt-0.5 size-4 shrink-0 text-amber-note" />
-            <p className="text-sm leading-relaxed text-ink-2">
+            <AlertIcon className="mt-0.5 size-4 shrink-0 text-amber-ink" />
+            <p className="text-sm leading-relaxed text-amber-ink">
               That is enough reports for now — please wait an hour. If this listing is genuinely
               dangerous, email us and we will act on it immediately.
             </p>
@@ -177,7 +177,7 @@ export default function ReportPage() {
         </p>
       </main>
 
-      <SiteFooter />
+      <SiteFooter flush />
     </div>
   );
 }

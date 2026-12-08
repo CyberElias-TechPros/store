@@ -10,7 +10,7 @@ import { AlertIcon, InfoIcon } from "./icons";
 import { SiteFooter, SiteHeader } from "./SiteHeader";
 
 /**
- * Shared renderer for the four policy pages.
+ * Shared renderer for the policy pages.
  *
  * The copy lives in `src/modules/content/policies/` as data, which keeps the
  * claims it makes testable; this file only turns that data into markup.
@@ -145,21 +145,21 @@ export function PolicyPage({ policy }: { policy: Policy }) {
   const draft = policy.status === "draft";
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="market-shell flex min-h-dvh flex-col">
       <SiteHeader />
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 text-ink sm:px-6"
       >
-        <header className="max-w-3xl">
+        <header className="rounded-card border border-line bg-green-soft p-5 sm:p-8">
           <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">Policies</p>
           {/* Exactly one h1 — the gate counts them, and a page needs one anyway. */}
-          <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
+          <h1 className="mt-3 font-market-display text-4xl font-normal tracking-tight sm:text-5xl">
             {policy.title}
           </h1>
-          <p className="tabular mt-3 text-sm text-ink-muted">
+          <p className="tabular mt-3 text-sm text-ink-2">
             {draft
               ? "Not yet in force — see the notice below"
               : `Effective ${policy.effectiveDate ?? ""}`}
@@ -168,11 +168,11 @@ export function PolicyPage({ policy }: { policy: Policy }) {
 
         {draft ? (
           <div
-            className="mt-6 flex max-w-3xl gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-4"
+            className="mt-6 flex max-w-3xl gap-3 rounded-2xl border border-amber/40 bg-amber-soft p-4"
             role="note"
           >
             <AlertIcon className="mt-0.5 size-4 shrink-0 text-amber-note" />
-            <p className="text-sm leading-relaxed text-ink-2">{REVIEW_BANNER}</p>
+            <p className="text-sm leading-relaxed text-amber-ink">{REVIEW_BANNER}</p>
           </div>
         ) : null}
 
@@ -218,7 +218,7 @@ export function PolicyPage({ policy }: { policy: Policy }) {
         </div>
       </main>
 
-      <SiteFooter />
+      <SiteFooter flush />
     </div>
   );
 }

@@ -150,13 +150,12 @@ export default function CityPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="market-shell flex min-h-dvh flex-col">
       <SiteHeader browse={data.navigation} />
-
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 text-ink py-8 sm:px-6"
       >
         <Breadcrumbs
           items={[
@@ -167,22 +166,22 @@ export default function CityPage() {
             { label: data.city.city },
           ]}
         />
-        <div className="rounded-sheet border border-line bg-card p-6 shadow-card sm:p-8">
+        <div className="rounded-card border border-line bg-green-soft p-5 sm:p-8">
           <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
             <StoreIcon className="size-4" aria-hidden="true" />
             {place?.metroName ? "Area" : "City"}
           </p>
-          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <h1 className="mt-3 font-market-display text-3xl font-normal tracking-tight sm:text-4xl">
             {city.city}
           </h1>
-          <p className="tabular mt-2 text-sm text-ink-muted">
+          <p className="tabular mt-2 text-sm text-ink-2">
             {placeLine ? <>{placeLine} · </> : null}
             {city.storeCount} {city.storeCount === 1 ? "seller" : "sellers"} · {city.productCount}{" "}
             live {city.productCount === 1 ? "item" : "items"}
           </p>
 
           {/* The areas of a metro with something for sale. A buyer in Lekki
-              wants Lekki first; the metro page is where they find that out. */}
+            wants Lekki first; the metro page is where they find that out. */}
           {areas.length > 0 ? (
             <p className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
               <span className="text-xs font-extrabold tracking-[0.12em] text-ink-muted uppercase">
@@ -202,9 +201,9 @@ export default function CityPage() {
           ) : null}
 
           {/* Sibling markets. A city page is a landing page in its own right
-              (local-seo), and landing pages must not be islands: the next
-              nearest market is one tap away, and the counts come from the same
-              rows the header rail uses. */}
+            (local-seo), and landing pages must not be islands: the next
+            nearest market is one tap away, and the counts come from the same
+            rows the header rail uses. */}
           {otherCities.length > 0 ? (
             <p className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
               <span className="text-xs font-extrabold tracking-[0.12em] text-ink-muted uppercase">
@@ -250,7 +249,7 @@ export default function CityPage() {
               Products in {city.city}
             </h2>
             {/* The e2e spec finds this hand-off by name, and the href must keep
-                the city preselected — it is the whole point of the link. */}
+              the city preselected — it is the whole point of the link. */}
             <RouterLink
               to={searchHref}
               className="press inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-ink-2"
@@ -268,8 +267,8 @@ export default function CityPage() {
                 icon={<StoreIcon className="size-7" />}
                 action={
                   /* No dead ends: a shopper who travelled to a city page with
-                     nothing on it still gets the whole market and, if they are
-                     the vendor this page was waiting for, the way to fill it. */
+                   nothing on it still gets the whole market and, if they are
+                   the vendor this page was waiting for, the way to fill it. */
                   <>
                     <RouterLink
                       to="/"
@@ -298,8 +297,7 @@ export default function CityPage() {
           )}
         </section>
       </main>
-
-      <SiteFooter browse={data.navigation} />
+      <SiteFooter browse={data.navigation} flush />
     </div>
   );
 }

@@ -48,6 +48,7 @@ import ng.name.bizz.app.AppContainer
 import ng.name.bizz.app.ads.NativeAdCard
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.TaskPanel
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.MetaText
 import ng.name.bizz.app.ui.components.ProductRow
@@ -57,7 +58,6 @@ import ng.name.bizz.app.ui.components.StockBadge
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.theme.AmberSoft
 import ng.name.bizz.app.ui.theme.BizzGreenSoft
-import ng.name.bizz.app.ui.theme.BizzOrange
 import ng.name.bizz.app.ui.theme.ClaySoft
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
@@ -118,8 +118,8 @@ fun AccountScreen(
                     if (data.stores.isNotEmpty()) {
                         androidx.compose.material3.ExtendedFloatingActionButton(
                             onClick = onAddProduct,
-                            containerColor = ng.name.bizz.app.ui.theme.BizzOrange,
-                            contentColor = androidx.compose.ui.graphics.Color.White,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                             shape = RoundedCornerShape(50),
                             icon = { Icon(Icons.Default.Add, contentDescription = null) },
                             text = { Text("Add product") },
@@ -151,6 +151,10 @@ fun AccountScreen(
                         return@Column
                     }
 
+                    TaskPanel(
+                        "SELLER TOOLS", "Shop counter", "Manage your catalogue, storefront and recorded enquiries.",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                     StoreHeader(store.slug, store.title, store.city, container, onOpenStorefront)
                     // A durable way in. The header opens the public page; this
                     // is where the vendor fixes a typo, changes their WhatsApp
@@ -241,7 +245,7 @@ fun AccountScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (product.status == "published") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        MetaText("${product.viewCount} views", "${product.waClicks} chats")
+                                        MetaText("${product.viewCount} views", "${product.waClicks} link opens")
                                         if (product.status == "published") {
                                             StockToggle(
                                                 checked = product.stockStatus == "in_stock",
@@ -260,7 +264,7 @@ fun AccountScreen(
                     }
 
                     if (data.totals.recentEnquiries.isNotEmpty()) {
-                        SectionTitle("Recent chats")
+                        SectionTitle("Recent enquiries")
                         for (enquiry in data.totals.recentEnquiries) {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
@@ -277,7 +281,7 @@ fun AccountScreen(
                         }
                     }
 
-                    SectionTitle("Preferences & Security")
+                    SectionTitle("Device preferences & security")
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
                         val currentTheme by container.themeStore.themeMode.collectAsStateWithLifecycle(initialValue = "system")
@@ -399,7 +403,7 @@ private fun PointsHubEntryCard(onClick: () -> Unit) {
             Icon(
                 Icons.Default.Stars,
                 contentDescription = null,
-                tint = BizzOrange,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -410,7 +414,7 @@ private fun PointsHubEntryCard(onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text("Open", style = MaterialTheme.typography.labelLarge, color = BizzOrange)
+            Text("Open", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -418,11 +422,9 @@ private fun PointsHubEntryCard(onClick: () -> Unit) {
 @Composable
 private fun NoStore(onOpenStoreForm: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("You do not have a store yet.", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Open one in a minute: business name, WhatsApp number, city. Your products go live the moment you publish them.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        TaskPanel(
+            "YOUR ACCOUNT", "Start selling on Bizz",
+            "Open a storefront when you are ready. Buyers can browse it and contact you on WhatsApp.",
         )
         Button(onClick = onOpenStoreForm) { Text("Open a store") }
     }
@@ -438,7 +440,7 @@ private fun StoreHeader(slug: String, title: String, city: String?, container: A
             .clickable(onClick = onEdit),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = androidx.compose.foundation.BorderStroke(2.dp, ng.name.bizz.app.ui.theme.BizzNavy),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {

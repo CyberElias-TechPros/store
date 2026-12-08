@@ -9,11 +9,8 @@ import { ImageIcon, MapPinIcon } from "./icons";
 /**
  * The chat-card: one listing, as the market sees it.
  *
- * Market OS puts the price on the photograph as an amber sticker and ends the
- * card with a chat bubble, because that is the shape of the transaction — a
- * buyer looks at a photo, reads a price, and opens a conversation. The card is
- * therefore not a "product tile with a price row"; it is a preview of a chat
- * that has not happened yet.
+ * The photo, offer price and store identify each listing. A chat action is
+ * rendered only when it has a real tracked WhatsApp destination.
  *
  * Interaction contract (both halves are load-bearing):
  *
@@ -52,8 +49,7 @@ export function ChatCard({
    *  thing on the screen. */
   index,
   /** Tracked chat link for this listing (`/go/whatsapp/<token>`), minted by the
-   *  page's loader when it can. Without it the bubble stays decorative and the
-   *  card link is the only way in — which is still one tap to the product page. */
+   *  page's loader when it can. Without it only the listing link is shown. */
   waHref,
   /** Sold-out listings stay on the shelf with a different bubble: for a vendor,
    *  an empty shelf is still a lead ("ask about restock"). */
@@ -114,7 +110,7 @@ export function ChatCard({
                 `${variantUrl(product.image, "thumb")} 320w`,
                 `${variantUrl(product.image, "medium")} 800w`,
               ].join(", ")}
-              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+              sizes="(min-width: 1280px) 300px, (min-width: 1024px) 33vw, 50vw"
               alt={product.name}
               loading={aboveFold ? "eager" : "lazy"}
               fetchPriority={aboveFold ? "high" : "auto"}
@@ -127,30 +123,8 @@ export function ChatCard({
             </span>
           )}
 
-          {/* The sticker. Amber is money and nothing else in this system, so a
-            shopper learns once that the yellow thing on a photo is the price. */}
-          <span
-            className={cx(
-              "sticker tabular absolute right-3 bottom-3 px-2.5 py-1 font-display text-sm font-extrabold",
-              // Sold out: recessed surface, but the caption still has to be read.
-              // `ink-muted` on `paper-dim` is 4.32:1 — under AA — so the sold-out
-              // state uses `ink-2` (6.16:1). Fading a card out must not fade the
-              // words explaining why.
-              out && "bg-paper-dim text-ink-2 shadow-none",
-            )}
-          >
-            <PriceStickerText parts={price} />
-            {sale.wasMinor !== null ? (
-              // The old price has to be legible enough to be checkable, or the
-              // discount is just a claim. Same sticker, thinner ink.
-              <span className="ml-1.5 align-middle text-[11px] font-semibold text-ink/55 line-through">
-                {formatMoney(sale.wasMinor, product.currency)}
-              </span>
-            ) : null}
-          </span>
-
           {sale.percentOff !== null ? (
-            <span className="absolute top-3 left-3 rounded-full bg-clay px-2.5 py-1 text-[11px] font-bold tracking-wide text-paper uppercase">
+            <span className="absolute top-3 left-3 rounded-full bg-clay-soft px-2.5 py-1 text-[11px] font-bold tracking-wide text-clay-ink uppercase">
               <span className="tabular">-{sale.percentOff}%</span>
             </span>
           ) : stock.tone === "low" ? (
@@ -178,6 +152,14 @@ export function ChatCard({
           <h3 className="line-clamp-2 text-[14.5px] leading-snug font-bold text-ink transition-colors group-hover:text-green">
             {product.name}
           </h3>
+          <p className="tabular flex flex-wrap items-baseline gap-x-2 text-sm font-bold break-words text-ink sm:text-base">
+            <CardPriceText parts={price} />
+            {sale.wasMinor !== null ? (
+              <span className="text-xs font-semibold text-ink-muted line-through">
+                {formatMoney(sale.wasMinor, product.currency)}
+              </span>
+            ) : null}
+          </p>
           <p className="flex items-center gap-1 truncate text-xs text-ink-muted">
             <MapPinIcon className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">
@@ -197,16 +179,11 @@ export function ChatCard({
   );
 }
 
-/**
- * The price as the sticker lays it out: the amount at full size, "From" and
- * "/month" smaller beside it, and "negotiable" as a quiet second line. One
- * component for the market card and the vendor's dashboard preview so the two
- * can never disagree about what a listing costs.
- */
-export function PriceStickerText({ parts }: { parts: ReturnType<typeof listingPriceParts> }) {
+/** Format the card price from the same listing-kind parts as the detail page. */
+function CardPriceText({ parts }: { parts: ReturnType<typeof listingPriceParts> }) {
   if (!parts.amount) return <>Negotiable</>;
   return (
-    <span className="inline-flex flex-col items-end leading-tight">
+    <span className="inline-flex max-w-full flex-col leading-tight">
       <span>
         {parts.prefix ? <span className="mr-1 text-[0.72em] font-bold">{parts.prefix}</span> : null}
         {parts.amount}
@@ -237,7 +214,7 @@ export function BubbleCta({
   out?: boolean;
   label: string;
   /** Tracked chat link for this listing. When the page cannot mint one the
-   *  bubble stays decorative and the card's own anchor is the way in. */
+   *  card's own anchor is the only way in. */
   href?: string | null;
 }) {
   const classes = cx(
@@ -259,7 +236,8 @@ export function BubbleCta({
   // `-1` + `aria-hidden` keep it out of the tab order and out of the
   // accessibility tree: one destination, one stop, and the card grid stays
   // navigable in a sane number of keypresses.
-  return href ? (
+  if (!href) return null;
+  return (
     <a
       href={href}
       target="_blank"
@@ -271,11 +249,6 @@ export function BubbleCta({
       {dot}
       {label}
     </a>
-  ) : (
-    <span aria-hidden="true" tabIndex={-1} className={classes}>
-      {dot}
-      {label}
-    </span>
   );
 }
 

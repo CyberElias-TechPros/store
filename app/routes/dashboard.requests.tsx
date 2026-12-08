@@ -1,3 +1,4 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { Box, Button, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
 import { useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
@@ -48,15 +49,15 @@ export default function Requests() {
 
   return (
     <Stack spacing={2}>
-      <Box>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+      <WorkspacePanel eyebrow="Seller inbox">
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Requests
         </Typography>
         <Typography variant="body2" color="text.secondary">
           People who tapped to chat about one of your listings. {BRAND_NAME} never reads the
           conversation — this is who asked, and about what.
         </Typography>
-      </Box>
+      </WorkspacePanel>
 
       {requests.length === 0 ? (
         <EmptyState

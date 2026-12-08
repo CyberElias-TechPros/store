@@ -169,7 +169,7 @@ export function VariantPicker({
                   className={cx(
                     "min-w-11 rounded-full border px-4 py-2 text-sm font-bold transition-colors",
                     pressed
-                      ? "border-green-deep bg-green-deep text-white"
+                      ? "border-green-deep bg-green-deep text-on-primary"
                       : "border-line bg-card text-ink hover:border-green/45",
                     !anyInStock && !pressed && "opacity-55",
                   )}

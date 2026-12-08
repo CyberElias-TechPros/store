@@ -42,8 +42,8 @@ const SORT_LABELS: Record<SortKey, string> = {
  * would punch a rectangular arrow through the rounded corner.
  */
 const field =
-  "min-w-0 rounded-full border border-line bg-card px-4 py-2.5 text-sm text-ink outline-none " +
-  "transition-colors focus:border-green-deep";
+  "box-border min-w-0 max-w-full rounded-full border border-line bg-card px-4 py-2.5 text-sm text-ink outline-none " +
+  "transition-colors focus:border-green-deep focus-visible:outline-2";
 
 const selectField = `${field} appearance-none pr-9`;
 
@@ -146,7 +146,7 @@ function FilterForm() {
           type="search"
           name="q"
           defaultValue={filters.q}
-          placeholder="Search handbags, phones, cars, flats, plumbers, jobs…"
+          placeholder="Search products and services…"
           aria-label="Search products"
           className={cx(field, "w-full pl-10")}
         />
@@ -349,54 +349,53 @@ export default function SearchPage() {
     "press grid size-9 place-items-center rounded-full border border-line bg-card text-sm font-semibold text-ink transition-colors hover:border-ink/30";
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="market-shell flex min-h-dvh flex-col">
       <SiteHeader initialQuery={filters.q} hideSearch />
-
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 text-ink py-8 sm:px-6"
       >
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
           {/* ── Filters ────────────────────────────────────────
-              A plain GET form: filtering works with JavaScript disabled, and the
-              URL stays shareable — which is the entire point of a marketplace
-              people discover through WhatsApp links. */}
+            A plain GET form: filtering works with JavaScript disabled, and the
+            URL stays shareable — which is the entire point of a marketplace
+            people discover through WhatsApp links. */}
           {/*
-            Phones see the goods first, not the form.
+          Phones see the goods first, not the form.
 
-            This used to be an always-open card stacked above the results, so a
-            shopper arriving from a WhatsApp link scrolled past six controls
-            before reaching a single item — on a page whose whole job is showing
-            items. Below `lg` the rail is now a collapsed `<details>`; on a
-            desktop it is unchanged.
+          This used to be an always-open card stacked above the results, so a
+          shopper arriving from a WhatsApp link scrolled past six controls
+          before reaching a single item — on a page whose whole job is showing
+          items. Below `lg` the rail is now a collapsed `<details>`; on a
+          desktop it is unchanged.
 
-            `<details>` rather than a scripted sheet on purpose: it opens with
-            JavaScript disabled, the form inside it still submits, and it needs
-            no focus trap to be correct. The results column carries `order-first`
-            so the *visual* order flips while tab and heading order stay as
-            written.
-          */}
-          <aside className="order-last lg:order-none">
+          `<details>` rather than a scripted sheet on purpose: it opens with
+          JavaScript disabled, the form inside it still submits, and it needs
+          no focus trap to be correct. The results column carries `order-first`
+          so the *visual* order flips while tab and heading order stay as
+          written.
+        */}
+          <aside id="search-filters" className="order-last scroll-mt-24 lg:order-none">
             {/*
-              ONE form, not two.
+            ONE form, not two.
 
-              An earlier version of this change rendered `FilterForm` twice —
-              once inside the mobile `<details>`, once in the desktop rail — with
-              a `hidden` wrapper on each. That duplicates every control in the
-              accessibility tree: two search boxes with the same accessible name,
-              two category selects, and a browser test that quite correctly
-              refused to guess which "Search products" it was meant to fill. It
-              also put the hidden copy in the tab order on some browsers.
+            An earlier version of this change rendered `FilterForm` twice —
+            once inside the mobile `<details>`, once in the desktop rail — with
+            a `hidden` wrapper on each. That duplicates every control in the
+            accessibility tree: two search boxes with the same accessible name,
+            two category selects, and a browser test that quite correctly
+            refused to guess which "Search products" it was meant to fill. It
+            also put the hidden copy in the tab order on some browsers.
 
-              So: one `<details>` that is *forced open* from `lg` up. `display:
-              contents` on the wrapper keeps `<summary>` from adding a box to the
-              desktop layout, and the summary itself is `lg:hidden`. `open={true}`
-              is the server-rendered value; `onToggle` is deliberately absent, so
-              a person's choice on mobile is never overridden — on a desktop the
-              summary is invisible and unreachable anyway.
-            */}
-            <details open className="group contents lg:block">
+            So: one `<details>` that is *forced open* from `lg` up. `display:
+            contents` on the wrapper keeps `<summary>` from adding a box to the
+            desktop layout, and the summary itself is `lg:hidden`. `open={true}`
+            is the server-rendered value; `onToggle` is deliberately absent, so
+            a person's choice on mobile is never overridden — on a desktop the
+            summary is invisible and unreachable anyway.
+          */}
+            <details open className="group">
               <summary className="flex cursor-pointer list-none items-center gap-3 rounded-card border border-line bg-card px-4 py-3.5 text-sm font-bold shadow-card [&::-webkit-details-marker]:hidden lg:hidden">
                 <SlidersIcon className="size-4 shrink-0 text-green" />
                 Filters &amp; sort
@@ -410,28 +409,39 @@ export default function SearchPage() {
 
           {/* ── Results ──────────────────────────────────────── */}
           <div className="order-first min-w-0 lg:order-none">
-            <h1 className="font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
-              {results.hasQuery
-                ? `Results for “${filters.q}”`
-                : filters.group
-                  ? groupBySlug(filters.group).name
-                  : "Browse the market"}
-            </h1>
-            <p className="tabular mt-2 text-sm text-ink-muted">
-              {results.total} {results.total === 1 ? "listing" : "listings"}
-              {filters.city ? ` in ${filters.city}` : ""}
-              {filters.inStockOnly ? " in stock" : ""}
-              {" · "}
-              {SORT_LABELS[filters.sort]}
-            </p>
+            <div className="rounded-card border border-line bg-green-soft p-4 sm:p-6">
+              <p className="mb-2 text-xs font-bold tracking-[0.14em] text-green uppercase">
+                Explore the marketplace
+              </p>
+              <h1 className="font-market-display text-3xl font-normal tracking-tight break-words sm:text-4xl">
+                {results.hasQuery
+                  ? `Results for “${filters.q}”`
+                  : filters.group
+                    ? groupBySlug(filters.group).name
+                    : "Browse the market"}
+              </h1>
+              <p className="tabular mt-2 text-sm text-ink-2">
+                {results.total} {results.total === 1 ? "listing" : "listings"}
+                {filters.city ? ` in ${filters.city}` : ""}
+                {filters.inStockOnly ? " in stock" : ""}
+                {" · "}
+                {SORT_LABELS[filters.sort]}
+              </p>
+              <a
+                href="#search-filters"
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-semibold text-green lg:hidden"
+              >
+                <SlidersIcon className="size-4" aria-hidden="true" /> Jump to search filters
+              </a>
+            </div>
 
             {activeChips.length > 0 ? (
               <div className="mt-4">
                 {/* Filter state is shown three ways at once — the sidebar
-                    controls, these chips, and the result count — because a short
-                    shelf with no visible reason reads as a broken page. Each chip
-                    is its own removal link, so undoing one filter never costs a
-                    trip back to the form. */}
+                  controls, these chips, and the result count — because a short
+                  shelf with no visible reason reads as a broken page. Each chip
+                  is its own removal link, so undoing one filter never costs a
+                  trip back to the form. */}
                 <div className="flex flex-wrap gap-2">
                   {activeChips.map((chip) => (
                     <RouterLink
@@ -469,11 +479,11 @@ export default function SearchPage() {
                   }
                   icon={<SearchIcon className="size-7" />}
                   /* Real destinations, from data the loader already fetched —
-                     no extra query, and every one of them is guaranteed to have
-                     stock behind it. The city filter is dropped from the
-                     category links on purpose: a shopper who found nothing in
-                     Kano is better served seeing the category nationally than
-                     the same empty page in another city. */
+                   no extra query, and every one of them is guaranteed to have
+                   stock behind it. The city filter is dropped from the
+                   category links on purpose: a shopper who found nothing in
+                   Kano is better served seeing the category nationally than
+                   the same empty page in another city. */
                   suggestions={[
                     ...(filters.q
                       ? [{ label: "Clear the search word", to: without({ q: null }) }]
@@ -520,13 +530,13 @@ export default function SearchPage() {
                 </div>
 
                 {/* Not quite it? A thin shelf is the classic silent dead end:
-                    three results, no explanation, no way onward. Offer the
-                    loosen-a-filter path inline instead of waiting for zero. */}
+                  three results, no explanation, no way onward. Offer the
+                  loosen-a-filter path inline instead of waiting for zero. */}
                 {results.items.length <= 4 && activeChips.length > 0 ? (
                   <div className="mt-6 flex flex-wrap items-center gap-4 rounded-card border border-dashed border-line bg-paper/60 px-5 py-4">
                     {/* `basis-64`: when the text cannot keep a readable measure
-                        beside the button, the button drops below it instead of
-                        squeezing the sentence into a column. */}
+                      beside the button, the button drops below it instead of
+                      squeezing the sentence into a column. */}
                     <div className="min-w-0 flex-1 basis-64">
                       <p className="font-display text-base font-extrabold">Not quite it?</p>
                       <p className="mt-1 text-sm text-ink-2">
@@ -608,8 +618,7 @@ export default function SearchPage() {
           </div>
         </div>
       </main>
-
-      <SiteFooter />
+      <SiteFooter flush />
     </div>
   );
 }

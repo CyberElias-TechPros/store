@@ -252,13 +252,7 @@ export default function Login() {
     "transition-colors placeholder:text-ink-muted focus:border-green focus:ring-2 focus:ring-green/25";
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-ink text-paper">
-      <div className="grain-light absolute inset-0 opacity-40" aria-hidden="true" />
-      <div
-        className="glow-wa absolute -top-40 -right-32 size-[28rem] rounded-full opacity-15 blur-3xl"
-        aria-hidden="true"
-      />
-
+    <div className="market-color-mode flex min-h-dvh flex-col bg-paper text-ink">
       <main
         id="main-content"
         tabIndex={-1}
@@ -271,25 +265,24 @@ export default function Login() {
           <RouterLink
             to="/"
             reloadDocument
-            className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
+            className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green"
           >
-            <Wordmark tone="dark" />
+            <Wordmark tone="system" />
           </RouterLink>
 
-          {/* One h1 per document (a11y pass, WCAG 1.3.1). It is read out rather
-              than displayed, because the headline a person should read here is
-              the promise, not the word "Sign in". */}
-          <h1 className="sr-only">Sign in to your {BRAND_NAME} store</h1>
-          <p className="font-display mt-8 text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl">
-            Your catalogue,
-            <span className="block text-wa">live in a minute.</span>
+          <p className="mt-7 text-xs font-bold tracking-[0.14em] text-green uppercase">
+            Your Bizz account
           </p>
-          <p className="mt-4 max-w-md text-base leading-relaxed text-paper/75">
-            No password to remember. We email you a one-time link; it expires in 30 minutes and
-            works once.
+          <h1 className="mt-2 font-market-display text-4xl font-normal leading-tight tracking-tight">
+            {sent ? "Check your inbox" : `Sign in to ${BRAND_NAME}`}
+          </h1>
+          <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
+            {sent
+              ? "Open the one-time sign-in link to continue."
+              : "Sign in with Google when available, or get a one-time link by email."}
           </p>
 
-          <div className="mt-8 max-w-md rounded-sheet border border-paper/15 bg-paper p-6 text-ink shadow-lift sm:p-7">
+          <div className="mt-6 max-w-md rounded-card border border-line bg-card p-5 text-ink sm:p-7">
             {/* This screen has no site chrome, so it carries its own way out:
                 nobody should ever be isolated on a sign-in form. */}
             <RouterLink
@@ -305,8 +298,8 @@ export default function Login() {
                 className="mt-5 flex gap-3 rounded-2xl border border-clay-ink/30 bg-clay-soft p-4"
                 role="alert"
               >
-                <AlertIcon className="mt-0.5 size-4 shrink-0 text-clay-deep" aria-hidden="true" />
-                <p className="text-sm leading-relaxed text-ink-2">{linkError}</p>
+                <AlertIcon className="mt-0.5 size-4 shrink-0 text-clay-ink" aria-hidden="true" />
+                <p className="text-sm leading-relaxed text-clay-ink">{linkError}</p>
               </div>
             ) : null}
 
@@ -404,10 +397,10 @@ export default function Login() {
                         role="alert"
                       >
                         <AlertIcon
-                          className="mt-0.5 size-4 shrink-0 text-clay-deep"
+                          className="mt-0.5 size-4 shrink-0 text-clay-ink"
                           aria-hidden="true"
                         />
-                        <p className="text-sm leading-relaxed text-ink-2">{googleError}</p>
+                        <p className="text-sm leading-relaxed text-clay-ink">{googleError}</p>
                       </div>
                     ) : null}
 
@@ -434,10 +427,10 @@ export default function Login() {
                       aria-live="assertive"
                     >
                       <AlertIcon
-                        className="mt-0.5 size-4 shrink-0 text-clay-deep"
+                        className="mt-0.5 size-4 shrink-0 text-clay-ink"
                         aria-hidden="true"
                       />
-                      <p className="text-sm leading-relaxed text-ink-2">{error}</p>
+                      <p className="text-sm leading-relaxed text-clay-ink">{error}</p>
                     </div>
                   ) : null}
 
@@ -475,7 +468,7 @@ export default function Login() {
                       "press w-full rounded-full px-5 py-3.5 text-sm font-bold transition-colors",
                       sending
                         ? "cursor-not-allowed bg-line text-ink-muted"
-                        : "bg-green text-paper shadow-card hover:bg-green-deep",
+                        : "bg-green text-on-primary hover:bg-green-deep",
                     )}
                   >
                     {sending ? "Sending…" : "Email me a sign-in link"}
@@ -491,65 +484,34 @@ export default function Login() {
           </div>
         </div>
 
-        {/* Right column: proof before the ask. Magic-link sign-in's failure mode
-            is "did it work, and then what?", so the inbox itself is drawn here —
-            and the benefit list is the vendor's own maths, not our adjectives. */}
-        <div className="flex flex-col items-center gap-8 lg:items-start">
-          <div className="w-full max-w-[20rem] rounded-[2rem] border border-paper/15 bg-ink-2 p-3 shadow-lift">
-            <div className="rounded-[1.5rem] bg-[#ece5da] p-3 text-ink">
-              <p className="px-1 text-[10.5px] font-extrabold tracking-[0.12em] text-ink-muted uppercase">
-                Inbox
-              </p>
-              <div className="mt-2 rounded-2xl bg-card p-3.5 shadow-card">
-                <p className="flex items-center gap-2 text-[11px] font-bold text-ink-muted">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-md bg-ink font-display text-[9px] font-extrabold text-wa">
-                    {BRAND_NAME.slice(0, 1)}
-                  </span>
-                  {BRAND_NAME}
-                  <span className="ml-auto font-medium">now</span>
-                </p>
-                <p className="mt-2 text-[13px] leading-snug font-bold">Sign in to your store</p>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-ink-2">
-                  One tap, no password. This link works once and expires in 30 minutes.
-                </p>
-                <span className="mt-2.5 flex items-center justify-center rounded-full bg-green px-3 py-2 text-[11.5px] font-bold text-paper">
-                  Open my dashboard →
-                </span>
-              </div>
-              <p className="mt-2.5 px-1 text-center text-[11px] leading-relaxed text-ink-muted">
-                One tap. No password. That&apos;s the whole flow.
-              </p>
-            </div>
-          </div>
-
-          <ul className="grid max-w-md gap-3 text-sm text-paper/80">
+        <aside
+          className="rounded-card border border-line bg-green-soft p-5 sm:p-8"
+          aria-labelledby="sign-in-guide"
+        >
+          <p className="text-xs font-bold tracking-[0.14em] text-green uppercase">
+            Your storefront
+          </p>
+          <h2 id="sign-in-guide" className="mt-2 font-market-display text-2xl font-normal">
+            One account, web and Android
+          </h2>
+          <ul className="mt-4 space-y-3 text-sm text-ink-2">
             {[
-              `A permanent store at ${BRAND_DOMAIN}/store/you`,
-              "Listings Google can actually find",
-              "Checkout stays in your WhatsApp",
-              "Free during launch — no listing fee, no commission",
+              `Share a permanent shop link at ${BRAND_DOMAIN}.`,
+              "Manage your listings and see recorded WhatsApp link opens.",
+              "Email sign-in links work once and expire in 30 minutes.",
             ].map((line) => (
-              <li key={line} className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-wa text-wa-ink">
-                  <CheckIcon className="size-3" aria-hidden="true" />
-                </span>
+              <li key={line} className="flex items-start gap-2">
+                <CheckIcon className="size-4 shrink-0 text-green" aria-hidden="true" />
                 {line}
               </li>
             ))}
           </ul>
-
-          <p className="max-w-md text-xs leading-relaxed text-paper/55">
-            Payment always stays between you and your customer — {BRAND_NAME} is never a party to
-            the sale.
-          </p>
-        </div>
+        </aside>
       </main>
 
-      {/* No site footer here — this screen is its own dark shell — but the
-          company line still has to be on the page, so it sits under the
-          content in the shell's own palette. */}
+      {/* Standalone account pages still identify the marketplace operator. */}
       <div className="relative mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
-        <CompanyLine tone="dark" />
+        <CompanyLine tone="light" />
       </div>
     </div>
   );

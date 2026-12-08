@@ -27,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,9 +42,11 @@ import ng.name.bizz.app.ui.components.EmptyState
 import ng.name.bizz.app.ui.components.ErrorState
 import ng.name.bizz.app.ui.components.LoadingState
 import ng.name.bizz.app.ui.components.LogoHeader
+import ng.name.bizz.app.ui.components.TaskPanel
 import ng.name.bizz.app.ui.components.UiState
 import ng.name.bizz.app.ui.screens.LoadViewModel
-import ng.name.bizz.app.ui.theme.WhatsAppGreenDeep
+import ng.name.bizz.app.ui.theme.OnWhatsAppGreen
+import ng.name.bizz.app.ui.theme.WhatsAppGreen
 import ng.name.bizz.app.util.Dates
 import ng.name.bizz.app.util.Links
 
@@ -86,6 +87,10 @@ fun RequestsScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             },
         )
+        TaskPanel(
+            "SELLER INBOX", "Recorded enquiries", "A link open is not a confirmed sale or a chat reply.",
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
         when (val requests = state) {
             UiState.Loading -> LoadingState()
             is UiState.Error -> ErrorState(
@@ -97,7 +102,7 @@ fun RequestsScreen(container: AppContainer, onBack: () -> Unit) {
                 if (requests.data.isEmpty()) {
                     EmptyState(
                         title = "No requests yet",
-                        body = "When a buyer taps “Chat to buy” on one of your listings, they will appear here so you can answer them.",
+                        body = "Recorded WhatsApp enquiries for your listings will appear here.",
                         icon = Icons.Default.ChatBubbleOutline,
                     )
                 } else {
@@ -109,7 +114,7 @@ fun RequestsScreen(container: AppContainer, onBack: () -> Unit) {
                         items(requests.data, key = { it.id }) { request ->
                             Card(
                                 Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 ),
@@ -145,8 +150,8 @@ fun RequestsScreen(container: AppContainer, onBack: () -> Unit) {
                                             modifier = Modifier.fillMaxWidth().height(42.dp),
                                             shape = RoundedCornerShape(50),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = WhatsAppGreenDeep,
-                                                contentColor = Color.White,
+                                                containerColor = WhatsAppGreen,
+                                                contentColor = OnWhatsAppGreen,
                                             ),
                                         ) {
                                             Icon(

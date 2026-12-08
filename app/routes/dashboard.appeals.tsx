@@ -1,6 +1,7 @@
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
 import { redirect, useLoaderData } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Alert, Box, Button, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Button, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
 import { guardLoader, requireAdminConsole } from "../guards";
 import { ApiError } from "~/lib/http";
 import { decideAppeal, listAppeals, type AppealStatus } from "~/modules/moderation/appeals";
@@ -65,7 +66,7 @@ export default function AppealsPage() {
   return (
     <Stack spacing={3}>
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <Box>
+      <WorkspacePanel eyebrow="Moderation">
         <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
           Appeals
         </Typography>
@@ -86,7 +87,7 @@ export default function AppealsPage() {
             </Button>
           ))}
         </Stack>
-      </Box>
+      </WorkspacePanel>
 
       {appeals.length === 0 ? (
         <EmptyState

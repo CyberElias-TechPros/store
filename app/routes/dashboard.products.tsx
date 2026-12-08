@@ -1,4 +1,5 @@
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
+import { Button, Stack, Typography } from "@mui/material";
 import { Outlet, useLocation, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { Link as RouterLink } from "react-router";
@@ -16,6 +17,7 @@ export default function ProductsLayout() {
   const hasStore = stores.length > 0;
   const { pathname } = useLocation();
   const onNew = pathname.endsWith("/products/new");
+  const onEdit = pathname !== "/dashboard/products" && !onNew;
 
   return (
     <Stack spacing={3}>
@@ -24,17 +26,19 @@ export default function ProductsLayout() {
         spacing={{ xs: 1.5, sm: 2 }}
         sx={{ alignItems: { xs: "stretch", sm: "center" }, justifyContent: "space-between" }}
       >
-        <Box sx={{ minWidth: 0 }}>
+        <WorkspacePanel eyebrow="Shop counter" sx={{ minWidth: 0 }}>
           <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
-            Products
+            {onNew ? "Add a listing" : onEdit ? "Edit listing" : "Products"}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {hasStore
-              ? "Everything in your catalogue — edit, duplicate, toggle stock."
+              ? onNew || onEdit
+                ? "Review the listing details and availability before publishing."
+                : "Everything in your catalogue — edit, duplicate, toggle stock."
               : "Create your store first, then add products."}
           </Typography>
-        </Box>
-        {hasStore && !onNew ? (
+        </WorkspacePanel>
+        {hasStore && !onNew && !onEdit ? (
           <Button
             component={RouterLink}
             to="/dashboard/products/new"

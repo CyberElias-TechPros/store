@@ -137,8 +137,9 @@ export function EnquiryBasketPanel({
   return (
     <section
       aria-label="Store enquiry list"
-      className="mt-3 space-y-2 rounded-xl border border-line p-3 text-sm"
+      className="mt-3 space-y-3 rounded-card border border-line bg-paper p-3 text-sm text-ink sm:p-4"
     >
+      <h2 className="font-display text-base font-bold">Enquiry list</h2>
       {item ? (
         <button
           className={control}
@@ -162,7 +163,10 @@ export function EnquiryBasketPanel({
         <>
           <ul className="space-y-2" aria-label="Enquiry items">
             {rows.map((row) => (
-              <li key={basketKey(row)} className="flex flex-wrap items-center gap-2">
+              <li
+                key={basketKey(row)}
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-card p-2"
+              >
                 <Link
                   className="underline"
                   to={`/product/${encodeURIComponent(row.slug)}${row.query}`}
@@ -197,10 +201,16 @@ export function EnquiryBasketPanel({
           <button className={control} type="button" onClick={prepare} disabled={busy}>
             {busy ? "Checking availability…" : "Prepare WhatsApp enquiry"}
           </button>
-          {error ? <p role="alert">{error}</p> : null}
+          {error ? (
+            <p className="rounded-lg bg-clay-soft p-3 text-clay-ink" role="alert">
+              {error}
+            </p>
+          ) : null}
           {prepared?.rows === rows ? (
             <>
-              <p className="whitespace-pre-line break-words">{prepared.message}</p>
+              <p className="rounded-lg border border-line bg-card p-3 whitespace-pre-line break-words">
+                {prepared.message}
+              </p>
               <WhatsAppButton href={prepared.href}>Open enquiry in WhatsApp</WhatsAppButton>
             </>
           ) : null}

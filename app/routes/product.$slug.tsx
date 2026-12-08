@@ -400,18 +400,17 @@ function ProductDetails({ data }: { data: LoaderData }) {
     : waHref;
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="market-shell flex min-h-dvh flex-col">
       <SiteHeader browse={data.navigation} />
-
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 text-ink py-8 sm:px-6"
       >
         {/* Breadcrumbs: a shopper who landed here from Google needs a way up to
-            the shop and the category without using the back button. The visible
-            trail and the BreadcrumbList JSON-LD in meta() list the same items in
-            the same order — Google asks for markup that mirrors the page. */}
+          the shop and the category without using the back button. The visible
+          trail and the BreadcrumbList JSON-LD in meta() list the same items in
+          the same order — Google asks for markup that mirrors the page. */}
         <Breadcrumbs
           items={[
             { label: "Home", to: "/" },
@@ -428,10 +427,10 @@ function ProductDetails({ data }: { data: LoaderData }) {
           ]}
         />
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-12">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-8">
           {/* ── Gallery ──────────────────────────────────────── */}
           <div className="min-w-0">
-            <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-card shadow-card">
+            <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-paper-dim">
               {activeKey ? (
                 <img
                   // The first image is the LCP element: eager + high priority.
@@ -483,34 +482,34 @@ function ProductDetails({ data }: { data: LoaderData }) {
             ) : null}
           </div>
 
-          {/* ── Buy box ──────────────────────────────────────── */}
-          <div className="min-w-0">
+          {/* Listing and seller enquiry panel */}
+          <div className="min-w-0 rounded-card border border-line bg-card p-4 sm:p-6">
             {/* `data-speakable` is the selector the JSON-LD references. A
-                speakable block pointing at markup that does not exist reads as
-                silence — the failure is invisible in a browser and total in a
-                voice assistant. */}
+              speakable block pointing at markup that does not exist reads as
+              silence — the failure is invisible in a browser and total in a
+              voice assistant. */}
             <h1
               data-speakable
-              className="font-display text-3xl leading-tight font-extrabold tracking-tight break-words text-ink sm:text-4xl"
+              className="font-market-display text-3xl leading-tight font-normal tracking-tight break-words text-ink sm:text-4xl"
             >
               {product.name}
             </h1>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {/* The price is a sticker, not a row: amber means money and
-                  nothing else in this system, so the shopper learns it once. */}
+                nothing else in this system, so the shopper learns it once. */}
               <span className="sticker tabular px-3.5 py-1.5 font-display text-2xl font-extrabold sm:text-3xl">
                 {priceLabel}
               </span>
               {/* A genuine sale only: `saleDisplay` refuses a "was" price that
-                  is not strictly higher, so stale data can never advertise a
-                  discount that is really an increase. */}
+                is not strictly higher, so stale data can never advertise a
+                discount that is really an increase. */}
               {sale.wasMinor !== null ? (
                 <span className="flex items-baseline gap-2">
                   <span className="tabular text-sm font-semibold text-ink-muted line-through">
                     {formatMoney(sale.wasMinor, product.currency)}
                   </span>
-                  <span className="rounded-full bg-clay px-2 py-0.5 text-[11px] font-bold text-paper">
+                  <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-bold text-clay-ink">
                     <span className="tabular">-{sale.percentOff}%</span>
                   </span>
                 </span>
@@ -530,16 +529,16 @@ function ProductDetails({ data }: { data: LoaderData }) {
                 {availabilityLabel(product.listingType, inStock)}
               </span>
               {/* "Only 3 left" — and only for a listing the vendor counted. An
-                  uncounted listing has already said "In stock" above; a second
-                  badge inventing a number would be worse than silence. */}
+                uncounted listing has already said "In stock" above; a second
+                badge inventing a number would be worse than silence. */}
               {inStock && stock.tone === "low" ? (
-                <span className="inline-flex items-center rounded-full bg-clay-soft px-3 py-1 text-xs font-bold text-clay">
+                <span className="inline-flex items-center rounded-full bg-clay-soft px-3 py-1 text-xs font-bold text-clay-ink">
                   {stock.label}
                 </span>
               ) : null}
               {/* The average, next to the price, where a shopper compares it.
-                  Absent until a review is published: a "0.0" badge would make a
-                  new product look badly rated rather than unrated. */}
+                Absent until a review is published: a "0.0" badge would make a
+                new product look badly rated rather than unrated. */}
               <StarRating rating={ratingSummary.average} count={ratingSummary.count} size={15} />
               {product.categoryName && product.categorySlug ? (
                 <RouterLink
@@ -552,8 +551,8 @@ function ProductDetails({ data }: { data: LoaderData }) {
             </div>
 
             {/* The kind's facts, where a buyer compares them with the price:
-                year and mileage for a car, bedrooms for a flat, the employment
-                type for a job. Only rows the vendor filled in. */}
+              year and mileage for a car, bedrooms for a flat, the employment
+              type for a job. Only rows the vendor filled in. */}
             {details.length > 0 ? (
               <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-card border border-line bg-card p-4 sm:grid-cols-3">
                 {details.map((row) => (
@@ -568,8 +567,8 @@ function ProductDetails({ data }: { data: LoaderData }) {
             ) : null}
 
             {/* Variations sit between "what it costs" and "who sells it",
-                because choosing a size to see its price is the decision the page
-                exists to support. Renders nothing for a simple product. */}
+              because choosing a size to see its price is the decision the page
+              exists to support. Renders nothing for a simple product. */}
             <VariantPicker
               variants={variants}
               productPriceMinor={product.priceMinor}
@@ -590,9 +589,9 @@ function ProductDetails({ data }: { data: LoaderData }) {
             />
 
             {/* Who is selling, before the button: a buyer messages a person, not
-                a product. The live item count answers the first question an
-                unfamiliar shop gets asked — how much is behind this link? */}
-            <div className="mt-6 rounded-card border border-line bg-card p-4 shadow-card">
+              a product. The live item count answers the first question an
+              unfamiliar shop gets asked — how much is behind this link? */}
+            <div className="mt-6 rounded-card border border-line bg-paper p-4">
               <div className="flex flex-wrap items-center gap-3">
                 {product.storeLogoKey ? (
                   <img
@@ -603,7 +602,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
                     className="size-12 shrink-0 rounded-2xl object-cover"
                   />
                 ) : (
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink font-display text-base font-extrabold text-wa">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-green-soft font-display text-base font-extrabold text-green">
                     {product.storeTitle.slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -633,14 +632,14 @@ function ProductDetails({ data }: { data: LoaderData }) {
             </div>
 
             {/* One primary action. The e2e contract is the accessible name
-                /order on whatsapp/i and a tracked `/go/whatsapp/` href; the
-                bubble shape and the reserved wa hue are the styling half of the
-                same promise. */}
+              /order on whatsapp/i and a tracked `/go/whatsapp/` href; the
+              bubble shape and the reserved wa hue are the styling half of the
+              same promise. */}
             <div className="mt-4">
               {/* Optional, collapsed, and additive: the button works untouched
-                  for the ordinary one-item enquiry. Only a buyer who wants a
-                  dozen, or delivery somewhere else, opens it — and what they
-                  type goes into their own message, not into a cart. */}
+                for the ordinary one-item enquiry. Only a buyer who wants a
+                dozen, or delivery somewhere else, opens it — and what they
+                type goes into their own message, not into a cart. */}
               <EnquiryDetails
                 currency={product.currency}
                 onChange={(details) => {
@@ -650,13 +649,13 @@ function ProductDetails({ data }: { data: LoaderData }) {
               />
               <WhatsAppButton href={waHrefForSelection} fullWidth>
                 {/* Sold, taken, filled or fully booked: the honest button is a
-                    question, not an order — and the tracked link's message
-                    asks that question (src/modules/enquiries/service.ts). */}
+                  question, not an order — and the tracked link's message
+                  asks that question (src/modules/enquiries/service.ts). */}
                 {inStock ? copy.cta : `${copy.unavailableCta} on WhatsApp`}
               </WhatsAppButton>
               {/* The tap hands the buyer to a stranger's chat; the sentence
-                  under the button is the platform's only chance to say what
-                  that means for their money. */}
+                under the button is the platform's only chance to say what
+                that means for their money. */}
               <EnquiryBasketPanel
                 store={product.storeSlug}
                 item={
@@ -703,8 +702,8 @@ function ProductDetails({ data }: { data: LoaderData }) {
             </div>
 
             {/* The truth rows. Payment and buyer-safety facts belong on the page,
-                not behind a policy link: this is the moment a stranger decides
-                whether to message a stranger. */}
+              not behind a policy link: this is the moment a stranger decides
+              whether to message a stranger. */}
             <dl className="mt-6 space-y-3.5 rounded-card border border-line bg-card p-4">
               <div className="flex gap-3">
                 <TruckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
@@ -770,8 +769,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
           </section>
         ) : null}
       </main>
-
-      <SiteFooter browse={data.navigation} />
+      <SiteFooter browse={data.navigation} flush />
     </div>
   );
 }

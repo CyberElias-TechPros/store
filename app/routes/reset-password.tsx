@@ -3,7 +3,7 @@ import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { BRAND_NAME } from "~/lib/brand";
-import { CompanyLine } from "~/ui/components/CompanyLine";
+import { AuthFrame, authAction } from "~/ui/components/AuthFrame";
 import { completeOob, firebaseWebConfig } from "../lib/firebase-client";
 
 /**
@@ -105,18 +105,16 @@ export default function ResetPassword() {
   }
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center gap-5 px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
-
+    <AuthFrame title="Reset your password">
       {phase.kind === "working" && (
-        <p className="text-neutral-600" role="status">
+        <p className="text-ink-muted" role="status">
           Checking your link…
         </p>
       )}
 
       {phase.kind === "unconfigured" && (
         <>
-          <p className="text-neutral-700">
+          <p className="text-ink-2">
             Password reset is not switched on for this site yet. Until it is, use the sign-in link
             option in the app or on the web — no password needed.
           </p>
@@ -128,12 +126,12 @@ export default function ResetPassword() {
 
       {phase.kind === "bad-code" && (
         <>
-          <p className="text-neutral-700">
+          <p className="text-ink-2">
             {phase.expired
               ? "This reset link has expired. Links are valid for one hour."
               : "This reset link is not valid. It may already have been used."}
           </p>
-          <p className="text-neutral-700">
+          <p className="text-ink-2">
             Request a new one from the sign-in screen — open the app and tap “Forgot password?”.
           </p>
           <Link className="font-medium underline" to="/login" reloadDocument>
@@ -145,7 +143,7 @@ export default function ResetPassword() {
       {phase.kind === "form" && (
         <form onSubmit={submit} className="flex flex-col gap-4">
           {phase.email && (
-            <p className="text-neutral-700">
+            <p className="text-ink-2">
               Setting a new password for <strong>{phase.email}</strong>.
             </p>
           )}
@@ -158,9 +156,9 @@ export default function ResetPassword() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="rounded-xl border border-neutral-300 px-4 py-3"
+              className="rounded-xl border border-line bg-paper px-4 py-3 text-ink"
             />
-            <span className="text-xs text-neutral-500">At least 6 characters.</span>
+            <span className="text-xs text-ink-muted">At least 6 characters.</span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-sm font-medium">Confirm password</span>
@@ -171,16 +169,16 @@ export default function ResetPassword() {
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              className="rounded-xl border border-neutral-300 px-4 py-3"
+              className="rounded-xl border border-line bg-paper px-4 py-3 text-ink"
             />
             {confirm.length > 0 && confirm !== password && (
-              <span className="text-xs text-red-600">The two passwords do not match.</span>
+              <span className="text-xs text-clay-deep">The two passwords do not match.</span>
             )}
           </label>
           <button
             type="submit"
             disabled={submitting || password.length < 6 || password !== confirm}
-            className="rounded-full bg-emerald-600 px-6 py-3 font-semibold text-white disabled:opacity-50"
+            className={authAction}
           >
             {submitting ? "Saving…" : "Save new password"}
           </button>
@@ -189,7 +187,7 @@ export default function ResetPassword() {
 
       {phase.kind === "done" && (
         <>
-          <p className="text-neutral-700">
+          <p className="text-ink-2">
             Your password has been changed. Open the app and sign in with your new password.
           </p>
           <Link className="font-medium underline" to="/login" reloadDocument>
@@ -199,12 +197,10 @@ export default function ResetPassword() {
       )}
 
       {phase.kind === "error" && (
-        <p className="text-red-700" role="alert">
+        <p className="text-clay-deep" role="alert">
           {phase.message}
         </p>
       )}
-
-      <CompanyLine tone="light" className="mt-4" />
-    </main>
+    </AuthFrame>
   );
 }

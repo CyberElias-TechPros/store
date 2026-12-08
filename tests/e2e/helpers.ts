@@ -47,17 +47,9 @@ export type SeedProductInput = {
   description?: string;
 };
 
-export async function seedStorefront(opts: {
-  products: SeedProductInput[];
-  storeName?: string;
-  city?: string;
-  whatsappE164?: string;
-}): Promise<SeededStorefront> {
-  const vendor = await playwrightRequest.newContext({ baseURL: BASE_URL });
-  const run = Date.now();
-
-  const linkBody = await vendor
-    .post("/api/v1/auth/magic-link", { data: { email: `e2e-${run}@example.com` } })
+export async function requestDevSignInLink(client: APIRequestContext, email: string) {
+  const linkBody = await client
+    .post("/api/v1/auth/magic-link", { data: { email } })
     .then((r) => r.json() as Promise<Envelope<{ devLink?: string }>>);
   const devLink = linkBody.data.devLink;
   if (!devLink) {
@@ -68,13 +60,30 @@ export async function seedStorefront(opts: {
   const link = new URL(devLink);
   expect(link.origin).toBe(new URL(BASE_URL).origin);
   expect(link.pathname).toBe("/verify/app");
-  const confirmed = await vendor.post(link.pathname, {
+  return link;
+}
+
+export async function confirmDevSignIn(client: APIRequestContext, link: URL) {
+  const confirmed = await client.post(link.pathname, {
     headers: { Origin: link.origin },
     form: { token: link.searchParams.get("token") ?? "" },
     maxRedirects: 0,
   });
   expect(confirmed.status()).toBe(303);
   expect(confirmed.headers()["set-cookie"]).toContain("store_session=");
+}
+
+export async function seedStorefront(opts: {
+  products: SeedProductInput[];
+  storeName?: string;
+  city?: string;
+  whatsappE164?: string;
+}): Promise<SeededStorefront> {
+  const vendor = await playwrightRequest.newContext({ baseURL: BASE_URL });
+  const run = Date.now();
+
+  const link = await requestDevSignInLink(vendor, `e2e-${run}@example.com`);
+  await confirmDevSignIn(vendor, link);
 
   const categories = await vendor
     .get("/api/v1/categories")

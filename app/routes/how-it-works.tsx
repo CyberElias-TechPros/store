@@ -3,7 +3,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_DOMAIN, BRAND_NAME, SUPPORT_EMAIL } from "~/lib/brand";
-import { formatMoney } from "~/lib/domain/money";
+import { formatListingPrice } from "~/modules/listings/kinds";
 import {
   BUYER_STEPS,
   HOW_A_SALE_WORKS,
@@ -102,13 +102,13 @@ export default function HowItWorks() {
     <>
       <SiteHeader browse={navigation} />
 
-      <main id="main-content" tabIndex={-1} className="flex-1">
+      <main id="main-content" tabIndex={-1} className="market-color-mode flex-1 bg-paper text-ink">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
           <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "How it works" }]} />
 
           {/* ── Opening ─────────────────────────────────────────── */}
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
-            <div className="min-w-0 rounded-sheet border border-line bg-card p-5 shadow-card sm:p-9">
+            <div className="min-w-0 rounded-card border border-line bg-green-soft p-5 sm:p-9">
               <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
                 <ChatIcon className="size-4" aria-hidden="true" />
                 The whole platform, explained
@@ -128,7 +128,7 @@ export default function HowItWorks() {
                 {[
                   { icon: WalletIcon, k: "Commission", v: "0% during launch" },
                   { icon: ClockIcon, k: "Time to a live shop", v: "Under a minute" },
-                  { icon: ShieldIcon, k: "Money handled", v: "None, ever" },
+                  { icon: ShieldIcon, k: "Buyer checkout", v: "None on Bizz" },
                 ].map(({ icon: Icon, k, v }) => (
                   <div key={k}>
                     <dt className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.12em] text-ink-muted uppercase">
@@ -163,15 +163,15 @@ export default function HowItWorks() {
             </div>
 
             {/* ── The phone, moved out of the hero ──────────────── */}
-            <aside aria-label="An example sale" className="min-w-0 lg:sticky lg:top-24">
+            <aside aria-label="Illustrative WhatsApp enquiry" className="min-w-0">
               {demo ? (
                 <div className="relative mx-auto w-full max-w-sm">
                   <div
                     className="absolute inset-x-0 -inset-y-6 rounded-[3rem] bg-linear-to-br from-wa/20 via-transparent to-amber/20 blur-2xl sm:-inset-6"
                     aria-hidden="true"
                   />
-                  <div className="relative rounded-[2.4rem] border border-line bg-ink-2 p-3 shadow-lift">
-                    <div className="rounded-[1.9rem] bg-paper p-3 text-ink">
+                  <div className="relative rounded-card border border-line bg-card p-3 shadow-card">
+                    <div className="rounded-card border border-line bg-paper p-3 text-ink">
                       <div className="flex items-center gap-2 px-1.5 pt-1 pb-3">
                         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink font-display text-[11px] font-extrabold text-wa">
                           {demo.storeTitle.slice(0, 1).toUpperCase()}
@@ -187,19 +187,20 @@ export default function HowItWorks() {
                         <WhatsAppIcon className="size-4 shrink-0 text-green" aria-hidden="true" />
                       </div>
 
+                      <p className="mb-3 text-xs font-bold tracking-wide text-ink-muted uppercase">
+                        Illustrative chat
+                      </p>
                       <div className="space-y-2">
                         <p className="max-w-[85%] rounded-xl rounded-bl-sm bg-card px-3 py-2 text-[12px] leading-snug shadow-card">
                           Hi! Is the {demo.name} still available?
                         </p>
                         <p className="ml-auto max-w-[88%] rounded-xl rounded-br-sm bg-wa px-3 py-2 text-[12px] leading-snug text-wa-ink shadow-card">
-                          Yes!{" "}
-                          <span className="tabular font-bold">
-                            {formatMoney(demo.priceMinor, demo.currency)}
-                          </span>{" "}
-                          — here&apos;s my store 🛍 {BRAND_DOMAIN}/store/{demo.storeSlug}
+                          Thanks for asking!{" "}
+                          <span className="tabular font-bold">{formatListingPrice(demo)}</span> —
+                          here&apos;s my store 🛍 {BRAND_DOMAIN}/store/{demo.storeSlug}
                         </p>
                         <p className="max-w-[70%] rounded-xl rounded-bl-sm bg-card px-3 py-2 text-[12px] leading-snug shadow-card">
-                          Ordering now, thank you!
+                          Thanks. Can we confirm the details here?
                         </p>
                       </div>
 
@@ -221,7 +222,7 @@ export default function HowItWorks() {
                             </span>
                           )}
                           <span className="sticker tabular absolute right-2.5 bottom-2.5 px-2 py-1 font-display text-[13px] font-extrabold">
-                            {formatMoney(demo.priceMinor, demo.currency)}
+                            {formatListingPrice(demo)}
                           </span>
                         </div>
                         <div className="p-3">
@@ -244,9 +245,8 @@ export default function HowItWorks() {
                   </div>
 
                   <p className="mt-4 max-w-sm text-center text-xs leading-relaxed text-ink-muted">
-                    The whole sale, in three bubbles — and a real listing from the market, not a
-                    drawing. {BRAND_NAME} only makes the first one possible: payment and delivery
-                    stay between the two of you.
+                    An example chat using a live listing, not a transcript or a promise of a reply.
+                    Payment and delivery stay between you and the seller.
                   </p>
                 </div>
               ) : (
@@ -260,8 +260,7 @@ export default function HowItWorks() {
                     The first listing is not up yet
                   </h2>
                   <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
-                    This page shows a real conversation from the market instead of a mockup, so
-                    there is nothing to display until somebody publishes an item.
+                    This example uses a live listing. There is no listing to show here yet.
                   </p>
                   <RouterLink
                     to="/login"
@@ -279,7 +278,7 @@ export default function HowItWorks() {
           <section aria-labelledby="the-problem" className="mt-16">
             <h2
               id="the-problem"
-              className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+              className="font-market-display text-2xl font-normal tracking-tight sm:text-3xl"
             >
               WhatsApp Status is a shop that deletes itself
             </h2>
@@ -311,7 +310,12 @@ export default function HowItWorks() {
               ))}
             </div>
 
-            <div className="mt-8 overflow-x-auto rounded-card border border-line bg-card shadow-card">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="WhatsApp Status and Bizz store comparison"
+              className="mt-8 overflow-x-auto rounded-card border border-line bg-card shadow-card"
+            >
               <table className="w-full min-w-[34rem] border-collapse text-sm">
                 <caption className="px-5 py-4 text-left text-xs font-extrabold tracking-[0.14em] text-ink-muted uppercase">
                   A Status against a store
@@ -353,7 +357,7 @@ export default function HowItWorks() {
           <section aria-labelledby="the-mechanism" className="mt-16">
             <h2
               id="the-mechanism"
-              className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+              className="font-market-display text-2xl font-normal tracking-tight sm:text-3xl"
             >
               What actually happens when somebody taps the button
             </h2>
@@ -361,7 +365,7 @@ export default function HowItWorks() {
               Three moves, in the order they happen. Nothing here requires the buyer to create an
               account, and nothing requires the seller to be online.
             </p>
-            <ol className="mt-7 space-y-4">
+            <ol className="mt-7 grid gap-3 md:grid-cols-3">
               {HOW_A_SALE_WORKS.map((step, index) => (
                 <li
                   key={step.title}
@@ -381,10 +385,10 @@ export default function HowItWorks() {
 
           {/* ── The boundaries ──────────────────────────────────── */}
           <section aria-labelledby="never-does" className="mt-16">
-            <div className="rounded-sheet border border-line bg-paper-dim/50 p-7 sm:p-9">
+            <div className="rounded-card border border-line bg-paper-dim p-7 sm:p-9">
               <h2
                 id="never-does"
-                className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+                className="font-market-display text-2xl font-normal tracking-tight sm:text-3xl"
               >
                 What {BRAND_NAME} deliberately does not do
               </h2>
@@ -425,9 +429,9 @@ export default function HowItWorks() {
           {/* ── The two to-do lists ─────────────────────────────── */}
           <section
             aria-labelledby="seller-steps"
-            className="mt-16 grid grid-cols-1 gap-10 lg:grid-cols-2"
+            className="mt-14 grid grid-cols-1 gap-4 lg:grid-cols-2"
           >
-            <div>
+            <div className="rounded-card border border-line bg-card p-5 sm:p-7">
               {/* The eyebrow is a label, not a heading: one h2 per column, so the
                   outline reads "Three steps, no capital" then "No account, no
                   app" rather than two uppercase fragments. */}
@@ -437,7 +441,7 @@ export default function HowItWorks() {
               </p>
               <h2
                 id="seller-steps"
-                className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+                className="mt-3 font-market-display text-2xl font-normal tracking-tight sm:text-3xl"
               >
                 Three steps, no capital
               </h2>
@@ -464,12 +468,12 @@ export default function HowItWorks() {
               </RouterLink>
             </div>
 
-            <div>
+            <div className="rounded-card border border-line bg-card p-5 sm:p-7">
               <p className="flex items-center gap-2 text-xs font-extrabold tracking-[0.14em] text-green uppercase">
                 <GridIcon className="size-4" aria-hidden="true" />
                 For buyers
               </p>
-              <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              <h2 className="mt-3 font-market-display text-2xl font-normal tracking-tight sm:text-3xl">
                 No account, no app
               </h2>
               <ol className="mt-6 space-y-5">
@@ -497,7 +501,7 @@ export default function HowItWorks() {
 
           {/* ── Safety ──────────────────────────────────────────── */}
           <section aria-labelledby="safety" className="mt-16">
-            <div className="rounded-sheet border border-line bg-card p-7 sm:p-9">
+            <div className="rounded-card border border-line bg-card p-7 sm:p-9">
               <h2
                 id="safety"
                 className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
@@ -561,10 +565,13 @@ export default function HowItWorks() {
           </section>
 
           {/* ── Paying safely ───────────────────────────────────── */}
-          <section aria-labelledby="paying-safely" className="mt-16">
+          <section
+            aria-labelledby="paying-safely"
+            className="mt-14 rounded-card border border-line bg-green-soft p-5 sm:p-7"
+          >
             <h2
               id="paying-safely"
-              className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+              className="font-market-display text-2xl font-normal tracking-tight sm:text-3xl"
             >
               The money stays between you and the seller
             </h2>
@@ -587,7 +594,7 @@ export default function HowItWorks() {
           <section aria-labelledby="faq" className="mt-16">
             <h2
               id="faq"
-              className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
+              className="font-market-display text-2xl font-normal tracking-tight sm:text-3xl"
             >
               The questions sellers ask first
             </h2>
@@ -622,7 +629,7 @@ export default function HowItWorks() {
 
           {/* ── Closing ─────────────────────────────────────────── */}
           <section aria-labelledby="start" className="mt-16">
-            <div className="grain-light relative overflow-hidden rounded-sheet bg-ink px-7 py-12 text-paper sm:px-10">
+            <div className="relative overflow-hidden rounded-card bg-ink px-7 py-12 text-paper sm:px-10">
               <div
                 className="glow-wa absolute -top-32 -right-24 size-[26rem] rounded-full opacity-20 blur-3xl"
                 aria-hidden="true"
@@ -671,7 +678,9 @@ export default function HowItWorks() {
         </div>
       </main>
 
-      <SiteFooter browse={navigation} />
+      <div className="market-color-mode">
+        <SiteFooter browse={navigation} />
+      </div>
 
       <script
         type="application/ld+json"

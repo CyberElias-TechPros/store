@@ -621,6 +621,7 @@ $TOKENS pair --color-paper inkPanel.text
 $TOKENS pair --color-wa inkPanel.chat
 $TOKENS panel
 $TOKENS theme-color
+$TOKENS stitch
 # Nobody pastes a hex into the MUI theme, and the two sticker colours stay out
 # of it: MUI paints white on a palette `main`, and white on raw amber is 1.9:1.
 $TOKENS stray
@@ -670,7 +671,6 @@ $TOKENS sweep app src
 
 # Alpha surfaces: the blend is the colour a person sees, so composite it over
 # the surface it actually sits on and measure that.
-$TOKENS over --color-wa 12 --color-wa --color-ink "the live-count badge on the ink hero"
 $TOKENS over --color-amber 85 --color-amber-ink --color-paper "an amber CTA on hover"
 $TOKENS over --color-green-soft 50 --color-ink-muted --color-paper "the comparison table's winning column"
 $TOKENS over --color-green-soft 50 --color-green --color-paper "the tick in that column"

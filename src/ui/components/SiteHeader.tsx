@@ -9,23 +9,7 @@ import { PLATFORM_NOT_A_PARTY } from "~/modules/content/safety";
 import { SearchIcon, StoreIcon } from "./icons";
 import { CompanyLine } from "./CompanyLine";
 
-/**
- * Shared chrome for every public page — Market OS.
- *
- * The bar is ink, the rails are paper. That inversion is the whole storefront
- * hierarchy in two colours: the dark strip is the shop's own furniture (brand,
- * search, "open your store"), and everything light below it is the market —
- * shelves, sellers, stickers. A shopper learns it on the first page and never
- * has to relearn it.
- *
- * The field names and accessible labels here are a contract, not styling:
- * `name="q"`, `aria-label="Search products"` and a submit button whose text is
- * "Search" are what the Playwright specs and the smoke scripts look for. The
- * footer must keep `aria-label="Browse"` (and the category page its
- * `aria-label="Browse categories"` rail), because `scripts/launch-bash.sh` §18
- * pins them as the proof that no deep page is a dead end. Restyle freely,
- * rename never.
- */
+/** Shared public search. Keep the accessible name and URL query keys stable. */
 export function SearchForm({
   initialQuery,
   initialCity,
@@ -42,10 +26,8 @@ export function SearchForm({
   size?: "small" | "large";
   /** Where the query submits — category pages keep their own scope. */
   action?: string;
-  /** `dark` renders the submit button in wa-green on an ink bar (the header);
-   *  `light` keeps the ink button for paper sections. The input is white in
-   *  both, because a search field that blends into its background is a field
-   *  nobody finds. */
+  /** `dark` renders a paper-coloured submit button on an inverse surface;
+   *  `light` keeps the ink button for paper sections. */
   tone?: "light" | "dark";
 }) {
   const large = size === "large";
@@ -54,17 +36,20 @@ export function SearchForm({
 
   const input = (
     <div className="relative min-w-0 flex-1">
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
+      <SearchIcon
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted"
+      />
       <input
         type="search"
         name="q"
         defaultValue={initialQuery ?? ""}
-        placeholder="Search handbags, phones, cars, flats, plumbers, jobs…"
+        placeholder="Search products, services and more…"
         aria-label="Search products"
         autoFocus={autoFocus}
         className={cx(
           "w-full rounded-full border border-line bg-card pr-4 text-ink outline-none",
-          "transition-colors placeholder:text-ink-muted focus:border-green",
+          "transition-colors placeholder:text-ink-muted focus:border-green focus-visible:outline-2",
           dark && "focus:border-wa",
           large ? "min-h-13 py-3.5 pl-11 text-base" : "min-h-11 py-2.5 pl-10 text-sm",
         )}
@@ -117,8 +102,8 @@ export function SearchForm({
             defaultValue={initialCity ?? ""}
             aria-label="Filter by city"
             className={cx(
-              "min-w-0 flex-1 rounded-full border border-line bg-card px-4 text-ink outline-none sm:flex-none",
-              "transition-colors focus:border-green",
+              "min-w-0 flex-1 rounded-full border border-line bg-card px-4 text-ink outline-none sm:max-w-[38%] sm:flex-none",
+              "transition-colors focus:border-green focus-visible:outline-2",
               large ? "min-h-13 py-3.5 text-base" : "min-h-11 py-2.5 text-sm",
             )}
           >
@@ -142,16 +127,16 @@ export function SearchForm({
  * scripts/make-logo.py derives both variants from brand/bizz-logo-master.png at
  * a fixed 96 px height: the navy wordmark for paper surfaces, and the same
  * lockup with the navy recoloured to paper for ink surfaces. `tone` names the
- * surface it sits on, as it always has — the header, the footer and the sign-in
- * page are ink; the error page is paper.
+ * surface it sits on. The public header follows the system color scheme; footer
+ * and sign-in are fixed inverse surfaces.
  *
  * The width/height attributes are the intrinsic size the script saves (it
  * prints them on every run); they let the browser reserve the box before the
  * fetch, so the header never shifts. If the script prints a different pair,
  * update them here.
  */
-export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
-  return (
+export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" | "system" }) {
+  const image = (
     <img
       src={tone === "dark" ? "/logo-lockup-light.png" : "/logo-lockup.png"}
       width={237}
@@ -159,6 +144,14 @@ export function Wordmark({ tone = "dark" }: { tone?: "light" | "dark" }) {
       alt={BRAND_NAME}
       className="h-9 w-auto shrink-0"
     />
+  );
+  return tone === "system" ? (
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcSet="/logo-lockup-light.png" />
+      {image}
+    </picture>
+  ) : (
+    image
   );
 }
 
@@ -183,20 +176,20 @@ export function SiteHeader({
        of the screen; pinning it would leave the shelves a slot to scroll in,
        so there it scrolls away like any other row and the page keeps its
        whole viewport. */
-    <header className="z-40 border-b border-ink/25 bg-ink text-paper shadow-card sm:sticky sm:top-0">
+    <header className="market-color-mode z-40 border-b border-line bg-card text-ink sm:sticky sm:top-0">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:px-6 sm:py-3">
         <RouterLink
           to="/"
-          className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa"
+          className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green"
         >
-          <Wordmark tone="dark" />
+          <Wordmark tone="system" />
         </RouterLink>
 
         {hideSearch ? (
           <span className="flex-1" />
         ) : (
           <div className="order-3 w-full min-w-0 sm:order-none sm:flex-1">
-            <SearchForm initialQuery={initialQuery} tone="dark" />
+            <SearchForm initialQuery={initialQuery} />
           </div>
         )}
 
@@ -206,18 +199,16 @@ export function SiteHeader({
             homepage both carry it there. */}
         <RouterLink
           to="/how-it-works"
-          className="ml-auto hidden shrink-0 items-center rounded-lg px-2 py-2.5 text-sm font-semibold text-paper/75 underline-offset-4 transition-colors hover:text-wa hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wa sm:inline-flex"
+          className="ml-auto hidden shrink-0 items-center rounded-lg px-2 py-2.5 text-sm font-semibold text-ink-2 underline-offset-4 transition-colors hover:text-green hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green sm:inline-flex"
         >
           How it works
         </RouterLink>
 
-        {/* Amber, not wa-green: this button navigates to a sign-in form, and the
-            reserved green may only ever mean "this opens a chat". The label is
-            the promise the product actually keeps — free, and no commission. */}
+        {/* This opens sign-in, so it uses the brand accent, not chat green. */}
         <RouterLink
           to="/login"
           reloadDocument
-          className="press ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-amber px-4 py-2.5 text-sm font-bold text-amber-ink shadow-card transition-colors hover:bg-amber/85 sm:ml-0"
+          className="press ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-brand-accent px-4 py-2.5 text-sm font-bold text-on-brand-accent transition-opacity hover:opacity-90 sm:ml-0"
         >
           <StoreIcon className="size-4" aria-hidden="true" />
           Open your store
@@ -227,9 +218,9 @@ export function SiteHeader({
   );
 }
 
-export function SiteFooter({ browse }: { browse?: Navigation | null }) {
+export function SiteFooter({ browse, flush }: { browse?: Navigation | null; flush?: boolean }) {
   return (
-    <footer className="mt-16 bg-ink text-paper">
+    <footer className={cx("bg-ink text-paper", !flush && "mt-16")}>
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         {/* Two columns from `sm`, four from `lg`: four flex columns side by
             side used to share 640px and wrap mid-word. */}

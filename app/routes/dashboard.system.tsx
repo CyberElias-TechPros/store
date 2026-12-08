@@ -19,7 +19,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react
 import { BRAND_NAME } from "~/lib/brand";
 import { guardLoader, requireAdminConsole } from "../guards";
 import { getAdminQueue, getSystemHealth } from "~/modules/admin/service";
-import { AdminKpi, AdminPageHeader } from "~/ui/components/admin/AdminKit";
+import { AdminKpi, AdminPageHeader, AdminTableScroll } from "~/ui/components/admin/AdminKit";
 
 export const meta: MetaFunction = () => [
   { title: `System health — ${BRAND_NAME} admin` },
@@ -136,61 +136,57 @@ export default function AdminSystemPage() {
       )}
 
       {health.issues.length > 0 ? (
-        <Card variant="outlined">
-          <CardContent sx={{ p: 0, "&:last-child": { pb: 0 } }}>
-            <Box sx={{ overflowX: "auto" }}>
-              <Table size="small" sx={{ minWidth: 720 }}>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Severity</TableCell>
-                    <TableCell>Setting</TableCell>
-                    <TableCell>What breaks</TableCell>
-                    <TableCell>The fix</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {health.issues.map((issue) => (
-                    <TableRow key={issue.key}>
-                      <TableCell>
-                        <Chip
-                          size="small"
-                          label={issue.severity}
-                          color={issue.severity === "critical" ? "error" : "warning"}
-                          sx={{ textTransform: "capitalize", fontWeight: 600 }}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="caption" sx={{ fontFamily: "monospace" }}>
-                          {issue.key}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2">{issue.problem}</Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography
-                          variant="caption"
-                          component="code"
-                          sx={{
-                            fontFamily: "monospace",
-                            bgcolor: "action.hover",
-                            px: 0.75,
-                            py: 0.25,
-                            borderRadius: 1,
-                            display: "inline-block",
-                            overflowWrap: "anywhere",
-                          }}
-                        >
-                          {issue.fix}
-                        </Typography>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Box>
-          </CardContent>
-        </Card>
+        <AdminTableScroll>
+          <Table size="small" sx={{ minWidth: 720 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Severity</TableCell>
+                <TableCell>Setting</TableCell>
+                <TableCell>What breaks</TableCell>
+                <TableCell>The fix</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {health.issues.map((issue) => (
+                <TableRow key={issue.key}>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={issue.severity}
+                      color={issue.severity === "critical" ? "error" : "warning"}
+                      sx={{ textTransform: "capitalize", fontWeight: 600 }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="caption" sx={{ fontFamily: "monospace" }}>
+                      {issue.key}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">{issue.problem}</Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography
+                      variant="caption"
+                      component="code"
+                      sx={{
+                        fontFamily: "monospace",
+                        bgcolor: "action.hover",
+                        px: 0.75,
+                        py: 0.25,
+                        borderRadius: 1,
+                        display: "inline-block",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {issue.fix}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </AdminTableScroll>
       ) : null}
 
       <Box>
