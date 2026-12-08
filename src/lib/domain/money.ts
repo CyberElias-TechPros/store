@@ -11,6 +11,8 @@ const MINOR_UNITS: Record<string, number> = {
   GHS: 2,
   KES: 2,
   ZAR: 2,
+  CAD: 2,
+  AED: 2,
   XOF: 0,
   XAF: 0,
   JPY: 0,

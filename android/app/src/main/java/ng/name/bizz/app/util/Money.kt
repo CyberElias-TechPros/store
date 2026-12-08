@@ -18,10 +18,9 @@ import java.util.Locale
 object Money {
     private val MINOR_UNITS = mapOf(
         "NGN" to 2, "USD" to 2, "EUR" to 2, "GBP" to 2, "GHS" to 2, "KES" to 2, "ZAR" to 2,
-        "XOF" to 0, "XAF" to 0, "JPY" to 0,
+        "CAD" to 2, "AED" to 2, "XOF" to 0, "XAF" to 0, "JPY" to 0,
     )
 
-    /** Currencies conventionally shown without decimal places. */
     private val NO_DECIMAL_DISPLAY = setOf("NGN", "XOF", "XAF", "JPY")
 
     /** Minor units per major unit; unknown currencies are assumed to have two. */
