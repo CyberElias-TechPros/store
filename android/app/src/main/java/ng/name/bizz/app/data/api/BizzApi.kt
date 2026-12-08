@@ -346,6 +346,9 @@ class BizzApi(private val baseUrl: String, private val session: SessionStore) {
 
     /** Register the FCM push token with the backend. */
     suspend fun registerFcmToken(token: String) {
+        // The backend sender currently uses the Samsung Firebase project. Do not
+        // submit Play tokens until the backend can route them to a separate sender.
+        if (BuildConfig.FLAVOR == "play") return
         execute<JsonElement>(post("api/v1/mobile/fcm/register", jsonBody(FcmTokenRequest(token))))
     }
 

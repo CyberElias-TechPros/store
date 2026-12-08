@@ -55,16 +55,35 @@ android {
     namespace = "ng.name.bizz"
     compileSdk = 36
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(releaseStorePath)
+                storePassword = signingValue("storePassword", "BIZZ_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "BIZZ_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "BIZZ_KEY_PASSWORD")
+            }
+        }
+    }
+
     flavorDimensions.add("store")
     productFlavors {
         create("samsung") {
             dimension = "store"
             applicationId = "ng.name.bizz"
+            if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("release")
         }
         create("play") {
             dimension = "store"
             applicationId = "ng.name.bizz.play"
-            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"1097680947873-g7glqako5vjh19bdqfqrospsfuh4hr5f.apps.googleusercontent.com\"")
+            val playClientId = providers.gradleProperty("bizzGoogleWebClientId2").orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("BIZZ_GOOGLE_WEB_CLIENT_ID_2").orNull?.takeIf { it.isNotBlank() }
+                // Public client ID from the Play flavor's Firebase config.
+                ?: "1097680947873-g7glqako5vjh19bdqfqrospsfuh4hr5f.apps.googleusercontent.com"
+            require(playClientId.matches(Regex("1097680947873-[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com"))) {
+                "The Play Google OAuth client ID must belong to the Play Firebase project."
+            }
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$playClientId\"")
         }
     }
 
@@ -109,23 +128,11 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
-    signingConfigs {
-        if (hasReleaseKeystore) {
-            create("release") {
-                storeFile = file(releaseStorePath)
-                storePassword = signingValue("storePassword", "BIZZ_KEYSTORE_PASSWORD")
-                keyAlias = signingValue("keyAlias", "BIZZ_KEY_ALIAS")
-                keyPassword = signingValue("keyPassword", "BIZZ_KEY_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (hasReleaseKeystore) signingConfig = signingConfigs.getByName("release")
         }
         debug {
             isMinifyEnabled = false

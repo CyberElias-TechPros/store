@@ -378,7 +378,7 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
 
     let identity: FirebaseIdentity;
     try {
-      identity = await verifyFirebaseIdToken(parsed.data.idToken, c.env);
+      identity = await verifyFirebaseIdToken(parsed.data.idToken, c.env, { allowPlay: true });
     } catch (error) {
       if (error instanceof FirebaseTokenError) {
         // 401 for a bad token, 403 only when the token is valid but unusable —

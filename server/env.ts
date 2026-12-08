@@ -87,6 +87,7 @@ async function open(): Promise<CloudflareEnvironment> {
     FIREBASE_ADMIN_PRIVATE_KEY: scoped("FIREBASE_ADMIN_PRIVATE_KEY"),
     FIREBASE_ADMIN_CLIENT_EMAIL: scoped("FIREBASE_ADMIN_CLIENT_EMAIL"),
     FIREBASE_PROJECT_ID: scoped("FIREBASE_PROJECT_ID"),
+    FIREBASE_PROJECT_ID_2: scoped("FIREBASE_PROJECT_ID_2"),
     // Public Firebase *Web* app config, read by `/login` (Google sign-in) and by
     // the reset/verify pages. Public by design — the API key ships in the bundle
     // — but they must be named here, because this object is an allowlist and a

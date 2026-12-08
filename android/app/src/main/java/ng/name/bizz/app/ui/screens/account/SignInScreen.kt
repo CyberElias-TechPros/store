@@ -182,6 +182,7 @@ fun SignInScreen(container: AppContainer) {
     var secret by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
     var creatingAccount by remember { mutableStateOf(false) }
+    val playFlavor = ng.name.bizz.BuildConfig.FLAVOR == "play"
     val passwordBusy = passwordState == PasswordUi.Busy || signInState == SignInState.InProgress
 
     Column(
@@ -207,7 +208,7 @@ fun SignInScreen(container: AppContainer) {
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0; viewModel.reset() },
-                text = { Text(if (creatingAccount) "Create account" else "Password") },
+                text = { Text(if (playFlavor) "Google" else if (creatingAccount) "Create account" else "Password") },
             )
             Tab(
                 selected = tab == 1,
@@ -217,7 +218,15 @@ fun SignInScreen(container: AppContainer) {
         }
 
         if (tab == 0) {
-            if (passwordState == PasswordUi.ResetSent) {
+            if (playFlavor) {
+                (passwordState as? PasswordUi.Error)?.let {
+                    Text(it.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                Button(onClick = viewModel::signInWithGoogle, enabled = !passwordBusy, modifier = Modifier.fillMaxWidth()) {
+                    if (passwordBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Text("Continue with Google")
+                }
+            } else if (passwordState == PasswordUi.ResetSent) {
                 TaskPanel("PASSWORD RECOVERY", "Check your inbox", "If that address has an account, a reset link is on its way.")
                 TextButton(onClick = viewModel::reset) { Text("Back to sign in") }
             } else {
