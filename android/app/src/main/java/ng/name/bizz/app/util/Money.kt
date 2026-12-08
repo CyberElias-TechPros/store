@@ -36,6 +36,25 @@ object Money {
         return if (code == "NGN") "₦$grouped" else "$code $grouped"
     }
 
+    fun convertAndFormat(minor: Long, fromCurrency: String, toCurrency: String, ratesToUsd: Map<String, Double>): String {
+        val from = fromCurrency.uppercase(Locale.US)
+        val to = toCurrency.uppercase(Locale.US)
+        if (from == to) return format(minor, from)
+
+        val fromRate = ratesToUsd[from] ?: 1.0
+        val toRate = ratesToUsd[to] ?: 1.0
+
+        val fromUnits = minorUnits(from)
+        val toUnits = minorUnits(to)
+
+        val major = BigDecimal(minor).movePointLeft(fromUnits)
+        val usdMajor = major.divide(BigDecimal(fromRate), 6, RoundingMode.HALF_UP)
+        val targetMajor = usdMajor.multiply(BigDecimal(toRate)).setScale(toUnits, RoundingMode.HALF_UP)
+        val targetMinor = targetMajor.movePointRight(toUnits).toLong()
+
+        return format(targetMinor, to)
+    }
+
     /**
      * "35,000", "₦35000", "35000.50" → minor units. Null for anything that is
      * not a positive amount — the form keeps its button disabled until then.
