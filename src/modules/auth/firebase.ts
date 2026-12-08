@@ -12,7 +12,7 @@
  * existing `requireUserFromRequest` guard keeps working unchanged.
  */
 
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTPayload } from "jose";
 
 /** Google publishes rotating public keys for Firebase Auth here. */
 const FIREBASE_JWKS = createRemoteJWKSet(
@@ -57,7 +57,8 @@ export class FirebaseTokenError extends Error {
  * read through a narrow structural cast rather than being added to that type by
  * hand, which `wrangler types` would overwrite anyway.
  */
-type FirebaseEnv = { FIREBASE_PROJECT_ID?: string };
+type FirebaseEnv = { FIREBASE_PROJECT_ID?: string; FIREBASE_PROJECT_ID_2?: string };
+const PLAY_FIREBASE_PROJECT_ID = "bizz-name-ng-play";
 
 function projectId(env: unknown): string {
   return (
@@ -75,13 +76,26 @@ function projectId(env: unknown): string {
 export async function verifyFirebaseIdToken(
   idToken: string,
   env?: unknown,
+  options?: { allowPlay?: boolean },
 ): Promise<FirebaseIdentity> {
-  const project = projectId(env);
+  const primary = projectId(env);
+  let project = primary;
 
   let payload: JWTPayload;
   try {
+    if (
+      options?.allowPlay &&
+      (env as FirebaseEnv | undefined)?.FIREBASE_PROJECT_ID_2?.trim() ===
+        PLAY_FIREBASE_PROJECT_ID &&
+      decodeJwt(idToken).aud === PLAY_FIREBASE_PROJECT_ID
+    ) {
+      // This unsigned claim only selects an allowlisted project. Verification
+      // below still requires its exact audience, issuer and Google's signature.
+      project = PLAY_FIREBASE_PROJECT_ID;
+    }
     const result = await jwtVerify(idToken, FIREBASE_JWKS, {
       // Firebase sets `aud` to the project id and `iss` to this exact HTTPS URL.
+      algorithms: ["RS256"],
       audience: project,
       issuer: `https://securetoken.google.com/${project}`,
       // Tolerate a little clock skew; Firebase tokens live exactly 1 hour.
@@ -120,6 +134,15 @@ export async function verifyFirebaseIdToken(
 
   const firebase = payload.firebase as { sign_in_provider?: string } | undefined;
 
+  if (
+    project !== primary &&
+    (firebase?.sign_in_provider !== "google.com" || payload.email_verified !== true)
+  ) {
+    throw new FirebaseTokenError(
+      "UNVERIFIED",
+      "Use a verified Google account to sign in to Bizz for Google Play.",
+    );
+  }
   return {
     uid,
     email,

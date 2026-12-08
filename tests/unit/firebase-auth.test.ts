@@ -156,4 +156,59 @@ describe("verifyFirebaseIdToken", () => {
     const identity = await verifyFirebaseIdToken(token, { FIREBASE_PROJECT_ID: "other-project" });
     expect(identity.uid).toBe("uid-abc");
   });
+
+  it("only enables the Play issuer on the mobile exchange and keeps the Samsung issuer", async () => {
+    const project = "bizz-name-ng-play";
+    const env = { FIREBASE_PROJECT_ID_2: project };
+    const mobile = { allowPlay: true };
+    const claims = {
+      email: "play@example.com",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
+    };
+    const play = await sign(claims, {
+      audience: project,
+      issuer: `https://securetoken.google.com/${project}`,
+    });
+    await expect(verifyFirebaseIdToken(play, env, mobile)).resolves.toMatchObject({
+      email: claims.email,
+    });
+    for (const config of [{}, { FIREBASE_PROJECT_ID_2: "unknown-project" }]) {
+      await expect(verifyFirebaseIdToken(play, config, mobile)).rejects.toMatchObject({
+        code: "WRONG_AUDIENCE",
+      });
+    }
+    await expect(verifyFirebaseIdToken(play, env)).rejects.toMatchObject({
+      code: "WRONG_AUDIENCE",
+    });
+    await expect(verifyFirebaseIdToken(await sign(claims), env, mobile)).resolves.toMatchObject({
+      email: claims.email,
+    });
+    const crossed = await sign(claims, { audience: project });
+    await expect(verifyFirebaseIdToken(crossed, env, mobile)).rejects.toMatchObject({
+      code: "WRONG_AUDIENCE",
+    });
+  });
+
+  it.each([
+    ["password", true],
+    ["custom", true],
+    ["google.com", false],
+  ])(
+    "does not link a Play identity with provider %s and email_verified=%s",
+    async (provider, verified) => {
+      const project = "bizz-name-ng-play";
+      const token = await sign(
+        {
+          email: "existing@example.com",
+          email_verified: verified,
+          firebase: { sign_in_provider: provider },
+        },
+        { audience: project, issuer: `https://securetoken.google.com/${project}` },
+      );
+      await expect(
+        verifyFirebaseIdToken(token, { FIREBASE_PROJECT_ID_2: project }, { allowPlay: true }),
+      ).rejects.toMatchObject({ code: "UNVERIFIED" });
+    },
+  );
 });

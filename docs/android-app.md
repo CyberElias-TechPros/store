@@ -89,9 +89,9 @@ nothing else — the Gradle wrapper pins Gradle 8.13 and AGP 8.13.2.
 
 ```sh
 cd android
-./gradlew assembleDebug                 # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest             # money / slug / deep-link / JSON contract tests
-./gradlew assembleRelease bundleRelease # R8-minified APK + AAB (unsigned without a keystore)
+./gradlew assembleSamsungDebug                 # app/build/outputs/apk/samsung/debug/app-samsung-debug.apk
+./gradlew testSamsungDebugUnitTest testPlayDebugUnitTest             # money / slug / deep-link / JSON contract tests
+./gradlew assembleSamsungRelease bundleSamsungRelease # R8-minified APK + AAB (unsigned without a keystore)
 ```
 
 Point a build at another backend with `-PbizzBaseUrl=https://staging.example`
@@ -104,20 +104,15 @@ Point a build at another backend with `-PbizzBaseUrl=https://staging.example`
 not lose them — Google Play's App Signing can recover a *lost upload key*, but
 only if you enrolled; a lost signing key without it means a new package name.
 
-**CI** (`.github/workflows/android.yml`): on changes under `android/`, runs
-the unit tests, builds a debug APK and a release APK/AAB, and attaches them as
-the `bizz-android` artifact. Add the four `BIZZ_KEYSTORE_*` secrets to the
-repository (`BIZZ_KEYSTORE_BASE64` = `base64 -w0 bizz-release.jks`) and the
-release build is signed. The workflow prints the certificate fingerprint for
-`assetlinks.json`. When a build fails, the Kotlin/test errors are attached to
-the failed step as annotations (and, when the workflow token is allowed to, a
-PR comment), so `gh api repos/<owner>/<repo>/check-runs/<id>/annotations`
-shows them without downloading the raw logs.
+**CI** (`.github/workflows/android.yml`) tests and builds both flavors. The
+manual signed release workflow still uses the original Samsung keystore secrets
+and verifies its certificate against the existing App Links entry. Unsigned CI
+artifacts are not for distribution.
 
 ## Installing / testing on a phone
 
 ```sh
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/samsung/debug/app-samsung-debug.apk
 ```
 
 Debug builds point at production (`bizz.name.ng`). Use `-PbizzBaseUrl` for a
@@ -125,13 +120,9 @@ preview deployment if you want to test sign-in against a throwaway database.
 
 ## Play Store
 
-1. Build a signed **AAB**: `./gradlew bundleRelease` with the keystore set.
-2. Create the app in Play Console (package `ng.name.bizz`), enrol in Play App
-   Signing, upload the AAB to an internal testing track.
-3. Data safety: the app collects nothing itself; account email and store data
-   are entered by vendors and held by the backend (`docs/privacy` pages apply).
-4. Content rating questionnaire, and the "News / WhatsApp seller" style store
-   listing with the icons from `scripts/make-logo.py`.
+Google Play uses `ng.name.bizz.play` and a separate upload key. Follow the
+[Play setup](./google-play-setup.md) for Firebase, builds and App Links. Do not
+replace the Samsung certificate or publish its build on the new listing.
 
 ## Keeping web and app in step
 
