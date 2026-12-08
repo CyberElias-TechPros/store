@@ -62,15 +62,16 @@ data class ProductFormState(
     val saving: Boolean = false,
     val error: String? = null,
     val categories: List<Category> = emptyList(),
+    val currency: String = "NGN",
 ) {
-    val priceMinor: Long? get() = Money.parsePositiveMinor(priceText)
+    val priceMinor: Long? get() = Money.parsePositiveMinor(priceText, currency)
     /** Null = not counting. Zero = sold out. The distinction is the feature. */
     val stockQuantity: Int? get() = stockQuantityText.trim().toIntOrNull()?.coerceAtLeast(0)
     /** Only a real sale: strictly above the price, and only against one price. */
     val compareAtMinor: Long?
         get() {
             val now = priceMinor ?: return null
-            val was = Money.parsePositiveMinor(compareAtText) ?: return null
+            val was = Money.parsePositiveMinor(compareAtText, currency) ?: return null
             return if (was > now) was else null
         }
     val valid: Boolean get() = !loading && loadError == null && name.trim().length in 2..200 &&
@@ -138,6 +139,7 @@ class ProductFormViewModel(
                             originalStatus = product.status,
                             appealStatus = details.appealStatus,
                             photoKeys = product.images,
+                            currency = product.currency,
                         )
                     }
                 }
@@ -216,6 +218,7 @@ class ProductFormViewModel(
 
     fun setName(value: String) = edit { it.copy(name = value.take(200)) }
     fun setPrice(value: String) = edit { it.copy(priceText = value.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(19)) }
+    fun setCurrency(value: String) = edit { it.copy(currency = value.uppercase()) }
     fun setDescription(value: String) = edit { it.copy(description = value.take(4000)) }
     fun setInStock(value: Boolean) = edit { it.copy(inStock = value) }
     fun setStockQuantity(value: String) =
@@ -290,6 +293,7 @@ class ProductFormViewModel(
                         ProductInput(
                             name = current.name.trim(),
                             priceMinor = price,
+                            currency = current.currency,
                             categoryId = current.categoryId,
                             stockStatus = stock,
                             stockQuantity = current.stockQuantity,
@@ -306,6 +310,7 @@ class ProductFormViewModel(
                         ProductPatch(
                             name = current.name.trim(),
                             priceMinor = price,
+                            currency = current.currency,
                             categoryId = current.categoryId,
                             stockStatus = stock,
                             stockQuantity = current.stockQuantity,

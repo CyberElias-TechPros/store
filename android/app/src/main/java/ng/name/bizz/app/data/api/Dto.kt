@@ -400,6 +400,7 @@ data class ProductInput(
 data class ProductPatch(
     val name: String? = null,
     val priceMinor: Long? = null,
+    val currency: String? = null,
     val categoryId: String? = null,
     val stockStatus: String? = null,
     /** Null *clears* the count — kotlinx serialises nulls only when asked, and

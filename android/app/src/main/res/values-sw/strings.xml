@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bizz</string>
+    <string name="app_tagline">Maduka ya mtandaoni kwa wauzaji wa WhatsApp</string>
+
+    <string name="tab_home">Nyumbani</string>
+    <string name="tab_search">Tafuta</string>
+    <string name="tab_saved">Iliyohifadhiwa</string>
+    <string name="tab_account">Akaunti</string>
+
+    <string name="action_back">Rudi</string>
+    <string name="action_retry">Subiri tena</string>
+    <string name="action_sign_in">Ingia</string>
+    <string name="action_sign_out">Toka</string>
+    <string name="action_chat_whatsapp">Zungumza kwenye WhatsApp</string>
+    <string name="action_share">Shiriki</string>
+    <string name="action_save">Hifadhi</string>
+    <string name="action_add_product">Ongeza bidhaa</string>
+    <string name="action_open_store">Fungua duka</string>
+    <string name="action_view_store">Tazama duka</string>
+    <string name="action_see_all">Tazama zote</string>
+
+    <string name="state_loading">Inapakia…</string>
+    <string name="state_offline">Haupo mtandaoni. Inaonyesha vilivyopo.</string>
+    <string name="state_error_generic">Kitu fulani kimeenda vibaya.</string>
+    <string name="state_empty_products">Hakuna bidhaa bado.</string>
+    <string name="state_empty_saved">Hakuna kilichohifadhiwa. Gonga moyo kwenye bidhaa ili kuhifadhi.</string>
+
+    <string name="in_stock">Ipo sokoni</string>
+    <string name="out_of_stock">Imekwisha</string>
+
+    <string name="signin_title">Ingia kwenye duka lako</string>
+    <string name="signin_hint_email">Anwani ya barua pepe</string>
+    <string name="signin_cta">Nitumie kiungo cha kuingia</string>
+
+    <string name="dashboard_title">Duka lako</string>
+    <string name="dashboard_products">Bidhaa</string>
+    <string name="dashboard_stat_views">Mitazamo</string>
+    <string name="dashboard_stat_chats">Mibofyo ya WhatsApp</string>
+
+    <string name="product_field_name">Jina la bidhaa</string>
+    <string name="product_field_price">Bei</string>
+    <string name="product_field_description">Maelezo</string>
+    <string name="product_field_category">Kipengele</string>
+
+    <string name="store_field_business_name">Jina la biashara</string>
+    <string name="store_field_city">Mji</string>
+    <string name="store_field_whatsapp">Nambari ya WhatsApp</string>
+    <string name="store_create">Tengeneza duka</string>
+</resources>
