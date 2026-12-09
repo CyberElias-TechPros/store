@@ -102,7 +102,7 @@ fun ProductFormScreen(
     if (confirmAi) AlertDialog(
         onDismissRequest = { confirmAi = false }, title = { Text("Generate an AI draft?") },
         text = { Column {
-            Text("Bizz sends saved listing text to its AI provider. A photo is optional; only share it if you have permission.")
+            Text("Bizz uses your saved title and description to draft clearer wording. Including the first saved photo helps the draft name what is visible. Visual search looks for similar items; it cannot verify the brand, size or model of yours. Only share photos you have permission to send.")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = includePhoto, onCheckedChange = {
                     includePhoto = it
@@ -112,7 +112,7 @@ fun ProductFormScreen(
             }
             if (includePhoto) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = visualSearch, onCheckedChange = { visualSearch = it })
-                Text("Allow optional visual search using the first photo")
+                Text("Look for similar products using the first saved photo")
             }
         } },
         confirmButton = { TextButton(onClick = { confirmAi = false; viewModel.generateSeoDraft(includePhoto, visualSearch) }) { Text("Generate draft") } },
@@ -124,7 +124,8 @@ fun ProductFormScreen(
             text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                 draft.title?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
                 draft.description?.let { Text(it) }
-                draft.questions.forEach { Text("Confirm: $it") }
+                Text("This is a draft, not a product identification. Check each detail against your item. Using this copy fills the form; it does not save or publish it.")
+                draft.questions.forEach { Text("Check before saving: $it") }
             } },
             confirmButton = { TextButton(enabled = draft.title != null || draft.description != null, onClick = viewModel::applySeoDraft) { Text("Use reviewed copy") } },
             dismissButton = { TextButton(onClick = viewModel::dismissSeoDraft) { Text("Cancel") } },
@@ -224,6 +225,9 @@ fun ProductFormScreen(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                SectionTitle("Help buyers find this item")
+                Text("Use the words a buyer would type. ‘Interior wooden door’ tells them more than ‘Door’. Add the real size, material or model when you can verify it. This helps people understand your listing in Bizz and in search results; it does not guarantee a ranking.", style = MaterialTheme.typography.bodySmall)
+                Text("Start with a clear photo of the whole item, then add a close-up of the brand or model label. Save a private draft first if this is a new listing. Reopen it and tap Draft from saved listing to get a title and description you can check before publishing.", style = MaterialTheme.typography.bodySmall)
                 SectionTitle("Product label and keyword research")
                 Text("Type or paste details from the packaging. Remove personal details and serial numbers before sharing.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = labelText, onValueChange = {
@@ -245,10 +249,11 @@ fun ProductFormScreen(
                 }
                 if (state.existingId != null) {
                     TextButton(enabled = !state.drafting, onClick = { includePhoto = false; visualSearch = false; confirmAi = true }) {
-                        Text(if (state.drafting) "Drafting…" else "Generate copy from saved listing")
+                        Text(if (state.drafting) "Drafting…" else "Draft from saved listing")
                     }
                 }
-                TextButton(onClick = { Links.open(context, "https://lens.google/") }) { Text("Open Google Lens manually") }
+                TextButton(onClick = { Links.open(context, "https://lens.google/") }) { Text("Find similar photos with Google Lens") }
+                Text("Pick your product photo in Lens. Use similar results for naming ideas; check your own item or packaging before copying any details.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     val category = state.categories.firstOrNull { it.id == state.categoryId }?.name.orEmpty()
                     Links.share(context, """

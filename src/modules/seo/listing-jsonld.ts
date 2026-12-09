@@ -411,15 +411,26 @@ export function listingJsonLd(input: ListingJsonLdInput): JsonLd {
   }
 }
 
-/** Meta description fallback when the vendor wrote none — the kind's own sentence. */
+/** Lead with listing-specific facts, even if seller copy is empty or very short. */
 export function listingMetaDescription(input: {
   kind: ListingKind;
   name: string;
   priceLabel: string;
   storeTitle: string;
   city: string | null;
+  description?: string | null;
 }): string {
-  const copy = kindCopy(input.kind);
   const where = input.city ? ` in ${input.city}` : "";
-  return `${input.name} — ${input.priceLabel}, from ${input.storeTitle}${where}. ${copy.cta}.`;
+  const intro = `${input.name} — ${input.priceLabel}, from ${input.storeTitle}${where}.`;
+  const detail = input.description?.replace(/\s+/g, " ").trim();
+  const normalized = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const extra =
+    detail && normalized(detail) && !normalized(input.name).includes(normalized(detail))
+      ? detail
+      : `${kindCopy(input.kind).cta}.`;
+  const text = `${intro} ${extra}`;
+  if (text.length <= 160) return text;
+  const clipped = text.slice(0, 159);
+  const end = /\s/.test(text[159]) ? clipped : clipped.replace(/\s+\S*$/, "");
+  return `${(end || clipped).trimEnd()}…`;
 }

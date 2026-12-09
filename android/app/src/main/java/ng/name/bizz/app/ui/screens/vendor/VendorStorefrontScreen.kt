@@ -316,7 +316,7 @@ fun VendorStorefrontScreen(
                                 Icon(Icons.Default.QrCode, contentDescription = "QR Code", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                             }
                             Button(
-                                onClick = { Links.share(context, "${store.title} on Bizz\n$storeUrl") },
+                                onClick = { Links.shareLink(context, store.title, storeUrl) },
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                                 modifier = Modifier.weight(1f).height(44.dp),

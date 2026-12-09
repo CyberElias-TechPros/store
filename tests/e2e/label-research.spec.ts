@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { seedStorefront } from "./helpers";
+import { dismissDownloadPromo, seedStorefront } from "./helpers";
 
 test("a seller can read a label locally, review it and copy two distinct prompts", async ({
   page,
   context,
 }) => {
   test.setTimeout(90_000);
+  await dismissDownloadPromo(page);
   const seed = await seedStorefront({ products: [] });
   try {
     await context.addCookies((await seed.vendor.storageState()).cookies);

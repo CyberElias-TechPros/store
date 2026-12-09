@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -138,6 +139,9 @@ fun StoreScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                     if (loadedStore != null) {
+                        IconButton(onClick = { Links.shareLink(context, loadedStore.title, loadedStore.webUrl) }) {
+                            Icon(Icons.Default.Share, contentDescription = "Share store")
+                        }
                         IconButton(onClick = { reporting = true }) {
                             Icon(Icons.Default.Flag, contentDescription = "Report this shop")
                         }
@@ -276,9 +280,9 @@ fun StoreScreen(
                                     ) { Text("Message the store on WhatsApp") }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(
-                                            onClick = { Links.share(context, "${store.title}\n${store.webUrl}") },
+                                            onClick = { Links.shareLink(context, store.title, store.webUrl) },
                                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        ) { Text("Share storefront") }
+                                        ) { Text("Share store link") }
                                         OutlinedButton(
                                             onClick = { showQrDialog = true },
                                             modifier = Modifier.heightIn(min = 48.dp),

@@ -1,3 +1,4 @@
+import { catalogueDisplayName } from "~/modules/seo/catalogue-copy";
 import { activePromotion, SQL_UTC_NOW } from "~/modules/monetization/promotion";
 import { sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
@@ -38,6 +39,7 @@ type SearchRow = {
   promoted: number;
   slug: string;
   name: string;
+  description: string | null;
   price_minor: number;
   currency: string;
   stock_status: "in_stock" | "out_of_stock";
@@ -146,7 +148,7 @@ function buildFromWhere(filters: SearchFilters): SQL {
 
 const SELECT_COLUMNS = sql`
   (${featured} OR ${planPriority}) AS promoted,
-  p.id, p.slug, p.name, p.price_minor, p.currency, p.stock_status, p.listing_type,
+  p.id, p.slug, p.name, p.description, p.price_minor, p.currency, p.stock_status, p.listing_type,
   p.price_type, p.price_period, p.stock_quantity, p.compare_at_price_minor,
   s.slug AS store_slug, s.title AS store_title, s.city AS store_city,
   s.state AS store_state, s.country AS store_country,
@@ -179,7 +181,13 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
       id: row.id,
       promoted: Boolean(row.promoted),
       slug: row.slug,
-      name: row.name,
+      name: catalogueDisplayName({
+        slug: row.slug,
+        name: row.name,
+        storeSlug: row.store_slug,
+        description: row.description,
+        imageKey: row.image,
+      }),
       priceMinor: row.price_minor,
       currency: row.currency,
       stockStatus: row.stock_status,

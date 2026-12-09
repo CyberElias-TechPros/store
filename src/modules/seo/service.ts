@@ -1,4 +1,5 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { catalogueDisplayDescription, catalogueDisplayName } from "./catalogue-copy";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, productImages, products, stores } from "~/lib/db/schema";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
@@ -107,6 +108,7 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
     .select({
       slug: products.slug,
       name: products.name,
+      storeSlug: stores.slug,
       description: products.description,
       lastmod: sql<unknown>`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`,
       imageKey: productImages.r2Key,
@@ -117,7 +119,10 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
     .leftJoin(productImages, eq(productImages.productId, products.id))
     .where(sql`${products.status} = 'published' AND ${stores.status} = 'published'`)
     .groupBy(products.id, productImages.r2Key, productImages.sortOrder)
-    .orderBy(desc(sql`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`))
+    .orderBy(
+      desc(sql`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`),
+      asc(productImages.sortOrder),
+    )
     .limit(MAX_IMAGE_ROWS);
 
   // Collapse the join back into one entry per product, keeping image order.
@@ -128,8 +133,8 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
       entry = {
         loc: `/product/${row.slug}`,
         lastmod: toDate(row.lastmod),
-        name: row.name,
-        description: row.description,
+        name: catalogueDisplayName(row),
+        description: catalogueDisplayDescription(row),
         images: [],
       };
       byProduct.set(row.slug, entry);
@@ -144,8 +149,8 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
 
     entry.images.push({
       loc,
-      title: row.name,
-      caption: imageCaption(row.name, row.description),
+      title: entry.name,
+      caption: imageCaption(entry.name, entry.description),
     });
   }
 

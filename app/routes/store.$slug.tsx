@@ -365,7 +365,12 @@ export default function StorePage() {
                     Message the store
                   </WhatsAppButton>
                 ) : null}
-                <ShareSheet url={canonical} statusText={statusText} title={store.title} />
+                <ShareSheet
+                  kind="store"
+                  url={canonical}
+                  statusText={statusText}
+                  title={store.title}
+                />
                 {/* The store's own trade terms, in the merchant's words, at
                   the one place they change a decision: above the button
                   that starts the conversation where money gets discussed.

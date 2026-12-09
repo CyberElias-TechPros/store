@@ -115,39 +115,38 @@ export function ListingCopyAssist({
       {open && (
         <>
           <Alert severity="info">
-            <Typography variant="subtitle2" sx={{ fontWeight: "bold" }}>
-              🚀 Why Use AI for Your Product Listings?
+            <Typography component="h3" variant="subtitle2" sx={{ fontWeight: "bold" }}>
+              Help buyers find the right product
             </Typography>
             <Typography variant="body2" sx={{ mt: 0.5 }}>
-              Generic single-word titles like "Door" or "Bag" get lost on Google Search. Buyers search for exact terms like
-              <em> "Steel Security Entrance Door 900mm"</em> or <em>"Genuine Leather Handbag"</em>.
-              Our AI tool reads your product photos and packaging labels to generate <strong>high-ranking titles, descriptions, and search tags</strong> that attract real buyers directly to your WhatsApp!
+              A title like “Interior wooden door” tells buyers more than “Door”. Start with the name
+              a buyer would search for, then add a detail you can check, such as the size or model.
+              Use the photo, label and AI tools below to draft clearer copy so buyers can tell
+              whether the item fits their needs before they message you. These tools cannot verify
+              your item or guarantee a search ranking.
             </Typography>
           </Alert>
-          <Typography variant="body2">
-            Copy the prompt into an AI assistant of your choice. Attach your product photos if you
-            want it to describe what it can see. Share only details and photos you have permission
-            to send. Bizz does not send anything automatically.
-          </Typography>
           <Button
             href="https://lens.google/"
             target="_blank"
             rel="noopener noreferrer"
             sx={{ alignSelf: "flex-start" }}
           >
-            Open Google Lens manually
+            Find similar photos with Google Lens
           </Button>
           <Typography variant="body2">
-            Choose the photo in Lens yourself. Bizz does not send it with this link.
+            <strong>1. Look up a photo.</strong> Choose a clear product photo in Lens. Use the
+            results to learn what similar items are called. Check your own packaging or measurements
+            before using a brand, model or size. Bizz does not send a photo when you open Lens.
           </Typography>
           <Typography component="h3" variant="subtitle2">
             Product label and keyword research
           </Typography>
           <Typography variant="body2">
-            Read English label text on this device, or paste text from another OCR tool. This photo
-            is not uploaded or added to the listing. Remove names, contact details, serial numbers
-            and any errors before including the text. On first use, the browser downloads the OCR
-            tools.
+            <strong>2. Check the label.</strong> Use a close-up of the packaging to read English
+            text on this device, or paste label text yourself. This photo is not uploaded or added
+            to the listing. Remove names, contact details, serial numbers and any errors before
+            including the text. On first use, the browser downloads the OCR tools.
           </Typography>
           <Button
             type="button"
@@ -315,6 +314,12 @@ export function ListingCopyAssist({
             maxRows={7}
             fullWidth
           />
+          <Typography variant="body2">
+            <strong>3. Draft and review.</strong> Copy the prompt into an AI assistant, attach
+            photos only if you have permission, and paste its reply below. Check the preview against
+            the actual item. Applying the draft only fills this form; save or publish when it is
+            ready.
+          </Typography>
           <Button sx={{ alignSelf: "flex-start" }} onClick={() => void copyText(prompt)}>
             Copy prompt
           </Button>
