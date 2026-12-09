@@ -103,10 +103,13 @@ export const Layout = withEmotionCache(({ children }: { children: ReactNode }) =
   );
 });
 
+import { AppDownloadBanner } from "~/ui/components/AppDownloadBanner";
+
 export default function App() {
   return (
     <EnquiryBasketProvider>
       <Outlet />
+      <AppDownloadBanner />
     </EnquiryBasketProvider>
   );
 }

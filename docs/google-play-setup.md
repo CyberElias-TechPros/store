@@ -30,6 +30,17 @@ Google provider, and verify sign-in on a real installation. Android App Links
 for Play need a separate entry with the actual Play signing certificate before
 email links can be trusted to open the new app.
 
+## Google Play AdMob IDs (Separate AdMob Account)
+
+Configured in the Gradle product flavor for `play`:
+- **AdMob App ID**: `ca-app-pub-9117572925263537~2247927681`
+- **App Open**: `ca-app-pub-9117572925263537/9475293975`
+- **Banner**: `ca-app-pub-9117572925263537/7308682675`
+- **Interstitial**: `ca-app-pub-9117572925263537/6462117821`
+- **Native**: `ca-app-pub-9117572925263537/3732012704`
+- **Rewarded**: `ca-app-pub-9117572925263537/8242103351`
+- **Rewarded Interstitial**: `ca-app-pub-9117572925263537/2303768000`
+
 ## Build checks and releases
 
 ```sh

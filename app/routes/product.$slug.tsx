@@ -1,5 +1,5 @@
 import { EnquiryBasketPanel } from "~/ui/components/EnquiryBasket";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
@@ -346,6 +346,18 @@ function ProductDetails({ data }: { data: LoaderData }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const images = product.images;
   const [activeKey, setActiveKey] = useState<string | null>(images[0] ?? null);
+
+  useEffect(() => {
+    if (images.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveIndex((prev) => {
+        const next = (prev + 1) % images.length;
+        setActiveKey(images[next] ?? null);
+        return next;
+      });
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [images]);
 
   // What the picker last told us. Until a shopper touches an option — and for
   // every product without variations — these are the product's own values, so
