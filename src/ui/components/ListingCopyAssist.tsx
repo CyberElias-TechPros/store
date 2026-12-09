@@ -114,12 +114,18 @@ export function ListingCopyAssist({
       )}
       {open && (
         <>
-          <Typography variant="body2">
-            A title like “Interior wooden door” tells buyers more than “Door”. Use the name buyers
-            would search for, then add one detail you can check, such as the size or model. This can
-            help buyers understand your listing in Bizz and in search results; it does not guarantee
-            a better ranking.
-          </Typography>
+          <Alert severity="info">
+            <Typography component="h3" variant="subtitle2" sx={{ fontWeight: "bold" }}>
+              Help buyers find the right product
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              A title like “Interior wooden door” tells buyers more than “Door”. Start with the name
+              a buyer would search for, then add a detail you can check, such as the size or model.
+              Use the photo, label and AI tools below to draft clearer copy so buyers can tell
+              whether the item fits their needs before they message you. These tools cannot verify
+              your item or guarantee a search ranking.
+            </Typography>
+          </Alert>
           <Button
             href="https://lens.google/"
             target="_blank"
