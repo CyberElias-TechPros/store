@@ -186,6 +186,7 @@ export async function searchProducts(db: Database, filters: SearchFilters): Prom
         name: row.name,
         storeSlug: row.store_slug,
         description: row.description,
+        imageKey: row.image,
       }),
       priceMinor: row.price_minor,
       currency: row.currency,

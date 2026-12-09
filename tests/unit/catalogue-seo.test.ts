@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
 import { expect, it } from "vitest";
 import { getDb } from "~/lib/db";
-import { products, stores } from "~/lib/db/schema";
+import { productImages, products, stores } from "~/lib/db/schema";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { catalogueDisplayName } from "~/modules/seo/catalogue-copy";
@@ -125,6 +126,61 @@ it("updates public listings and metadata without a write to the listing or its U
       priceMinor: 20_000_000,
       slug: source.slug,
     });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("backfills the actual copy only on apply and makes new wording searchable", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "bizz-catalogue-backfill-"));
+  try {
+    const file = join(dir, "store.db");
+    const db = getDb({ DB: await openPreviewDatabase(file) } as CloudflareEnvironment);
+    const [fixture] = await db
+      .select()
+      .from(products)
+      .where(eq(products.slug, "leather-handbag-123"));
+    await db
+      .update(stores)
+      .set({ slug: "fj-luxury-collection" })
+      .where(eq(stores.id, fixture.storeId));
+    await db
+      .update(products)
+      .set({ slug: "bags", name: "Bags", description: null })
+      .where(eq(products.id, fixture.id));
+    const run = (...args: string[]) =>
+      execFileSync(process.execPath, ["scripts/apply-catalogue-copy.mjs", ...args], {
+        encoding: "utf8",
+        env: { ...process.env, TURSO_DATABASE_URL: `file:${file}`, TURSO_AUTH_TOKEN: "" },
+      });
+    const read = async () =>
+      (await db.select().from(products).where(eq(products.id, fixture.id)))[0];
+    const search = () =>
+      searchProducts(db, parseSearchFilters(new URLSearchParams({ q: "duffel" })));
+    expect(run()).toContain("0 matching listings");
+    await db.insert(productImages).values({
+      id: "image-fixture",
+      productId: fixture.id,
+      r2Key: "products/01a2411d-04dc-7228-bd93-21184be0440f.webp",
+    });
+    expect(run()).toContain("Would update /product/bags");
+    expect(await read()).toMatchObject({ slug: "bags", name: "Bags", description: null });
+    expect((await search()).items.some((item) => item.id === fixture.id)).toBe(false);
+    expect(run("--apply")).toContain("Updated 1 listings");
+    expect(await read()).toMatchObject({
+      slug: "bags",
+      name: "Travel & Gym Duffel Bag",
+      priceMinor: fixture.priceMinor,
+    });
+    expect((await search()).items).toContainEqual(
+      expect.objectContaining({ id: fixture.id, slug: "bags" }),
+    );
+    await db
+      .update(products)
+      .set({ description: "Seller measured this bag." })
+      .where(eq(products.id, fixture.id));
+    expect(run("--apply")).toContain("0 matching listings");
+    expect((await read()).description).toBe("Seller measured this bag.");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

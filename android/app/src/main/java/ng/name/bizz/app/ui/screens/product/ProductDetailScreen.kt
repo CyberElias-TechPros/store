@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -168,6 +169,15 @@ fun ProductDetailScreen(
         if (chosenVariantId == null) variants.firstOrNull { initialVariant != null && it.handle.equals(initialVariant, ignoreCase = true) }
         else variants.firstOrNull { it.id == chosenVariantId }
     }
+    val shareProduct = {
+        successProduct?.let { product ->
+            val options = chosenVariant?.options?.joinToString(", ") { it.value }
+            val title = if (options.isNullOrBlank()) product.name else "${product.name} ($options)"
+            Links.shareLink(context, title, withVariant(product.webUrl, chosenVariant?.handle),
+                chosenVariant?.priceLabel ?: product.priceLabel)
+        }
+        Unit
+    }
     // The selected option can be unavailable even when the listing is live.
     val canBuy = successProduct?.inStock == true && chosenVariant?.available != false
     val baskets by container.inquiryBasket.stores.collectAsStateWithLifecycle()
@@ -223,14 +233,9 @@ fun ProductDetailScreen(
                                 tint = if (saved) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        successProduct?.let { p ->
-                            IconButton(onClick = {
-                                val url = withVariant(p.webUrl, chosenVariant?.handle)
-                                val options = chosenVariant?.options?.joinToString(", ") { it.value }
-                                val label = if (options == null) p.name else "${p.name} ($options)"
-                                Links.share(context, "$label — ${chosenVariant?.priceLabel ?: p.priceLabel}\n$url")
-                            }) {
-                                Icon(Icons.Default.Share, contentDescription = "Share")
+                        successProduct?.let {
+                            IconButton(onClick = shareProduct) {
+                                Icon(Icons.Default.Share, contentDescription = "Share product")
                             }
                             // Report lives beside Share, not buried in a menu:
                             // the buyer who needs it is looking at something
@@ -293,6 +298,11 @@ fun ProductDetailScreen(
 
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         MarketTitle(product.name)
+                        OutlinedButton(onClick = shareProduct) {
+                            Icon(Icons.Default.Share, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Share product link")
+                        }
                         // The price, the crossed-out one if there is a sale,
                         // and the discount. All three conditions were settled
                         // on the server: `compareAtPriceLabel` only exists when

@@ -712,7 +712,12 @@ function ProductDetails({ data }: { data: LoaderData }) {
             </p>
 
             <div className="mt-4">
-              <ShareSheet url={canonical} statusText={statusText} title={product.name} />
+              <ShareSheet
+                kind="product"
+                url={canonical}
+                statusText={statusText}
+                title={product.name}
+              />
             </div>
 
             {/* The truth rows. Payment and buyer-safety facts belong on the page,

@@ -19,10 +19,16 @@ object Links {
         intent.launchUrl(context, Uri.parse(url))
     }
 
-    fun share(context: Context, text: String) {
+    fun shareLink(context: Context, title: String, url: String, detail: String? = null) {
+        val message = listOfNotNull(title, detail, url).joinToString("\n")
+        share(context, message, title)
+    }
+
+    fun share(context: Context, text: String, subject: String? = null) {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, text)
-        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (subject != null) send.putExtra(Intent.EXTRA_SUBJECT, subject)
+        context.startActivity(Intent.createChooser(send, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

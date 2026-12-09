@@ -115,9 +115,10 @@ export function ListingCopyAssist({
       {open && (
         <>
           <Typography variant="body2">
-            Copy the prompt into an AI assistant of your choice. Attach your product photos if you
-            want it to describe what it can see. Share only details and photos you have permission
-            to send. Bizz does not send anything automatically.
+            A title like “Interior wooden door” tells buyers more than “Door”. Use the name buyers
+            would search for, then add one detail you can check, such as the size or model. This can
+            help buyers understand your listing in Bizz and in search results; it does not guarantee
+            a better ranking.
           </Typography>
           <Button
             href="https://lens.google/"
@@ -125,19 +126,21 @@ export function ListingCopyAssist({
             rel="noopener noreferrer"
             sx={{ alignSelf: "flex-start" }}
           >
-            Open Google Lens manually
+            Find similar photos with Google Lens
           </Button>
           <Typography variant="body2">
-            Choose the photo in Lens yourself. Bizz does not send it with this link.
+            <strong>1. Look up a photo.</strong> Choose a clear product photo in Lens. Use the
+            results to learn what similar items are called. Check your own packaging or measurements
+            before using a brand, model or size. Bizz does not send a photo when you open Lens.
           </Typography>
           <Typography component="h3" variant="subtitle2">
             Product label and keyword research
           </Typography>
           <Typography variant="body2">
-            Read English label text on this device, or paste text from another OCR tool. This photo
-            is not uploaded or added to the listing. Remove names, contact details, serial numbers
-            and any errors before including the text. On first use, the browser downloads the OCR
-            tools.
+            <strong>2. Check the label.</strong> Use a close-up of the packaging to read English
+            text on this device, or paste label text yourself. This photo is not uploaded or added
+            to the listing. Remove names, contact details, serial numbers and any errors before
+            including the text. On first use, the browser downloads the OCR tools.
           </Typography>
           <Button
             type="button"
@@ -305,6 +308,12 @@ export function ListingCopyAssist({
             maxRows={7}
             fullWidth
           />
+          <Typography variant="body2">
+            <strong>3. Draft and review.</strong> Copy the prompt into an AI assistant, attach
+            photos only if you have permission, and paste its reply below. Check the preview against
+            the actual item. Applying the draft only fills this form; save or publish when it is
+            ready.
+          </Typography>
           <Button sx={{ alignSelf: "flex-start" }} onClick={() => void copyText(prompt)}>
             Copy prompt
           </Button>

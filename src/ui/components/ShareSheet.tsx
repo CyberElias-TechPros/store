@@ -11,6 +11,7 @@ type Props = {
   title: string;
   /** Text handed to the native share sheet. */
   shareText?: string;
+  kind: "product" | "store";
 };
 
 /**
@@ -21,7 +22,7 @@ type Props = {
  * or a receipt, and a buyer who scans it lands on the store without typing a URL
  * on a phone keyboard.
  */
-export function ShareSheet({ url, statusText, title, shareText }: Props) {
+export function ShareSheet({ url, statusText, title, shareText, kind }: Props) {
   const [open, setOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -40,10 +41,11 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
     const nav = typeof navigator !== "undefined" ? navigator : null;
     if (nav?.share) {
       try {
-        await nav.share({ title, text: shareText ?? statusText, url });
+        await nav.share({ title, text: shareText ?? title, url });
         return;
-      } catch {
-        // dismissed — fall through to the sheet
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        // If native sharing is unavailable, offer copy and QR instead.
       }
     }
     setOpen(true);
@@ -57,7 +59,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
         className="press inline-flex items-center justify-center gap-2 rounded-full border border-line bg-card px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-ink/30"
       >
         <ShareIcon className="size-4" />
-        Share
+        {`Share ${kind} link`}
       </button>
 
       {open ? (
@@ -93,8 +95,7 @@ export function ShareSheet({ url, statusText, title, shareText }: Props) {
                 <QRCodeSVG value={url} size={96} marginSize={1} className="size-24 sm:size-28" />
               </span>
               <p className="text-sm leading-relaxed text-ink-muted">
-                Print this on packaging, receipts or a shop card — buyers land straight on your
-                store.
+                {`Scan this code to open the ${kind}, or copy the link for messages, social posts or email.`}
               </p>
             </div>
 
