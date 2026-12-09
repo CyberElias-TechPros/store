@@ -1,34 +1,49 @@
-import { BRAND_DOMAIN } from "~/lib/brand";
+export const INDEXNOW_KEY = "9263fcf2efca49039352610b55367697";
+const ENDPOINT = "https://api.indexnow.org/indexnow";
 
-export const INDEXNOW_KEY = "bizzindexnowkey2026";
-
-/**
- * IndexNow protocol (https://www.indexnow.org/) helper.
- * Notifies participating engines about changed URLs when explicitly called.
- * An accepted request does not guarantee indexing or a ranking change.
- */
-
-export async function pingIndexNow(
-  urlList: string[],
-  host: string = BRAND_DOMAIN,
-): Promise<boolean> {
-  if (urlList.length === 0) return false;
-  const payload = {
-    host,
-    key: INDEXNOW_KEY,
-    keyLocation: `https://${host}/${INDEXNOW_KEY}.txt`,
-    urlList,
-  };
-
-  try {
-    const response = await fetch("https://api.indexnow.org/indexnow", {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(payload),
-    });
-    return response.ok;
-  } catch (error) {
-    console.error("[IndexNow] Ping failed:", error);
-    return false;
+/** An IndexNow batch describes changed canonical pages on just one host. */
+export function indexNowPayload(host: string, urls: readonly string[]) {
+  const origin = `https://${host}`;
+  if (new URL(origin).origin !== origin) throw new Error("Expected a canonical HTTPS host.");
+  const urlList = [
+    ...new Set(
+      urls.map((value) => {
+        const url = new URL(value);
+        if (url.origin !== origin || url.username || url.password || url.search || url.hash) {
+          throw new Error(
+            "Submit only canonical HTTPS URLs on the selected host, without query or fragment.",
+          );
+        }
+        return url.href;
+      }),
+    ),
+  ];
+  if (!urlList.length || urlList.length > 10_000) {
+    throw new Error("Supply between 1 and 10,000 changed URLs.");
   }
+  return { host, key: INDEXNOW_KEY, keyLocation: `${origin}/${INDEXNOW_KEY}.txt`, urlList };
+}
+
+type IndexNowPayload = ReturnType<typeof indexNowPayload>;
+
+/** Verify the public root file before sending any URLs. Do not follow redirects. */
+export async function verifyIndexNowKey({ key, keyLocation }: IndexNowPayload) {
+  const response = await fetch(keyLocation, {
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  return response.ok && (await response.text()).trim() === key;
+}
+
+/** Notify participating search engines. Acceptance is not proof of indexing. */
+export async function pingIndexNow(payload: IndexNowPayload) {
+  const response = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(payload),
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  return response.status;
 }

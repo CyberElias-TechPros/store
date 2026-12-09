@@ -1,7 +1,5 @@
-import { INDEXNOW_KEY } from "~/modules/seo/indexnow";
-
 export function loader() {
-  return new Response(INDEXNOW_KEY, {
+  return new Response("bizzindexnowkey2026", {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=86400",

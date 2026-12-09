@@ -1,37 +1,59 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { INDEXNOW_KEY, pingIndexNow } from "~/modules/seo/indexnow";
-import { loader as loadKey } from "../../app/routes/bizzindexnowkey2026[.txt]";
+import { BRAND_DOMAIN } from "~/lib/brand";
+import { indexNowPayload, pingIndexNow, verifyIndexNowKey } from "~/modules/seo/indexnow";
+import { loader as loadKey } from "../../app/routes/9263fcf2efca49039352610b55367697[.txt]";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("serves the same public verification key used for IndexNow requests", async () => {
+const doorUrl = "https://bizz.name.ng/product/door-3";
+
+it("serves and fetches the same UTF-8 root key used in a bulk submission", async () => {
+  const payload = indexNowPayload(BRAND_DOMAIN, [doorUrl, doorUrl]);
+  expect(payload.keyLocation).toBe("https://bizz.name.ng/9263fcf2efca49039352610b55367697.txt");
+  expect(payload.urlList).toEqual([doorUrl]);
   const key = loadKey();
   expect(key.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-  expect(await key.text()).toBe(INDEXNOW_KEY);
-
-  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(key)
+    .mockResolvedValueOnce(new Response(null, { status: 202 }));
   vi.stubGlobal("fetch", fetchMock);
-  const urlList = ["https://bizz.name.ng/product/door-3"];
-  expect(await pingIndexNow(urlList)).toBe(true);
-  expect(fetchMock).toHaveBeenCalledOnce();
-  expect(fetchMock).toHaveBeenCalledWith(
+  expect(await verifyIndexNowKey(payload)).toBe(true);
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    1,
+    payload.keyLocation,
+    expect.objectContaining({ redirect: "error" }),
+  );
+  expect(await pingIndexNow(payload)).toBe(202);
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    2,
     "https://api.indexnow.org/indexnow",
     expect.objectContaining({
       method: "POST",
-      body: JSON.stringify({
-        host: "bizz.name.ng",
-        key: INDEXNOW_KEY,
-        keyLocation: `https://bizz.name.ng/${INDEXNOW_KEY}.txt`,
-        urlList,
-      }),
+      body: JSON.stringify(payload),
     }),
   );
 });
 
-it("does not submit an empty batch and does not report rejection as success", async () => {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 403 }));
+it("rejects empty batches, foreign origins and noncanonical URLs", () => {
+  expect(() => indexNowPayload(BRAND_DOMAIN, [])).toThrow();
+  for (const url of [
+    "https://other.example/product/door-3",
+    `${doorUrl}?variant=1`,
+    `${doorUrl}#photos`,
+    "http://bizz.name.ng/",
+  ]) {
+    expect(() => indexNowPayload(BRAND_DOMAIN, [url])).toThrow();
+  }
+});
+
+it("detects mismatched verification keys and preserves throttling status", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response("other-key"))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
   vi.stubGlobal("fetch", fetchMock);
-  expect(await pingIndexNow([])).toBe(false);
-  expect(fetchMock).not.toHaveBeenCalled();
-  expect(await pingIndexNow(["https://bizz.name.ng/product/door-3"])).toBe(false);
+  const payload = indexNowPayload(BRAND_DOMAIN, [doorUrl]);
+  expect(await verifyIndexNowKey(payload)).toBe(false);
+  expect(await pingIndexNow(payload)).toBe(429);
 });

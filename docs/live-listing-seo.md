@@ -30,4 +30,13 @@ Reverse search used the public Bizz gallery photos. The [Cakes photo](https://bi
 
 ## How this works with IndexNow
 
-Main provides the public verification key at `/bizzindexnowkey2026.txt` and the `pingIndexNow` helper. Seller guidance and catalogue copy are separate from URL notification: the helper has no automatic caller, and this change sends no URLs. Verify the public key first and submit only canonical URLs whose new content is actually live. IndexNow notifies participating search engines; use the existing sitemap and URL Inspection for Google, and don't treat an accepted submission as proof of indexing.
+The new verification key is served at `https://bizz.name.ng/9263fcf2efca49039352610b55367697.txt`. The older root key URL remains available for any existing clients. After the new key and catalogue changes are both live, confirm the listed pages show their updated content, then run:
+
+```sh
+# Dry-run (use only URLs that have actually changed):
+node scripts/submit-indexnow.mjs https://bizz.name.ng/product/door-3
+# Submit one or more changed canonical URLs (checks the live key first):
+node scripts/submit-indexnow.mjs --submit https://bizz.name.ng/product/door-3
+```
+
+The command is manual, not part of deployment or seller publishing, and does not submit the whole sitemap. HTTP 200 means accepted; HTTP 202 means received with key validation pending. Confirm receipt in Bing Webmaster Tools and use Search Console and the sitemap for Google. Acceptance is not proof of indexing or ranking.
