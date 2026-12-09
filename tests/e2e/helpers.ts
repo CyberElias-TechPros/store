@@ -1,5 +1,5 @@
 import { expect, request as playwrightRequest } from "@playwright/test";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { MIN_DESCRIPTION_LENGTH } from "../../src/modules/products/completeness";
 
 /**
@@ -151,4 +151,12 @@ export async function seedStorefront(opts: {
   }
 
   return { vendor, run, storeName, storeSlug, city, whatsappE164, categoryId, products };
+}
+
+/** The app promo opens on a timer, even in the middle of a browser journey. */
+export async function dismissDownloadPromo(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Download Bizz Android App" });
+  await page.addLocatorHandler(dialog, async () => {
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  });
 }

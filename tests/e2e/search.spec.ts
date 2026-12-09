@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { seedStorefront } from "./helpers";
+import { dismissDownloadPromo, seedStorefront } from "./helpers";
 
 /**
  * M4: search, city pages and the crawler-facing surface.
@@ -24,6 +24,10 @@ async function seedCatalogue() {
 }
 
 test.describe("Search", () => {
+  test.beforeEach(async ({ page }) => {
+    await dismissDownloadPromo(page);
+  });
+
   test("the homepage search box finds published products and never drafts", async ({ page }) => {
     const seed = await seedCatalogue();
     const [tote, clutch, draft] = seed.products;
