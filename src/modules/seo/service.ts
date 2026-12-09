@@ -1,3 +1,4 @@
+import { catalogueDisplayName } from "./catalogue-copy";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, productImages, products, stores } from "~/lib/db/schema";
@@ -107,6 +108,7 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
     .select({
       slug: products.slug,
       name: products.name,
+      storeSlug: stores.slug,
       description: products.description,
       lastmod: sql<unknown>`max(coalesce(${products.publishedAt}, 0), ${products.updatedAt})`,
       imageKey: productImages.r2Key,
@@ -128,7 +130,7 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
       entry = {
         loc: `/product/${row.slug}`,
         lastmod: toDate(row.lastmod),
-        name: row.name,
+        name: catalogueDisplayName(row),
         description: row.description,
         images: [],
       };
@@ -144,8 +146,8 @@ export async function listProductImageEntries(db: Database): Promise<ProductImag
 
     entry.images.push({
       loc,
-      title: row.name,
-      caption: imageCaption(row.name, row.description),
+      title: entry.name,
+      caption: imageCaption(entry.name, row.description),
     });
   }
 

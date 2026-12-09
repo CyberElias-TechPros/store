@@ -1,3 +1,4 @@
+import { catalogueDisplayName } from "~/modules/seo/catalogue-copy";
 import { activePromotion } from "~/modules/monetization/promotion";
 import type { BoostKind } from "~/modules/monetization/plans";
 import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
@@ -161,6 +162,7 @@ export async function getPublishedProductById(db: Database, productId: string) {
       productId: products.id,
       productSlug: products.slug,
       productName: products.name,
+      description: products.description,
       priceMinor: products.priceMinor,
       currency: products.currency,
       priceType: products.priceType,
@@ -176,7 +178,18 @@ export async function getPublishedProductById(db: Database, productId: string) {
     .innerJoin(stores, eq(products.storeId, stores.id))
     .where(and(eq(products.id, productId), PUBLISHED))
     .limit(1);
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  const { description, ...product } = row;
+  return {
+    ...product,
+    productName: catalogueDisplayName({
+      slug: row.productSlug,
+      storeSlug: row.storeSlug,
+      name: row.productName,
+      description,
+    }),
+  };
 }
 
 export async function getPublishedProductBySlug(
@@ -216,6 +229,7 @@ export async function getPublishedProductBySlug(
   const listingType = toListingKind(rest.listingType);
   return {
     ...rest,
+    name: catalogueDisplayName(rest),
     listingType,
     attributes: parseAttributes(listingType, attributesJson),
     image: images[0] ?? null,
@@ -279,6 +293,7 @@ export async function listPublishedProducts(
   const rows = await db
     .select({
       ...SUMMARY_COLUMNS,
+      description: products.description,
       promoted,
       firstImage: productImages.r2Key,
       firstImageOrder: productImages.sortOrder,
@@ -305,7 +320,7 @@ export async function listPublishedProducts(
     id: r.id,
     promoted: Boolean(r.promoted),
     slug: r.slug,
-    name: r.name,
+    name: catalogueDisplayName(r),
     priceMinor: r.priceMinor,
     currency: r.currency,
     priceType: r.priceType,

@@ -226,16 +226,18 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   }
   const { product, priceLabel, canonical, ogImage, imageUrls, origin, storeUrl } = loaderData;
   const { ratingSummary, variants } = loaderData;
-  const title = `${product.name} — ${priceLabel} | ${product.storeTitle}`;
-  const description =
-    product.description?.trim().slice(0, 155) ||
-    listingMetaDescription({
-      kind: product.listingType,
-      name: product.name,
-      priceLabel,
-      storeTitle: product.storeTitle,
-      city: product.storeCity,
-    });
+  const city = product.storeCity?.trim() || null;
+  const location =
+    city && !product.name.toLowerCase().includes(city.toLowerCase()) ? ` in ${city}` : "";
+  const title = `${product.name}${location} — ${priceLabel} | ${product.storeTitle}`;
+  const description = listingMetaDescription({
+    kind: product.listingType,
+    name: product.name,
+    priceLabel,
+    storeTitle: product.storeTitle,
+    city,
+    description: product.description,
+  });
 
   return [
     ...siteMeta({ origin, type: "product", image: ogImage, imageAlt: product.name }),
@@ -257,7 +259,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
         kind: product.listingType,
         name: product.name,
         id: product.id,
-        description,
+        description: product.description?.trim() || description,
         url: canonical,
         images: imageUrls,
         priceMinor: product.priceMinor,
