@@ -114,6 +114,16 @@ export function ListingCopyAssist({
       )}
       {open && (
         <>
+          <Alert severity="info">
+            <Typography variant="subtitle2" sx={{ fontWeight: "bold" }}>
+              🚀 Why Use AI for Your Product Listings?
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              Generic single-word titles like "Door" or "Bag" get lost on Google Search. Buyers search for exact terms like
+              <em> "Steel Security Entrance Door 900mm"</em> or <em>"Genuine Leather Handbag"</em>.
+              Our AI tool reads your product photos and packaging labels to generate <strong>high-ranking titles, descriptions, and search tags</strong> that attract real buyers directly to your WhatsApp!
+            </Typography>
+          </Alert>
           <Typography variant="body2">
             Copy the prompt into an AI assistant of your choice. Attach your product photos if you
             want it to describe what it can see. Share only details and photos you have permission
