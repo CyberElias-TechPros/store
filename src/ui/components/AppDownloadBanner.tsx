@@ -38,7 +38,12 @@ export function AppDownloadBanner() {
         <div className="flex flex-col items-center text-center">
           <span className="grid size-16 place-items-center rounded-3xl bg-green-soft text-green shadow-card">
             <svg className="size-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"
+              />
             </svg>
           </span>
 
@@ -47,7 +52,8 @@ export function AppDownloadBanner() {
           </h2>
 
           <p className="mt-3 text-sm leading-relaxed text-ink-2">
-            Experience lightning-fast browsing, instant push notifications for your store enquiries, and biometric security.
+            Experience lightning-fast browsing, instant push notifications for your store enquiries,
+            and biometric security.
           </p>
 
           <div className="mt-6 flex flex-col w-full gap-3">
@@ -56,7 +62,12 @@ export function AppDownloadBanner() {
               className="press inline-flex items-center justify-center gap-2 rounded-full bg-wa px-6 py-4 text-base font-bold text-wa-ink shadow-card transition-colors hover:opacity-95"
             >
               <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                />
               </svg>
               Download App Now (bizz-s.apk)
             </a>
