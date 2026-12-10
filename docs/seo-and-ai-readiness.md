@@ -187,14 +187,49 @@ file first, then this one.
 ## Deliberately not done
 
 - **`hreflang`** — one market, one language. It would be noise.
-- **`aggregateRating`** — no reviews exist. Marking up ratings the product does
-  not have is the fastest route to a structured-data manual action.
+- **`aggregateRating` before a review exists** — marking up ratings a product does
+  not have is the fastest route to a structured-data manual action. The product
+  page emits `aggregateRating` the moment one approved review lands
+  (`listing-jsonld.ts` → `aggregateRating()`), so the warning is temporary and
+  self-clearing; `tests/unit/product-structured-data.test.ts` pins both states.
+- **`shippingDetails` / `hasMerchantReturnPolicy`** — permanent, and deliberate.
+  Bizz never ships a parcel and never accepts a return: delivery, payment and
+  returns are agreed between the buyer and the seller in their own chat. A
+  shipping rate or a return window in the markup would be a promise no seller
+  made, and Google treats invented merchant policies as a violation rather than
+  a rounding error. The Rich Results Test will keep listing both as *optional*
+  missing fields on every listing, and that is the correct steady state.
 - **`priceValidUntil`** — prices here have no expiry; a passing date is a
   stale-offer signal that drops the rich result.
 - **AMP** — deprecated by Google for this use case.
 - **A second sitemap for services/gigs** — services and jobs are
   `products.listingType`, share `/product/:slug`, and are already in
   `sitemap-products.xml`.
+
+## Reading the Rich Results Test for this site
+
+A clean product report looks like this, and it is not a to-do list:
+
+```
+Product              ✓ 1 valid item detected          (eligible for rich results)
+  Missing field "review" (optional)
+  Missing field "aggregateRating" (optional)          ← no approved review yet
+Merchant listings    ✓ 1 valid item detected
+  No global identifier (gtin, brand) (optional)       ← seller left Brand blank
+  Missing field "shippingDetails" (optional)          ← Bizz does not ship
+  Missing field "hasMerchantReturnPolicy" (optional)  ← Bizz does not take returns
+```
+
+*Valid* means Google accepts the markup and can show the price, availability and
+seller. Every line under it is an **optional** field, and the three that matter
+are answered above: one is filled by a real review, one by the seller typing the
+product's brand in the listing editor, and two are never filled on purpose.
+
+What *would* be worth acting on: an **error** (not a warning), a missing
+`name`/`image`/`offers`, or `availability` that disagrees with the page. None of
+those appear here. The `sku` Google shows is the platform's product id — a stable,
+true identifier for a catalogue whose goods (loose baobab powder, a door) have no
+GTIN to publish.
 
 ## First catalog cleanup
 
