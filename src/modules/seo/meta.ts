@@ -64,10 +64,8 @@ export function siteMeta({
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:image", content: imageUrl },
     { name: "twitter:image:alt", content: imageAlt },
-    // Explicitly state the one language this site is in. It is what an
-    // assistant uses to decide whether the content is worth quoting for an
-    // English question, and it costs a single meta tag.
-    { name: "content-language", content: "en-NG" },
+    // Explicitly state the global English language this site is in.
+    { name: "content-language", content: "en" },
   ];
 }
 

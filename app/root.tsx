@@ -31,11 +31,11 @@ export const loader = ({ request }: LoaderFunctionArgs) => ({
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => [
   ...siteMeta({ origin: loaderData?.origin ?? "" }),
-  { title: `${BRAND_NAME} — permanent online shops for WhatsApp sellers` },
+  { title: `${BRAND_NAME} — Global Online Storefronts for WhatsApp Sellers` },
   {
     name: "description",
     content:
-      "List once, sell continuously. A permanent, searchable online store for WhatsApp vendors.",
+      "List once, sell continuously. A permanent, searchable online store for global WhatsApp merchants and local stores worldwide.",
   },
 ];
 
