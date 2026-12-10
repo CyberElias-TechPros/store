@@ -308,6 +308,18 @@ export function SiteFooter({ browse, flush }: { browse?: Navigation | null; flus
               How it works
             </RouterLink>
             <RouterLink
+              to="/requests"
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              Request board
+            </RouterLink>
+            <RouterLink
+              to="/guides"
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              Buying guides
+            </RouterLink>
+            <RouterLink
               to="/search"
               className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
             >

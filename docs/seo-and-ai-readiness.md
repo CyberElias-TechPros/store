@@ -4,7 +4,7 @@ The checklist this site is held to, and where each item lives in code. Every row
 that says **done** has a test or a live URL behind it; a row that says **needs
 you** is an account-level action no commit can perform.
 
-Last verified: 2026-12-03 against `bizz.name.ng`.
+Last verified: 2026-12-10 against `bizz.name.ng`.
 
 ## Crawlability
 
@@ -87,6 +87,102 @@ Last verified: 2026-12-03 against `bizz.name.ng`.
    from, and it picks up the same sitemaps with no extra code.
 6. **Google Business Profile** — only if a physical address is ever published.
    The `LocalBusiness` markup on store pages describes vendors, not the platform.
+
+## When only the homepage is indexed
+
+The question this answers: *"Search Console says the login page is blocked by
+robots.txt, and after submitting the sitemaps only the homepage is indexed."*
+
+**Checked live on 2026-12-10.** Every shopper-facing URL answers 200 with
+server-rendered content, a self-canonical and no `noindex`:
+
+| URL | Result |
+| --- | --- |
+| `/robots.txt` | 200; allows everything except `/dashboard`, `/go/`, `/api/`, `/healthz` |
+| `/sitemap.xml` | 200; five children, valid index |
+| `/sitemap-products.xml` | 200; 40 product URLs, `lastmod` to the day |
+| `/sitemap-stores.xml` | 200; 15 store URLs |
+| `/product/baobab-powder` | 200; `<title>Baobab powder in Port Harcourt — ₦2,000 \| GRACEHUB FOODS</title>`, `Product` JSON-LD |
+| `/store/gracehub-foods` | 200; catalogue rendered, `LocalBusiness` markup |
+| `/category/food-groceries` | 200; five listings, indexable (no `?q`/`?city` filter) |
+
+So no page that should be indexed is blocked. The `/login` message is not a
+symptom of anything: it is the intended state, reported in the least helpful
+way possible.
+
+### The distinction that was confusing it
+
+`robots.txt` exists to keep crawlers **out of spaces that should not be fetched**
+— an authenticated app, a JSON API, an unbounded URL generator. It is the wrong
+tool for keeping a page out of the *index*, because a blocked URL can still be
+listed as a bare link if anything points at it, and Search Console can only tell
+you "Blocked by robots.txt" — never *why*.
+
+That is now split correctly:
+
+- **Blocked in robots** (`PRIVATE_PATHS`): `/dashboard`, `/go/`, `/api/`,
+  `/healthz`. Nothing links to these as content and none of them is a page.
+- **Crawlable, excluded by `noindex`**: `/login`, `/reset-password`,
+  `/sign-in-email-link`, `/verify-email`, `/auth/verify`, plus every token page
+  (`/receipt/:token`, `/booking/:token`, `/requests/:token`) and filtered
+  permutations of the homepage, search, category and city pages.
+
+The login page moved from the first list to the second. Search Console will now
+report *"Excluded by ‘noindex’ tag"* on it, which is true, actionable and
+self-explanatory.
+
+### Why the rest is slow, and what actually fixes it
+
+With ~60 URLs on a domain that is days old, Google indexes the homepage first and
+the long tail over the following **days to weeks**. It has no submission API for
+ordinary pages: "Request indexing" in URL Inspection is the only manual lever,
+and it accepts about ten URLs a day. IndexNow (already wired — see
+`scripts/submit-indexnow.mjs`) reaches Bing and Yandex, **not Google**.
+
+The levers that do work, in order of effect:
+
+1. **No orphans.** An indexable page that is in no sitemap and in no navigation
+   is discovered last, if at all. Two of ours — `/requests` and `/guides` — were
+   exactly that: shipped after the sitemap was written, linked from nowhere. Both
+   are now in `sitemap-pages.xml` and in the footer of every page.
+2. **Substance per page.** Google's usual verdict for a marketplace this size is
+   *"Crawled — currently not indexed"*, which is a quality judgement, not a
+   technical fault. Eleven listings from one shop titled "Door 2", "Door 3",
+   "Elevator 5", each with one photo and a price, are what it is judging. The
+   fix is in "First catalog cleanup" below, not in code.
+3. **Depth of internal linking.** Home → category → product → store → every
+   product in that store is already a complete graph within three clicks.
+4. **Request indexing deliberately.** In Search Console, inspect and request: the
+   two city pages, the five categories, the three guides, then the best ten
+   stores — in that order. Hubs before leaves.
+5. **Patience with a signal.** Indexing follows crawl demand; crawl demand
+   follows links from outside. One link from a real site beats ten sitemap
+   resubmissions.
+
+### Reading the Page indexing report
+
+| GSC status | What it actually means | Do |
+| --- | --- | --- |
+| *Discovered — currently not indexed* | Known, not yet fetched. Crawl budget, not a fault. | Wait; improve internal links; request indexing on the hub that links to it |
+| *Crawled — currently not indexed* | Fetched and judged too thin or too similar to another page | Add description, specs, distinguishing detail; merge near-duplicates |
+| *Duplicate, Google chose a different canonical* | Two URLs with the same content | Keep the self-canonical; consolidate the weaker URL |
+| *Alternate page with proper canonical tag* | Working as intended | Nothing |
+| *Excluded by ‘noindex’ tag* | Deliberate | Nothing — check it is the page you meant |
+| *Blocked by robots.txt* | Deliberate for `/dashboard`, `/go/`, `/api/`, `/healthz` | Nothing. **If a product, store, category or city page ever appears here, that is a bug in `PRIVATE_PATHS`** |
+| *Soft 404* | 200 for something that does not exist | Loaders already throw real 404s; check the URL |
+
+Two things outside the code that only the account holder can do: verify the
+property as a **Domain property** so `http`, `https` and `www` collapse into one,
+and submit **`sitemap.xml` only** — it already lists the children, and submitting
+each child separately just fragments the report.
+
+### One caveat about Cloudflare
+
+The deployed `/robots.txt` begins with a Cloudflare-managed block (AI Crawl
+Control) before ours. It cannot loosen what Cloudflare writes, and it is not the
+cause of anything here — Googlebot is not in Cloudflare's disallowed list. If a
+product URL ever reports *Blocked by robots.txt*, read the **top** of the live
+file first, then this one.
 
 ## Deliberately not done
 

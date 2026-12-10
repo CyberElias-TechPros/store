@@ -23,6 +23,13 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       // The explanation page is what a doubtful buyer searches for, so it is
       // submitted alongside the shelves rather than left to be crawled to.
       { loc: "/how-it-works", changefreq: "monthly", priority: 0.6 },
+      // The request board is the demand side of the marketplace and the guides
+      // are long-form pages written to rank. Both shipped after this sitemap was
+      // first written, and neither was reachable from a crawl path: an indexable
+      // page that is in no sitemap and in no navigation is an orphan, and an
+      // orphan is the last thing Google gets round to.
+      { loc: "/requests", changefreq: "daily", priority: 0.7 },
+      { loc: "/guides", changefreq: "monthly", priority: 0.5 },
       ...categories.map((entry) => ({
         loc: entry.loc,
         changefreq: "daily" as const,

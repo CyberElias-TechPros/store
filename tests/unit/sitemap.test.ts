@@ -122,11 +122,32 @@ describe("buildRobotsTxt", () => {
   it("blocks the spaces that would waste crawl budget or leak auth", () => {
     const txt = buildRobotsTxt(ORIGIN, []);
     expect(txt).toContain("Disallow: /dashboard");
-    expect(txt).toContain("Disallow: /login");
     expect(txt).toContain("Disallow: /api/");
     // /go/ mints a fresh token per render: an unbounded URL space that also
     // looks like engagement to a crawler.
     expect(txt).toContain("Disallow: /go/");
     expect(txt).toContain("Disallow: /healthz");
+  });
+
+  it("allows the sign-in page through and lets its noindex do the work", () => {
+    // robots.txt is for spaces a crawler must not fetch, not for pages that
+    // merely should not rank. `/login` carries `noindex,nofollow`; blocking it
+    // here as well only hid that tag from Google and made Search Console report
+    // a robots block that looked like a broken sitemap. Every other shopper-facing
+    // path must stay crawlable for the same reason: if this file ever blocks one,
+    // it disappears from the index silently.
+    const txt = buildRobotsTxt(ORIGIN, []);
+    expect(txt).not.toContain("Disallow: /login");
+    for (const path of [
+      "/",
+      "/product/",
+      "/store/",
+      "/category/",
+      "/city/",
+      "/requests",
+      "/guides",
+    ]) {
+      expect(txt).not.toContain(`Disallow: ${path}\n`);
+    }
   });
 });
