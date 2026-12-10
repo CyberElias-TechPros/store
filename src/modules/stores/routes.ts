@@ -37,6 +37,8 @@ export const patchStoreSchema = z
     deliveryFeeMinor: z.number().int().min(0).max(100_000_000).nullable(),
     deliveryEtaDays: z.number().int().min(0).max(90).nullable(),
     deliveryAreas: z.string().trim().max(200).nullable(),
+    /** NULL = never asked, 0 = no returns, N = a window in days. */
+    returnDays: z.number().int().min(0).max(90).nullable(),
     /**
      * Opt-in to KingsChat notifications: the vendor pastes their KingsChat user
      * id, and the platform messages them when an enquiry arrives. Null clears

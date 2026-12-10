@@ -87,7 +87,94 @@ describe("ratings are only published when somebody actually rated", () => {
   });
 });
 
-describe("shipping and returns are never claimed", () => {
+describe("shipping and returns: only what the seller declared", () => {
+  const NG = "NG";
+
+  it("publishes a declared flat fee as OfferShippingDetails", () => {
+    const offer = ld({
+      shipping: { feeMinor: 250_000, etaDays: 2, scope: "nationwide", country: NG },
+    }).offers as Record<string, unknown>;
+    const shipping = offer.shippingDetails as Record<string, unknown>;
+    expect(shipping["@type"]).toBe("OfferShippingDetails");
+    expect(shipping.shippingRate).toEqual({
+      "@type": "MonetaryAmount",
+      value: "2500.00",
+      currency: "NGN",
+    });
+    expect(shipping.shippingDestination).toEqual({
+      "@type": "DefinedRegion",
+      addressCountry: "NG",
+    });
+    expect(shipping.deliveryTime).toEqual({
+      "@type": "ShippingDeliveryTime",
+      transitTime: { "@type": "QuantitativeValue", minValue: 2, maxValue: 2, unitCode: "DAY" },
+    });
+  });
+
+  it("treats a zero fee as free shipping rather than a missing value", () => {
+    const offer = ld({
+      shipping: { feeMinor: 0, scope: "nationwide", country: NG },
+    }).offers as Record<string, unknown>;
+    expect((offer.shippingDetails as Record<string, unknown>).shippingRate).toMatchObject({
+      value: "0.00",
+    });
+  });
+
+  it("names the state only when the seller narrowed delivery to their area", () => {
+    const local = ld({
+      shipping: { feeMinor: 150_000, scope: "local", country: NG, region: "Rivers" },
+    }).offers as Record<string, unknown>;
+    expect((local.shippingDetails as Record<string, unknown>).shippingDestination).toEqual({
+      "@type": "DefinedRegion",
+      addressCountry: "NG",
+      addressRegion: "Rivers",
+    });
+
+    const nationwide = ld({
+      shipping: { feeMinor: 150_000, scope: "nationwide", country: NG, region: "Rivers" },
+    }).offers as Record<string, unknown>;
+    expect(
+      (nationwide.shippingDetails as Record<string, unknown>).shippingDestination,
+    ).not.toHaveProperty("addressRegion");
+  });
+
+  it("says MerchantReturnNotPermitted when the seller declared no returns", () => {
+    const offer = ld({ returns: { days: 0, country: NG } }).offers as Record<string, unknown>;
+    const policy = offer.hasMerchantReturnPolicy as Record<string, unknown>;
+    expect(policy["@type"]).toBe("MerchantReturnPolicy");
+    expect(policy.applicableCountry).toBe("NG");
+    expect(policy.returnPolicyCategory).toBe("https://schema.org/MerchantReturnNotPermitted");
+    // "No returns" has no window to publish; a 0 there would read as "same day".
+    expect(policy).not.toHaveProperty("merchantReturnDays");
+  });
+
+  it("says FiniteReturnWindow with the days the seller gave", () => {
+    const offer = ld({ returns: { days: 7, country: NG } }).offers as Record<string, unknown>;
+    const policy = offer.hasMerchantReturnPolicy as Record<string, unknown>;
+    expect(policy.returnPolicyCategory).toBe("https://schema.org/MerchantReturnFiniteReturnWindow");
+    expect(policy.merchantReturnDays).toBe(7);
+  });
+
+  it("ignores a pickup-only shop's fee: nothing is shipped", () => {
+    // A pickup-only store should never carry shippingDetails; the caller passes
+    // null for that scope, and this pins that the builder has no default.
+    const offer = ld({ shipping: null }).offers as Record<string, unknown>;
+    expect(offer).not.toHaveProperty("shippingDetails");
+  });
+
+  it("puts the terms on the offer, not on the product", () => {
+    const json = ld({
+      shipping: { feeMinor: 250_000, scope: "nationwide", country: NG },
+      returns: { days: 7, country: NG },
+    });
+    const offer = json.offers as Record<string, unknown>;
+    expect(offer.shippingDetails).toBeTruthy();
+    expect(offer.hasMerchantReturnPolicy).toBeTruthy();
+    expect(json).not.toHaveProperty("shippingDetails");
+  });
+});
+
+describe("shipping and returns are never claimed by default", () => {
   // Bizz never ships a parcel and never takes a return. Delivery, payment and
   // returns are agreed between buyer and seller in their own chat, so any
   // OfferShippingDetails or MerchantReturnPolicy here would be a fabricated

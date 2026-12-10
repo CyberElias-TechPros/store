@@ -262,6 +262,13 @@ export const stores = sqliteTable(
     deliveryEtaDays: integer("delivery_eta_days"),
     /** The places covered, in the vendor's own words, when not nationwide. */
     deliveryAreas: text("delivery_areas"),
+    /**
+     * Returns, as the vendor declared them (`0022_return_policy.sql`):
+     * NULL = never asked, 0 = no returns, N = accepted within N days. The
+     * three cases are distinct — a shop nobody has asked must not read as
+     * "no returns" in a search result.
+     */
+    returnDays: integer("return_days"),
     /** Paid plan tier (`0004_monetization_gamification.sql`). Defaults to the
      *  free "Starter" tier; see `monetization/plans.ts` for what each allows. */
     plan: text("plan", { enum: ["free", "pro", "business"] })

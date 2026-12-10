@@ -44,11 +44,19 @@ function shelfPageSize(url: URL): number {
   return Number.isFinite(asked) && asked >= 1 && asked <= 24 ? asked : SHELF_PAGE_SIZE;
 }
 import { deliverySummary } from "~/modules/stores/delivery";
+import { returnsSummary } from "~/modules/stores/returns";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
-import { ChatIcon, GridIcon, MapPinIcon, PackageIcon, TruckIcon } from "~/ui/components/icons";
+import {
+  ChatIcon,
+  ClockIcon,
+  GridIcon,
+  MapPinIcon,
+  PackageIcon,
+  TruckIcon,
+} from "~/ui/components/icons";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -283,6 +291,7 @@ export default function StorePage() {
   // Null when the vendor has not said how they deliver — most have not, and an
   // empty row saying "Delivery: ask" on every shop is worse than silence.
   const delivery = deliverySummary(store);
+  const returns = returnsSummary(store);
   const initials = store.title
     .split(/\s+/)
     .slice(0, 2)
@@ -422,6 +431,14 @@ export default function StorePage() {
                     {delivery.areas ? (
                       <span className="text-xs font-semibold text-ink-2">{delivery.areas}</span>
                     ) : null}
+                  </div>
+                ) : null}
+                {returns ? (
+                  <div className="mt-1 flex w-full flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-paper-dim px-3 py-1 text-xs font-bold text-ink-2">
+                      <ClockIcon className="size-3.5" aria-hidden="true" />
+                      {returns.headline}
+                    </span>
                   </div>
                 ) : null}
                 <EnquiryBasketPanel key={store.id} store={store.slug} />

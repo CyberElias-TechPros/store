@@ -60,6 +60,8 @@ export type PublicStore = {
   deliveryFeeMinor: number | null;
   deliveryEtaDays: number | null;
   deliveryAreas: string | null;
+  /** NULL = never asked, 0 = no returns, N = a window in days. */
+  returnDays: number | null;
 };
 
 export type PublicProductSummary = {
@@ -97,6 +99,17 @@ export type PublicProduct = PublicProductSummary & {
   storeId: string;
   storeLogoKey: string | null;
   storeWhatsappE164: string;
+  /**
+   * The shop's declared delivery and return terms, carried with the listing
+   * because the product page is where a buyer decides whether to trust them —
+   * and where the merchant-listing markup reads them from. All nullable: a
+   * shop that has said nothing publishes nothing.
+   */
+  storeDeliversTo: "nationwide" | "local" | "pickup" | null;
+  storeDeliveryFeeMinor: number | null;
+  storeDeliveryEtaDays: number | null;
+  storeDeliveryAreas: string | null;
+  storeReturnDays: number | null;
   images: string[];
   viewCount: number;
   waClicks: number;
@@ -157,6 +170,7 @@ export async function getPublishedStoreBySlug(
     deliveryFeeMinor: row.deliveryFeeMinor,
     deliveryEtaDays: row.deliveryEtaDays,
     deliveryAreas: row.deliveryAreas,
+    returnDays: row.returnDays,
   };
 }
 
@@ -216,6 +230,11 @@ export async function getPublishedProductBySlug(
       storeId: stores.id,
       storeLogoKey: stores.logoKey,
       storeWhatsappE164: stores.whatsappE164,
+      storeDeliversTo: stores.deliversTo,
+      storeDeliveryFeeMinor: stores.deliveryFeeMinor,
+      storeDeliveryEtaDays: stores.deliveryEtaDays,
+      storeDeliveryAreas: stores.deliveryAreas,
+      storeReturnDays: stores.returnDays,
       categoryName: categories.name,
       categorySlug: categories.slug,
     })

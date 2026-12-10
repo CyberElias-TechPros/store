@@ -60,11 +60,14 @@ import { NotifyMeButton } from "~/ui/components/NotifyMeButton";
 import { BookingRequestForm } from "~/ui/components/BookingRequestForm";
 import {
   ArrowRightIcon,
+  ClockIcon,
   ImageIcon,
   MapPinIcon,
   ShieldIcon,
   TruckIcon,
 } from "~/ui/components/icons";
+import { deliverySummary } from "~/modules/stores/delivery";
+import { returnsSummary } from "~/modules/stores/returns";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -228,7 +231,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     return [{ title: `Product not found — ${BRAND_NAME}` }, { name: "robots", content: "noindex" }];
   }
   const { product, priceLabel, canonical, ogImage, imageUrls, origin, storeUrl } = loaderData;
+  // Shipping and returns belong to goods and vehicles; a service or a job has
+  // nothing to post and a flat is not freight.
+  const shippable = product.listingType === "goods" || product.listingType === "vehicle";
   const { ratingSummary, variants } = loaderData;
+
   const city = product.storeCity?.trim() || null;
   const location =
     city && !product.name.toLowerCase().includes(city.toLowerCase()) ? ` in ${city}` : "";
@@ -295,6 +302,25 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
           country: product.storeCountry,
         },
         rating: ratingSummary,
+        // Only what the seller declared. `null` for anything unstated, which is
+        // what keeps the markup free of invented delivery prices and return
+        // windows — the two warnings the Rich Results Test shows as optional.
+        shipping:
+          shippable &&
+          (product.storeDeliversTo === "nationwide" || product.storeDeliversTo === "local") &&
+          product.storeDeliveryFeeMinor !== null
+            ? {
+                feeMinor: product.storeDeliveryFeeMinor,
+                etaDays: product.storeDeliveryEtaDays,
+                scope: product.storeDeliversTo,
+                country: product.storeCountry,
+                region: product.storeState,
+              }
+            : null,
+        returns:
+          shippable && product.storeReturnDays !== null
+            ? { days: product.storeReturnDays, country: product.storeCountry }
+            : null,
         // One `Offer` per variation, which is how Google documents a product
         // whose sizes differ in price or availability.
         variants: variants
@@ -361,6 +387,23 @@ function ProductDetails({ data }: { data: LoaderData }) {
     copy,
     details,
   } = data;
+  // The two things a buyer asks before agreeing a price: how does it get here,
+  // and what if I change my mind. Both are the shop's answers, never ours —
+  // `deliverySummary` and `returnsSummary` return null when the seller has said
+  // nothing, and the rows below simply do not render.
+  const shippable = product.listingType === "goods" || product.listingType === "vehicle";
+  const delivery = shippable
+    ? deliverySummary(
+        {
+          deliversTo: product.storeDeliversTo,
+          deliveryFeeMinor: product.storeDeliveryFeeMinor,
+          deliveryEtaDays: product.storeDeliveryEtaDays,
+          deliveryAreas: product.storeDeliveryAreas,
+        },
+        product.currency,
+      )
+    : null;
+  const returns = shippable ? returnsSummary({ returnDays: product.storeReturnDays }) : null;
   const [activeIndex, setActiveIndex] = useState(0);
   const images = product.images;
   const [activeKey, setActiveKey] = useState<string | null>(images[0] ?? null);
@@ -778,6 +821,31 @@ function ProductDetails({ data }: { data: LoaderData }) {
                   <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">{copy.terms.body}</dd>
                 </div>
               </div>
+              {delivery ? (
+                <div className="flex gap-3">
+                  <MapPinIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <div>
+                    <dt className="text-[13px] font-bold text-ink">Delivery</dt>
+                    <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                      {delivery.headline}
+                      {delivery.areas ? ` — ${delivery.areas}` : ""}. The fee is the shop's, paid to
+                      the shop.
+                    </dd>
+                  </div>
+                </div>
+              ) : null}
+              {returns ? (
+                <div className="flex gap-3">
+                  <ClockIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <div>
+                    <dt className="text-[13px] font-bold text-ink">Returns</dt>
+                    <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                      {returns.headline}. {BRAND_NAME} is not part of it — the money never reached
+                      us.
+                    </dd>
+                  </div>
+                </div>
+              ) : null}
               <div className="flex gap-3">
                 <ShieldIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
                 <div>
