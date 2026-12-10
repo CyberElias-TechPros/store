@@ -66,9 +66,12 @@ test("seller navigation reaches its workflows and not admin", async ({ page }) =
       "href",
       `/store/${fixture.storeSlug}`,
     );
+    // "Requests" became "Inbox" when the enquiry outcomes landed on that page:
+    // it is now the screen a vendor opens after every chat, not a list of buyer
+    // requests. The label is what a vendor reads, so the test reads it too.
     for (const [label, path] of [
       ["Catalogue", "products"],
-      ["Requests", "requests"],
+      ["Inbox", "requests"],
       ["Reviews", "reviews"],
       ["Shop settings", "settings"],
       ["Points & boosts", "points"],
@@ -77,6 +80,21 @@ test("seller navigation reaches its workflows and not admin", async ({ page }) =
       await expect(page).toHaveURL(`${BASE_URL}/dashboard/${path}`);
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
       await expectNoHorizontalOverflow(page);
+    }
+    // The surfaces added with the expansion: assert each is reachable from the
+    // nav and points where it claims. Their own layouts are exercised by the
+    // pages' unit coverage rather than by a third overflow sweep per viewport.
+    for (const [label, path] of [
+      ["Customers", "customers"],
+      ["Bookings", "bookings"],
+      ["Receipts", "records"],
+      ["Trust record", "verify"],
+      ["Notifications", "notifications"],
+    ]) {
+      await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+        "href",
+        `/dashboard/${path}`,
+      );
     }
     for (const id of ["new", fixture.products[0]!.id]) {
       expect((await page.goto(`/dashboard/products/${id}`))?.ok()).toBeTruthy();
