@@ -1,6 +1,14 @@
 import type { MetaDescriptor } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { GLOBAL_MARKETPLACE_KEYWORDS } from "./keywords";
+import {
+  OG_IMAGE_ALT,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_PATH,
+  OG_IMAGE_WIDTH,
+  OG_LOCALE,
+  SITE_THEME_COLOR,
+} from "./constants";
 
 export interface SiteMetaOptions {
   /** Absolute origin, e.g. `https://example.com.ng`. Used to absolutise the
