@@ -6,6 +6,7 @@ import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta, speakableJsonLd } from "~/modules/seo/meta";
+import { generateProductKeywords } from "~/modules/seo/keywords";
 import { listNavigation } from "~/modules/storefront/navigation";
 import { Breadcrumbs } from "~/ui/components/Breadcrumbs";
 import { formatLocation } from "~/lib/location/countries";
@@ -239,8 +240,21 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     description: product.description,
   });
 
+  const productKeywords = generateProductKeywords({
+    name: product.name,
+    category: product.categoryName,
+    city,
+    storeTitle: product.storeTitle,
+  });
+
   return [
-    ...siteMeta({ origin, type: "product", image: ogImage, imageAlt: product.name }),
+    ...siteMeta({
+      origin,
+      type: "product",
+      image: ogImage,
+      imageAlt: product.name,
+      keywords: productKeywords,
+    }),
     { title },
     { name: "description", content: description },
     // RR8's links() receives no arguments, so the data-dependent canonical goes
