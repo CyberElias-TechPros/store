@@ -79,6 +79,11 @@ export const Layout = withEmotionCache(({ children }: { children: ReactNode }) =
             under a notch instead of leaving a white band beside it; the safe-
             area insets are then honoured in app.css. */}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9117572925263537"
+          crossOrigin="anonymous"
+        />
         <Meta />
         <Links />
       </head>
