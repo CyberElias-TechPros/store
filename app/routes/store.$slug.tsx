@@ -4,6 +4,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { getStoreRating, listRecentPublishedReviews } from "~/modules/reviews/service";
+import { getStoreTrust, trustBadges } from "~/modules/trust/service";
 import { StarRating } from "~/ui/components/StarRating";
 import { BRAND_NAME } from "~/lib/brand";
 import { breadcrumbJsonLd, siteMeta } from "~/modules/seo/meta";
@@ -86,10 +87,15 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // published review it has ever received, and the most recent ones. A store
   // page that shows only its products asks a buyer to judge a seller by
   // photography.
-  const [storeRating, recentReviews] = await Promise.all([
+  const [storeRating, recentReviews, trust] = await Promise.all([
     getStoreRating(db, store.id),
     listRecentPublishedReviews(db, store.id, 6),
+    getStoreTrust(db, store.id),
   ]);
+  // The storefront shows the evidence a buyer can act on, not a score: tenure,
+  // verification, reply speed and the report record. The full record lives at
+  // `/verify/:slug`, which is the link a vendor can put in a bio.
+  const badges = trust ? trustBadges(trust) : [];
 
   // Every card on this page ends in a chat bubble, so every card gets its own
   // tracked link. That is not decoration: a buyer who taps "Chat to buy" on a
@@ -130,6 +136,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     chatLinks,
     storeRating,
     recentReviews,
+    badges,
     /** Month the shop joined, from its own row — the profile grammar a WhatsApp
      *  buyer already recognises ("on Bizz since November 2026"). */
     joinedLabel: store.createdAt.toLocaleDateString("en-NG", {
@@ -267,6 +274,7 @@ export default function StorePage() {
     joinedLabel,
     storeRating,
     recentReviews,
+    badges,
   } = data;
   // Already `{ id, href }` — the shelf wants the same shape, and the loader's
   // array is what the append request returns too, so both pages of cards are
@@ -349,6 +357,31 @@ export default function StorePage() {
                       size={16}
                     />
                   </div>
+                ) : null}
+
+                {badges.length > 0 ? (
+                  <ul className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {badges.map((badge) => (
+                      <li
+                        key={badge.id}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          badge.tone === "positive"
+                            ? "bg-green-soft text-green"
+                            : "bg-paper-dim text-ink-2"
+                        }`}
+                      >
+                        {badge.label}
+                      </li>
+                    ))}
+                    <li>
+                      <RouterLink
+                        to={`/verify/${store.slug}`}
+                        className="rounded-full border border-line px-2.5 py-1 text-[11px] font-bold text-ink-2 hover:border-green/45 hover:text-green"
+                      >
+                        Trust record →
+                      </RouterLink>
+                    </li>
+                  </ul>
                 ) : null}
 
                 {store.description ? (

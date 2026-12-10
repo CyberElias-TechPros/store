@@ -264,3 +264,58 @@ export async function sendEnquiryPush(
     console.error(`[fcm] push to store ${storeId} threw:`, error);
   }
 }
+
+/**
+ * The generic form of the push above: a message to one *person*, not to a
+ * store's owner.
+ *
+ * The notification spine (`modules/notifications`) needs to reach a buyer about
+ * a restock and a vendor about a booking, and neither has a store to look up by.
+ * The transport is identical, so this shares the bearer cache and the token
+ * table instead of growing a second copy of the OAuth dance.
+ *
+ * Never throws, for the same reason: a push is the least reliable channel in the
+ * system and must not be able to fail the write that produced it.
+ */
+export async function sendUserPush(
+  db: Database,
+  env: unknown,
+  userId: string,
+  payload: { title: string; body?: string; data?: Record<string, string> },
+): Promise<void> {
+  const project =
+    (env as FcmEnv | undefined)?.FIREBASE_PROJECT_ID?.trim() || DEFAULT_FIREBASE_PROJECT_ID;
+
+  try {
+    const rows = await db
+      .select({ token: fcmTokens.token })
+      .from(fcmTokens)
+      .where(eq(fcmTokens.userId, userId));
+    const tokens = rows.map((row) => row.token);
+    if (tokens.length === 0) return;
+
+    const bearer = await fetchOAuthBearer(env as FcmEnv, project);
+    const response = await fetch(FCM_SEND_URL(project), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        notification: { title: payload.title, body: payload.body ?? undefined },
+        // Values must be strings; the Android client treats `href` as a route.
+        data: payload.data ?? {},
+        tokens,
+      }),
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      console.error(
+        `[fcm] push to user ${userId} failed (${response.status}): ${detail.slice(0, 300)}`,
+      );
+    }
+  } catch (error) {
+    console.error(`[fcm] push to user ${userId} threw:`, error);
+  }
+}

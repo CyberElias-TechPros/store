@@ -106,6 +106,16 @@ export const LIMITS = {
    * into a write amplifier.
    */
   fcmRegisterPerUser: { limit: 20, windowMs: 10 * 60 * 1000 },
+  /**
+   * Per IP: posting a public request. Unauthenticated and it sends email, so it
+   * is the second-cheapest thing to spam after the report form. Ten an hour is
+   * far above any real shopper and far below a nuisance.
+   */
+  requestPostPerIp: { limit: 10, windowMs: 60 * 60 * 1000 },
+  /** Per IP: a booking request is unauthenticated and notifies a vendor. */
+  bookingPerIp: { limit: 20, windowMs: 60 * 60 * 1000 },
+  /** Per vendor: answers to the request board, so one shop cannot flood it. */
+  requestRespondPerUser: { limit: 30, windowMs: 60 * 60 * 1000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

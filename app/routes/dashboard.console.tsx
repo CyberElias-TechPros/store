@@ -1,10 +1,12 @@
-import { Box, Button, Grid, Stack, Typography } from "@mui/material";
-import { Link as RouterLink, useLoaderData } from "react-router";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { Alert, Box, Button, Grid, Stack, TextField, Typography } from "@mui/material";
+import { Form, Link as RouterLink, redirect, useActionData, useLoaderData } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { guardLoader, requireAdminConsole } from "../guards";
 import { getAdminPulse, getAdminQueue, getSystemHealth } from "~/modules/admin/service";
 import { listAppeals } from "~/modules/moderation/appeals";
+import { decideVerification, listVerificationQueue } from "~/modules/trust/service";
+import { TimeAgo } from "~/ui/components/TimeAgo";
 import { AdminKpi, AdminPageHeader, AdminStatus } from "~/ui/components/admin/AdminKit";
 
 export const meta: MetaFunction = () => [
@@ -24,18 +26,54 @@ export const meta: MetaFunction = () => [
 export async function loader({ request, context }: LoaderFunctionArgs) {
   const { db, env } = await requireAdminConsole({ request, context });
   return guardLoader(async () => {
-    const [queue, pulse, health, appeals] = await Promise.all([
+    const [queue, pulse, health, appeals, verifications] = await Promise.all([
       getAdminQueue(db),
       getAdminPulse(db),
       getSystemHealth(db, { mode: import.meta.env.MODE, env }),
       listAppeals(db, { status: "open", limit: 5 }),
+      listVerificationQueue(db),
     ]);
-    return { queue, pulse, health, appealCount: appeals.length };
+    return { queue, pulse, health, appealCount: appeals.length, verifications };
   });
 }
 
+/**
+ * Approve or reject an identity check.
+ *
+ * This is the manual half of the Trust Passport: a vendor submits an identity
+ * or a CAC number, and a person — not a heuristic — decides whether the badge
+ * is honest. The decision writes the badge, the queue state and an audit row in
+ * one batch, so a store can never be marked verified without a record of who
+ * did it.
+ */
+export async function action({ request, context }: ActionFunctionArgs) {
+  const { db, user } = await requireAdminConsole({ request, context });
+  const form = await request.formData();
+  const intent = String(form.get("intent") ?? "");
+  if (intent !== "verify" && intent !== "reject") return redirect("/dashboard");
+
+  const storeId = String(form.get("storeId") ?? "");
+  if (!storeId) return { error: "That row had no store attached." };
+
+  try {
+    await decideVerification(db, {
+      adminUserId: user.id,
+      storeId,
+      decision: intent === "verify" ? "verified" : "rejected",
+      method: "manual",
+      reference: String(form.get("reference") ?? "").trim() || null,
+      cacNumber: String(form.get("cacNumber") ?? "").trim() || null,
+    });
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not record that decision." };
+  }
+
+  return redirect("/dashboard");
+}
+
 export default function AdminOverview() {
-  const { queue, pulse, health, appealCount } = useLoaderData<typeof loader>();
+  const { queue, pulse, health, appealCount, verifications } = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
 
   const waiting =
     queue.openReports + queue.openAppeals + queue.pendingReviews + queue.suspendedStores;
@@ -123,6 +161,80 @@ export default function AdminOverview() {
             />
           </Grid>
         </Grid>
+      </Box>
+
+      {actionData?.error ? <Alert severity="error">{actionData.error}</Alert> : null}
+
+      {/* Identity checks are the only queue item that gates something a buyer
+          relies on, so it gets its own section rather than a fifth tile. */}
+      <Box>
+        <Typography variant="overline" color="text.secondary">
+          Identity checks waiting · {verifications.length}
+        </Typography>
+        {verifications.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            No vendor is waiting on a badge. A store that asks appears here with what they
+            submitted, and the decision is public on its trust page either way.
+          </Typography>
+        ) : (
+          <Stack spacing={1.5} sx={{ mt: 1 }}>
+            {verifications.map((row) => (
+              <Box
+                key={row.storeId}
+                sx={{
+                  p: 2,
+                  borderRadius: 2,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  bgcolor: "background.paper",
+                }}
+              >
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={{ xs: 0.5, sm: 2 }}
+                  sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }} noWrap>
+                      <RouterLink to={`/verify/${row.slug}`} style={{ color: "inherit" }}>
+                        {row.title}
+                      </RouterLink>
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                      {row.ownerEmail} · /store/{row.slug} · asked{" "}
+                      <TimeAgo value={row.requestedAt} />
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                      {row.cacNumber ? `RC ${row.cacNumber}` : "No RC number given"}
+                      {row.note ? ` · “${row.note}”` : ""}
+                    </Typography>
+                  </Box>
+
+                  <Form method="post">
+                    <input type="hidden" name="storeId" value={row.storeId} />
+                    {/* Carried so an approval records the RC it was checked against. */}
+                    <input type="hidden" name="cacNumber" value={row.cacNumber ?? ""} />
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <TextField
+                        size="small"
+                        name="reference"
+                        label="Your reference"
+                        placeholder="ID checked, name matches"
+                        sx={{ minWidth: 200 }}
+                      />
+                      <Button type="submit" name="intent" value="verify" variant="contained">
+                        Verify
+                      </Button>
+                      <Button type="submit" name="intent" value="reject" color="inherit">
+                        Reject
+                      </Button>
+                    </Stack>
+                  </Form>
+                </Stack>
+              </Box>
+            ))}
+          </Stack>
+        )}
       </Box>
 
       <Box>

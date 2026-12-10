@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SUPPORTED_CURRENCIES } from "~/lib/domain/money";
 
-export function LanguageCurrencySelector() {
-  const [currency, setCurrency] = useState("USD");
-  const [lang, setLang] = useState("en");
+/** Read once, at mount, before paint. Reading storage in an effect instead
+ *  renders the default first and then swaps it, which is a visible flicker on
+ *  a control that only ever has one correct value. */
+function saved(key: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  return window.localStorage.getItem(key) || fallback;
+}
 
-  useEffect(() => {
-    const savedCurrency = localStorage.getItem("bizz_pref_currency") || "USD";
-    const savedLang = localStorage.getItem("bizz_pref_lang") || "en";
-    setCurrency(savedCurrency);
-    setLang(savedLang);
-  }, []);
+export function LanguageCurrencySelector() {
+  const [currency, setCurrency] = useState(() => saved("bizz_pref_currency", "USD"));
+  const [lang, setLang] = useState(() => saved("bizz_pref_lang", "en"));
 
   function handleCurrencyChange(newCurrency: string) {
     setCurrency(newCurrency);

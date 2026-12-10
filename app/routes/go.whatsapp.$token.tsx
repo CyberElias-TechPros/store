@@ -18,7 +18,7 @@ import { isBot, referrerHost } from "~/modules/storefront/analytics";
  * No auth. Bots and link previews still get redirected but are not counted.
  */
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
-  const { env } = context.get(cloudflareContext);
+  const { env, ctx } = context.get(cloudflareContext);
   const db = getDb(env);
   const headers = request.headers;
   const { protocol, origin } = new URL(request.url);
@@ -42,9 +42,11 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
         quantity: new URL(request.url).searchParams.get("qty"),
         deliverTo: new URL(request.url).searchParams.get("to"),
       },
-      // The env reaches the service so a counted enquiry can push the store
-      // owner. The push is fire-and-forget; it never delays this redirect.
+      // The env reaches the service so a counted enquiry can notify the store
+      // owner, and `waitUntil` makes that work outlive the redirect without
+      // ever delaying it.
       env,
+      (work) => ctx.waitUntil(work),
     );
 
     // This redirect is the only proof the platform has that a real person

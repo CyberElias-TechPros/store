@@ -41,6 +41,13 @@ export const users = sqliteTable(
     referralCode: text("referral_code").unique(),
     /** Set when the user signed up through someone else's code. */
     referredBy: text("referred_by"),
+    /**
+     * Channel preferences for the notification spine. Both default on: a missed
+     * lead is the expensive failure, and every email carries its own opt-out.
+     * In-app notifications are never suppressed — the bell is the record.
+     */
+    notifyEmail: integer("notify_email", { mode: "boolean" }).notNull().default(true),
+    notifyPush: integer("notify_push", { mode: "boolean" }).notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -264,6 +271,24 @@ export const stores = sqliteTable(
     planExpiresAt: text("plan_expires_at"),
     /** Whether the store shows the verified badge (set on paid plans). */
     verified: integer("verified", { mode: "boolean" }).notNull().default(false),
+    /**
+     * The Trust Passport queue: `none` → `pending` → `verified` | `rejected`.
+     * `verified` above stays the boolean every surface reads; it is written in
+     * step with this column so there is one truth with two shapes.
+     */
+    verificationStatus: text("verification_status", {
+      enum: ["none", "pending", "verified", "rejected"],
+    })
+      .notNull()
+      .default("none"),
+    verifiedAt: integer("verified_at", { mode: "timestamp_ms" }),
+    /** `manual` for a human review, otherwise the provider's name. */
+    verificationMethod: text("verification_method"),
+    /** Provider reference or the reviewing admin's note — never a document. */
+    verificationRef: text("verification_ref"),
+    /** CAC registration number as the vendor typed it, and when it was checked. */
+    cacNumber: text("cac_number"),
+    cacCheckedAt: integer("cac_checked_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -380,6 +405,14 @@ export const products = sqliteTable(
     pricePeriod: text("price_period", { enum: ["hour", "day", "week", "month", "year"] }),
     /** The kind's own details as a small JSON object (see `sanitizeAttributes`). */
     attributesJson: text("attributes_json"),
+    /**
+     * Wholesale offer (Bizz Supply, first slice). `moq` is the minimum order
+     * quantity and `wholesalePriceMinor` the per-unit price at that quantity.
+     * Both must be present for the listing to render as a trade offer; either
+     * one alone is ignored rather than half-advertised.
+     */
+    moq: integer("moq"),
+    wholesalePriceMinor: integer("wholesale_price_minor"),
     viewCount: integer("view_count").notNull().default(0),
     waClicks: integer("wa_clicks").notNull().default(0),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
@@ -457,11 +490,31 @@ export const enquiries = sqliteTable(
     storeId: text("store_id").references(() => stores.id, { onDelete: "set null" }),
     referrerHost: text("referrer_host"),
     source: text("source"),
+    /**
+     * What the vendor says happened. The platform never sees the chat, so this
+     * is the only honest source of conversion data — and the reason the vendor
+     * comes back to the dashboard after every conversation.
+     *
+     * `null` means "not recorded", which is different from `no_reply` and must
+     * stay different: an unrecorded enquiry is a nudge, not a failure.
+     */
+    outcome: text("outcome", {
+      enum: ["replied", "negotiating", "won", "lost", "no_reply"],
+    }),
+    outcomeNote: text("outcome_note"),
+    /** The agreed amount, when the vendor records a win. Minor units. */
+    outcomeAmountMinor: integer("outcome_amount_minor"),
+    outcomeAt: integer("outcome_at", { mode: "timestamp_ms" }),
+    /** First moment the vendor marked this answered — the response-time input. */
+    respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
+    /** The customer record this enquiry was filed under, when the vendor made one. */
+    customerId: text("customer_id"),
     createdAt: createdAt(),
   },
   (t) => [
     index("enquiries_product_idx").on(t.productId),
     index("enquiries_store_idx").on(t.storeId),
+    index("enquiries_outcome_idx").on(t.outcome),
   ],
 );
 
@@ -788,6 +841,250 @@ export const kingschatOutbox = sqliteTable(
   ],
 );
 
+/**
+ * A thing one person should know about — the persistent half of "notify me".
+ *
+ * One row per event per user. `dedupeKey` is what makes delivery idempotent:
+ * a retried webhook or a double-submitted form can never produce two rows for
+ * the same event, because the partial unique index refuses the second one.
+ *
+ * `emailedAt` records a *sent* email, not a delivered one. Push is best-effort
+ * and in-app is the durable record — the bell is the source of truth, and a
+ * missed email loses nothing because the item is still there when they look.
+ */
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Stable vocabulary so a UI can group without parsing prose. */
+    kind: text("kind", {
+      enum: [
+        "enquiry",
+        "outcome_due",
+        "review",
+        "report",
+        "boost_ending",
+        "restock",
+        "request_match",
+        "booking",
+        "verification",
+        "receipt",
+        "system",
+      ],
+    }).notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    /** In-app link, always relative so it works on any origin. */
+    href: text("href"),
+    dedupeKey: text("dedupe_key"),
+    emailedAt: integer("emailed_at", { mode: "timestamp_ms" }),
+    readAt: integer("read_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("notifications_user_created_idx").on(t.userId, t.createdAt),
+    index("notifications_unread_idx").on(t.userId, t.readAt),
+  ],
+);
+
+/**
+ * A person the vendor has talked to, derived from enquiries rather than typed
+ * into a form.
+ *
+ * Deliberately store-scoped: two vendors may both know "Ada 0803…" and they are
+ * not the same customer relationship. `phoneE164` is optional because a vendor
+ * may only know a name, and `tags` is a comma-separated list of the vendor's own
+ * labels ("VIP", "owes", "Lagos") — the same taxonomy WhatsApp already taught
+ * them, not a new one.
+ */
+export const customers = sqliteTable(
+  "customers",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    name: text("name"),
+    phoneE164: text("phone_e164"),
+    tags: text("tags"),
+    note: text("note"),
+    enquiriesCount: integer("enquiries_count").notNull().default(0),
+    wonCount: integer("won_count").notNull().default(0),
+    lastEnquiryAt: integer("last_enquiry_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("customers_store_idx").on(t.storeId)],
+);
+
+/**
+ * A receipt the vendor issued for a sale that happened in their chat.
+ *
+ * `items_json` is a small array of `{ name, quantity, unitMinor }`. The totals
+ * are stored rather than derived so a later price edit cannot rewrite history.
+ * `publicToken` is the unguessable link the buyer gets — it is the only way to
+ * read a receipt, and it never exposes the store's customer list.
+ */
+export const receipts = sqliteTable(
+  "receipts",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    /** Human-readable serial, unique per store: `BZ-2026-0001`. */
+    number: text("number").notNull(),
+    publicToken: text("public_token").notNull(),
+    buyerName: text("buyer_name"),
+    buyerPhone: text("buyer_phone"),
+    itemsJson: text("items_json").notNull(),
+    subtotalMinor: integer("subtotal_minor").notNull(),
+    deliveryMinor: integer("delivery_minor").notNull().default(0),
+    totalMinor: integer("total_minor").notNull(),
+    currency: text("currency").notNull().default("NGN"),
+    note: text("note"),
+    status: text("status", { enum: ["issued", "void"] })
+      .notNull()
+      .default("issued"),
+    issuedAt: integer("issued_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("receipts_public_token_uq").on(t.publicToken),
+    uniqueIndex("receipts_store_number_uq").on(t.storeId, t.number),
+    index("receipts_store_issued_idx").on(t.storeId, t.issuedAt),
+  ],
+);
+
+/**
+ * A buyer's public "I'm looking for…" post — the demand side of the catalogue.
+ *
+ * No account is required: `contactEmail` is the minimum needed to deliver an
+ * answer, and `publicToken` is the link the requester uses to read responses.
+ * Neither the email nor the token is ever listed publicly.
+ */
+export const requests = sqliteTable(
+  "requests",
+  {
+    id: text("id").primaryKey(),
+    publicToken: text("public_token").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    kind: text("kind", {
+      enum: ["goods", "vehicle", "property", "service", "job"],
+    })
+      .notNull()
+      .default("goods"),
+    categoryId: text("category_id").references(() => categories.id, { onDelete: "set null" }),
+    cityId: integer("city_id").references(() => cities.id, { onDelete: "set null" }),
+    budgetMinor: integer("budget_minor"),
+    currency: text("currency").notNull().default("NGN"),
+    buyerName: text("buyer_name"),
+    contactEmail: text("contact_email").notNull(),
+    status: text("status", { enum: ["open", "closed", "expired"] })
+      .notNull()
+      .default("open"),
+    responsesCount: integer("responses_count").notNull().default(0),
+    createdAt: createdAt(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    uniqueIndex("requests_public_token_uq").on(t.publicToken),
+    index("requests_status_created_idx").on(t.status, t.createdAt),
+    index("requests_city_idx").on(t.cityId),
+  ],
+);
+
+/** One vendor's answer to a request. One per store per request, by unique index. */
+export const requestResponses = sqliteTable(
+  "request_responses",
+  {
+    id: text("id").primaryKey(),
+    requestId: text("request_id")
+      .notNull()
+      .references(() => requests.id, { onDelete: "cascade" }),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    message: text("message").notNull(),
+    priceMinor: integer("price_minor"),
+    status: text("status", { enum: ["sent", "accepted", "declined"] })
+      .notNull()
+      .default("sent"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("request_responses_unique").on(t.requestId, t.storeId),
+    index("request_responses_request_idx").on(t.requestId),
+  ],
+);
+
+/**
+ * A buyer asking for a time slot — the service seller's equivalent of an
+ * enquiry. A request, not an appointment: the vendor accepts or declines, and
+ * no money moves through the platform.
+ */
+export const bookings = sqliteTable(
+  "bookings",
+  {
+    id: text("id").primaryKey(),
+    publicToken: text("public_token").notNull(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
+    buyerName: text("buyer_name").notNull(),
+    buyerPhone: text("buyer_phone").notNull(),
+    /** Optional, and the only channel a confirmation can leave on. No SMS. */
+    buyerEmail: text("buyer_email"),
+    startsAt: integer("starts_at", { mode: "timestamp_ms" }).notNull(),
+    note: text("note"),
+    status: text("status", {
+      enum: ["requested", "confirmed", "declined", "cancelled", "completed"],
+    })
+      .notNull()
+      .default("requested"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("bookings_public_token_uq").on(t.publicToken),
+    index("bookings_store_starts_idx").on(t.storeId, t.startsAt),
+  ],
+);
+
+/**
+ * A listing someone wants to hear about again — saved, and optionally watched
+ * for a restock. The watch is the "notify me" feature: a persistent in-app
+ * notification plus an email when the listing comes back, never an SMS.
+ *
+ * One row per (person, listing). `notifiedAt` makes the alert fire once per
+ * restock: the product write that restocks a listing clears it for the next
+ * cycle rather than leaving the row permanently spent.
+ */
+export const savedItems = sqliteTable(
+  "saved_items",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    notifyOnRestock: integer("notify_on_restock", { mode: "boolean" }).notNull().default(true),
+    notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("saved_items_user_product_uq").on(t.userId, t.productId),
+    index("saved_items_product_pending_idx").on(t.productId, t.notifiedAt),
+  ],
+);
+
 export type KingschatOutboxRow = typeof kingschatOutbox.$inferSelect;
 
 export type User = typeof users.$inferSelect;
@@ -803,3 +1100,10 @@ export type StatsCursor = typeof statsCursors.$inferSelect;
 export type ProductBoost = typeof productBoosts.$inferSelect;
 export type PointsLedger = typeof pointsLedger.$inferSelect;
 export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type Customer = typeof customers.$inferSelect;
+export type Receipt = typeof receipts.$inferSelect;
+export type RequestRow = typeof requests.$inferSelect;
+export type RequestResponse = typeof requestResponses.$inferSelect;
+export type SavedItem = typeof savedItems.$inferSelect;
+export type Booking = typeof bookings.$inferSelect;

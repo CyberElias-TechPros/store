@@ -12,6 +12,12 @@ import { mobileRoutes } from "~/modules/mobile/routes";
 import { monetizationRoutes } from "~/modules/monetization/routes";
 import { locationsRoutes } from "~/modules/locations/routes";
 import { reviewRoutes } from "~/modules/reviews/routes";
+import { notificationRoutes } from "~/modules/notifications/routes";
+import { inboxRoutes } from "~/modules/inbox/routes";
+import { recordRoutes } from "~/modules/records/routes";
+import { requestRoutes } from "~/modules/requests/routes";
+import { bookingRoutes } from "~/modules/bookings/routes";
+import { trustRoutes } from "~/modules/trust/routes";
 
 /** REST API, versioned under /api/v1 (plan §7). */
 export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
@@ -25,6 +31,14 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   // first and falls through, so an existing `/api/v1/products/:id` keeps working.
   .route("/api/v1/products", variantRoutes)
   .route("/api/v1", reviewRoutes)
+  // Expansion spine: notifications and saved items, the seller inbox, receipts,
+  // the request board, service bookings and the Trust Passport.
+  .route("/api/v1", notificationRoutes)
+  .route("/api/v1", inboxRoutes)
+  .route("/api/v1", recordRoutes)
+  .route("/api/v1", requestRoutes)
+  .route("/api/v1", bookingRoutes)
+  .route("/api/v1", trustRoutes)
   // JSON for the native Android app (android/). Public reads + bearer sessions.
   .route("/api/v1/mobile", mobileRoutes)
   .route("/api/v1/mobile/config", mobileConfigRoutes)

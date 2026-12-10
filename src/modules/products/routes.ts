@@ -104,7 +104,7 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (Object.keys(parsed.data).length === 0) {
       throw new ApiError(400, "EMPTY_PATCH", "Nothing to update.");
     }
-    await patchProduct(db, user.id, c.req.param("id"), parsed.data);
+    await patchProduct(db, user.id, c.req.param("id"), parsed.data, c.env);
     return c.json(ok({ updated: true }));
   })
 

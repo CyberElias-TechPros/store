@@ -1,6 +1,13 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
-import { enquiries, merchants, productVariants, products, stores } from "~/lib/db/schema";
+import {
+  customers,
+  enquiries,
+  merchants,
+  productVariants,
+  products,
+  stores,
+} from "~/lib/db/schema";
 import { ApiError, notFound } from "~/lib/http";
 import { uuidv7 } from "~/lib/domain/ids";
 import { formatMoney } from "~/lib/domain/money";
@@ -8,7 +15,7 @@ import { BRAND_NAME } from "~/lib/brand";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
-import { sendEnquiryPush } from "./fcm";
+import { notifyStoreOwner } from "~/modules/notifications/service";
 import type { EnquirySource } from "./source";
 import { verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
@@ -102,6 +109,13 @@ export async function resolveWhatsAppRedirect(
    * compiling; when absent the redirect happens and no push is sent.
    */
   env?: unknown,
+  /**
+   * How to run work that must not delay the redirect (the Worker's
+   * `ctx.waitUntil`). Without it the notification is fired and may be cut off
+   * when the response finishes, which is acceptable — the push path already had
+   * that property and the in-app record is a single fast insert.
+   */
+  defer?: (work: Promise<unknown>) => void,
 ): Promise<WhatsAppRedirect> {
   const payload = await verifyEnquiryToken(ctx.token, ctx.secret);
   const product = await getPublishedProductById(db, payload.productId);
@@ -190,12 +204,26 @@ export async function resolveWhatsAppRedirect(
     .set({ waClicks: sql`${stores.waClicks} + 1` })
     .where(eq(stores.id, product.storeId));
 
-  // A real, new enquiry is worth a push to the owner's phones. Fire it without
-  // awaiting: the 302 must not sit behind a Google round-trip, and `fcm.ts` is
-  // already written to swallow every failure on its own. `void` keeps the
-  // redirect latency untouched even though nothing here catches the promise.
+  // A real, new enquiry becomes one durable notification (in-app + email +
+  // push, subject to the owner's preferences) instead of a bare FCM poke. The
+  // row is what makes the bell worth opening when the push is missed.
+  //
+  // It must not delay the 302 — the buyer is waiting to land in WhatsApp — so
+  // it goes through `waitUntil` when the caller has one, and is fired best-effort
+  // otherwise. Delivery failure still leaves the notification unread in the app.
   if (env != null) {
-    void sendEnquiryPush(db, env, product.storeId, product.productName).catch(() => {});
+    const work = notifyStoreOwner(db, env, product.storeId, {
+      kind: "enquiry",
+      title: `New enquiry: ${product.productName}`,
+      body: "Someone opened a chat about this listing. Reply while it is fresh.",
+      href: "/dashboard/requests",
+      dedupeKey: `enquiry:${ctx.token}`,
+      origin: ctx.origin,
+    }).catch((err) => {
+      console.error("enquiry notification failed", err);
+    });
+    if (defer) defer(work);
+    else void work;
   }
 
   return { url, productId: product.productId, storeId: product.storeId, counted: true };
@@ -212,6 +240,13 @@ export type VendorRequest = {
   referrerHost: string | null;
   source: string | null;
   createdAt: Date;
+  /** What the vendor said happened. `null` means "not recorded yet". */
+  outcome: "replied" | "negotiating" | "won" | "lost" | "no_reply" | null;
+  outcomeNote: string | null;
+  outcomeAmountMinor: number | null;
+  respondedAt: Date | null;
+  customerId: string | null;
+  customerName: string | null;
 };
 
 /**
@@ -246,11 +281,18 @@ export async function listVendorRequests(
       source: enquiries.source,
       createdAt: enquiries.createdAt,
       whatsappE164: stores.whatsappE164,
+      outcome: enquiries.outcome,
+      outcomeNote: enquiries.outcomeNote,
+      outcomeAmountMinor: enquiries.outcomeAmountMinor,
+      respondedAt: enquiries.respondedAt,
+      customerId: enquiries.customerId,
+      customerName: customers.name,
     })
     .from(enquiries)
     .innerJoin(stores, eq(enquiries.storeId, stores.id))
     .innerJoin(merchants, eq(stores.merchantId, merchants.id))
     .leftJoin(products, eq(enquiries.productId, products.id))
+    .leftJoin(customers, eq(enquiries.customerId, customers.id))
     .where(and(eq(merchants.ownerUserId, userId), gte(enquiries.createdAt, since)))
     .orderBy(desc(enquiries.createdAt))
     .limit(limit);
@@ -271,5 +313,11 @@ export async function listVendorRequests(
     referrerHost: row.referrerHost,
     source: row.source,
     createdAt: row.createdAt,
+    outcome: row.outcome,
+    outcomeNote: row.outcomeNote,
+    outcomeAmountMinor: row.outcomeAmountMinor,
+    respondedAt: row.respondedAt,
+    customerId: row.customerId,
+    customerName: row.customerName,
   }));
 }

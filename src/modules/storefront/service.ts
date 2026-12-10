@@ -82,6 +82,9 @@ export type PublicProductSummary = {
   storeCity: string | null;
   storeState: string | null;
   storeCountry: string;
+  /** Wholesale offer: per-unit price at `moq`+ units. Both or neither. */
+  moq: number | null;
+  wholesalePriceMinor: number | null;
   image: string | null; // first image base key
 };
 
@@ -112,6 +115,8 @@ const SUMMARY_COLUMNS = {
   stockQuantity: products.stockQuantity,
   compareAtPriceMinor: products.compareAtPriceMinor,
   listingType: products.listingType,
+  moq: products.moq,
+  wholesalePriceMinor: products.wholesalePriceMinor,
   storeSlug: stores.slug,
   storeTitle: stores.title,
   storeCity: stores.city,
@@ -334,6 +339,8 @@ export async function listPublishedProducts(
     stockStatus: r.stockStatus,
     stockQuantity: r.stockQuantity ?? null,
     compareAtPriceMinor: r.compareAtPriceMinor ?? null,
+    moq: r.moq ?? null,
+    wholesalePriceMinor: r.wholesalePriceMinor ?? null,
     listingType: toListingKind(r.listingType),
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,

@@ -25,6 +25,8 @@ const summary: PublicProductSummary = {
   stockStatus: "in_stock",
   stockQuantity: null,
   compareAtPriceMinor: null,
+  moq: null,
+  wholesalePriceMinor: null,
   listingType: "goods",
   storeSlug: "mary-fashion",
   storeTitle: "Mary Fashion",

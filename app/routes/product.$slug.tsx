@@ -56,6 +56,8 @@ import { EnquiryDetails } from "~/ui/components/EnquiryDetails";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
+import { NotifyMeButton } from "~/ui/components/NotifyMeButton";
+import { BookingRequestForm } from "~/ui/components/BookingRequestForm";
 import {
   ArrowRightIcon,
   ImageIcon,
@@ -710,6 +712,24 @@ function ProductDetails({ data }: { data: LoaderData }) {
               />
               <PaymentNotice className="mt-3" />
             </div>
+
+            {/*
+              Two additions that sit beside the chat button rather than replacing
+              it, because both are for the case the chat button cannot serve:
+              nothing to buy right now, or a slot to agree rather than an item.
+            */}
+            {!inStock ? (
+              <NotifyMeButton
+                className="mt-3"
+                productId={product.id}
+                productPath={`/product/${product.slug}`}
+              />
+            ) : null}
+            {product.listingType === "service" ? (
+              <div className="mt-3">
+                <BookingRequestForm productSlug={product.slug} />
+              </div>
+            ) : null}
             <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
               {messagePreview ? (
                 <>
@@ -724,6 +744,19 @@ function ProductDetails({ data }: { data: LoaderData }) {
               )}{" "}
               {BRAND_NAME} never handles the money.
             </p>
+
+            {product.moq && product.wholesalePriceMinor ? (
+              <p className="mt-3 rounded-card border border-dashed border-line bg-paper px-3 py-2 text-xs text-ink-2">
+                <span className="font-extrabold text-ink">Wholesale:</span>{" "}
+                {formatListingPrice({
+                  priceMinor: product.wholesalePriceMinor,
+                  currency: product.currency,
+                  priceType: "fixed",
+                  pricePeriod: null,
+                })}{" "}
+                each from {product.moq} units. Ask about a trade order in the chat.
+              </p>
+            ) : null}
 
             <div className="mt-4">
               <ShareSheet
