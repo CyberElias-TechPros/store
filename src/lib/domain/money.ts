@@ -18,6 +18,8 @@ const MINOR_UNITS: Record<string, number> = {
   JPY: 0,
 };
 
+export const SUPPORTED_CURRENCIES = Object.keys(MINOR_UNITS);
+
 /** Currencies that are conventionally displayed without decimal places. */
 const NO_DECIMAL_DISPLAY = new Set(["NGN", "XOF", "XAF", "JPY"]);
 

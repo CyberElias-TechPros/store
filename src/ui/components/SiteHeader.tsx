@@ -8,6 +8,7 @@ import { TrademarkNotice } from "./SafetyNotice";
 import { PLATFORM_NOT_A_PARTY } from "~/modules/content/safety";
 import { SearchIcon, StoreIcon } from "./icons";
 import { CompanyLine } from "./CompanyLine";
+import { LanguageCurrencySelector } from "./LanguageCurrencySelector";
 
 /** Shared public search. Keep the accessible name and URL query keys stable. */
 export function SearchForm({
@@ -197,6 +198,10 @@ export function SiteHeader({
             needs it is the person hesitating in front of that CTA. Hidden below
             `sm` so a phone keeps one action in the bar — the footer and the
             homepage both carry it there. */}
+        <div className="hidden sm:inline-flex shrink-0">
+          <LanguageCurrencySelector />
+        </div>
+
         <RouterLink
           to="/how-it-works"
           className="ml-auto hidden shrink-0 items-center rounded-lg px-2 py-2.5 text-sm font-semibold text-ink-2 underline-offset-4 transition-colors hover:text-green hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green sm:inline-flex"
