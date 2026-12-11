@@ -64,14 +64,33 @@ every page, because `server/app.ts` converts a bootstrap failure into a 503.
 
 So the order is not a preference:
 
-1. **Apply the migration to Turso first.** Actions → **Turso DB Migrate** →
-   *Run workflow* (`.github/workflows/turso-migrate.yml`). It is
-   `workflow_dispatch` with a required backup/recovery-drill reference, runs in
-   the `production` GitHub environment, and does migrate → seed → status.
-   By hand, with the credentials in the operator secret manager:
-   `npm run db:migrate:turso && npm run db:seed:turso && npm run db:status:turso`.
-2. **Confirm the ledger.** `npm run db:status:turso` shows the new migration
-   applied and nothing pending.
+1. **Apply the migration to Turso first.** The reliable path is the local
+   script, with the production credentials in `.env.local`:
+
+   ```bash
+   node --env-file=.env.local scripts/turso.mjs migrate
+   node --env-file=.env.local scripts/turso.mjs seed-categories
+   node --env-file=.env.local scripts/turso.mjs status
+   ```
+
+   `migrate` is idempotent and says either `applied 0022_return_policy.sql` or
+   `up to date (N migrations)`. The npm aliases (`db:migrate:turso`,
+   `db:seed:turso`, `db:status:turso`) are the same commands without
+   `--env-file`, so they need `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
+   exported in the shell.
+
+   Actions → **Turso DB Migrate** *should* do this in CI
+   (`.github/workflows/turso-migrate.yml`: `workflow_dispatch`, required
+   backup/drill reference, `production` environment, migrate → seed → status),
+   but it works only once both Turso values exist as secrets on that
+   environment. Every run up to 2026-12-07 stopped at the credential guard with
+   `TURSO_DATABASE_URL is not set for this repository`. Check the latest run
+   before trusting it; if it is still failing, add the two secrets or migrate
+   locally.
+2. **Confirm the ledger.** `status` ends with `migrations applied: N`, and `N`
+   must equal the number of files in `migrations/` (20 at `0022`). Re-running
+   `migrate` is the other half of the check: it prints
+   `up to date (20 migrations)` and applies nothing.
 3. **Then merge.** Vercel builds `main` on merge; the ledger matches and the site
    stays up.
 
@@ -103,6 +122,30 @@ order.
 | A preview deployment shows empty data | Expected: previews use `/tmp` SQLite | Nothing to fix — previews are disposable by design |
 | Data written locally is not on the live site | Local writes go to the local D1, not Turso | Use the live site, or the Turso CLI/API |
 | `wrangler d1 … --remote` fails or hits an empty database | It is a dev-only binding with an all-zero id | Do not use it for production; see above |
+| The site is up but the merged feature is missing | The production alias sits on the previous deployment; the merge is inert | Apply the migration, then re-promote the newer deployment (below) |
+
+## When production is serving the wrong build
+
+A merge is not a release: the alias has to be on the deployment built from
+`main`. Three ways to see which revision is live, cheapest first:
+
+- `curl -s https://bizz.name.ng/sitemap-pages.xml | grep requests` — the request
+  board entered that sitemap in the #58 merge, so no `/requests` means the old
+  build is live.
+- Vercel → project **bizz** → Deployments → the deployment marked *Current*; its
+  commit should be the head of `main`.
+- `/healthz` proves configuration and reachability, **not** revision: the
+  previous release answers it just as well.
+
+If the alias has been moved back to an older deployment, the code is on `main`
+and not serving. Recover in this order — **migrate, then promote** — by opening
+the newer deployment in Vercel and choosing *Promote to Production*. Promising
+the deploy before the ledger matches is exactly the 503 in the table above.
+
+Observed on 2026-12-11: `b126a10` (the #58 squash merge) was promoted at
+03:32Z, and at 04:10Z the production alias was back on `242763f`, the pre-merge
+build. That merge carried two new migrations, `0021` and `0022`; the rollback
+window is the shape of a pending-migration 503, so migrate before re-promoting.
 
 ## Related
 
