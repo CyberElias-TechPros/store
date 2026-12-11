@@ -38,6 +38,8 @@ jobs:
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
       - name: Build Vercel application
         run: npm run build:vercel
+      - name: Client bundle budget
+        run: npm run check:bundle
 
   # The shell gates: the README's critical scenarios, the security pass and the
   # design-token/brand/disclaimer sections, end to end against a local D1 and a

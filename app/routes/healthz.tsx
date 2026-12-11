@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { LoaderFunctionArgs } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { deployedRevision } from "~/lib/build-info";
 import { auditConfig, hasCriticalIssue } from "~/lib/config";
 
 /** Can we reach D1 at all? A thrown binding error must not become a 500 here. */
@@ -45,6 +46,9 @@ export async function loader({ context }: LoaderFunctionArgs) {
   const body = {
     status,
     mode: import.meta.env.MODE,
+    // Which build is answering. Without it, "is the rollback still live?" took
+    // a dashboard visit and a sitemap diff to answer.
+    revision: deployedRevision(),
     checks: {
       database,
       whatsappTracking: !missing("TOKEN_SIGNING_KEY"),

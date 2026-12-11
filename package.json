@@ -28,7 +28,8 @@
     "db:seed:turso": "node scripts/turso.mjs seed-categories && node scripts/turso.mjs seed-locations",
     "db:status:turso": "node scripts/turso.mjs status",
     "recovery:inventory": "node scripts/recovery-inventory.mjs",
-    "db:migrate:deploy": "node scripts/turso.mjs migrate-deploy"
+    "db:migrate:deploy": "node scripts/turso.mjs migrate-deploy",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

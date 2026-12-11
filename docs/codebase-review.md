@@ -109,6 +109,11 @@ same "Bizz is temporarily unavailable" page, and `/healthz` reports
 database being down. A short reason code plus the deployed commit in `/healthz`
 turns every future incident into a thirty-second diagnosis.
 
+**Done 2026-12-11:** `/healthz` now reports `revision` (the commit Vercel built)
+and, when the app cannot open its database, `reason` — `migrations_pending`,
+`database_misconfigured`, `database_unreachable` or `unknown`
+(`server/bootstrap-failure.ts`, pinned by `tests/unit/bootstrap-failure.test.ts`).
+
 ## 4. Performance
 
 ### 4.1 Latency geography is inverted
@@ -142,7 +147,13 @@ bag of rice. Server-side OCR removes the question.
 ### 4.4 The performance test is not a performance test
 
 `test:e2e:perf` runs `playwright test --grep "slow 3G"`, which matches one spec
-(`whatsapp-journey`). That is a tag, not a budget. Put Lighthouse CI budgets on
+(`whatsapp-journey`). That is a tag, not a budget.
+
+**Partly done 2026-12-11:** `npm run check:bundle` now runs in CI after the Vercel
+build, gzipping every chunk that is not a lazily-loaded dashboard payload (the OCR
+model, its wasm core, the HEIF decoder) and failing over 565 KB. It measures 501 KB
+today, so it is a ratchet against regression rather than a ceiling that has already
+been broken. Real performance budgets still belong on the three money pages. Put Lighthouse CI budgets on
 the three money pages — home, product, store — asserting LCP and transferred JS,
 and let it fail pull requests.
 
@@ -164,9 +175,14 @@ was built to impress.
 
 ## 6. Hygiene, in one list
 
-- `PAYSTACK_SECRET_KEY` is set in Vercel while the product deliberately has no
-  checkout. An unused payment credential is attack surface and a standing
-  invitation to scope creep. Remove it.
+- **Corrected after reading `src/modules/monetization`:** Paystack is live and
+  load-bearing. Vendors pay for boosts, plans and point packs — the marketplace
+  takes no cut of the *goods*, but it does take money. The webhook path verifies
+  an HMAC-SHA512 signature in constant time and is covered by
+  `tests/unit/paystack-settlement.test.ts`, which is better than most of this
+  category. The risk is not a dead credential; it is that a settled payment whose
+  webhook never lands must leave the vendor's boost recoverable, and that is worth
+  a deliberate test rather than a happy-path one.
 - The Turso token in use is read-write with no expiry. Prefer a scoped,
   expiring, migrations-only token.
 - Rate limiting is a module-scoped `Map` — per instance, as its own comment
@@ -185,7 +201,10 @@ was built to impress.
 2. [ ] `/healthz` gains a reason code and the deployed commit; 503 page distinguishes causes.
 3. [ ] Pin regions; cache public reads; measure before and after.
 4. [ ] MUI out of the root layout; Lighthouse budget that fails PRs.
-5. [ ] README rewritten; docs pruned to five; Cloudflare target deleted or committed to.
+5. [x] README rewritten 2026-12-11 to describe the repository that exists; the
+   original specification now lives in `docs/product-vision.md` with a note saying
+   it is intent, not description. Still open: pruning the remaining docs, and
+   deleting or committing to the Cloudflare target.
 6. [ ] Supply campaign and the five metrics — in parallel, because that is the real risk.
 
 ## 8. How to re-check any number here
