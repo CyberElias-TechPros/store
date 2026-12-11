@@ -19,6 +19,8 @@ import { api } from "~/api/app";
 import { withSecurityHeaders } from "~/modules/security/apply-headers";
 import { cloudflareContext } from "../app/cloudflare";
 import { previewContext, previewEnv } from "./env";
+import { classifyBootstrapFailure } from "./bootstrap-failure";
+import { deployedRevision } from "../src/lib/build-info";
 
 const requestHandler = createRequestHandler(build, import.meta.env.MODE);
 const isProduction = import.meta.env.MODE === "production";
@@ -29,9 +31,15 @@ export default async function handler(request: Request): Promise<Response> {
   let env: CloudflareEnvironment;
   try {
     env = await previewEnv();
-  } catch {
-    console.error(JSON.stringify({ event: "database_bootstrap_failure" }));
-    const checks = { status: "down", checks: { database: false } };
+  } catch (error) {
+    const reason = classifyBootstrapFailure(error);
+    console.error(JSON.stringify({ event: "database_bootstrap_failure", reason }));
+    const checks = {
+      status: "down",
+      reason,
+      revision: deployedRevision(),
+      checks: { database: false },
+    };
     const body =
       pathname === "/healthz"
         ? checks
