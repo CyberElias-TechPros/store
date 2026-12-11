@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "react-router dev",
     "build": "react-router build",
-    "build:vercel": "STORE_TARGET=vercel react-router build",
+    "build:vercel": "npm run db:migrate:deploy && STORE_TARGET=vercel react-router build",
     "typegen": "wrangler types && react-router typegen",
     "typecheck": "npm run typegen && tsc --noEmit",
     "lint": "eslint .",
@@ -27,7 +27,8 @@
     "db:migrate:turso": "node scripts/turso.mjs migrate",
     "db:seed:turso": "node scripts/turso.mjs seed-categories && node scripts/turso.mjs seed-locations",
     "db:status:turso": "node scripts/turso.mjs status",
-    "recovery:inventory": "node scripts/recovery-inventory.mjs"
+    "recovery:inventory": "node scripts/recovery-inventory.mjs",
+    "db:migrate:deploy": "node scripts/turso.mjs migrate-deploy"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

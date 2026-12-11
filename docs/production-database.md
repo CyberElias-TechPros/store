@@ -57,80 +57,84 @@ D1.
 
 ## How a migration actually ships
 
-Production **verifies its migration ledger on every cold start** and refuses to
-serve with a pending migration (`server/shims/d1-libsql.ts` →
-`verifyMigrations`). The throw becomes a 503 "Bizz is temporarily unavailable" on
-every page, because `server/app.ts` converts a bootstrap failure into a 503.
+**You do not ship it.** The Vercel build command does:
 
-So the order is not a preference:
+```json
+"build:vercel": "npm run db:migrate:deploy && STORE_TARGET=vercel react-router build"
+```
 
-1. **Apply the migration to Turso first.** The reliable path is the local
-   script, with the production credentials in `.env.local`:
+`migrate-deploy` applies pending migrations and reference seeds **before the app
+is compiled**, which turns the ordering problem into a build problem:
 
-   ```bash
-   node --env-file=.env.local scripts/turso.mjs migrate
-   node --env-file=.env.local scripts/turso.mjs seed-categories
-   node --env-file=.env.local scripts/turso.mjs status
-   ```
+- A migration that cannot be applied **fails the build**, so the previous
+  deployment keeps serving. There is no window in which the new code runs
+  against the old schema, and therefore no 503 on every page (the failure mode
+  of 2026-12-11, when a merge landed ahead of `0021`/`0022`).
+- It runs **only** in a Vercel production build (`VERCEL_ENV=production`).
+  A preview, a CI build and a laptop print one line and do nothing, so no
+  credential has to be shared or duplicated to keep environments apart.
+- Boot still verifies the ledger (`server/shims/d1-libsql.ts` →
+  `verifyMigrations`) and refuses to serve if it is behind. That is the belt:
+  if a build somehow ran without the database credential, the symptom is a
+  failed deploy, never a silently mismatched schema.
 
-   `migrate` is idempotent and says either `applied 0022_return_policy.sql` or
-   `up to date (N migrations)`. The npm aliases (`db:migrate:turso`,
-   `db:seed:turso`, `db:status:turso`) are the same commands without
-   `--env-file`, so they need `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
-   exported in the shell.
+### What the build will and will not apply
 
-   Actions → **Turso DB Migrate** does the same in CI
-   (`.github/workflows/turso-migrate.yml`: `workflow_dispatch`, required
-   backup/drill reference, `production` environment, migrate → seed → status).
-   It works: the two secrets were added on 2026-12-11 and the next dispatch ran
-   green in 40 s (run `48725958685`). Every run before that — the whole history
-   up to 2026-12-07 — died at the credential guard, and not from neglect: the
-   Turso values exist in Vercel as `type: sensitive`, which is write-only
-   (`value: null` on read, omitted by `vercel env pull`), so they could never be
-   copied out. A secret has to be minted in Turso and pasted in by hand.
-2. **Confirm the ledger.** `status` ends with `migrations applied: N`, and `N`
-   must equal the number of files in `migrations/` (20 at `0022`). Re-running
-   `migrate` is the other half of the check: it prints
-   `up to date (20 migrations)` and applies nothing.
-3. **Then merge.** Vercel builds `main` on merge; the ledger matches and the site
-   stays up.
+`migrate-deploy` applies migrations that **add** — new tables, new nullable
+columns, `IF NOT EXISTS` indexes — because the previous release is still
+answering requests against the same schema while the new build runs.
 
-Merging first is recoverable but is a real outage, not a degraded state: the
-deploy completes, then every request 503s until step 1 finishes. Additive
-migrations (`ALTER TABLE … ADD COLUMN`, new tables) are safe to apply early
-against the currently deployed code, so there is never a reason to gamble on the
-order.
+It refuses anything that removes or rewrites: `DROP TABLE`, `DROP COLUMN`,
+`RENAME`, `DELETE FROM` (`scripts/migration-safety.mjs`). A refused migration
+fails the build with the file and the statement named. Apply one deliberately:
+
+```bash
+node --env-file=.env.local scripts/turso.mjs migrate --allow-destructive
+```
+
+with a backup reference recorded first (`docs/runbook.md` §4), then re-run the
+deploy. Two-release rule for a removal: ship the code that stops using the
+column, then the migration that drops it.
+
+The guard is pinned by `tests/unit/migration-safety.test.ts`, which also asserts
+that every migration currently in the repository is additive.
+
+### Doing it by hand
+
+Still supported, and still the thing to reach for when a deploy cannot:
+
+```bash
+node --env-file=.env.local scripts/turso.mjs migrate
+node --env-file=.env.local scripts/turso.mjs status   # ends with "migrations applied: N"
+```
+
+or Actions → **Turso DB Migrate** (`.github/workflows/turso-migrate.yml`,
+`workflow_dispatch`, required backup/drill reference, migrate → seed → status).
+Its secrets landed on 2026-12-11 and the first green run was `48725958685`; every
+earlier run died at the credential guard because the Turso values sit in Vercel
+as `type: sensitive` — write-only, so they can never be copied out.
+
+### Writing a migration
+
+`migrations/` is append-only. Never edit an applied file; the ledger is keyed on
+the filename. Never reuse a retired id — `0017`–`0020` are reserved by
+`scripts/check-migrations.mjs`, and the chain resumes at `0021`. Rehearse both
+paths with `npm run db:check-migrations [base-sha]`, which CI runs on every PR:
+a fresh schema, and an upgrade from the previous release that asserts the seed
+catalogue survives.
 
 ### Break glass: let one deploy apply its own migrations
 
-Set `DB_MIGRATE_ON_BOOT=1` in the Vercel **Production** environment and the next
-deploy applies everything pending at its first cold start instead of answering
-503. It is the recovery for a merge that landed before its migration — the
-2026-12-11 outage, where `#58` shipped `0021` and `0022` and took the site down
-for 38 minutes until it was rolled back.
+`DB_MIGRATE_ON_BOOT=1` in the Vercel Production environment makes the cold start
+migrate instead of verify. It exists for the case where the build step cannot run
+— a database credential that is temporarily unavailable, say — and it is a
+one-release switch: while it is on, any merge applies its own migrations without
+the build ever checking that they only add. Arm it, deploy, remove it.
 
-It is a one-release switch. While it is on, *any* merge that adds a migration
-applies it silently, which is the review gate the default exists to keep, so
-turn it off once the ledger is straight. It is ignored outside production, so a
-leaked flag cannot touch a preview's throwaway database, and only the exact value
-`1` arms it.
-
-Concurrent cold starts are safe: `migrate` tolerates `already exists` and
-`duplicate column name`, and the receipt insert ignores a duplicate, so two
-instances racing the same file reach the same end state (`tests/unit/d1-libsql.test.ts`).
-
-### Writing a migration that can ship this way
-
-- **Additive first.** New columns nullable or defaulted; new tables; new indexes
-  with `IF NOT EXISTS`. A drop or a rename takes two releases: ship the code that
-  stops using the column, then the migration that removes it.
-- **Never reuse a retired id.** `0017`–`0020` are retired and reserved by
-  `scripts/check-migrations.mjs`; the chain resumes at `0021`.
-- **Never edit an applied migration.** `migrations/` is append-only; the ledger
-  is keyed on the filename. Test changes to an existing migration in a *new* one.
-- **Rehearse both paths.** `npm run db:check-migrations [base-sha]` applies the
-  chain to a fresh schema *and* upgrades from the previous release, asserting the
-  seed catalogue survives. CI runs it on every PR.
+It is ignored outside production, and only the exact value `1` arms it.
+Concurrent cold starts are safe either way: `migrate` tolerates `already exists`
+and `duplicate column name`, and the receipt insert ignores a duplicate
+(`tests/unit/d1-libsql.test.ts`).
 
 ## Failure modes, and what they mean
 

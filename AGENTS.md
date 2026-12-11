@@ -21,14 +21,16 @@ Production verifies its migration ledger on every cold start and serves a 503 on
 every page if anything in `migrations/` is unapplied
 (`server/shims/d1-libsql.ts` → `verifyMigrations`).
 
-Ship order: **migrate → `status` shows the full ledger → merge → Vercel
-deploys.** Never advise merging a migration first.
+**You do not ship migrations; the build does.** `build:vercel` runs
+`db:migrate:deploy` before compiling, only in a Vercel production build, so a
+migration that cannot be applied fails the build and the previous deployment
+keeps serving. Write migrations that **add** — the build refuses `DROP TABLE`,
+`DROP COLUMN`, `RENAME` and `DELETE FROM` (`scripts/migration-safety.mjs`);
+apply those deliberately with `migrate --allow-destructive` after a backup, in
+two small releases. Boot still verifies the ledger as the belt.
 
-If a merge did get ahead of its migration, the site is already 503ing and the
-fix is in a fixed order: migrate, then promote. For a release that cannot reach
-Turso credentials, `DB_MIGRATE_ON_BOOT=1` in the Vercel Production environment
-lets that one deploy apply its own pending migrations — arm it, deploy, then
-remove it.
+Emergencies only: `DB_MIGRATE_ON_BOOT=1` on the Vercel Production environment
+lets one deploy migrate at cold start — arm, deploy, remove.
 
 ```bash
 node --env-file=.env.local scripts/turso.mjs migrate   # production Turso
