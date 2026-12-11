@@ -29,20 +29,28 @@ limit is not; `migrations/0022_return_policy.sql` explains why `NULL`, `0` and
 `N` must stay distinct. That is documentation with a half-life longer than the
 code it describes.
 
-## 2. The one structural gap that explains most of the risk
+## 2. The gap that explained most of the risk
 
-**There is exactly one environment.** `server/runtime-settings.ts` strips the
-Turso credentials from anything hosted and non-production, so a preview gets a
-throwaway `/tmp` SQLite. The instinct is right — previews must not touch live
-data — but the consequence is that no migration, no boot path and no
-production-shaped query is ever exercised before it runs in production. Every
-deploy is the test.
+**Written 2026-12-11, before the fix landed the same day.** Previews get a
+throwaway `/tmp` SQLite (`server/runtime-settings.ts` strips the credentials from
+anything hosted and non-production), so nothing was exercised against
+production-shaped data before production, and a merge that landed ahead of its
+migration took every page to 503.
 
-**Fix:** `turso db create staging --from-db <production>` gives a fork. Point
-previews at it, keep production credentials out of reach as they are now, and
-add one CI job that boots the app against the fork with the pending migrations
-unapplied. This removes an entire class of outage — the one where a merge lands
-before its migration — and it is worth more than the next three features.
+The ordering half of that is now closed **in code, without a second environment**:
+`build:vercel` runs `db:migrate:deploy` before compiling, only in a Vercel
+production build. A migration that cannot be applied fails the *build*, so the
+previous deployment keeps serving; and the build refuses migrations that remove
+or rewrite anything, because the old release is still answering requests against
+the same schema while it runs. See `docs/production-database.md` §"How a
+migration actually ships".
+
+What remains is **fidelity**, not rescue. There is still no place where a query
+plan, a page render or a seed change meets production-shaped data first. A
+`turso db create staging --from-db <production>` fork plus one CI job would buy
+that — worth doing, no longer urgent, and no longer something that needs two sets
+of credentials maintained by hand: the same code reads whatever `TURSO_*` it is
+given, and previews keep their disposable database either way.
 
 ## 3. Corrections, ranked by what they cost
 
@@ -172,7 +180,8 @@ was built to impress.
 
 ## 7. Thirty days, in order
 
-1. [ ] Staging fork of the database, previews pointed at it, one CI rehearsal job.
+1. [x] Migration ordering closed at build time (2026-12-11). Staging fork stays
+   on the list for query and performance fidelity, no longer for rescue.
 2. [ ] `/healthz` gains a reason code and the deployed commit; 503 page distinguishes causes.
 3. [ ] Pin regions; cache public reads; measure before and after.
 4. [ ] MUI out of the root layout; Lighthouse budget that fails PRs.
