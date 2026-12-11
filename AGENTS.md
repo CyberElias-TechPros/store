@@ -33,6 +33,7 @@ remove it.
 ```bash
 node --env-file=.env.local scripts/turso.mjs migrate   # production Turso
 node --env-file=.env.local scripts/turso.mjs status    # read-only ledger check
+gh workflow run turso-migrate.yml -f backup_reference=<drill id>  # or this
 npm run db:seed:turso      # reference data only
 npm run db:status:turso    # read-only
 npm run db:migrate:local   # local D1 only — not production

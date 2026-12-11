@@ -79,14 +79,15 @@ So the order is not a preference:
    `--env-file`, so they need `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
    exported in the shell.
 
-   Actions → **Turso DB Migrate** *should* do this in CI
+   Actions → **Turso DB Migrate** does the same in CI
    (`.github/workflows/turso-migrate.yml`: `workflow_dispatch`, required
-   backup/drill reference, `production` environment, migrate → seed → status),
-   but it works only once both Turso values exist as secrets on that
-   environment. Every run up to 2026-12-07 stopped at the credential guard with
-   `TURSO_DATABASE_URL is not set for this repository`. Check the latest run
-   before trusting it; if it is still failing, add the two secrets or migrate
-   locally.
+   backup/drill reference, `production` environment, migrate → seed → status).
+   It works: the two secrets were added on 2026-12-11 and the next dispatch ran
+   green in 40 s (run `48725958685`). Every run before that — the whole history
+   up to 2026-12-07 — died at the credential guard, and not from neglect: the
+   Turso values exist in Vercel as `type: sensitive`, which is write-only
+   (`value: null` on read, omitted by `vercel env pull`), so they could never be
+   copied out. A secret has to be minted in Turso and pasted in by hand.
 2. **Confirm the ledger.** `status` ends with `migrations applied: N`, and `N`
    must equal the number of files in `migrations/` (20 at `0022`). Re-running
    `migrate` is the other half of the check: it prints
