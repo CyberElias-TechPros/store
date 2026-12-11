@@ -142,10 +142,19 @@ and not serving. Recover in this order — **migrate, then promote** — by open
 the newer deployment in Vercel and choosing *Promote to Production*. Promising
 the deploy before the ledger matches is exactly the 503 in the table above.
 
-Observed on 2026-12-11: `b126a10` (the #58 squash merge) was promoted at
-03:32Z, and at 04:10Z the production alias was back on `242763f`, the pre-merge
-build. That merge carried two new migrations, `0021` and `0022`; the rollback
-window is the shape of a pending-migration 503, so migrate before re-promoting.
+Observed on 2026-12-11, and confirmed by the maintainer: `b126a10` (the #58
+squash merge) was promoted at 03:32Z and served **503 on every page**, because
+that merge carried two migrations — `0021_expansion.sql` and
+`0022_return_policy.sql` — that had not been applied to Turso. At 04:10Z the
+production alias was moved back to `242763f`, the pre-merge build, which is what
+the site is on until the ledger is fixed. Recovery is `migrate`, then promote —
+in that order, and never the other way round.
+
+The 503 page is generic ("Bizz is temporarily unavailable") and `/healthz` only
+says `{"status":"down","checks":{"database":false}}`, so the cause is invisible
+from outside. The deciding evidence is the *reason* `previewEnv()` threw, which
+is in the deployment's function logs — look for
+`Apply the required database migrations before deploying (2 pending).`
 
 ## Related
 
