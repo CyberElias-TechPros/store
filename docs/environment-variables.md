@@ -1,8 +1,12 @@
 # Where environment variables go
 
 There are two deployments and they do **not** share configuration. `bizz.name.ng`
-is served by **Vercel**; Cloudflare is used for the database (D1/Turso shim),
-media (R2) and the Worker, but the public site runs the Vercel build.
+is served by **Vercel**, and its database is **Turso** — not Cloudflare D1.
+D1 exists only for local development (and for the optional, currently unused
+Cloudflare Worker target), and the app reaches either backend through the same
+D1-shaped `env.DB` handle. Media lives on Cloudflare R2 in both cases.
+See [`production-database.md`](./production-database.md) before running any
+migration command.
 
 Read the first table before setting anything, because putting a value in the
 wrong place produces a *silently* different app rather than an error.

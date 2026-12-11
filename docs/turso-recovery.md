@@ -2,7 +2,10 @@
 
 The Vercel production site uses Turso and an R2 bucket. The GitHub D1 backup
 workflow does **not** protect either of these resources. `/healthz` proves
-configuration and reachability, not that recent backups are usable.
+configuration and reachability, not that recent backups are usable. For *which*
+database production actually uses and which command targets it, read
+[`production-database.md`](./production-database.md) first — the D1 binding in
+`wrangler.toml` is local-only.
 
 1. **Capture.** Use the Turso backup/export mechanism for the actual database.
    Record the backup ID and UTC recovery point, then obtain a consistent standalone

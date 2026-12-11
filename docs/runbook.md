@@ -509,7 +509,13 @@ Then: `docs/launch-checklist.md`.
 ## Vercel production (bizz.name.ng)
 
 `bizz.name.ng` runs the Vercel build (`npm run build:vercel`) with a Turso
-database behind the D1 shim. Checklist, in order:
+database behind the D1 shim. **The database is Turso, not Cloudflare D1**;
+`wrangler d1 … --remote` is never part of this path, and a merge that lands
+before its migration takes the site down with a 503 on every page. The full
+picture — why `env.DB` looks like D1, which command targets which database, and
+the four failure modes — is in [`production-database.md`](./production-database.md).
+
+Checklist, in order:
 
 1. **Database.** Set the intended Turso `libsql://…` URL and auth token in
    the Vercel project's **Production** environment only. Complete the
