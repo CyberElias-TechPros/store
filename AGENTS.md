@@ -85,3 +85,6 @@ repository, so a stray unformatted file anywhere will block the commit.
   Results report for this site (which warnings are temporary, which are policy).
 - `docs/runbook.md` — operations: health, abuse, restore, rotation, launch.
 - `docs/production-database.md` — rules 1 and 2 above, in full.
+- `docs/codebase-review.md` — a 2026-12-11 outside-in review: what is strong,
+  what is ranked for correction, and the thirty-day plan. Read it before
+  proposing new features.
