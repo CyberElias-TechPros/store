@@ -1,0 +1,86 @@
+# AGENTS.md
+
+Orientation for anyone — human or model — changing this repository. Read this
+before giving deployment or database advice; two of the four rules below are
+counter-intuitive and have already caused wrong instructions.
+
+## 1. Production is Vercel + Turso. Not Cloudflare.
+
+- `bizz.name.ng` serves the **Vercel** build (`npm run build:vercel`) against a
+  **Turso** (libSQL) database.
+- `env.DB` *looks* like Cloudflare D1 everywhere in `src/`, because every query
+  is written against the D1 driver — but on Vercel it is Turso behind
+  `server/shims/d1-libsql.ts`.
+- `wrangler.toml`'s D1 binding has the all-zero id and is **local development
+  only**. `wrangler d1 … --remote` is never the production path.
+- Full detail: [`docs/production-database.md`](./docs/production-database.md).
+
+## 2. Migrations reach production before the code does
+
+Production verifies its migration ledger on every cold start and serves a 503 on
+every page if anything in `migrations/` is unapplied
+(`server/shims/d1-libsql.ts` → `verifyMigrations`).
+
+Ship order: **migrate → `status` shows the full ledger → merge → Vercel
+deploys.** Never advise merging a migration first.
+
+If a merge did get ahead of its migration, the site is already 503ing and the
+fix is in a fixed order: migrate, then promote. For a release that cannot reach
+Turso credentials, `DB_MIGRATE_ON_BOOT=1` in the Vercel Production environment
+lets that one deploy apply its own pending migrations — arm it, deploy, then
+remove it.
+
+```bash
+node --env-file=.env.local scripts/turso.mjs migrate   # production Turso
+node --env-file=.env.local scripts/turso.mjs status    # read-only ledger check
+npm run db:seed:turso      # reference data only
+npm run db:status:turso    # read-only
+npm run db:migrate:local   # local D1 only — not production
+```
+
+`migrations/` is append-only: never edit an applied file, never reuse a retired
+id (`0017`–`0020` are reserved), prefer additive changes.
+
+## 3. The red "Workers Builds: store" check is not a gate
+
+It is the unused Cloudflare target. `docs/runbook.md` says not to repair it. The
+real gates are GitHub Actions: `ci` (typecheck, lint, format, migration
+rehearsal, unit tests, Worker build, Vercel build), `e2e` (Playwright) and
+`gates` (security pass, launch gate).
+
+## 4. The fences are product decisions, not gaps
+
+Bizz never holds buyer money: no wallet, no escrow, no cart or checkout, no
+commission (0 % stays literally true), no delivery fleet, no Bizz-underwritten
+lending. Money features are **referral-shaped**: introduce, never hold.
+
+Two consequences that look like missing markup or missing features and are not:
+
+- Buyer notifications are **in-app + push + email. Never SMS.** No SMS provider,
+  no SMS env var, no SMS cost line.
+- Merchant-listing `shippingDetails` / `hasMerchantReturnPolicy` are published
+  **only from what the seller declared** in Shop settings. Nothing is defaulted —
+  a ₦0 rate or an invented return window is a false promise. See
+  `src/modules/seo/listing-jsonld.ts` and `tests/unit/product-structured-data.test.ts`.
+
+## Before you push
+
+```bash
+npm run typecheck && npm run lint && npm run format:check
+npm test                       # unit suite
+npm run db:check-migrations    # fresh schema + upgrade from previous release
+npm run build                  # react-router build
+```
+
+The pre-commit hook runs typecheck, lint and `prettier --check` over the whole
+repository, so a stray unformatted file anywhere will block the commit.
+
+## Where the thinking lives
+
+- `docs/expansion-blueprint.md` — what the product is becoming, and what it
+  deliberately will not become.
+- `docs/feature-roadmap.md` — what to copy from Jiji/Jumia/Konga.
+- `docs/seo-and-ai-readiness.md` — the SEO checklist, and how to read a Rich
+  Results report for this site (which warnings are temporary, which are policy).
+- `docs/runbook.md` — operations: health, abuse, restore, rotation, launch.
+- `docs/production-database.md` — rules 1 and 2 above, in full.

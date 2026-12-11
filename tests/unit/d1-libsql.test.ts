@@ -160,6 +160,29 @@ describe("d1-libsql shim (in-memory libSQL)", () => {
     expect(applied?.n).toBeGreaterThanOrEqual(5);
   });
 
+  it("replays a migration whose receipt is missing instead of refusing to serve", async () => {
+    // The production shape: the schema landed, the receipt did not (a killed
+    // cold start, or two instances racing). Re-running the file hits
+    // "table already exists" and "duplicate column name" — neither is a failure.
+    const dir = mkdtempSync(join(tmpdir(), "d1-libsql-replay-"));
+    const url = `file:${join(dir, "store.db")}`;
+    try {
+      const first = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      await first.prepare("DELETE FROM d1_migrations WHERE name = '0022_return_policy.sql'").run();
+      const second = (await openTursoDatabase(url, undefined)) as LibsqlD1Database;
+      const receipt = await second
+        .prepare("SELECT name FROM d1_migrations WHERE name = '0022_return_policy.sql'")
+        .first<{ name: string }>();
+      expect(receipt?.name).toBe("0022_return_policy.sql");
+      const column = await second
+        .prepare("SELECT count(*) AS n FROM pragma_table_info('stores') WHERE name = 'return_days'")
+        .first<{ n: number }>();
+      expect(column?.n).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("re-applies a seed when its content changes and leaves the data alone when it does not", async () => {
     // A file-backed database, so a second open sees what the first recorded —
     // which is the production situation: one Turso database, many cold starts.

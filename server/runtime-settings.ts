@@ -20,8 +20,16 @@ export function runtimeSettings(env: Readonly<Record<string, string | undefined>
   if (production && (!databaseUrl?.startsWith("libsql://") || !databaseToken)) {
     throw new Error("Persistent database configuration is required in production.");
   }
+  // Break-glass only. Production normally refuses to serve with a pending
+  // migration (server/shims/d1-libsql.ts `verifyMigrations`), which is what
+  // turns "merged before migrated" into a 503 on every page. For one release
+  // an operator can opt the deploy into applying its own migrations instead —
+  // see docs/production-database.md §"Break glass". Ignored outside production
+  // so a leaked flag can never touch a throwaway preview database.
+  const migrateOnBoot = production && env.DB_MIGRATE_ON_BOOT === "1";
   return {
     production,
+    migrateOnBoot,
     paymentKey: scoped("PAYSTACK_SECRET_KEY"),
     databaseUrl,
     databaseToken,
