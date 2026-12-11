@@ -44,6 +44,27 @@ export type ListingJsonLdInput = {
     country: string;
   };
   rating: { average: number | null; count: number } | null;
+  /**
+   * What the seller declared about getting the item to a buyer. Every field is
+   * optional because most shops have said nothing, and silence must publish
+   * nothing: a shipping rate nobody quoted is a promise in a search result.
+   */
+  shipping?: {
+    /** Flat fee in minor units. 0 is a real answer and means free. */
+    feeMinor: number;
+    /** Typical days, when the seller gave one. */
+    etaDays?: number | null;
+    scope: "nationwide" | "local";
+    /** ISO country of the destination (the store's country). */
+    country: string;
+    /** The state, when the seller narrowed delivery to their area. */
+    region?: string | null;
+  } | null;
+  /**
+   * `hasMerchantReturnPolicy` input. 0 means no returns; null/undefined means
+   * the seller was never asked, which is not the same statement.
+   */
+  returns?: { days: number; country: string } | null;
   /** Goods variations, each its own `Offer`. */
   variants?: Array<{
     name: string;
@@ -160,6 +181,74 @@ function saleSpec(input: ListingJsonLdInput): JsonLd {
   };
 }
 
+/**
+ * Merchant terms on the `Offer`: shipping and returns, as the seller declared
+ * them.
+ *
+ * Google lists both as optional, and the Rich Results Test shows them as
+ * missing fields on every listing. They stay missing until a vendor says
+ * something, because the alternative is inventing a delivery price or a return
+ * window — a manual-action risk and, worse, a false promise to a buyer who
+ * then argues with a seller who never made it.
+ *
+ * Only goods and vehicles get these: a service, a job and a flat-for-rent are
+ * not shipped and the fields would be meaningless noise.
+ */
+function merchantTerms(input: ListingJsonLdInput): JsonLd {
+  const out: JsonLd = {};
+
+  const shipping = input.shipping;
+  if (shipping && shipping.feeMinor >= 0) {
+    const destination: JsonLd = {
+      "@type": "DefinedRegion",
+      addressCountry: shipping.country,
+    };
+    // Only when the seller narrowed delivery: "nationwide" has no region to name.
+    if (shipping.scope === "local" && shipping.region) {
+      destination.addressRegion = shipping.region;
+    }
+    out.shippingDetails = {
+      "@type": "OfferShippingDetails",
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        // 0 is how Google spells "free shipping"; it is not a missing value.
+        value: priceString(shipping.feeMinor),
+        currency: input.currency,
+      },
+      shippingDestination: destination,
+      ...(shipping.etaDays && shipping.etaDays > 0
+        ? {
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              transitTime: {
+                "@type": "QuantitativeValue",
+                minValue: shipping.etaDays,
+                maxValue: shipping.etaDays,
+                unitCode: "DAY",
+              },
+            },
+          }
+        : {}),
+    };
+  }
+
+  const returns = input.returns;
+  if (returns && returns.days >= 0) {
+    out.hasMerchantReturnPolicy = {
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: returns.country,
+      ...(returns.days === 0
+        ? { returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted" }
+        : {
+            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+            merchantReturnDays: returns.days,
+          }),
+    };
+  }
+
+  return out;
+}
+
 function aggregateRating(input: ListingJsonLdInput): JsonLd {
   const rating = input.rating;
   if (!rating || rating.count <= 0 || rating.average === null) return {};
@@ -227,7 +316,9 @@ function productJsonLd(input: ListingJsonLdInput): JsonLd {
     ...aggregateRating(input),
     ...(input.categoryName ? { category: input.categoryName } : {}),
     ...additionalProperty(input),
-    ...(offers ? { offers: { ...offers, ...itemCondition(input.attributes) } } : {}),
+    ...(offers
+      ? { offers: { ...offers, ...itemCondition(input.attributes), ...merchantTerms(input) } }
+      : {}),
     ...(input.variants && input.variants.length > 0
       ? {
           hasVariant: input.variants.slice(0, 200).map((variant) => ({
@@ -276,7 +367,9 @@ function vehicleJsonLd(input: ListingJsonLdInput): JsonLd {
       : {}),
     ...aggregateRating(input),
     ...additionalProperty(input),
-    ...(offers ? { offers: { ...offers, ...itemCondition(input.attributes) } } : {}),
+    ...(offers
+      ? { offers: { ...offers, ...itemCondition(input.attributes), ...merchantTerms(input) } }
+      : {}),
   };
 }
 

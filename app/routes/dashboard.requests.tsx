@@ -1,16 +1,50 @@
 import { WorkspacePanel } from "~/ui/components/WorkspacePanel";
-import { Box, Button, Card, CardContent, Chip, Stack, Typography } from "@mui/material";
-import { useRouteLoaderData } from "react-router";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Divider,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { useState } from "react";
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useRevalidator,
+  useRouteLoaderData,
+} from "react-router";
+import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
-import type { MetaFunction } from "react-router";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatIcon } from "~/ui/components/icons";
 import { TimeAgo } from "~/ui/components/TimeAgo";
+import { requireDashboardUser } from "../guards";
+import {
+  dueFollowUps,
+  inboxStats,
+  OUTCOME_HINTS,
+  OUTCOME_LABELS,
+  OUTCOMES,
+  type Outcome,
+} from "~/modules/inbox/service";
 
 export const meta: MetaFunction = () => [
   { title: `Requests — ${BRAND_NAME}` },
   { name: "robots", content: "noindex,nofollow" },
 ];
+
+export async function loader(args: LoaderFunctionArgs) {
+  const { db, user } = await requireDashboardUser(args);
+  const [stats, followUps] = await Promise.all([
+    inboxStats(db, user.id),
+    dueFollowUps(db, user.id),
+  ]);
+  return { stats, followUps };
+}
 
 /**
  * The vendor's inbox.
@@ -22,16 +56,18 @@ export const meta: MetaFunction = () => [
  * bought from somebody else.
  *
  * So this page is one job: a list of people to reply to, each with the message
- * already written. The reply link opens the vendor's own WhatsApp with a
- * sentence that names the item, because "Hello — you asked about the Ankara
- * tote" answers several questions at once and "Hi" answers none.
+ * already written.
  *
- * It is explicitly not an order list. The platform never sees the chat, so it
- * cannot know what was agreed or whether anything was sold. What it knows is
- * that somebody asked and when, and pretending to know more would be inventing
- * data the vendor would then make decisions on.
+ * ### What changed with the expansion
+ *
+ * The page now asks the vendor *what happened*, in one tap, right under the
+ * reply button. That is the only conversion data this platform will ever have —
+ * it never reads the chat — and it is what turns this page from a log into the
+ * screen a vendor opens after every conversation. Recording an outcome is
+ * optional, never a form, and never blocks replying.
  */
 export default function Requests() {
+  const { stats, followUps } = useLoaderData<typeof loader>();
   const data = useRouteLoaderData("routes/dashboard") as
     | {
         requests?: Array<{
@@ -42,10 +78,47 @@ export default function Requests() {
           referrerHost: string | null;
           source?: string | null;
           createdAt: string;
+          outcome: Outcome | null;
+          outcomeNote: string | null;
+          outcomeAmountMinor: number | null;
+          respondedAt: string | null;
+          customerId: string | null;
+          customerName: string | null;
         }>;
       }
     | undefined;
   const requests = data?.requests ?? [];
+  const revalidator = useRevalidator();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function record(enquiryId: string, outcome: Outcome) {
+    setBusyId(enquiryId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/v1/inbox/enquiries/${enquiryId}/outcome`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ outcome }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        success: boolean;
+        error?: { message?: string };
+      } | null;
+      if (!body?.success) throw new Error(body?.error?.message ?? "Could not save that.");
+      revalidator.revalidate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save that.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const summary = stats.summary;
+  const replyNote =
+    stats.medianResponseMinutes === null
+      ? "Not enough answered enquiries yet"
+      : `You usually reply in ${stats.medianResponseMinutes} min`;
 
   return (
     <Stack spacing={2}>
@@ -55,9 +128,56 @@ export default function Requests() {
         </Typography>
         <Typography variant="body2" color="text.secondary">
           People who tapped to chat about one of your listings. {BRAND_NAME} never reads the
-          conversation — this is who asked, and about what.
+          conversation — this is who asked, what about, and what you say happened.
         </Typography>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, 1fr)" },
+            gap: 1.5,
+            mt: 2,
+          }}
+        >
+          {[
+            { label: "Enquiries (30 days)", value: String(summary.total) },
+            { label: "Recorded", value: `${summary.recorded}/${summary.total}` },
+            {
+              label: "Win rate",
+              value: summary.winRate === null ? "—" : `${Math.round(summary.winRate * 100)}%`,
+            },
+            { label: "Reply speed", value: replyNote },
+          ].map((item) => (
+            <Box key={item.label}>
+              <Typography
+                variant="caption"
+                sx={{ display: "block", textTransform: "uppercase", letterSpacing: "0.08em" }}
+                color="text.secondary"
+              >
+                {item.label}
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                {item.value}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
       </WorkspacePanel>
+
+      {error ? <Alert severity="error">{error}</Alert> : null}
+
+      {followUps.length > 0 ? (
+        <Alert severity="info" icon={false}>
+          <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+            {followUps.length} enquiry{followUps.length === 1 ? "" : "ies"} from earlier have no
+            outcome recorded
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Recording what happened takes one tap and is the only way your win rate can be
+            calculated. Scroll to the older rows below.
+          </Typography>
+        </Alert>
+      ) : null}
 
       {requests.length === 0 ? (
         <EmptyState
@@ -67,56 +187,98 @@ export default function Requests() {
       ) : (
         <Card variant="outlined">
           <CardContent>
-            <Stack spacing={2} divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+            <Stack spacing={2} divider={<Divider flexItem />}>
               {requests.map((request) => (
-                <Stack
-                  key={request.id}
-                  direction={{ xs: "column", sm: "row" }}
-                  spacing={1.5}
-                  sx={{ alignItems: { sm: "center" }, justifyContent: "space-between", pt: 1 }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      sx={{ alignItems: "center", flexWrap: "wrap" }}
-                    >
-                      <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
-                        {request.productName ?? "A removed listing"}
+                <Stack key={request.id} spacing={1.25} sx={{ pt: 1 }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={1.5}
+                    sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: "center", flexWrap: "wrap" }}
+                      >
+                        <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                          {request.productName ?? "A removed listing"}
+                        </Typography>
+                        {request.outcome ? (
+                          <Chip
+                            size="small"
+                            color={request.outcome === "won" ? "success" : "default"}
+                            label={OUTCOME_LABELS[request.outcome]}
+                          />
+                        ) : null}
+                        {request.customerName ? (
+                          <Chip size="small" variant="outlined" label={request.customerName} />
+                        ) : null}
+                        {request.source &&
+                        request.source !== "unknown" &&
+                        request.source !== "external" ? (
+                          <Chip
+                            size="small"
+                            label={`via ${request.source === "android" ? "Android app" : request.source}`}
+                          />
+                        ) : request.referrerHost ? (
+                          <Chip size="small" label={`via ${request.referrerHost}`} />
+                        ) : null}
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary">
+                        <TimeAgo value={request.createdAt} />
+                        {request.respondedAt ? " · replied" : " · not answered yet"}
                       </Typography>
-                      {request.source &&
-                      request.source !== "unknown" &&
-                      request.source !== "external" ? (
-                        <Chip
-                          size="small"
-                          label={`via ${request.source === "android" ? "Android app" : request.source}`}
-                        />
-                      ) : request.referrerHost ? (
-                        <Chip size="small" label={`via ${request.referrerHost}`} />
-                      ) : null}
-                    </Stack>
-                    <Typography variant="caption" color="text.secondary">
-                      <TimeAgo value={request.createdAt} />
-                    </Typography>
-                  </Box>
+                    </Box>
 
-                  {request.replyUrl ? (
-                    <Button
-                      href={request.replyUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      size="small"
-                      variant="contained"
-                      startIcon={<ChatIcon className="size-4" />}
-                      sx={{ flexShrink: 0, borderRadius: "999px" }}
-                    >
-                      Reply on WhatsApp
-                    </Button>
-                  ) : (
-                    <Typography variant="caption" color="error">
-                      Your WhatsApp number needs fixing in Settings
-                    </Typography>
-                  )}
+                    {request.replyUrl ? (
+                      <Button
+                        href={request.replyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        size="small"
+                        variant="contained"
+                        startIcon={<ChatIcon className="size-4" />}
+                        sx={{ flexShrink: 0, borderRadius: "999px" }}
+                      >
+                        Reply on WhatsApp
+                      </Button>
+                    ) : (
+                      <Typography variant="caption" color="error">
+                        Your WhatsApp number needs fixing in Settings
+                      </Typography>
+                    )}
+                  </Stack>
+
+                  {/* The two-tap outcome row. Labels are verbs, not nouns, so the
+                      vendor is answering "what happened?" rather than choosing a
+                      status from a taxonomy they have never seen. */}
+                  <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 0.75 }}>
+                    {OUTCOMES.map((outcome) => (
+                      <Button
+                        key={outcome}
+                        size="small"
+                        variant={request.outcome === outcome ? "contained" : "outlined"}
+                        color={outcome === "won" ? "success" : "inherit"}
+                        disabled={busyId === request.id}
+                        title={OUTCOME_HINTS[outcome]}
+                        onClick={() => record(request.id, outcome)}
+                        sx={{ borderRadius: "999px", textTransform: "none", fontSize: "0.75rem" }}
+                      >
+                        {OUTCOME_LABELS[outcome]}
+                      </Button>
+                    ))}
+                    {request.outcome ? (
+                      <Button
+                        size="small"
+                        component={RouterLink}
+                        to="/dashboard/customers"
+                        sx={{ borderRadius: "999px", textTransform: "none", fontSize: "0.75rem" }}
+                      >
+                        Customers →
+                      </Button>
+                    ) : null}
+                  </Stack>
                 </Stack>
               ))}
             </Stack>

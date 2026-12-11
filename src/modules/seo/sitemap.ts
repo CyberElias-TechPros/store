@@ -139,16 +139,26 @@ export function buildSitemapIndex(
 }
 
 /**
- * robots.txt. `/go/` is blocked deliberately: those URLs mint a fresh token on
- * every render, so crawling them would create an unbounded URL space that also
- * looks like engagement.
- */
-/**
  * The paths no crawler has business in. `*` gets them, and so does every named
  * AI agent below — the point of naming an agent is to grant it access to the
  * catalogue, not to hand it the moderation queue.
+ *
+ * The rule for what belongs here: **robots.txt keeps a crawler out of a space
+ * that has no business being fetched at all** — an authenticated app, a JSON
+ * API, an unbounded URL generator. It is *not* the way to keep a page out of
+ * the index. A blocked URL can still appear as a bare link if anything points
+ * at it, and Search Console reports it as "Blocked by robots.txt", which reads
+ * like a bug rather than a decision.
+ *
+ * `/login` used to sit in this list. It is now handled the way pages that
+ * merely should not rank are handled: the route carries
+ * `noindex,nofollow`, and the crawler is allowed to fetch it and see that.
+ * Search Console then reports "Excluded by ‘noindex’ tag" — the honest answer —
+ * instead of a block that looks like the sitemap is broken. The other auth
+ * routes (`/reset-password`, `/sign-in-email-link`, `/verify-email`,
+ * `/auth/verify`) carry the same tag.
  */
-const PRIVATE_PATHS = ["/dashboard", "/login", "/go/", "/api/", "/healthz"];
+const PRIVATE_PATHS = ["/dashboard", "/go/", "/api/", "/healthz"];
 
 /**
  * Agents that should be allowed to read the marketplace.
@@ -208,7 +218,10 @@ export const TRAINING_ONLY_AGENTS = [
  * so crawling them would create an unbounded URL space that also looks like
  * engagement. `/api/` and `/dashboard` are blocked because nothing there is a
  * page: an API response indexed as content is a duplicate of the page that
- * renders it, only worse.
+ * renders it, only worse. Everything a shopper can land on — home, category,
+ * city, store, product, request board, guides, policies — is allowed, and the
+ * private paths are repeated in every named group so an agent that matches its
+ * own group does not fall back to an empty rule set.
  */
 export function buildRobotsTxt(origin: string, sitemapPaths: string[]): string {
   const privateLines = PRIVATE_PATHS.map((path) => `Disallow: ${path}`);

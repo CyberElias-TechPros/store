@@ -32,6 +32,8 @@ describe("Firebase sign-in account resolution", () => {
         points_balance INTEGER NOT NULL DEFAULT 0,
         referral_code TEXT UNIQUE,
         referred_by TEXT,
+        notify_email INTEGER NOT NULL DEFAULT 1,
+        notify_push INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );

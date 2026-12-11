@@ -27,6 +27,7 @@ import {
 } from "~/modules/listings/kinds";
 import type { CreateProductInput, PatchProductInput } from "./schema";
 import { applyStock, normalizeCompareAt } from "./stock";
+import { notifyRestockWatchers, rearmRestockWatchers } from "~/modules/watch/service";
 import { parseOptionsJson, type VariantOption } from "./variants";
 
 export type ProductRow = typeof products.$inferSelect;
@@ -50,6 +51,10 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
       priceType: products.priceType,
       pricePeriod: products.pricePeriod,
       attributesJson: products.attributesJson,
+      // The stock pair is read so a patch can tell a restock from any other
+      // edit — that transition is what alerts the people watching the listing.
+      stockStatus: products.stockStatus,
+      stockQuantity: products.stockQuantity,
     })
     .from(products)
     .innerJoin(stores, eq(products.storeId, stores.id))
@@ -364,8 +369,16 @@ export async function patchProduct(
   userId: string,
   productId: string,
   patch: PatchProductInput,
+  /**
+   * The worker env, so a restock can tell the people waiting for it. Optional
+   * so service-level callers and tests keep working without one; when absent
+   * the stock change is saved and nobody is alerted — the watch row survives
+   * and the next in-stock edit will fire.
+   */
+  env?: unknown,
 ): Promise<void> {
   const current = await requireOwnedProduct(db, userId, productId);
+  const stockBefore = current.stockStatus;
 
   // The kind follows the category. When the category changes (or the client
   // sends one explicitly) the kind is re-derived; otherwise the stored kind
@@ -483,6 +496,21 @@ export async function patchProduct(
       )
       .returning({ id: products.id });
     if (!changed.length && patch.status !== undefined) throw moderationLocked();
+  }
+
+  // A listing coming back into stock is the moment the people who asked to be
+  // told should hear about it — and a listing selling out is what re-arms them
+  // for next time. Both are best-effort: the save already happened.
+  if (env && updates.stockStatus && updates.stockStatus !== stockBefore) {
+    try {
+      if (updates.stockStatus === "in_stock") {
+        await notifyRestockWatchers(db, env, productId);
+      } else {
+        await rearmRestockWatchers(db, productId);
+      }
+    } catch (err) {
+      console.error("restock notification failed", err);
+    }
   }
 
   // Replace image set (diff by base key; R2 objects for removed keys linger — M5 cleanup).

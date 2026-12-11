@@ -1,0 +1,14 @@
+-- Returns policy (docs/seo-and-ai-readiness.md §"Reading the Rich Results
+-- Test for this site").
+--
+-- Merchant-listing markup can carry a `hasMerchantReturnPolicy`, and a seller
+-- who has stated a return window deserves to have it in the search result. The
+-- column is nullable on purpose, with three distinct meanings:
+--
+--   NULL  the vendor has not said — publish nothing, exactly as before
+--   0     no returns: the sale is final once buyer and seller agree it
+--   N     returns accepted within N days
+--
+-- Collapsing NULL into 0 would put "no returns" on every shop that has never
+-- been asked, which is a promise the platform is not entitled to make.
+ALTER TABLE `stores` ADD COLUMN `return_days` integer;

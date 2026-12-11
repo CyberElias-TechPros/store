@@ -25,6 +25,8 @@ const summary: PublicProductSummary = {
   stockStatus: "in_stock",
   stockQuantity: null,
   compareAtPriceMinor: null,
+  moq: null,
+  wholesalePriceMinor: null,
   listingType: "goods",
   storeSlug: "mary-fashion",
   storeTitle: "Mary Fashion",
@@ -138,6 +140,7 @@ describe("toStoreDetail", () => {
       deliveryFeeMinor: null,
       deliveryEtaDays: null,
       deliveryAreas: null,
+      returnDays: null,
     };
     const detail = toStoreDetail(ORIGIN, store, 7);
     expect(detail.logoUrl).toBe("https://bizz.name.ng/media/logos/abc.jpg");
@@ -216,6 +219,11 @@ describe("variations in the mobile payload", () => {
         storeId: "s-1",
         storeLogoKey: null,
         storeWhatsappE164: "+2348012345678",
+        storeDeliversTo: null,
+        storeDeliveryFeeMinor: null,
+        storeDeliveryEtaDays: null,
+        storeDeliveryAreas: null,
+        storeReturnDays: null,
         viewCount: 0,
         waClicks: 0,
         publishedAt: null,

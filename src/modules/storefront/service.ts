@@ -60,6 +60,8 @@ export type PublicStore = {
   deliveryFeeMinor: number | null;
   deliveryEtaDays: number | null;
   deliveryAreas: string | null;
+  /** NULL = never asked, 0 = no returns, N = a window in days. */
+  returnDays: number | null;
 };
 
 export type PublicProductSummary = {
@@ -82,6 +84,9 @@ export type PublicProductSummary = {
   storeCity: string | null;
   storeState: string | null;
   storeCountry: string;
+  /** Wholesale offer: per-unit price at `moq`+ units. Both or neither. */
+  moq: number | null;
+  wholesalePriceMinor: number | null;
   image: string | null; // first image base key
 };
 
@@ -94,6 +99,17 @@ export type PublicProduct = PublicProductSummary & {
   storeId: string;
   storeLogoKey: string | null;
   storeWhatsappE164: string;
+  /**
+   * The shop's declared delivery and return terms, carried with the listing
+   * because the product page is where a buyer decides whether to trust them —
+   * and where the merchant-listing markup reads them from. All nullable: a
+   * shop that has said nothing publishes nothing.
+   */
+  storeDeliversTo: "nationwide" | "local" | "pickup" | null;
+  storeDeliveryFeeMinor: number | null;
+  storeDeliveryEtaDays: number | null;
+  storeDeliveryAreas: string | null;
+  storeReturnDays: number | null;
   images: string[];
   viewCount: number;
   waClicks: number;
@@ -112,6 +128,8 @@ const SUMMARY_COLUMNS = {
   stockQuantity: products.stockQuantity,
   compareAtPriceMinor: products.compareAtPriceMinor,
   listingType: products.listingType,
+  moq: products.moq,
+  wholesalePriceMinor: products.wholesalePriceMinor,
   storeSlug: stores.slug,
   storeTitle: stores.title,
   storeCity: stores.city,
@@ -152,6 +170,7 @@ export async function getPublishedStoreBySlug(
     deliveryFeeMinor: row.deliveryFeeMinor,
     deliveryEtaDays: row.deliveryEtaDays,
     deliveryAreas: row.deliveryAreas,
+    returnDays: row.returnDays,
   };
 }
 
@@ -211,6 +230,11 @@ export async function getPublishedProductBySlug(
       storeId: stores.id,
       storeLogoKey: stores.logoKey,
       storeWhatsappE164: stores.whatsappE164,
+      storeDeliversTo: stores.deliversTo,
+      storeDeliveryFeeMinor: stores.deliveryFeeMinor,
+      storeDeliveryEtaDays: stores.deliveryEtaDays,
+      storeDeliveryAreas: stores.deliveryAreas,
+      storeReturnDays: stores.returnDays,
       categoryName: categories.name,
       categorySlug: categories.slug,
     })
@@ -334,6 +358,8 @@ export async function listPublishedProducts(
     stockStatus: r.stockStatus,
     stockQuantity: r.stockQuantity ?? null,
     compareAtPriceMinor: r.compareAtPriceMinor ?? null,
+    moq: r.moq ?? null,
+    wholesalePriceMinor: r.wholesalePriceMinor ?? null,
     listingType: toListingKind(r.listingType),
     storeSlug: r.storeSlug,
     storeTitle: r.storeTitle,

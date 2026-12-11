@@ -11,6 +11,8 @@ import { getVendorRange } from "~/modules/analytics/series";
 import type { VendorRange } from "~/modules/analytics/series";
 import { getVendorTotals } from "~/modules/storefront/service";
 import { listVendorRequests } from "~/modules/enquiries/service";
+import { unreadNotificationCount } from "~/modules/notifications/service";
+import { pendingBookingCount } from "~/modules/bookings/service";
 import type { VendorTotals } from "~/modules/storefront/service";
 
 export const meta: MetaFunction = () => [
@@ -35,6 +37,10 @@ export type DashboardLoaderData = {
     logoKey: string | null;
     createdAt: Date;
   }>;
+  /** Unread notifications, for the bell in the sidebar. */
+  unreadNotifications: number;
+  /** Booking requests waiting on the vendor, for the same badge. */
+  pendingBookings: number;
   /** The vendor's inbox, newest first — see `dashboard.requests`. */
   requests: Array<{
     id: string;
@@ -53,10 +59,12 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const user = await getUserForSession(db, token);
   if (!user) return redirectDocument("/login");
 
-  const [storeRows, totals, range] = await Promise.all([
+  const [storeRows, totals, range, unreadNotifications, pendingBookings] = await Promise.all([
     listStoresForUser(db, user.id),
     getVendorTotals(db, user.id),
     getVendorRange(db, user.id),
+    unreadNotificationCount(db, user.id),
+    pendingBookingCount(db, user.id),
   ]);
 
   // Loaded here rather than in the child route so the nav can show a count: a
@@ -72,14 +80,21 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     range,
     stores: storeRows,
     requests,
+    unreadNotifications,
+    pendingBookings,
   } satisfies DashboardLoaderData;
 }
 
 const SELLER_NAV = [
   { to: "/dashboard", label: "Overview", end: true },
   { to: "/dashboard/products", label: "Catalogue", end: false },
-  { to: "/dashboard/requests", label: "Requests", end: false },
+  { to: "/dashboard/requests", label: "Inbox", end: false },
+  { to: "/dashboard/customers", label: "Customers", end: false },
+  { to: "/dashboard/bookings", label: "Bookings", end: false },
+  { to: "/dashboard/records", label: "Receipts", end: false },
   { to: "/dashboard/reviews", label: "Reviews", end: false },
+  { to: "/dashboard/verify", label: "Trust record", end: false },
+  { to: "/dashboard/notifications", label: "Notifications", end: false },
   { to: "/dashboard/settings", label: "Shop settings", end: false },
   { to: "/dashboard/points", label: "Points & boosts", end: false },
 ];
@@ -129,7 +144,7 @@ function WorkspaceNav({ label, items }: { label: string; items: typeof SELLER_NA
 }
 
 export default function DashboardLayout() {
-  const { user, stores } = useLoaderData<typeof loader>();
+  const { user, stores, unreadNotifications, pendingBookings } = useLoaderData<typeof loader>();
   const store = stores[0];
   const isAdmin = user.role === "admin";
 
@@ -169,6 +184,17 @@ export default function DashboardLayout() {
           {isAdmin ? <WorkspaceNav label="Administration" items={ADMIN_NAV} /> : null}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 md:flex-col md:items-stretch">
+          {unreadNotifications > 0 || pendingBookings > 0 ? (
+            <RouterLink
+              to="/dashboard/notifications"
+              className="inline-flex min-h-11 items-center justify-between gap-2 rounded-lg border border-green/30 bg-green-soft px-3 text-sm font-bold text-green"
+            >
+              <span>Needs you</span>
+              <span className="tabular rounded-full bg-green px-2 py-0.5 text-[11px] font-extrabold text-paper">
+                {unreadNotifications + pendingBookings}
+              </span>
+            </RouterLink>
+          ) : null}
           {store ? (
             <RouterLink
               to={`/store/${store.slug}`}

@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
 import { DELIVERY_SCOPE_OPTIONS } from "~/modules/stores/delivery";
+import { parseReturnDays, RETURN_POLICY_OPTIONS } from "~/modules/stores/returns";
 import { useState } from "react";
 import { eq } from "drizzle-orm";
 import { Form, redirect, redirectDocument, useRevalidator, useRouteLoaderData } from "react-router";
@@ -129,6 +130,8 @@ export default function Settings() {
       deliveryFeeMinor: number | null;
       deliveryEtaDays: number | null;
       deliveryAreas: string | null;
+      /** NULL = never asked, 0 = no returns, N = a window in days. */
+      returnDays: number | null;
       /** Null for stores created before the clickwrap was recorded. */
       rulesAcceptedAt: Date | null;
     };
@@ -164,6 +167,12 @@ export default function Settings() {
     store.deliveryEtaDays !== null ? String(store.deliveryEtaDays) : "",
   );
   const [deliveryAreas, setDeliveryAreas] = useState(store.deliveryAreas ?? "");
+  // "" = never asked, which is not the same answer as "no returns" (0). The
+  // distinction is why the column is nullable and why the public page stays
+  // silent until the vendor picks something.
+  const [returnDays, setReturnDays] = useState(
+    store.returnDays !== null ? String(store.returnDays) : "",
+  );
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
   /** The number exactly as it will be saved and as buyers' chats will open it.
    *  National formats (with or without the trunk 0) take the store's own
@@ -217,6 +226,7 @@ export default function Settings() {
               ? Math.min(90, Math.max(0, Number.parseInt(deliveryEta, 10)))
               : null,
           deliveryAreas: deliversTo === "local" ? deliveryAreas.trim() || null : null,
+          returnDays: parseReturnDays(returnDays),
           whatsappE164: e164,
         }),
       });
@@ -474,6 +484,25 @@ export default function Settings() {
               helperText="Shown on your store page above the chat button."
               slotProps={{ htmlInput: { maxLength: 400 } }}
             />
+            {/* Returns. One question, three honest answers: not saying, no
+                returns, or a window. The public page and the merchant-listing
+                markup both stay silent until the vendor picks one, because
+                "7-day returns" under a marketplace's logo reads as the
+                marketplace's promise and this one is the seller's. */}
+            <TextField
+              label="Returns"
+              fullWidth
+              select
+              value={returnDays}
+              onChange={(e) => setReturnDays(e.target.value)}
+              helperText="Shown on your listings. Leave blank if you have not decided."
+            >
+              {RETURN_POLICY_OPTIONS.map((option) => (
+                <MenuItem key={option.value || "unset"} value={option.value}>
+                  {option.value === "" ? <em>{option.label}</em> : option.label}
+                </MenuItem>
+              ))}
+            </TextField>
             <TextField
               label="How you accept payment"
               fullWidth
