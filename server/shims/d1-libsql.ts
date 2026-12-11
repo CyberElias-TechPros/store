@@ -189,7 +189,13 @@ function sortedEntries(files: Record<string, string>): [string, string][] {
  * when both run the same migration at once; everything else is a real error.
  */
 function isAlreadyExists(error: unknown): boolean {
-  return /already exists/i.test(error instanceof Error ? error.message : String(error));
+  const message = error instanceof Error ? error.message : String(error);
+  // SQLite answers an ALTER TABLE ADD COLUMN that is already there with
+  // "duplicate column name", not "already exists". Both mean the statement
+  // landed on a previous attempt — two cold starts racing the same migration,
+  // or a release whose receipt was never written — and both leave the same end
+  // state, so neither is a reason to refuse to serve.
+  return /already exists|duplicate column name/i.test(message);
 }
 
 /** Apply the Drizzle migrations (tracked by file name, like `wrangler d1`). */

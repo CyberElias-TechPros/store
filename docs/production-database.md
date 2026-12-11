@@ -100,6 +100,24 @@ migrations (`ALTER TABLE … ADD COLUMN`, new tables) are safe to apply early
 against the currently deployed code, so there is never a reason to gamble on the
 order.
 
+### Break glass: let one deploy apply its own migrations
+
+Set `DB_MIGRATE_ON_BOOT=1` in the Vercel **Production** environment and the next
+deploy applies everything pending at its first cold start instead of answering
+503. It is the recovery for a merge that landed before its migration — the
+2026-12-11 outage, where `#58` shipped `0021` and `0022` and took the site down
+for 38 minutes until it was rolled back.
+
+It is a one-release switch. While it is on, *any* merge that adds a migration
+applies it silently, which is the review gate the default exists to keep, so
+turn it off once the ledger is straight. It is ignored outside production, so a
+leaked flag cannot touch a preview's throwaway database, and only the exact value
+`1` arms it.
+
+Concurrent cold starts are safe: `migrate` tolerates `already exists` and
+`duplicate column name`, and the receipt insert ignores a duplicate, so two
+instances racing the same file reach the same end state (`tests/unit/d1-libsql.test.ts`).
+
 ### Writing a migration that can ship this way
 
 - **Additive first.** New columns nullable or defaulted; new tables; new indexes

@@ -47,6 +47,25 @@ it("keeps the live and local integration settings under their existing names", (
   }
 });
 
+it("only lets a production deploy migrate itself when the break-glass flag is set", () => {
+  // The default is what keeps a merge from mutating the database: the deploy
+  // verifies the ledger and fails closed instead.
+  expect(runtimeSettings({ ...shared, VERCEL_ENV: "production" }).migrateOnBoot).toBe(false);
+  expect(
+    runtimeSettings({ ...shared, VERCEL_ENV: "production", DB_MIGRATE_ON_BOOT: "1" }).migrateOnBoot,
+  ).toBe(true);
+  // Anything other than an explicit "1" is off, so a typo cannot arm it.
+  expect(
+    runtimeSettings({ ...shared, VERCEL_ENV: "production", DB_MIGRATE_ON_BOOT: "true" })
+      .migrateOnBoot,
+  ).toBe(false);
+  // And it is meaningless outside production: previews keep their throwaway DB.
+  expect(
+    runtimeSettings({ ...shared, VERCEL_ENV: "preview", DB_MIGRATE_ON_BOOT: "1" }).migrateOnBoot,
+  ).toBe(false);
+  expect(runtimeSettings({ ...shared, DB_MIGRATE_ON_BOOT: "1" }).migrateOnBoot).toBe(false);
+});
+
 it("requires production DB credentials and never accepts an ephemeral production media upload", async () => {
   expect(() => runtimeSettings({ VERCEL_ENV: "production" })).toThrow("database configuration");
   expect(runtimeSettings({ ...shared, VERCEL_ENV: "production" }).databaseUrl).toBe(

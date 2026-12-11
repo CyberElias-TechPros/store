@@ -119,7 +119,10 @@ async function open(): Promise<CloudflareEnvironment> {
     // Turso when configured (persistent), else the per-instance preview file.
     DB: settings.databaseUrl
       ? await openTursoDatabase(settings.databaseUrl, settings.databaseToken, {
-          initialize: !settings.production,
+          // Production verifies the migration ledger and refuses to serve when
+          // it is behind; `DB_MIGRATE_ON_BOOT=1` is the one-release exception
+          // that lets the deploy apply what it needs (docs/production-database.md).
+          initialize: !settings.production || settings.migrateOnBoot,
         })
       : await openPreviewDatabase(join(root, "store.db")),
     MEDIA: openPreviewBucket(join(root, "media"), {
