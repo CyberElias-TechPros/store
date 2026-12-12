@@ -2,6 +2,40 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "react-router",
   "buildCommand": "npm run build:vercel",
-  "git": { "deploymentEnabled": { "**": false, "main": true } },
-  "crons": [{ "path": "/api/v1/admin/cron/daily-rollup", "schedule": "17 0 * * *" }]
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/admin/cron/daily-rollup",
+      "schedule": "17 0 * * *"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/media/logos/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "bizz.name.ng"
+        }
+      ],
+      "destination": "https://media.bizz.name.ng/logos/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/media/products/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "bizz.name.ng"
+        }
+      ],
+      "destination": "https://media.bizz.name.ng/products/:path*",
+      "permanent": false
+    }
+  ]
 }

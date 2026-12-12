@@ -73,7 +73,7 @@ export function contentSecurityPolicy(): string {
       ...FIREBASE_ORIGINS.script,
     ].join(" "),
     "style-src 'self' 'unsafe-inline'",
-    ["img-src 'self' data: blob:", ...FIREBASE_ORIGINS.img].join(" "),
+    ["img-src 'self' data: blob:", "https://media.bizz.name.ng", ...FIREBASE_ORIGINS.img].join(" "),
     "font-src 'self' data:",
     ["connect-src 'self'", ...FIREBASE_ORIGINS.connect].join(" "),
     ["frame-src 'self'", TURNSTILE_ORIGIN, ...FIREBASE_ORIGINS.frame].join(" "),
