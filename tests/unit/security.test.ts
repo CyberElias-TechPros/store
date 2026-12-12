@@ -39,6 +39,11 @@ describe("Content-Security-Policy", () => {
    * A CSP needs a test per origin for the same reason a route needs one per
    * method: nothing else exercises it. The build is clean either way.
    */
+  it("allows public R2 images after the media redirect", () => {
+    const imgSrc = csp.split("; ").find((d) => d.startsWith("img-src")) ?? "";
+    expect(imgSrc).toContain("https://media.bizz.name.ng");
+  });
+
   it("lets Google sign-in load its script and open its popup", () => {
     expect(csp).toContain("apis.google.com");
     expect(csp).toContain("accounts.google.com");
