@@ -1,7 +1,7 @@
 import { catalogueDisplayDescription, catalogueDisplayName } from "~/modules/seo/catalogue-copy";
 import { activePromotion } from "~/modules/monetization/promotion";
 import type { BoostKind } from "~/modules/monetization/plans";
-import { and, asc, count, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "~/lib/db";
 import {
@@ -349,6 +349,62 @@ export async function listPublishedProducts(
   return rows.map((r) => ({
     id: r.id,
     promoted: Boolean(r.promoted),
+    slug: r.slug,
+    name: catalogueDisplayName({ ...r, imageKey: r.firstImage }),
+    priceMinor: r.priceMinor,
+    currency: r.currency,
+    priceType: r.priceType,
+    pricePeriod: r.pricePeriod,
+    stockStatus: r.stockStatus,
+    stockQuantity: r.stockQuantity ?? null,
+    compareAtPriceMinor: r.compareAtPriceMinor ?? null,
+    moq: r.moq ?? null,
+    wholesalePriceMinor: r.wholesalePriceMinor ?? null,
+    listingType: toListingKind(r.listingType),
+    storeSlug: r.storeSlug,
+    storeTitle: r.storeTitle,
+    storeCity: r.storeCity,
+    storeState: r.storeState,
+    storeCountry: r.storeCountry,
+    image: r.firstImage ?? null,
+  }));
+}
+
+/**
+ * The listings one browser has enquired about, newest first.
+ *
+ * This is the buyer's own trail, rebuilt from the signed enquiry cookie: the
+ * review form needs to know which products this browser may review, and "the
+ * thing I messaged about last week" is otherwise un-findable. Same published-rows
+ * rule as the rest of the storefront, so a listing that was hidden or whose store
+ * was suspended drops out rather than offering a review of an invisible page.
+ */
+export async function listPublishedProductsByIds(
+  db: Database,
+  ids: string[],
+): Promise<PublicProductSummary[]> {
+  const unique = [...new Set(ids.filter(Boolean))].slice(0, 25);
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({
+      ...SUMMARY_COLUMNS,
+      description: products.description,
+      firstImage: productImages.r2Key,
+      firstImageOrder: productImages.sortOrder,
+      publishedAt: products.publishedAt,
+    })
+    .from(products)
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .leftJoin(categories, eq(products.categoryId, categories.id))
+    .leftJoin(
+      productImages,
+      and(eq(productImages.productId, products.id), eq(productImages.sortOrder, 0)),
+    )
+    .where(and(PUBLISHED, inArray(products.id, unique)))
+    .orderBy(desc(products.publishedAt), desc(products.createdAt), asc(products.id));
+
+  return rows.map((r) => ({
+    id: r.id,
     slug: r.slug,
     name: catalogueDisplayName({ ...r, imageKey: r.firstImage }),
     priceMinor: r.priceMinor,

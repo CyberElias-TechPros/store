@@ -6,7 +6,7 @@ Written 2026-12-14. This page has three jobs:
    which of its skills are *shipped as an operating instruction*, which are
    *planned*, and which are *deliberately out of scope* because Bizz does not hold
    money, carry parcels or send SMS.
-2. Describe the **library that ships** in `src/modules/skills/` — twelve harmonized
+2. Describe the **library that ships** in `src/modules/skills/` — fifteen harmonized
    packs, each with its own method, output contract, quality bar and ten or more
    live citations.
 3. Record the **method** so the next person can add a thirteenth skill without
@@ -19,7 +19,7 @@ pack below is a limit with a workflow attached.
 
 ## 1. The library that ships
 
-Twelve packs. Each is a `SKILL.md`-shaped markdown file with frontmatter
+Fifteen packs. Each is a `SKILL.md`-shaped markdown file with frontmatter
 (`name`, `description`, `when_to_use`, `app_surface`), operating rules, a method,
 a JSON output contract, a quality bar, a handoff and provenance.
 
@@ -37,6 +37,9 @@ a JSON output contract, a quality bar, a handoff and provenance.
 | `catalogue-ops` | Catalogue operations & data quality | `seo/catalogue-copy.ts`, `categories/service.ts`, `listing-draft.ts` | 7 |
 | `analytics-insight` | Product analytics & experimentation | `analytics/rollup.ts`, `products/funnel.ts` | 7 |
 | `policy-compliance` | Legal, privacy & AI governance | `content/policies/*`, runbook, the AI register itself | 8 |
+| `microcopy` | Content design & plain language | `ui/components/EmptyState.tsx`, `dashboard.readiness.tsx`, every error path | 10 |
+| `mobile-parity` | Mobile & API contract engineering | `mobile/serialize.ts`, `mobile/routes.ts`, the Kotlin DTOs and `ContractTest.kt` | 7 |
+| `threat-model` | Security architecture & LLM safety | `skills/brief.ts` (evidence-is-data), AI endpoints, `docs/runbook.md` | 10 |
 
 Read them at `GET /api/v1/skills`, `GET /api/v1/skills/:id`, or as a flat manifest at
 `/skills.json`. `GET /api/v1/skills/audit` returns the library's own quality check —
@@ -62,7 +65,7 @@ The instruction was "find at least ten repositories per skill, take what each on
 knows, harmonize it, and tailor it to this app". The library does that in a way
 that survives contact with reality:
 
-- **Ten to twelve live citations per skill, 120 in total.** `catalogue.json` holds a
+- **Ten live citations per skill, 150 in total.** `catalogue.json` holds a
   curated domain set per skill (SEO tooling for `marketplace-seo`, ranking services
   for `search-relevance`, PIM and dedupe tooling for `catalogue-ops`, and so on).
   `scripts/skills/sync-sources.mjs` verifies every repository through the GitHub
@@ -177,7 +180,7 @@ Legend: **✅ shipped pack** · **◻ planned, with its home named** · **✖ ou
 
 | Skill | Status | Note |
 | --- | --- | --- |
-| API contract review (web ↔ Android) | ◻ | `src/modules/mobile/*`; a pack would name the parity rules |
+| API contract review (web ↔ Android) | ✅ `mobile-parity` pack | One resolver per fact, additive fields |
 | Migration safety review | ✅ deterministic (`scripts/migration-safety.mjs`) | Not a model job |
 | Test-first and verification discipline | ✅ by process | `obra/superpowers`, `addyosmani/agent-skills` |
 | Incident triage and runbook answers | ◻ | `docs/runbook.md` is the corpus |
@@ -188,8 +191,8 @@ Legend: **✅ shipped pack** · **◻ planned, with its home named** · **✖ ou
 
 | Skill | Status | Note |
 | --- | --- | --- |
-| Copy tone and microcopy | ◻ | `docs/design-system.md` + a `microcopy` pack |
-| Empty-state and error copy | ◻ | Same pack |
+| Copy tone and microcopy | ✅ `microcopy` pack | Tone, buttons, empty states, errors |
+| Empty-state and error copy | ✅ Same pack | Empty state is a fork, not a dead end |
 | Design-token contrast checks | ✅ deterministic (`scripts/design-tokens.py`) | Machine-checked, not judged |
 | Screenshot/UI review | ◻ | Needs a browser in the loop (CI-only today) |
 
@@ -226,7 +229,7 @@ Legend: **✅ shipped pack** · **◻ planned, with its home named** · **✖ ou
 | Secret and dependency hygiene | ✅ deterministic (`security-pass.sh`) | Not a model job |
 | Prompt-injection resistance | ✅ `brief.ts` + pack rules | Evidence is data, JSON-quoted |
 | Abuse rate-limiting | ✅ `security/rate-limit.ts` | Deterministic |
-| Threat modelling for new features | ◻ | A `threat-model` pack would be worth writing |
+| Threat modelling for new features | ✅ `threat-model` pack | Controls, residual risk, named test |
 
 ---
 
@@ -236,25 +239,24 @@ This is the honest half of the answer to "what does the app still need". Full
 detail, with user stories and acceptance tests, is in
 `docs/production-readiness-gaps.md`.
 
-1. **A `microcopy` pack** for empty states, errors and onboarding screens — the
-   highest-frequency place a model can help and the least risky.
-2. **A `mobile-parity` pack** that states the web ↔ Android contract rules once,
-   because two clients read the same data.
-3. **A `threat-model` pack** for new features, so "what can a seller write into a
-   field that reaches a model" has a checklist.
-4. **Reading the remaining citations.** Twenty-five source links carry a recorded
+1. **Reading the remaining citations.** A minority of source links carry a recorded
    contribution; the rest are registered and unread. Reading them and writing the
-   contribution sentence is maintenance work a person can do in an afternoon.
-5. **Evaluation fixtures per pack.** Each pack should ship three golden cases
-   (one good, one refusal, one adversarial) and the provider tests should run them;
-   the adversarial fixture for prompt injection already exists in spirit in
-   `tests/unit/listing-draft.test.ts`.
-6. **Consent and retention per AI feature.** The register lists what each skill may
+   contribution sentence is maintenance work a person can do in an afternoon, and it
+   is the difference between a bibliography and a library.
+2. **Running the eval cases against the provider.** `docs/skill-evals.md` now holds
+   one golden case per skill (must / must-not / pass), and
+   `tests/unit/skills-evals.test.ts` keeps the document honest. The remaining step is
+   a scheduled run that sends each case to the configured model and records pass or
+   fail, so a prompt change cannot quietly break a refusal.
+3. **Consent and retention per AI feature.** The register lists what each skill may
    see; the retention half belongs with the privacy policy's data table.
+4. **The packs that are still advisory.** Logistics and finance rows in §3 stay ◻
+   because Bizz carries no parcel and holds no money — a pack there would invent a
+   capability the product does not have.
 
 ---
 
-## 5. Adding a thirteenth skill
+## 5. Adding a sixteenth skill
 
 1. Add the entry to `src/modules/skills/catalogue.json`: id, title, angle, purpose,
    `appUse` (real files), `queries` (fallback discovery) and at least three fences.

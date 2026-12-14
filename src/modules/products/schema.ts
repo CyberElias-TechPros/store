@@ -84,6 +84,12 @@ export const patchProductSchema = z
     description: z.string().trim().max(4000).nullable(),
     attributes: attributesSchema.nullable(),
     images: z.array(imageBaseKeySchema).max(4),
+    /**
+     * Optional precondition for edits that come from a generated draft: the
+     * `updatedAt` the draft was written against. A mismatch is a 409, not a
+     * silent overwrite (`modules/seo/draft-guard.ts`).
+     */
+    expectedUpdatedAt: z.string().trim().min(10).max(40),
   })
   .partial()
   .refine(

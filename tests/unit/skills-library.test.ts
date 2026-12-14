@@ -22,7 +22,7 @@ import {
  */
 describe("the library", () => {
   it("has twelve skills, each with ten or more cited repositories", () => {
-    expect(SKILLS).toHaveLength(12);
+    expect(SKILLS).toHaveLength(15);
     for (const skill of SKILLS) {
       expect(skill.sources.length, skill.id).toBeGreaterThanOrEqual(10);
     }

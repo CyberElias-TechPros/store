@@ -1,7 +1,7 @@
 /**
  * The skill library, assembled.
  *
- * Twelve skills, each a long-form pack written for this product, each backed by a
+ * Fifteen skills, each a long-form pack written for this product, each backed by a
  * list of ten or more live repositories whose content was read as reference
  * (`sources/<id>.json`, resolved by `scripts/skills/sync-sources.mjs`). Nothing
  * from those repositories is vendored: the repository's no-foreign-source rule
@@ -30,6 +30,9 @@ import sellerOnboardingPack from "./packs/seller-onboarding.md?raw";
 import catalogueOpsPack from "./packs/catalogue-ops.md?raw";
 import analyticsPack from "./packs/analytics-insight.md?raw";
 import policyPack from "./packs/policy-compliance.md?raw";
+import microcopyPack from "./packs/microcopy.md?raw";
+import mobileParityPack from "./packs/mobile-parity.md?raw";
+import threatModelPack from "./packs/threat-model.md?raw";
 
 import listingCopySources from "./sources/listing-copy.json";
 import productPhotoSources from "./sources/product-photo-review.json";
@@ -43,6 +46,9 @@ import sellerOnboardingSources from "./sources/seller-onboarding.json";
 import catalogueOpsSources from "./sources/catalogue-ops.json";
 import analyticsSources from "./sources/analytics-insight.json";
 import policySources from "./sources/policy-compliance.json";
+import microcopySources from "./sources/microcopy.json";
+import mobileParitySources from "./sources/mobile-parity.json";
+import threatModelSources from "./sources/threat-model.json";
 
 export type SourceRole = "domain" | "skill-craft";
 
@@ -88,6 +94,9 @@ const PACKS: Record<SkillId, string> = {
   "catalogue-ops": catalogueOpsPack,
   "analytics-insight": analyticsPack,
   "policy-compliance": policyPack,
+  microcopy: microcopyPack,
+  "mobile-parity": mobileParityPack,
+  "threat-model": threatModelPack,
 };
 
 const SOURCE_FILES: Record<SkillId, SkillSourceFile> = {
@@ -103,6 +112,9 @@ const SOURCE_FILES: Record<SkillId, SkillSourceFile> = {
   "catalogue-ops": catalogueOpsSources as SkillSourceFile,
   "analytics-insight": analyticsSources as SkillSourceFile,
   "policy-compliance": policySources as SkillSourceFile,
+  microcopy: microcopySources as SkillSourceFile,
+  "mobile-parity": mobileParitySources as SkillSourceFile,
+  "threat-model": threatModelSources as SkillSourceFile,
 };
 
 export const SKILL_LIBRARY_VERSION: number = (catalogue as unknown as { version: number }).version;

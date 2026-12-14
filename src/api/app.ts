@@ -20,6 +20,8 @@ import { bookingRoutes } from "~/modules/bookings/routes";
 import { trustRoutes } from "~/modules/trust/routes";
 import { skillRoutes } from "~/modules/skills/routes";
 import { merchantReadinessRoutes } from "~/modules/seo/merchant-routes";
+import { accountRoutes } from "~/modules/account/routes";
+import { catalogueSweepRoutes } from "~/modules/seo/sweep-routes";
 
 /** REST API, versioned under /api/v1 (plan §7). */
 export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
@@ -47,6 +49,9 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   // Sellers' search-listing health (the Rich Results warnings as tasks) and the
   // AI feature register: every skill pack, its fences and its citations.
   .route("/api/v1/merchant", merchantReadinessRoutes)
+  // The buyer's own data right, and the operator's catalogue sweep (propose only).
+  .route("/api/v1/account", accountRoutes)
+  .route("/api/v1/admin", catalogueSweepRoutes)
   .route("/api/v1/skills", skillRoutes)
   .route("/api/v1/monetization", monetizationRoutes)
   .route("/api/v1/admin/analytics", analyticsRoutes)

@@ -104,25 +104,34 @@ implementable at zero recurring cost.
 ### P0 — close the loop on the warnings (small, high value)
 
 **P0.1 Ask, don't nag.** *As a seller, I see the delivery and returns questions
-once, with the buyer benefit, not on every screen.*
-Rule: the readiness card prompts at most once per store per week, and stops once
-answered. Check: a store with both answered sees no card; a store that dismisses
-sees it again after seven days (`notification` table, free).
+once, with the buyer benefit, not on every screen.* — **shipped.**
+Rule: the card appears only while a published catalogue has an open question, and
+a dismissal quiets it for seven days. Check: `readiness-nudge.ts` tests cover
+"complete catalogue never asks", "nothing published never asks", "dismissed store
+is quiet for this browser and only for that store", and the cookie round-trip.
+The dismissal is a cookie, not a column: it is a UI preference, not a fact about
+the shop, and it must not follow a seller to a second device.
 **P0.2 Publish reviews on the store page too.** *As a buyer, I see the shop's rating
 where I decide whether to message.* Rule: store-level `AggregateRating` only from
 published product reviews; hidden count visible. Check: `store.$slug` JSON-LD plus a
 test that an unpublished review cannot move it. (`storeRatingSummary` exists.)
 **P0.3 Review invitations that are honest.** *As a buyer who opened a chat, I can
-review without hunting.* Rule: invitation after the enquiry, never a prompt to rate
-5 stars, one per product per buyer. Check: no invitation without an enquiry row.
-(Free: in-app + the existing email path.)
+review without hunting.* — **shipped as `/enquiries`.**
+Rule: the invitation exists only where an enquiry row exists, never asks for five
+stars, and is one per product per browser. Check: the page rebuilds the trail from
+the same signed cookie the review form uses, marks a product "Reviewed" once a
+review exists, and drops listings that are no longer published. No email is sent
+for this — the buyer's own trail is the invitation.
 
 ### P1 — the journeys the app is for
 
 **P1.1 Seller "Improve my listing" parity on Android.** *As a seller on a phone, I can
-get the same draft the web gives me.* Rule: same job contract, review before apply,
-no provider key in the app. Check: contract test on `/api/v1/products/:id/ai-draft`
-plus a stale-edit rejection. (Existing endpoint, existing prompt; client work.)
+get the same draft the web gives me.* — **server half shipped.**
+Rule: same job contract, review before apply, no provider key in the app, and a
+draft written against an older row is refused rather than applied. Check: the draft
+response now carries `generatedFor.updatedAt`; `PATCH /api/v1/products/:id` accepts
+`expectedUpdatedAt` and answers `409 STALE_PRODUCT` when the row has moved
+(`draft-guard.ts` tests). Remaining: the Android screen that shows the diff.
 **P1.2 Saved searches and restock alerts.** *As a buyer, I hear when the thing I
 wanted returns.* Rule: email or push only; one alert per listing; unsubscribe in one
 tap. Check: no SMS path exists; `watch` module writes and reads one row per
@@ -132,25 +141,44 @@ post what I need and a seller answers.* Rule: no contact details exchanged until
 seller replies; requests expire; moderation on the text. Check: `requests` routes'
 ownership + expiry tests. (Module exists; the AI drafting of a request is the gap.)
 **P1.4 Price and stock truth across surfaces.** *As a buyer, the price in the chat
-message equals the price on the page equals the price in the app.* Rule: one
-formatter (`formatListingPrice`), one variant resolver. Check: existing variant tests
-extended to the enquiry basket on both clients.
+message equals the price on the page equals the price in the app.* — **covered by
+the `pricing-and-promotions` and `mobile-parity` packs plus the existing variant and
+enquiry-message suites.**
+Rule: one formatter (`formatListingPrice`), one variant resolver, and a null stock
+quantity that means "not counted" rather than zero. Check: the app and the page
+render the same `priceLabel` from the same fixture; a compare-at price below the
+selling price is refused instead of shown as a discount.
 
 ### P2 — operations and trust at scale
 
 **P2.1 A moderation queue with volume controls.** *As an admin, I can clear a day's
-reports in one pass with reasons.* Rule: every action writes an audit row and an
-appeal route. Check: `applyEnforcement` idempotence test.
+reports in one pass with reasons.* — **open.**
+Rule: every action writes an audit row and an appeal route. Check: `applyEnforcement`
+idempotence test. The per-row intents exist (`dashboard.reports._index.tsx`); what is
+missing is a bulk pass with a reason for each decision, and it stays open rather than
+shipping a half-built queue that would make bulk action accidental.
 **P2.2 Duplicate and placeholder sweep.** *As an operator, I get a weekly batch of
-catalogue problems.* Rule: propose only, never bulk-write. Check: `catalogue-ops`
-contract; the batch is rejected if any row lacks evidence.
+catalogue problems.* — **shipped as `GET /api/v1/admin/catalogue-sweep`.**
+Rule: propose only, never bulk-write. Check: `catalogue-sweep.ts` tests — every entry
+carries evidence, every entry requires confirmation, a clean listing is absent from
+the batch, two listings sharing a photo are proposed for merge, and a placeholder
+title ("Available in different sizes") is asked about rather than rewritten.
 **P2.3 Data-subject request runbook automation.** *As the operator, an access or
-deletion request has a checklist and a deadline.* Rule: NDPA 2023 windows; analytics
-counters retained, listing references removed. Check: runbook test that the export
-includes every table named in the policy.
+deletion request has a checklist and a deadline.* — **access shipped as
+`GET /api/v1/account/export`; deletion already automated.**
+Rule: the export is self-service, signed-in, and contains every table the policy
+names; live links (chat, receipt, booking tokens) are removed because they unlock a
+page rather than describe a person. Check: `export.ts` manifest test plus a redaction
+test; the response states what it *cannot* include (cookie trail, aggregate counters)
+instead of implying completeness.
 **P2.4 Search-zero report.** *As the operator, I know what buyers typed and did not
-find.* Rule: aggregate only, no identity, 30-day retention. Check: a query log with
-no user column.
+find.* — **open, and deliberately last.**
+Rule: aggregate only, no identity, 30-day retention. Check: a query log with no user
+column. Reasons for waiting: `/search` is the hottest read path, D1 bills writes per
+row, and a half-built log would answer "what did people type" while missing the part
+that matters ("…and did not find"). The honest next step is one append-only migration
+(`search_queries`: term, result count, day bucket — no user, no IP) plus a daily
+aggregate job; until then this report would be a guess wearing a chart.
 
 ### Not doing, on purpose
 

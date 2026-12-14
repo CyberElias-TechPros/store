@@ -27,7 +27,10 @@ export type SkillId =
   | "seller-onboarding"
   | "catalogue-ops"
   | "analytics-insight"
-  | "policy-compliance";
+  | "policy-compliance"
+  | "microcopy"
+  | "mobile-parity"
+  | "threat-model";
 
 export type SkillBrief = {
   id: SkillId;

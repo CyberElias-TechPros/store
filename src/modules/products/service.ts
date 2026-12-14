@@ -27,6 +27,7 @@ import {
 } from "~/modules/listings/kinds";
 import type { CreateProductInput, PatchProductInput } from "./schema";
 import { applyStock, normalizeCompareAt } from "./stock";
+import { draftIsStale } from "~/modules/seo/draft-guard";
 import { notifyRestockWatchers, rearmRestockWatchers } from "~/modules/watch/service";
 import { parseOptionsJson, type VariantOption } from "./variants";
 
@@ -55,6 +56,9 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
       // edit — that transition is what alerts the people watching the listing.
       stockStatus: products.stockStatus,
       stockQuantity: products.stockQuantity,
+      // The version stamp, so an edit generated against an older draft can be
+      // refused instead of silently reverting a newer one (draft-guard.ts).
+      updatedAt: products.updatedAt,
     })
     .from(products)
     .innerJoin(stores, eq(products.storeId, stores.id))
@@ -259,6 +263,8 @@ export type ProductListItem = {
   viewCount: number;
   waClicks: number;
   createdAt: Date;
+  /** The row's version stamp — what a generated draft is checked against. */
+  updatedAt: Date;
   images: string[]; // base keys
 };
 
@@ -284,6 +290,7 @@ function toListItem(row: ProductRow, images: string[]): ProductListItem {
     viewCount: row.viewCount,
     waClicks: row.waClicks,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     images,
   };
 }
@@ -381,6 +388,16 @@ export async function patchProduct(
   env?: unknown,
 ): Promise<void> {
   const current = await requireOwnedProduct(db, userId, productId);
+  if (
+    patch.expectedUpdatedAt !== undefined &&
+    draftIsStale(patch.expectedUpdatedAt, current.updatedAt)
+  ) {
+    throw new ApiError(
+      409,
+      "STALE_PRODUCT",
+      "This listing changed after the draft was written. Read the current title and description, then apply again.",
+    );
+  }
   const stockBefore = current.stockStatus;
 
   // The kind follows the category. When the category changes (or the client

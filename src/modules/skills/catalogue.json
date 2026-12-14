@@ -345,6 +345,100 @@
         "prey/gdpr_rails",
         "mplspunk/awesome-privacy-engineering"
       ]
+    },
+    {
+      "id": "microcopy",
+      "title": "Microcopy for a seller's phone",
+      "angle": "Content design & plain language",
+      "purpose": "Write buttons, empty states, errors and confirmations that tell a Nigerian seller what happened, what to do, and what Bizz will never do.",
+      "appUse": [
+        "src/ui/components/EmptyState.tsx — title, description, one real action",
+        "app/routes/dashboard.readiness.tsx — the nudge card",
+        "src/modules/skills/packs/microcopy.md — tone rules"
+      ],
+      "queries": [
+        "microcopy",
+        "content design",
+        "plain language",
+        "error message design",
+        "ui writing"
+      ],
+      "fences": [
+        "Never promise money handling, delivery, insurance or a guarantee.",
+        "Never blame the reader; no exclamation marks or emoji in system text.",
+        "A button names the verb and keeps naming it after the tap."
+      ],
+      "sources": [
+        "alphagov/govuk-frontend",
+        "carbon-design-system/carbon",
+        "coreyhaines31/marketingskills",
+        "finsilabs/awesome-ecommerce-skills",
+        "rampstackco/claude-skills",
+        "obra/superpowers"
+      ]
+    },
+    {
+      "id": "mobile-parity",
+      "title": "Web and Android agree about every listing",
+      "angle": "Mobile & API contract engineering",
+      "purpose": "Keep the React web app and the Kotlin Android app rendering the same facts from one server-side resolver, and let old app binaries survive new responses.",
+      "appUse": [
+        "src/modules/mobile/serialize.ts — the single serializer",
+        "src/modules/mobile/routes.ts — /api/v1/mobile/*",
+        "android/app/src/main/java/ng/name/bizz/app/data/api/Dto.kt — nullable DTO fields"
+      ],
+      "queries": [
+        "contract testing",
+        "openapi generator",
+        "mock server",
+        "schema first api",
+        "consumer driven contract"
+      ],
+      "fences": [
+        "One resolver per fact; a client never recomputes a price label or availability.",
+        "Field changes are additive for one release cycle.",
+        "Null means unknown, never zero."
+      ],
+      "sources": [
+        "pact-foundation/pact",
+        "OpenAPITools/openapi-generator",
+        "stoplightio/prism",
+        "microsoft/typespec",
+        "nexscope-ai/eCommerce-Skills",
+        "obra/superpowers"
+      ]
+    },
+    {
+      "id": "threat-model",
+      "title": "Threat model for a marketplace without a wallet",
+      "angle": "Security architecture & LLM safety",
+      "purpose": "Decide before shipping what a stranger can write into a feature, what reaches a model, what the platform can be made to promise, and who can undo it.",
+      "appUse": [
+        "src/modules/skills/brief.ts — evidence is data, never instruction",
+        "src/modules/products/routes.ts — AI draft endpoints and rate limits",
+        "docs/runbook.md — open risks with owners"
+      ],
+      "queries": [
+        "threat modeling",
+        "owasp cheat sheet",
+        "prompt injection",
+        "llm guardrails",
+        "pii redaction"
+      ],
+      "fences": [
+        "No provider key or admin token in a client bundle, URL, log or error.",
+        "Every enforcement action is attributable and appealable.",
+        "Money-shaped promises are defects, not wording."
+      ],
+      "sources": [
+        "OWASP/CheatSheetSeries",
+        "OWASP/wstg",
+        "OWASP/owasp-mastg",
+        "protectai/rebuff",
+        "meta-llama/PurpleLlama",
+        "microsoft/presidio",
+        "addyosmani/agent-skills"
+      ]
     }
   ]
 }

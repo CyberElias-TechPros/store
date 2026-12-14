@@ -38,7 +38,7 @@ The fences are decisions, not gaps — the reasoning is in `AGENTS.md`.
 ```
 app/routes/         70 route modules; the storefront and the dashboard live here
 src/modules/        30 domain modules — each a service.ts plus its routes.ts
-src/modules/skills/ the AI skill library: 12 packs, 120 cited sources, an audit
+src/modules/skills/ the AI skill library: 15 packs, 150 cited sources, an audit
 src/lib/db/         Drizzle schema (34 tables) over the D1 driver
 migrations/         20 append-only .sql files, applied at build time
 server/             Vercel + Worker entrypoints, the libSQL shim that mimics D1
@@ -87,7 +87,7 @@ not to repair it. The gates are GitHub Actions: `ci`, `e2e`, `gates`.
 - `docs/production-database.md` — which database production is, and how a migration ships.
 - `docs/runbook.md` — health, abuse, restore, rotation, launch.
 - `docs/seo-and-ai-readiness.md` — the SEO checklist and how to read a Rich Results report.
-- `docs/ai-skills.md` — every AI skill the product needs, the twelve that ship as
+- `docs/ai-skills.md` — every AI skill the product needs, the fifteen that ship as
   operating packs, and the method that sources and audits them.
 - `docs/production-readiness-gaps.md` — what the Rich Results warnings exposed, what
   closed them, and the ordered remaining backlog.

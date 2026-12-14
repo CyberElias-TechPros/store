@@ -101,7 +101,7 @@ repository, so a stray unformatted file anywhere will block the commit.
 - `docs/seo-and-ai-readiness.md` — the SEO checklist, and how to read a Rich
   Results report for this site (which warnings are temporary, which are policy).
 - `docs/runbook.md` — operations: health, abuse, restore, rotation, launch.
-- `docs/ai-skills.md` — every professional angle the app needs, which twelve are
+- `docs/ai-skills.md` — every professional angle the app needs, which fifteen are
   shipped as operating packs, and how a pack is sourced and verified.
 - `docs/production-readiness-gaps.md` — the Rich Results gaps, what closed them,
   and the ordered backlog with acceptance checks.

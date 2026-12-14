@@ -14,8 +14,9 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { Link as RouterLink, useLoaderData } from "react-router";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
+import { Form, Link as RouterLink, useLoaderData } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
+import { redirect } from "react-router";
 import { inArray } from "drizzle-orm";
 import { BRAND_NAME } from "~/lib/brand";
 import { guardLoader, requireDashboardUser } from "../guards";
@@ -28,6 +29,11 @@ import {
   summarizeReadiness,
   type ReadinessCode,
 } from "~/modules/seo/merchant-readiness";
+import {
+  readReadinessNudge,
+  readinessNudge,
+  serializeReadinessNudge,
+} from "~/modules/seo/readiness-nudge";
 
 export const meta: MetaFunction = () => [
   { title: `Search listing health — ${BRAND_NAME}` },
@@ -97,12 +103,49 @@ export async function loader(args: LoaderFunctionArgs) {
     });
 
     const published = rows.filter((row) => row.status === "published");
+    const summary = summarizeReadiness(published.map((row) => row.report));
+    const store = stores[0];
     return {
-      store: stores[0] ? { title: stores[0].title, slug: stores[0].slug } : null,
+      store: store ? { id: store.id, title: store.title, slug: store.slug } : null,
       rows,
-      summary: summarizeReadiness(published.map((row) => row.report)),
+      summary,
       publishedCount: published.length,
+      // The card is a question, not a badge. Seven days after a dismissal it is
+      // allowed to ask again; a complete catalogue is never asked.
+      nudge: store
+        ? readinessNudge({
+            score: summary.score,
+            publishedCount: published.length,
+            storeId: store.id,
+            dismissedStoreIds: readReadinessNudge(args.request.headers.get("cookie")),
+          })
+        : "complete",
     };
+  });
+}
+
+/**
+ * "I have seen this" — a cookie, not a column.
+ *
+ * The dismissal is a UI preference; keeping it out of the database means no
+ * migration for a banner and no vendor preference in an audit export. It also
+ * means a cleared browser asks once more, which is acceptable for a reminder and
+ * would not be for a setting.
+ */
+export async function action(args: ActionFunctionArgs) {
+  const { user, db } = await requireDashboardUser(args);
+  const stores = await listStoresForUser(db, user.id);
+  const store = stores[0];
+  const form = await args.request.formData();
+  if (!store || String(form.get("intent") ?? "") !== "dismiss") {
+    return redirect("/dashboard/readiness");
+  }
+  return redirect("/dashboard/readiness", {
+    headers: {
+      "Set-Cookie": serializeReadinessNudge(store.id, {
+        secure: new URL(args.request.url).protocol === "https:",
+      }),
+    },
   });
 }
 
@@ -179,6 +222,24 @@ export default function DashboardReadiness() {
           />
         </CardContent>
       </Card>
+
+      {data.nudge === "asking" ? (
+        <Alert
+          severity="info"
+          action={
+            <Form method="post">
+              <input type="hidden" name="intent" value="dismiss" />
+              <Button type="submit" size="small" color="inherit">
+                Seen it
+              </Button>
+            </Form>
+          }
+        >
+          Two answers clear most of these warnings: your flat delivery price and your returns
+          policy. They apply to every listing, and they take a minute in{" "}
+          <RouterLink to="/dashboard/settings#delivery">Shop settings</RouterLink>.
+        </Alert>
+      ) : null}
 
       <Card>
         <CardContent>
