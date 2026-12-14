@@ -1,0 +1,190 @@
+# Production-readiness gaps — what was missing, what shipped, what is next
+
+Written 2026-12-14, in response to the Rich Results report on six live listings and a
+request to close every functional gap between the current app and a production-ready
+marketplace. It is written to be checked, not trusted: each "shipped" line names the
+file and the test, and each "next" line names the user story it serves and the
+acceptance check that would prove it.
+
+This is not a claim that the product is finished. It is a claim about a specific
+set of gaps, an ordered plan for the rest, and an honest boundary around the two
+categories of work that must not be automated: inventing facts, and holding money.
+
+---
+
+## 1. The report that started this
+
+Six listings, five warnings, all optional:
+
+```
+Missing field "hasMerchantReturnPolicy" (in "offers")
+Missing field "shippingDetails" (in "offers")
+Missing field "aggregateRating"
+Missing field "review"
+No global identifier provided (e.g., gtin, brand)
+```
+
+Four of the five were real gaps in the platform, not gaps in the listing. The
+distinction matters, because two of them must never be "fixed" by defaulting a
+value:
+
+| Warning | Root cause | Fix shipped | What is deliberately still absent |
+| --- | --- | --- | --- |
+| `aggregateRating`, `review` | The review system existed but only `aggregateRating` was emitted; no review nodes at all | `listing-jsonld.ts` → `reviewNodes()`; product route passes published reviews | Nothing: no review, no markup |
+| no global identifier | Brand was only read from a text attribute; no barcode support; no way for an own-brand seller to say so | `product-identity.ts` (validated GTIN-8/12/13/14, own-brand declaration), two new goods fields, wired into JSON-LD | Nothing invented: a shop name is a brand only when the seller says it is |
+| `shippingDetails`, `hasMerchantReturnPolicy` | The fields existed in the markup but no seller had declared terms, and nothing told them why it mattered | `merchant-readiness.ts`, `/dashboard/readiness`, `GET /api/v1/merchant/readiness` | The values themselves — a ₦0 rate or an invented return window is a false promise |
+
+The last row is the point of the whole design: a warning that describes an
+unanswered question must stay until a human answers it, so the work is to make the
+question visible where the seller already is, not to silence the report.
+
+---
+
+## 2. What shipped in this pass
+
+### 2.1 Product identity — real, validated, optional
+
+- `src/modules/seo/product-identity.ts`: GS1 check-digit validation for GTIN-8/12/13/14,
+  brand normalisation, and the own-brand rule.
+- `src/modules/listings/kinds.ts`: two goods fields — **Barcode number** and
+  **Is this your own brand?** — collected from the seller, kept out of the
+  buyer-facing detail list (`private: true`), published only as structured data.
+- `tests/unit/product-identity.test.ts` — 14 cases, including a mistyped digit and
+  a control-character paste.
+
+### 2.2 Published reviews in structured data
+
+- `listing-jsonld.ts` emits up to five `Review` nodes: the buyer's own name, the
+  date they wrote it, their stars, their words, and the page URL.
+- Reviews with no date, an impossible rating or a blank author are skipped, never
+  repaired with today's date.
+- `tests/unit/product-structured-data.test.ts` pins presence and absence.
+
+### 2.3 The warning list, where the seller works
+
+- `src/modules/seo/merchant-readiness.ts` turns each warning into a task with a
+  severity, a reason and a link. Score 100 means "every question answered", not
+  "we filled it in".
+- `/dashboard/readiness` (new seller page, in the dashboard nav) shows the
+  catalogue score, the three most common gaps, and a per-listing table.
+- `GET /api/v1/merchant/readiness` returns the same report as JSON so the Android
+  app can show it without a second implementation.
+- `src/modules/auth/session.ts` now selects the declared delivery and return
+  columns, so the report and the product page read one truth.
+- `tests/unit/merchant-readiness.test.ts` — 13 cases, including "pickup only is
+  still not a delivery price" and "`0` means free, `null` means unasked".
+
+### 2.4 The skill library and the AI register
+
+- Twelve packs, 120 verified repository citations, a self-audit endpoint, a public
+  `/skills.json`, and the listing-draft prompt composed from the pack rather than
+  from a template string. See `docs/ai-skills.md`.
+
+### 2.5 Verification
+
+```bash
+npm run typecheck && npm run lint && npm run format:check
+npx vitest run                 # 865 tests, 91 files
+npm run build && npm run check:bundle   # 148 chunks, 510 KB gzip, budget 565 KB
+```
+
+No migration was needed: the new attributes live in the existing
+`attributes_json`, and the delivery/return columns already existed. That is
+deliberate — a migration for a warning would have been a worse trade than using
+the shape the schema already had.
+
+---
+
+## 3. What is still missing, in the order it should be done
+
+Each item is a user story with a business rule and an acceptance check. The free
+path is named because the product's launch constraint is that everything below is
+implementable at zero recurring cost.
+
+### P0 — close the loop on the warnings (small, high value)
+
+**P0.1 Ask, don't nag.** *As a seller, I see the delivery and returns questions
+once, with the buyer benefit, not on every screen.*
+Rule: the readiness card prompts at most once per store per week, and stops once
+answered. Check: a store with both answered sees no card; a store that dismisses
+sees it again after seven days (`notification` table, free).
+**P0.2 Publish reviews on the store page too.** *As a buyer, I see the shop's rating
+where I decide whether to message.* Rule: store-level `AggregateRating` only from
+published product reviews; hidden count visible. Check: `store.$slug` JSON-LD plus a
+test that an unpublished review cannot move it. (`storeRatingSummary` exists.)
+**P0.3 Review invitations that are honest.** *As a buyer who opened a chat, I can
+review without hunting.* Rule: invitation after the enquiry, never a prompt to rate
+5 stars, one per product per buyer. Check: no invitation without an enquiry row.
+(Free: in-app + the existing email path.)
+
+### P1 — the journeys the app is for
+
+**P1.1 Seller "Improve my listing" parity on Android.** *As a seller on a phone, I can
+get the same draft the web gives me.* Rule: same job contract, review before apply,
+no provider key in the app. Check: contract test on `/api/v1/products/:id/ai-draft`
+plus a stale-edit rejection. (Existing endpoint, existing prompt; client work.)
+**P1.2 Saved searches and restock alerts.** *As a buyer, I hear when the thing I
+wanted returns.* Rule: email or push only; one alert per listing; unsubscribe in one
+tap. Check: no SMS path exists; `watch` module writes and reads one row per
+subscriber per listing.
+**P1.3 Request board → seller inbox handoff.** *As a buyer who cannot find something, I
+post what I need and a seller answers.* Rule: no contact details exchanged until the
+seller replies; requests expire; moderation on the text. Check: `requests` routes'
+ownership + expiry tests. (Module exists; the AI drafting of a request is the gap.)
+**P1.4 Price and stock truth across surfaces.** *As a buyer, the price in the chat
+message equals the price on the page equals the price in the app.* Rule: one
+formatter (`formatListingPrice`), one variant resolver. Check: existing variant tests
+extended to the enquiry basket on both clients.
+
+### P2 — operations and trust at scale
+
+**P2.1 A moderation queue with volume controls.** *As an admin, I can clear a day's
+reports in one pass with reasons.* Rule: every action writes an audit row and an
+appeal route. Check: `applyEnforcement` idempotence test.
+**P2.2 Duplicate and placeholder sweep.** *As an operator, I get a weekly batch of
+catalogue problems.* Rule: propose only, never bulk-write. Check: `catalogue-ops`
+contract; the batch is rejected if any row lacks evidence.
+**P2.3 Data-subject request runbook automation.** *As the operator, an access or
+deletion request has a checklist and a deadline.* Rule: NDPA 2023 windows; analytics
+counters retained, listing references removed. Check: runbook test that the export
+includes every table named in the policy.
+**P2.4 Search-zero report.** *As the operator, I know what buyers typed and did not
+find.* Rule: aggregate only, no identity, 30-day retention. Check: a query log with
+no user column.
+
+### Not doing, on purpose
+
+Cart, checkout, escrow, wallet, commission, delivery fleet, Bizz-underwritten
+credit, SMS, and any fabricating of ratings, shipping rates, return windows,
+brands or GTINs. These are product fences in `AGENTS.md` §4, not backlog items.
+
+---
+
+## 4. Why "everything" cannot be one pull request
+
+The request behind this page was to implement every missing process across every
+user story and business rule. That is not a bounded change; it is the rest of the
+product's life. What *can* be done in one pass, and was, is the part where the
+platform was actively losing something measurable: search rich results were
+reporting five gaps, two of which were platform bugs, and the AI surface had no
+written limits or register. Both are now closed with code, tests and documentation.
+
+What remains is enumerated above with an owner-shaped story, a rule, a check and a
+free path, so the next pass is a plan rather than a discovery exercise. The
+sequencing rule is the one in `docs/codebase-review.md`: fix what loses money or
+trust today, then what converts, then what scales.
+
+---
+
+## 5. Where to look
+
+| Concern | File |
+| --- | --- |
+| Structured data | `src/modules/seo/listing-jsonld.ts` |
+| Brand / GTIN rules | `src/modules/seo/product-identity.ts` |
+| Warnings as tasks | `src/modules/seo/merchant-readiness.ts`, `app/routes/dashboard.readiness.tsx` |
+| Skill packs | `src/modules/skills/packs/*.md` |
+| Citations and method | `src/modules/skills/sources/*.json`, `scripts/skills/sync-sources.mjs` |
+| AI register API | `src/modules/skills/routes.ts`, `app/routes/skills[.json].tsx` |
+| Inventory of every angle | `docs/ai-skills.md` |
+| SEO policy and how to read a report | `docs/seo-and-ai-readiness.md` |

@@ -1,0 +1,198 @@
+{
+  "skill": "analytics-insight",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "PostHog/posthog",
+      "url": "https://github.com/PostHog/posthog",
+      "role": "domain",
+      "query": "curated",
+      "description": ":hedgehog: PostHog is the leading platform for building self-driving products. Our developer tools – AI observability, analytics, session replay, flags, experiments, error tracking, logs, and more – capture all the context agents need to diagnose problems, uncover opportunities, and ship fixes. Steer it all from Slack, web, desktop, or the MCP.",
+      "stars": 41557,
+      "license": "NOASSERTION",
+      "topics": [
+        "ab-testing",
+        "ai-analytics",
+        "analytics",
+        "cdp",
+        "data-warehouse",
+        "experiments",
+        "feature-flags",
+        "javascript"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "umami-software/umami",
+      "url": "https://github.com/umami-software/umami",
+      "role": "domain",
+      "query": "curated",
+      "description": "Umami is a privacy-first web and product analytics platform. Traffic, campaigns, behavior, conversions, and revenue in one place. No cookies, no surveillance, self-hosted or in the cloud.",
+      "stars": 40803,
+      "license": "MIT",
+      "topics": [
+        "analytics",
+        "audience-segmentation",
+        "charts",
+        "cohort-analysis",
+        "google-analytics",
+        "product-analytics",
+        "statistics",
+        "user-journey"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "plausible/analytics",
+      "url": "https://github.com/plausible/analytics",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open source, privacy-first web analytics. Lightweight, cookie-free Google Analytics alternative. Self-hosted or cloud.",
+      "stars": 30104,
+      "license": "AGPL-3.0",
+      "topics": [
+        "analytics",
+        "analytics-dashboard",
+        "clickhouse",
+        "elixir",
+        "google-analytics",
+        "marketing",
+        "open-source-analytics",
+        "phoenix"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "matomo-org/matomo",
+      "url": "https://github.com/matomo-org/matomo",
+      "role": "domain",
+      "query": "curated",
+      "description": "Empowering People Ethically 🚀 — Matomo is hiring! Join us → https://matomo.org/jobs Matomo is the leading open-source alternative to Google Analytics, giving you complete control and built-in privacy. Easily collect, visualise, and analyse data from websites & apps. Star us on GitHub ⭐️  – Pull Requests welcome!",
+      "stars": 22098,
+      "license": "GPL-3.0",
+      "topics": [
+        "analytics",
+        "growth",
+        "hacktoberfest",
+        "intranet",
+        "log",
+        "marketing",
+        "matomo",
+        "mobile"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "openreplay/openreplay",
+      "url": "https://github.com/openreplay/openreplay",
+      "role": "domain",
+      "query": "curated",
+      "description": "Session replay, cobrowsing and product analytics you can self-host. Best for reproducing issues and iterating on your product.",
+      "stars": 13285,
+      "license": "NOASSERTION",
+      "topics": [
+        "android",
+        "angular",
+        "cobrowse",
+        "devtools",
+        "flutter",
+        "ios",
+        "nextjs",
+        "observability"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "growthbook/growthbook",
+      "url": "https://github.com/growthbook/growthbook",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open Source Feature Flags, Experimentation, and Product Analytics",
+      "stars": 8720,
+      "license": "NOASSERTION",
+      "topics": [
+        "ab-testing",
+        "abtest",
+        "abtesting",
+        "analytics",
+        "bigquery",
+        "clickhouse",
+        "continuous-delivery",
+        "data-analysis"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Openpanel-dev/openpanel",
+      "url": "https://github.com/Openpanel-dev/openpanel",
+      "role": "domain",
+      "query": "curated",
+      "description": "OpenPanel is an open-source web and product analytics platform, an open-source alternative to Mixpanel with optional self-hosting.",
+      "stars": 7385,
+      "license": "AGPL-3.0",
+      "topics": [
+        "alternative",
+        "analytics",
+        "open-source",
+        "privacy",
+        "productanalytics",
+        "webanalytics"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

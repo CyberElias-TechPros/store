@@ -1,0 +1,179 @@
+{
+  "skill": "trust-and-safety",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "data-privacy-stack/presidio",
+      "url": "https://github.com/data-privacy-stack/presidio",
+      "role": "domain",
+      "query": "curated",
+      "description": "An open-source framework for detecting, redacting, masking, and anonymizing sensitive data (PII) across text, images, and structured data. Supports NLP, pattern matching, and customizable pipelines.",
+      "stars": 12315,
+      "license": "MIT",
+      "topics": [
+        "anonymization",
+        "data-anonymization",
+        "data-masking",
+        "data-obfuscation",
+        "data-privacy",
+        "data-redaction",
+        "de-identification",
+        "guardrails"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "meta-llama/PurpleLlama",
+      "url": "https://github.com/meta-llama/PurpleLlama",
+      "role": "domain",
+      "query": "curated",
+      "description": "Set of tools to assess and improve LLM security.",
+      "stars": 4520,
+      "license": "NOASSERTION",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "nz-m/SocialEcho",
+      "url": "https://github.com/nz-m/SocialEcho",
+      "role": "domain",
+      "query": "curated",
+      "description": "Social networking platform with automated content moderation and context-based authentication system",
+      "stars": 2428,
+      "license": "MIT",
+      "topics": [
+        "authentication",
+        "azure-blob-storage",
+        "azure-storage",
+        "bart-large-mnli",
+        "express",
+        "huggingface-transformers",
+        "jwt-authentication",
+        "mern-project"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "safe-graph/graph-fraud-detection-papers",
+      "url": "https://github.com/safe-graph/graph-fraud-detection-papers",
+      "role": "domain",
+      "query": "curated",
+      "description": "A curated list of Graph/Transformer-based fraud, anomaly, and outlier detection papers & resources",
+      "stars": 1916,
+      "license": null,
+      "topics": [
+        "academic-publications",
+        "anomaly-detection",
+        "awsome-list",
+        "data-mining",
+        "data-science",
+        "dataset",
+        "deep-learning",
+        "foundation-models"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "benedekrozemberczki/awesome-fraud-detection-papers",
+      "url": "https://github.com/benedekrozemberczki/awesome-fraud-detection-papers",
+      "role": "domain",
+      "query": "curated",
+      "description": "A curated list of data mining papers about fraud detection.",
+      "stars": 1850,
+      "license": "CC0-1.0",
+      "topics": [
+        "churn",
+        "classification",
+        "classifier",
+        "credit-card-fraud",
+        "credit-card-fraud-detection",
+        "credit-card-validation",
+        "credit-scoring",
+        "data-mining"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "jiyuanwang-afk/Explainable-AI-in-Financial-Fraud-and-Anomaly-Detection",
+      "url": "https://github.com/jiyuanwang-afk/Explainable-AI-in-Financial-Fraud-and-Anomaly-Detection",
+      "role": "domain",
+      "query": "curated",
+      "description": "This repository explores explainable deep learning models for financial fraud detection and anomaly analysis.   It integrates Graph Neural Networks (GNNs), Autoencoders, and SHAP-based explainability to identify and interpret fraudulent behaviors in transactional data.",
+      "stars": 786,
+      "license": null,
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Stream-AD/MIDAS",
+      "url": "https://github.com/Stream-AD/MIDAS",
+      "role": "domain",
+      "query": "curated",
+      "description": "Anomaly Detection on Dynamic (time-evolving) Graphs in Real-time and Streaming manner. Detecting intrusions (DoS and DDoS attacks), frauds, fake rating anomalies.",
+      "stars": 779,
+      "license": "Apache-2.0",
+      "topics": [
+        "aaai2020",
+        "anomaly-detection",
+        "denial-of-service",
+        "fraud-detection",
+        "intrusion-detection"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

@@ -236,6 +236,8 @@ export async function createProduct(
 
 export type ProductListItem = {
   id: string;
+  /** The owning shop — the readiness report groups terms by store. */
+  storeId: string;
   name: string;
   slug: string;
   priceMinor: number;
@@ -264,6 +266,7 @@ function toListItem(row: ProductRow, images: string[]): ProductListItem {
   const listingType = toListingKind(row.listingType);
   return {
     id: row.id,
+    storeId: row.storeId,
     name: row.name,
     slug: row.slug,
     priceMinor: row.priceMinor,

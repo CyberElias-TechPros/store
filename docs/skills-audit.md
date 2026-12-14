@@ -55,8 +55,11 @@ passes.
 
 ## Schema findings — deliberately absent
 
-- `aggregateRating` / `review`: the marketplace has no review system;
-  fabricating ratings in markup is a Google manual-action risk.
+- `aggregateRating` / `review` — **superseded 2026-12-14**: the marketplace now has
+  a moderated review system, so both are published from `published` rows only
+  (`src/modules/reviews/service.ts` → `listing-jsonld.ts`). The rule that survives
+  is the one this audit was protecting: nothing is fabricated, and a review
+  without a date or a valid rating is skipped rather than repaired.
 - `sameAs`, `foundingDate`: no social profiles exist; the date would be
   invented. Structured data stays factual or stays out.
 - `potentialAction` (SearchAction): Google retired the sitelinks search box

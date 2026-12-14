@@ -18,6 +18,8 @@ import { recordRoutes } from "~/modules/records/routes";
 import { requestRoutes } from "~/modules/requests/routes";
 import { bookingRoutes } from "~/modules/bookings/routes";
 import { trustRoutes } from "~/modules/trust/routes";
+import { skillRoutes } from "~/modules/skills/routes";
+import { merchantReadinessRoutes } from "~/modules/seo/merchant-routes";
 
 /** REST API, versioned under /api/v1 (plan §7). */
 export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
@@ -42,6 +44,10 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   // JSON for the native Android app (android/). Public reads + bearer sessions.
   .route("/api/v1/mobile", mobileRoutes)
   .route("/api/v1/mobile/config", mobileConfigRoutes)
+  // Sellers' search-listing health (the Rich Results warnings as tasks) and the
+  // AI feature register: every skill pack, its fences and its citations.
+  .route("/api/v1/merchant", merchantReadinessRoutes)
+  .route("/api/v1/skills", skillRoutes)
   .route("/api/v1/monetization", monetizationRoutes)
   .route("/api/v1/admin/analytics", analyticsRoutes)
   // `/api/v1/admin/health`: the private half of `/healthz` (see ops/routes.ts).

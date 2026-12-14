@@ -1,0 +1,173 @@
+{
+  "skill": "marketplace-seo",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "zubair-trabzada/geo-seo-claude",
+      "url": "https://github.com/zubair-trabzada/geo-seo-claude",
+      "role": "domain",
+      "query": "curated",
+      "description": "GEO-first SEO skill for Claude Code. Comprehensive AI search optimization for any website — citability scoring, AI crawler analysis, brand authority, schema markup, platform-specific optimization, and PDF reports.  If you want learn how to sell this to real businesses, check out the skool community",
+      "stars": 12320,
+      "license": "MIT",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+      "url": "https://github.com/Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "Claude skills for SEO audits, keyword research, rank tracking, and AI referral analysis using the Ryze AI MCP connector.",
+      "stars": 11785,
+      "license": "MIT",
+      "topics": [
+        "ai-seo",
+        "ai-visibility",
+        "backlinks",
+        "claude",
+        "claude-code",
+        "claude-skills",
+        "dataforseo",
+        "generative-engine-optimization"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "JustinBeckwith/linkinator",
+      "url": "https://github.com/JustinBeckwith/linkinator",
+      "role": "domain",
+      "query": "curated",
+      "description": "Broken link checker that crawls websites and validates links. Find broken links, dead links, and invalid URLs in websites, documentation, and local files. Perfect for SEO audits and CI/CD.",
+      "stars": 1296,
+      "license": "MIT",
+      "topics": [
+        "404",
+        "broken-link-checker",
+        "broken-links",
+        "ci-cd",
+        "dead-links",
+        "html",
+        "link-checker",
+        "link-validator"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "seo-skills/seo-audit-skill",
+      "url": "https://github.com/seo-skills/seo-audit-skill",
+      "role": "domain",
+      "query": "curated",
+      "description": "A comprehensive SEO audit command-line tool with 332 audit rules across 20 categories. Analyze any website for SEO best practices, Core Web Vitals, security headers, structured data, accessibility, and more.",
+      "stars": 1249,
+      "license": "MIT",
+      "topics": ["claude", "claude-skills", "seo", "seo-audit", "seo-audit-skill", "website-audit"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "rampstackco/claude-skills",
+      "url": "https://github.com/rampstackco/claude-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "Stack-agnostic Claude Skills covering the full website lifecycle: brand, design, content, SEO, dev, ops, growth, and research. Build, ship, audit, optimize.",
+      "stars": 1181,
+      "license": "MIT",
+      "topics": [
+        "agent-skills",
+        "ai-agents",
+        "anthropic",
+        "claude",
+        "claude-ai",
+        "claude-code",
+        "claude-skills",
+        "mcp"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "AgriciDaniel/jev-seo",
+      "url": "https://github.com/AgriciDaniel/jev-seo",
+      "role": "domain",
+      "query": "curated",
+      "description": "Live SEO audit for any website from one homepage URL, judged by Jev. PDF, XLSX and Markdown reports.",
+      "stars": 1121,
+      "license": "MIT",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "kiwoongeom/gmc-mcp",
+      "url": "https://github.com/kiwoongeom/gmc-mcp",
+      "role": "domain",
+      "query": "curated",
+      "description": "Google Merchant Center MCP (GMC MCP): 60 tools for catalog insights, Shopping reports, issue diagnostics, policy audits, fix plans and appeal drafts. Merchant API v1 · MIT · Self-hosted Python.",
+      "stars": 22,
+      "license": "MIT",
+      "topics": [
+        "claude",
+        "claude-desktop",
+        "ecommerce",
+        "feed-management",
+        "free-listings",
+        "gmc",
+        "gmc-mcp",
+        "google-merchant-center"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import {
 } from "~/modules/listings/kinds";
 import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
+import { resolveProductIdentity } from "~/modules/seo/product-identity";
 import { classifyEnquirySource } from "~/modules/enquiries/source";
 import { cataloguePhotoUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
@@ -234,7 +235,14 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   // Shipping and returns belong to goods and vehicles; a service or a job has
   // nothing to post and a flat is not freight.
   const shippable = product.listingType === "goods" || product.listingType === "vehicle";
-  const { ratingSummary, variants } = loaderData;
+  const { ratingSummary, variants, reviews } = loaderData;
+  // Brand and barcode come from the seller's answers and nothing else. The
+  // helper is shared with the merchant-readiness report, so the page and the
+  // dashboard tell the seller the same story about the same listing.
+  const identity = resolveProductIdentity({
+    attributes: product.attributes,
+    storeTitle: product.storeTitle,
+  });
 
   const city = product.storeCity?.trim() || null;
   const location =
@@ -302,6 +310,18 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
           country: product.storeCountry,
         },
         rating: ratingSummary,
+        // Published reviews only — the same rows the page renders below the
+        // gallery. Google shows the author and the text, so this list is the
+        // moderation queue's output, not a hopeful guess at a rating.
+        reviews: reviews.map((review) => ({
+          authorName: review.authorName,
+          rating: review.rating,
+          title: review.title,
+          body: review.body,
+          createdAt: review.createdAt,
+          url: `${canonical}#reviews`,
+        })),
+        identity,
         // Only what the seller declared. `null` for anything unstated, which is
         // what keeps the markup free of invented delivery prices and return
         // windows — the two warnings the Rich Results Test shows as optional.

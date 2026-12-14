@@ -47,7 +47,9 @@ Last verified: 2026-12-10 against `bizz.name.ng`.
 | `LocalBusiness` (address, contactPoint, priceRange) | done | `/store/:slug` |
 | `CollectionPage` | done | `/store/:slug` |
 | `WebPage` + `SpeakableSpecification` | done | `/product/:slug` |
-| `AggregateRating` | **deliberately absent** | no review system exists; inventing one is a manual-action risk |
+| `AggregateRating` | done, from published reviews only | `/product/:slug` — `reviews/service.ts` recomputes, `aggregateRating()` publishes |
+| `Review` (author, date, stars, text) | done, from published reviews only | `/product/:slug` — newest five, `reviewNodes()` |
+| `brand` / `gtin8/12/13/14` | done, from seller declarations only | `/product/:slug` — `product-identity.ts` |
 
 ## Performance / Core Web Vitals
 
@@ -188,11 +190,18 @@ file first, then this one.
 ## Deliberately not done
 
 - **`hreflang`** — one market, one language. It would be noise.
-- **`aggregateRating` before a review exists** — marking up ratings a product does
-  not have is the fastest route to a structured-data manual action. The product
-  page emits `aggregateRating` the moment one approved review lands
-  (`listing-jsonld.ts` → `aggregateRating()`), so the warning is temporary and
-  self-clearing; `tests/unit/product-structured-data.test.ts` pins both states.
+- **`aggregateRating` / `review` before a review exists** — marking up ratings a
+  product does not have is the fastest route to a structured-data manual action.
+  The page emits `aggregateRating` when the summary has one, and `review` nodes
+  for the newest five **published** rows, each with the buyer's own name, date,
+  stars and text (`listing-jsonld.ts` → `aggregateRating()`, `reviewNodes()`).
+  A review with no date or an impossible rating is skipped, not repaired.
+  `tests/unit/product-structured-data.test.ts` pins both states.
+- **A generated brand or a made-up GTIN** — never. `product-identity.ts` publishes
+  a brand the seller typed, or the shop's own name only when the seller answered
+  "yes, this is my own brand". A barcode publishes as `gtin8/12/13/14` only when
+  its length and GS1 check digit are valid; a mistyped digit is worse than no
+  identifier because it points a shopper at a different product.
 - **Defaulted `shippingDetails` / `hasMerchantReturnPolicy`** — never. Both are
   published **only from what the seller declared** in Shop settings: the flat
   delivery fee (0 is a real answer and means free), the ETA in days, the scope
@@ -216,10 +225,10 @@ A clean product report looks like this, and it is not a to-do list:
 
 ```
 Product              ✓ 1 valid item detected          (eligible for rich results)
-  Missing field "review" (optional)
-  Missing field "aggregateRating" (optional)          ← no approved review yet
+  Missing field "review" (optional)                   ← no published review yet
+  Missing field "aggregateRating" (optional)          ← no published review yet
 Merchant listings    ✓ 1 valid item detected
-  No global identifier (gtin, brand) (optional)       ← seller left Brand blank
+  No global identifier (gtin, brand) (optional)       ← seller declared neither
   Missing field "shippingDetails" (optional)          ← seller has not said
   Missing field "hasMerchantReturnPolicy" (optional)  ← seller has not said
 ```
@@ -232,11 +241,13 @@ because a ₦0 rate or a "no returns" it never chose is a promise the platform i
 not entitled to make on the seller's behalf.
 
 *Valid* means Google accepts the markup and can show the price, availability and
-seller. Every line under it is an **optional** field, and all four are answered
-above: one is filled by a real review, one by the seller typing the product's
-brand, and two by the seller stating delivery and returns in
-*dashboard → Shop settings*. None of them require a code change on the
-platform's side.
+seller. Every line under it is an **optional** field, and each one is now closed
+by a declaration rather than a code change: a published review fills the first
+two, the seller's brand (or an explicit "this is my own brand" / a valid barcode)
+fills the third, and delivery plus returns are filled in
+*dashboard → Shop settings*. `/dashboard/readiness` lists every published listing
+with the same warnings, counted and linked to the field that answers them
+(`modules/seo/merchant-readiness.ts`, `GET /api/v1/merchant/readiness`).
 
 What *would* be worth acting on: an **error** (not a warning), a missing
 `name`/`image`/`offers`, or `availability` that disagrees with the page. None of

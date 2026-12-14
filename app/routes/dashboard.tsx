@@ -88,6 +88,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
 const SELLER_NAV = [
   { to: "/dashboard", label: "Overview", end: true },
   { to: "/dashboard/products", label: "Catalogue", end: false },
+  { to: "/dashboard/readiness", label: "Search listing health", end: true },
   { to: "/dashboard/requests", label: "Inbox", end: false },
   { to: "/dashboard/customers", label: "Customers", end: false },
   { to: "/dashboard/bookings", label: "Bookings", end: false },

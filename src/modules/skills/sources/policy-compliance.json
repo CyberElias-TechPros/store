@@ -1,0 +1,198 @@
+{
+  "skill": "policy-compliance",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "open-policy-agent/opa",
+      "url": "https://github.com/open-policy-agent/opa",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open Policy Agent (OPA) is an open source, general-purpose policy engine.",
+      "stars": 12588,
+      "license": "Apache-2.0",
+      "topics": [
+        "authorization",
+        "cloud-native",
+        "compliance",
+        "declarative",
+        "json",
+        "opa",
+        "open-policy-agent",
+        "policy"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "data-privacy-stack/presidio",
+      "url": "https://github.com/data-privacy-stack/presidio",
+      "role": "domain",
+      "query": "curated",
+      "description": "An open-source framework for detecting, redacting, masking, and anonymizing sensitive data (PII) across text, images, and structured data. Supports NLP, pattern matching, and customizable pipelines.",
+      "stars": 12315,
+      "license": "MIT",
+      "topics": [
+        "anonymization",
+        "data-anonymization",
+        "data-masking",
+        "data-obfuscation",
+        "data-privacy",
+        "data-redaction",
+        "de-identification",
+        "guardrails"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "microsoft/agent-governance-toolkit",
+      "url": "https://github.com/microsoft/agent-governance-toolkit",
+      "role": "domain",
+      "query": "curated",
+      "description": "AI Agent Governance Toolkit — Policy enforcement, zero-trust identity, execution sandboxing, and reliability engineering for autonomous AI agents. Covers 10/10 OWASP Agentic Top 10.",
+      "stars": 6659,
+      "license": "MIT",
+      "topics": [
+        "agent-framework",
+        "ai-agents",
+        "ai-safety",
+        "compliance",
+        "governance",
+        "microsoft",
+        "owasp",
+        "policy-engine"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "nisrulz/app-privacy-policy-generator",
+      "url": "https://github.com/nisrulz/app-privacy-policy-generator",
+      "role": "domain",
+      "query": "curated",
+      "description": "Generate a customized Privacy Policy and Terms of Use document for your mobile apps",
+      "stars": 5027,
+      "license": "AGPL-3.0",
+      "topics": [
+        "3rd-party-service",
+        "android",
+        "android-app",
+        "android-application",
+        "app",
+        "generator",
+        "ios",
+        "ios-app"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "intuitem/ciso-assistant-community",
+      "url": "https://github.com/intuitem/ciso-assistant-community",
+      "role": "domain",
+      "query": "curated",
+      "description": "CISO Assistant is a one-stop-shop GRC platform for Risk Management, AppSec, Compliance & Audit, TPRM, BIA, Privacy, and Reporting. It supports 200+ global frameworks with automatic control mapping, including ISO 27001, NIST CSF, SOC 2, CIS, PCI DSS, NIS2, DORA, GDPR, HIPAA, CMMC, and more.",
+      "stars": 4763,
+      "license": "NOASSERTION",
+      "topics": [
+        "audit",
+        "automation",
+        "bsi",
+        "cis",
+        "compliance",
+        "cybersecurity",
+        "dora",
+        "ebios-rm"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Sushegaad/Claude-Skills-Governance-Risk-and-Compliance",
+      "url": "https://github.com/Sushegaad/Claude-Skills-Governance-Risk-and-Compliance",
+      "role": "domain",
+      "query": "curated",
+      "description": "Claude Skills for Governance, Risk, & Compliance (GRC): Expert-level compliance guidance for ISO 27001, SOC 2, FedRAMP, GDPR, HIPAA, NIST CSF, PCI DSS, EU AI Act, ISO 42001, ISO 27701, DORA, CSRD, India's DPDPA, CMMC 2.0, NIST AI Risk, SWIFT, CCPA/CPRA, and others. Benchmark 94% (with skills) vs 51% (without skills). Updated Monthly.",
+      "stars": 1175,
+      "license": "MIT",
+      "topics": [
+        "claude-ai",
+        "claude-skills",
+        "compliance",
+        "csrd",
+        "data-privacy",
+        "dpdpa-2023",
+        "eu-ai-act",
+        "fedramp"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "prey/gdpr_rails",
+      "url": "https://github.com/prey/gdpr_rails",
+      "role": "domain",
+      "query": "curated",
+      "description": "Rails Engine for the GDPR compliance",
+      "stars": 638,
+      "license": "MIT",
+      "topics": [
+        "cookies",
+        "gdpr",
+        "gdpr-dashboard",
+        "gdpr-rails",
+        "general-data-protection-regulation",
+        "rails"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}
