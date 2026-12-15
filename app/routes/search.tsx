@@ -2,6 +2,7 @@ import { Form, Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { recordSearch, shouldRecordSearch } from "~/modules/analytics/search-log";
 import { BRAND_NAME } from "~/lib/brand";
 import {
   buildSearchHref,
@@ -48,7 +49,7 @@ const field =
 const selectField = `${field} appearance-none pr-9`;
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
-  const { env } = context.get(cloudflareContext);
+  const { env, ctx } = context.get(cloudflareContext);
   const db = getDb(env);
   const filters = parseSearchFilters(new URL(request.url).searchParams);
 
@@ -57,6 +58,14 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     listCategoriesWithCounts(db),
     listCitiesWithProducts(db),
   ]);
+
+  // The search-zero log, written after the response on the platform's clock.
+  // `waitUntil` is what makes a fire-and-forget write safe in a Worker: the
+  // request is allowed to finish without waiting for D1, and the write is not
+  // cancelled when it does. Logging can never slow or break the results page.
+  if (shouldRecordSearch({ term: filters.q, page: filters.page })) {
+    ctx.waitUntil(recordSearch(db, { term: filters.q, resultCount: results.total }));
+  }
 
   return {
     // The sanitised FTS5 expression is server-side only — the browser gets the

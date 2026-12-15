@@ -113,6 +113,7 @@ const ADMIN_NAV = [
   { to: "/dashboard/listings", label: "Listings", end: false },
   { to: "/dashboard/users", label: "Accounts", end: false },
   { to: "/dashboard/payments", label: "Payments", end: false },
+  { to: "/dashboard/search-gaps", label: "Search gaps", end: false },
   { to: "/dashboard/audit", label: "Audit log", end: false },
   { to: "/dashboard/system", label: "System health", end: false },
 ];

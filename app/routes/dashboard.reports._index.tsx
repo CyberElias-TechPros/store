@@ -25,6 +25,11 @@ import {
 } from "~/modules/moderation/service";
 import type { ReportStatus } from "~/modules/moderation/service";
 import { EmptyState } from "~/ui/components/EmptyState";
+import {
+  BULK_DISMISS_LIMIT,
+  BULK_REASON_MIN_LENGTH,
+  dismissReportsBulk,
+} from "~/modules/moderation/bulk";
 
 export const meta: MetaFunction = () => [
   { title: `Report queue — ${BRAND_NAME} admin` },
@@ -49,6 +54,8 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       rows: page.rows.map((r) => ({ ...r, target: targets.get(r.targetId) ?? null })),
       openCount: page.openCount,
       total: page.total,
+      bulkLimit: BULK_DISMISS_LIMIT,
+      bulkReasonMin: BULK_REASON_MIN_LENGTH,
     };
   });
 }
@@ -68,6 +75,29 @@ export async function action({ request, context }: ActionFunctionArgs) {
   const targetType = String(form.get("targetType") ?? "product") === "store" ? "store" : "product";
   const intent = String(form.get("intent") ?? "");
   const reasonText = String(form.get("reasonText") ?? "");
+
+  // A batch of dismissals, before the single-report path: the queue handles the
+  // interesting case, this handles the forty duplicates that arrive overnight.
+  // Only dismissal is bulk — hiding a listing or suspending a shop stays one at a
+  // time, because forty mis-clicks are not recoverable by an apology.
+  if (intent === "bulk-dismiss") {
+    const result = await guardLoader(() =>
+      dismissReportsBulk(db, {
+        reportIds: form.getAll("reportIds").map(String),
+        actorUserId: user.id,
+        reason: reasonText,
+      }),
+    );
+    url.searchParams.delete("index");
+    if (!result.ok) {
+      url.searchParams.set("bulkError", result.problem);
+      return redirect(url.pathname + url.search);
+    }
+    url.searchParams.set("done", "bulk-dismiss");
+    url.searchParams.set("dismissed", String(result.dismissed));
+    if (result.skipped.length > 0) url.searchParams.set("skipped", String(result.skipped.length));
+    return redirect(url.pathname + url.search);
+  }
 
   const actionFor = (() => {
     if (intent === "dismiss") return "report.dismiss" as const;
@@ -107,9 +137,19 @@ const STATUS_COLORS: Record<string, "warning" | "success" | "default" | "error">
 };
 
 export default function ReportQueue() {
-  const { rows, status, openCount, total } = useLoaderData<typeof loader>();
+  const { rows, status, openCount, total, bulkLimit, bulkReasonMin } =
+    useLoaderData<typeof loader>();
   const [searchParams] = useSearchParams();
   const done = searchParams.get("done");
+  const dismissed = searchParams.get("dismissed");
+  const skipped = searchParams.get("skipped");
+  const bulkError = searchParams.get("bulkError");
+
+  const BULK_ERROR_COPY: Record<string, string> = {
+    no_reports: "Pick at least one report to close.",
+    reason_too_short: `Write a reason of at least ${bulkReasonMin} characters — it is copied to every audit row.`,
+    too_many: `Close at most ${bulkLimit} reports per pass, so a mistake stays small.`,
+  };
 
   return (
     <Stack spacing={2}>
@@ -159,7 +199,45 @@ export default function ReportQueue() {
       {done ? (
         <Alert severity="success" onClose={() => undefined}>
           Recorded <strong>{done}</strong> in the audit trail.
+          {dismissed ? ` ${dismissed} report${dismissed === "1" ? "" : "s"} dismissed.` : null}
+          {skipped ? ` ${skipped} skipped because it was no longer open.` : null}
         </Alert>
+      ) : null}
+
+      {bulkError ? (
+        <Alert severity="warning" onClose={() => undefined}>
+          {BULK_ERROR_COPY[bulkError] ?? "That batch could not be closed. Nothing was changed."}
+        </Alert>
+      ) : null}
+
+      {status === "open" && rows.length > 1 ? (
+        // One form for the whole page, with each row's checkbox attached to it by
+        // `form=` — the per-row forms below cannot legally nest inside this one,
+        // and JS-off still needs both to work.
+        <Paper sx={{ p: 2 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            Close a batch
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Tick the duplicates and close them together. Every ticked report gets the reason you
+            write here, and its own audit row. Open reports only; at most {bulkLimit} per pass.
+          </Typography>
+          <form method="post" action="?index" id="bulk-dismiss">
+            <input type="hidden" name="intent" value="bulk-dismiss" />
+            <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+              <TextField
+                name="reasonText"
+                size="small"
+                label="Why are these being closed?"
+                placeholder={`At least ${bulkReasonMin} characters, e.g. “duplicate reports of the same spam listing”`}
+                slotProps={{ htmlInput: { maxLength: 500 } }}
+              />
+              <Button type="submit" variant="outlined" size="small">
+                Dismiss ticked reports
+              </Button>
+            </Stack>
+          </form>
+        </Paper>
       ) : null}
 
       {rows.length === 0 ? (
@@ -182,6 +260,16 @@ export default function ReportQueue() {
                 color={STATUS_COLORS[row.status] ?? "default"}
                 label={row.status}
               />
+              {status === "open" ? (
+                <input
+                  type="checkbox"
+                  name="reportIds"
+                  value={row.id}
+                  form="bulk-dismiss"
+                  aria-label={`Include the report about ${row.targetName} in a batch`}
+                  style={{ width: 18, height: 18 }}
+                />
+              ) : null}
               <Chip size="small" variant="outlined" label={REASON_LABELS[row.reason]} />
               {row.target ? (
                 <Chip

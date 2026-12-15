@@ -133,9 +133,13 @@ response now carries `generatedFor.updatedAt`; `PATCH /api/v1/products/:id` acce
 `expectedUpdatedAt` and answers `409 STALE_PRODUCT` when the row has moved
 (`draft-guard.ts` tests). Remaining: the Android screen that shows the diff.
 **P1.2 Saved searches and restock alerts.** *As a buyer, I hear when the thing I
-wanted returns.* Rule: email or push only; one alert per listing; unsubscribe in one
-tap. Check: no SMS path exists; `watch` module writes and reads one row per
-subscriber per listing.
+wanted returns.* — **restock alerts shipped; saved searches stay out on purpose.**
+Rule: email or push only; one alert per listing; unsubscribe in one tap. Check: no SMS
+path exists; `watch` module writes and reads one row per subscriber per listing. A
+saved *search* alert would need an identity to wake up, and Bizz deliberately has no
+buyer accounts — the honest version is a "notify me about this search" link that
+re-runs the query daily against a signed cookie, which is a feature with a privacy
+cost, not a backlog item to squeeze in.
 **P1.3 Request board → seller inbox handoff.** *As a buyer who cannot find something, I
 post what I need and a seller answers.* Rule: no contact details exchanged until the
 seller replies; requests expire; moderation on the text. Check: `requests` routes'
@@ -152,11 +156,14 @@ selling price is refused instead of shown as a discount.
 ### P2 — operations and trust at scale
 
 **P2.1 A moderation queue with volume controls.** *As an admin, I can clear a day's
-reports in one pass with reasons.* — **open.**
-Rule: every action writes an audit row and an appeal route. Check: `applyEnforcement`
-idempotence test. The per-row intents exist (`dashboard.reports._index.tsx`); what is
-missing is a bulk pass with a reason for each decision, and it stays open rather than
-shipping a half-built queue that would make bulk action accidental.
+reports in one pass with reasons.* — **shipped, deliberately narrow.**
+Rule: every action writes an audit row and an appeal route. Check: `moderation/bulk.ts`
+tests — only dismissal can be bulk (hiding a listing or suspending a shop stays one at
+a time), a reason of at least ten characters is required and copied to every audit row,
+already-closed reports are skipped and counted rather than re-stamped, duplicate
+checkbox submissions are deduped, and a batch over fifty is refused instead of
+truncated. The console shows a checkbox per row attached to one page-level form by
+`form=`, so it still works with JavaScript off.
 **P2.2 Duplicate and placeholder sweep.** *As an operator, I get a weekly batch of
 catalogue problems.* — **shipped as `GET /api/v1/admin/catalogue-sweep`.**
 Rule: propose only, never bulk-write. Check: `catalogue-sweep.ts` tests — every entry
@@ -172,13 +179,14 @@ page rather than describe a person. Check: `export.ts` manifest test plus a reda
 test; the response states what it *cannot* include (cookie trail, aggregate counters)
 instead of implying completeness.
 **P2.4 Search-zero report.** *As the operator, I know what buyers typed and did not
-find.* — **open, and deliberately last.**
-Rule: aggregate only, no identity, 30-day retention. Check: a query log with no user
-column. Reasons for waiting: `/search` is the hottest read path, D1 bills writes per
-row, and a half-built log would answer "what did people type" while missing the part
-that matters ("…and did not find"). The honest next step is one append-only migration
-(`search_queries`: term, result count, day bucket — no user, no IP) plus a daily
-aggregate job; until then this report would be a guess wearing a chart.
+find.* — **shipped.**
+Rule: aggregate only, no identity, 30-day retention. Check: migration `0023` creates
+`search_queries` with a term, a UTC day and a result count — no user, session, IP,
+cookie or filter — and `tests/unit/search-log.test.ts` asserts the column list and the
+statement text cannot acquire one. Only first-page searches of two characters or more
+are written, through `waitUntil` so logging can never slow or break the results page,
+and the daily scheduled job deletes anything older than thirty days. Operators read it
+at `/dashboard/search-gaps` (7- or 30-day window) or `GET /api/v1/admin/search-zero`.
 
 ### Not doing, on purpose
 

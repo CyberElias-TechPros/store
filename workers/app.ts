@@ -2,6 +2,7 @@ import { createRequestHandler, RouterContextProvider } from "react-router";
 import { api } from "~/api/app";
 import { getDb } from "~/lib/db";
 import { runDailyRollup } from "~/modules/analytics/rollup";
+import { purgeOldSearches } from "~/modules/analytics/search-log";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { cloudflareContext } from "../app/cloudflare";
 import { withSecurityHeaders } from "~/modules/security/apply-headers";
@@ -42,6 +43,15 @@ export default {
       `[rollup] ${summary.day}: ${summary.products} products moved, ` +
         `${summary.views} views, ${summary.waClicks} WhatsApp clicks`,
     );
+
+    // Retention is enforced by the job, not by trust: the search-zero log keeps
+    // thirty days and this is the only thing that deletes from it.
+    try {
+      const pruned = await purgeOldSearches(db);
+      console.log(`[search-log] kept the last ${pruned} days`);
+    } catch (err) {
+      console.error("[search-log] purge failed:", err);
+    }
 
     try {
       const syncRes = await runAfkitDropshippingSync(db);
