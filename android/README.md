@@ -1,3 +1,9 @@
+> **Being replaced by `mobile/` (Expo).** The buyer journey, sign-in, saved
+> listings and the seller's AI-draft flow now exist as a React Native/Expo app in
+> `mobile/`, which talks to the same API. This Kotlin app remains the shipped
+> binary until an Expo build is signed and released — see `mobile/README.md` for
+> exactly what is ported and what is still native-only (widget, push, biometrics).
+
 # Bizz for Android
 
 Native Kotlin / Jetpack Compose client of `https://bizz.name.ng`. Full

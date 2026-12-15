@@ -14,6 +14,10 @@ export default tseslint.config(
       "coverage/**",
       ".wrangler/**",
       ".artifacts/**",
+      // The Expo app has its own toolchain (tsc + Metro) and its own globals
+      // (React Native, JSX transformation). Linting it with the web config would
+      // only produce noise about `React` being undefined.
+      "mobile/**",
     ],
   },
   js.configs.recommended,

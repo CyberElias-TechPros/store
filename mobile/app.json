@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Bizz",
+    "slug": "bizz",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "bizz",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#003b1b"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ng.name.bizz"
+    },
+    "android": {
+      "package": "ng.name.bizz",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#003b1b"
+      },
+      "edgeToEdgeEnabled": true,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "bizz.name.ng", "pathPrefix": "/verify/app" },
+            { "scheme": "https", "host": "bizz.name.ng", "pathPrefix": "/product/" },
+            { "scheme": "https", "host": "bizz.name.ng", "pathPrefix": "/store/" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "apiUrl": "https://bizz.name.ng"
+    }
+  }
+}
