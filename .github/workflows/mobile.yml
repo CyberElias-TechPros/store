@@ -37,7 +37,10 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - run: npm ci
+      # `--legacy-peer-deps` because Expo Router declares react-dom peers that
+      # only matter on web; this app is Android-only and pinning react-dom would
+      # add a second React to the bundle for no benefit.
+      - run: npm ci --legacy-peer-deps
 
       - name: Typecheck
         run: npm run typecheck

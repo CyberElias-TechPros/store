@@ -5,7 +5,7 @@ same rules as the website; one codebase in TypeScript instead of Kotlin.
 
 ```bash
 cd mobile
-npm ci
+npm ci --legacy-peer-deps   # Expo Router's web peers conflict with React 19.3.0
 npm run start            # Expo dev server, scan the QR with Expo Go
 npm run typecheck        # tsc --noEmit
 npm run export           # production Android bundle (Metro + Hermes)
