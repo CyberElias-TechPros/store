@@ -1,0 +1,181 @@
+{
+  "skill": "threat-model",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337873,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208091,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124769,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "OWASP/CheatSheetSeries",
+      "url": "https://github.com/OWASP/CheatSheetSeries",
+      "role": "domain",
+      "query": "curated",
+      "description": "The OWASP Cheat Sheet Series was created to provide a concise collection of high value information on specific application security topics.",
+      "stars": 34472,
+      "license": "CC-BY-SA-4.0",
+      "topics": [
+        "application-security",
+        "appsec",
+        "best-practices",
+        "cheatsheets",
+        "code",
+        "owasp",
+        "security"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "alirezarezvani/claude-skills",
+      "url": "https://github.com/alirezarezvani/claude-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "410 Claude Code skills & agent skills & plugins (120+ Agents, custom commands, 410+ skills, customizable references, scripts)for Claude Code, Codex, Gemini CLI, Cursor, and 8 more coding agents — engineering, marketing, product, compliance, C-level advisory, research, business operations, commercial & finance, and your daily productivity skills.",
+      "stars": 31288,
+      "license": "MIT",
+      "topics": [
+        "agent-plugins",
+        "agent-skills",
+        "agentic-ai",
+        "ai-coding-agent",
+        "anthropic-claude",
+        "claude-ai",
+        "claude-code",
+        "claude-code-plugins"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "OWASP/mastg",
+      "url": "https://github.com/OWASP/mastg",
+      "role": "domain",
+      "query": "curated",
+      "description": "The OWASP Mobile Application Security Testing Guide (MASTG) is a comprehensive manual for mobile app security testing and reverse engineering. It describes technical processes for verifying the OWASP Mobile Security Weakness Enumeration (MASWE) weaknesses, which are in alignment with the OWASP MASVS.",
+      "stars": 13411,
+      "license": "CC-BY-SA-4.0",
+      "topics": [
+        "android",
+        "android-application",
+        "compliancy-checklist",
+        "dynamic-analysis",
+        "hacking",
+        "ios",
+        "ios-app",
+        "mast"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "data-privacy-stack/presidio",
+      "url": "https://github.com/data-privacy-stack/presidio",
+      "role": "domain",
+      "query": "curated",
+      "description": "An open-source framework for detecting, redacting, masking, and anonymizing sensitive data (PII) across text, images, and structured data. Supports NLP, pattern matching, and customizable pipelines.",
+      "stars": 12316,
+      "license": "MIT",
+      "topics": [
+        "anonymization",
+        "data-anonymization",
+        "data-masking",
+        "data-obfuscation",
+        "data-privacy",
+        "data-redaction",
+        "de-identification",
+        "guardrails"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "OWASP/wstg",
+      "url": "https://github.com/OWASP/wstg",
+      "role": "domain",
+      "query": "curated",
+      "description": "The Web Security Testing Guide is a comprehensive Open Source guide to testing the security of web applications and web services.",
+      "stars": 10668,
+      "license": "CC-BY-SA-4.0",
+      "topics": [
+        "application-security",
+        "appsec",
+        "best-practices",
+        "bugbounty",
+        "guide",
+        "hacking",
+        "hacktoberfest",
+        "owasp"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "anthropics/defending-code-reference-harness",
+      "url": "https://github.com/anthropics/defending-code-reference-harness",
+      "role": "domain",
+      "query": "threat modeling",
+      "description": "Skills for threat modeling, scanning, triage, patching, plus an autonomous scanning harness you can /customize",
+      "stars": 8063,
+      "license": "NOASSERTION",
+      "topics": ["security"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "meta-llama/PurpleLlama",
+      "url": "https://github.com/meta-llama/PurpleLlama",
+      "role": "domain",
+      "query": "curated",
+      "description": "Set of tools to assess and improve LLM security.",
+      "stars": 4520,
+      "license": "NOASSERTION",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

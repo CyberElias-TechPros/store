@@ -1,0 +1,173 @@
+{
+  "skill": "buyer-support",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "chatwoot/chatwoot",
+      "url": "https://github.com/chatwoot/chatwoot",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open-source live-chat, email support, omni-channel desk. An alternative to Intercom, Zendesk, Salesforce Service Cloud etc. 🔥💬",
+      "stars": 41462,
+      "license": "NOASSERTION",
+      "topics": [
+        "actioncable",
+        "chat-widget",
+        "conversation",
+        "customer-support",
+        "dashboard",
+        "design",
+        "docker",
+        "docker-image"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "langbot-app/LangBot",
+      "url": "https://github.com/langbot-app/LangBot",
+      "role": "domain",
+      "query": "curated",
+      "description": "AI agents that work in your chats - 让 AI 在对话里干活 / Workflow、Agent、Knowledge、Plugins / Bots for Discord / Slack / LINE / Telegram / WeChat(企业微信, 企微智能机器人, 公众号) / 飞书 / 钉钉 / QQ / WhatsApp / Matrix e.g. Integrated with ChatGPT(GPT), DeepSeek, Dify, n8n, Langflow, Coze, Claude, Gemini, GLM, Ollama, SiliconFlow, Kimi, openclaw / hermes agent, Multica",
+      "stars": 24747,
+      "license": "Apache-2.0",
+      "topics": ["agent", "coze", "deepseek", "dify", "dingtalk", "discord", "feishu", "kook"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "wangrongding/wechat-bot",
+      "url": "https://github.com/wangrongding/wechat-bot",
+      "role": "domain",
+      "query": "curated",
+      "description": "🤖 Multi-platform IM AI Agent for Telegram, WhatsApp, Lark, and WeChat. Connects ChatGPT / Claude / Kimi / DeepSeek / Ollama / Pi for auto-replies, community analysis, contact management, and inactive-friend detection.",
+      "stars": 11592,
+      "license": "MIT",
+      "topics": ["chatgpt", "openai", "wechat", "wechatbot", "wechaty"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "mruniquehacker/Knightbot-MD",
+      "url": "https://github.com/mruniquehacker/Knightbot-MD",
+      "role": "domain",
+      "query": "curated",
+      "description": "A simple WhatsApp bot to manage groups",
+      "stars": 8271,
+      "license": null,
+      "topics": [
+        "github-whatsapp-bot",
+        "knight",
+        "knight-bot",
+        "knight-bot-md",
+        "knightbot",
+        "knightbot-whatsapp-bot",
+        "whatsapp",
+        "whatsapp-bot"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "venomapi/venom",
+      "url": "https://github.com/venomapi/venom",
+      "role": "domain",
+      "query": "curated",
+      "description": "Venom is a high-performance system developed with JavaScript to create a bot for WhatsApp, support for creating any interaction, such as customer service, media sending, sentence recognition based on artificial intelligence and all types of design architecture for WhatsApp.",
+      "stars": 6612,
+      "license": "Apache-2.0",
+      "topics": [
+        "ai",
+        "ai-bot",
+        "bot",
+        "bot-javascript",
+        "bot-typescript",
+        "chat",
+        "chatbot",
+        "framework"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "papercups-io/papercups",
+      "url": "https://github.com/papercups-io/papercups",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open-source live customer chat",
+      "stars": 6123,
+      "license": "MIT",
+      "topics": [
+        "chat-widget",
+        "customer-support",
+        "docker",
+        "drift",
+        "elixir",
+        "elixir-phoenix",
+        "frontend",
+        "gdpr-compliant"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Prince-Mendiratta/BotsApp",
+      "url": "https://github.com/Prince-Mendiratta/BotsApp",
+      "role": "domain",
+      "query": "curated",
+      "description": "Your personal assistant, on WhatsApp! The most user friendly userbot for the platform!",
+      "stars": 5528,
+      "license": "GPL-3.0",
+      "topics": ["baileys-bot", "bot", "botsapp", "userbot", "whatsapp", "whatsapp-bot"],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

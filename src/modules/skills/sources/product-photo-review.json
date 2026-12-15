@@ -1,0 +1,186 @@
+{
+  "skill": "product-photo-review",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "tesseract-ocr/tesseract",
+      "url": "https://github.com/tesseract-ocr/tesseract",
+      "role": "domain",
+      "query": "curated",
+      "description": "Tesseract Open Source OCR Engine (main repository)",
+      "stars": 77919,
+      "license": "Apache-2.0",
+      "topics": [
+        "hacktoberfest",
+        "lstm",
+        "machine-learning",
+        "ocr",
+        "ocr-engine",
+        "tesseract",
+        "tesseract-ocr"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "naptha/tesseract.js",
+      "url": "https://github.com/naptha/tesseract.js",
+      "role": "domain",
+      "query": "curated",
+      "description": "Pure Javascript OCR for more than 100 Languages 📖🎉🖥",
+      "stars": 38903,
+      "license": "Apache-2.0",
+      "topics": ["deep-learning", "javascript", "ocr", "tesseract", "webassembly"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "invoke-ai/InvokeAI",
+      "url": "https://github.com/invoke-ai/InvokeAI",
+      "role": "domain",
+      "query": "curated",
+      "description": "Invoke is a leading creative engine that uses image and video generation models to empower professionals, artists, and enthusiasts to generate and create visual media using the latest AI-driven technologies. The solution offers an industry-leading application interface, and serves as the foundation for multiple commercial products.",
+      "stars": 29357,
+      "license": "Apache-2.0",
+      "topics": [
+        "ai-art",
+        "artificial-intelligence",
+        "generative-art",
+        "image-generation",
+        "img2img",
+        "inpainting",
+        "latent-diffusion",
+        "linux"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "cvat-ai/cvat",
+      "url": "https://github.com/cvat-ai/cvat",
+      "role": "domain",
+      "query": "curated",
+      "description": "CVAT is a leading data annotation platform for image, video, audio, and 3D datasets. It offers open-source, cloud, and enterprise products, as well as labeling services, with AI-assisted labeling, quality assurance, team collaboration, analytics, and developer APIs.",
+      "stars": 17301,
+      "license": "MIT",
+      "topics": [
+        "annotation",
+        "annotation-tool",
+        "annotations",
+        "audio-annotation",
+        "audio-annotation-tool",
+        "audio-transcription",
+        "boundingbox",
+        "computer-vision"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "chaofengc/IQA-PyTorch",
+      "url": "https://github.com/chaofengc/IQA-PyTorch",
+      "role": "domain",
+      "query": "curated",
+      "description": "🔎 🖼️ 🔥PyTorch Toolbox for Image Quality Assessment, including PSNR, SSIM, LPIPS, FID, NIQE, NRQM(Ma), MUSIQ, TOPIQ, NIMA, DBCNN, BRISQUE, PI and more...",
+      "stars": 3464,
+      "license": "NOASSERTION",
+      "topics": [
+        "blind-image-quality-assessment",
+        "image-aesthetic-assessment",
+        "image-quality-assessment",
+        "iqa",
+        "ms-ssim",
+        "psnr",
+        "python",
+        "pytorch"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "oxylabs/how-to-scrape-amazon-product-data",
+      "url": "https://github.com/oxylabs/how-to-scrape-amazon-product-data",
+      "role": "domain",
+      "query": "curated",
+      "description": "The process of extracting product data from Amazon using Python, including titles, ratings, prices, images, and descriptions.",
+      "stars": 3245,
+      "license": null,
+      "topics": [
+        "amazon",
+        "amazon-scraper",
+        "python",
+        "web-scraper",
+        "web-scraping",
+        "web-scraping-python"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "chaofengc/Awesome-Image-Quality-Assessment",
+      "url": "https://github.com/chaofengc/Awesome-Image-Quality-Assessment",
+      "role": "domain",
+      "query": "curated",
+      "description": "A comprehensive collection of IQA papers",
+      "stars": 1557,
+      "license": "MIT",
+      "topics": [
+        "awesome",
+        "awesome-list",
+        "blind-image-quality-assessment",
+        "image-quality-assessment",
+        "iqa",
+        "iqa-dataset"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

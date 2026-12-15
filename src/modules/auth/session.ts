@@ -116,6 +116,13 @@ export async function listStoresForUser(db: Database, userId: string) {
       description: stores.description,
       deliveryTerms: stores.deliveryTerms,
       paymentTerms: stores.paymentTerms,
+      // Structured merchant terms. Read by the product page's JSON-LD and by
+      // the readiness report; null means "never asked", which is not the same
+      // as "free delivery" or "no returns".
+      deliversTo: stores.deliversTo,
+      deliveryFeeMinor: stores.deliveryFeeMinor,
+      deliveryEtaDays: stores.deliveryEtaDays,
+      returnDays: stores.returnDays,
       kingschatUserId: stores.kingschatUserId,
       createdAt: stores.createdAt,
     })

@@ -137,6 +137,13 @@ export type AttributeSpec = {
   plain?: boolean;
   /** A hint under the field in the form. */
   hint?: string;
+  /**
+   * Collected from the seller but not rendered as a buyer-facing "Details" row.
+   * Identifiers live here: a barcode is published as a `gtin` in structured data,
+   * not repeated as prose, and "is it your own brand?" is an instruction to the
+   * markup rather than something a shopper needs to read twice.
+   */
+  private?: boolean;
 };
 
 export type KindCopy = {
@@ -222,6 +229,25 @@ const KIND_COPY: Record<ListingKind, KindCopy> = {
         label: "Brand",
         type: "text",
         hint: "Use the product’s actual brand, not your store name. Leave blank if unknown.",
+      },
+      {
+        key: "own_brand",
+        label: "Is this your own brand?",
+        type: "select",
+        private: true,
+        options: [
+          { value: "yes", label: "Yes — I make or label this myself" },
+          { value: "no", label: "No — another company’s brand" },
+        ],
+        hint: "Only “yes” lets your shop name stand in as the brand in Google results.",
+      },
+      {
+        key: "barcode",
+        label: "Barcode number (optional)",
+        type: "text",
+        private: true,
+        placeholder: "6151100123456",
+        hint: "The digits under the barcode on the pack. Leave blank if there is none.",
       },
     ],
   },
@@ -558,6 +584,7 @@ export function displayAttributes(
 ): AttributeDisplay[] {
   const out: AttributeDisplay[] = [];
   for (const spec of kindCopy(kind).attributes) {
+    if (spec.private) continue;
     const value = attributes[spec.key];
     if (!value) continue;
     if (spec.type === "select") {

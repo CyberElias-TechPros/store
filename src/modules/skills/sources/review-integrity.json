@@ -1,0 +1,151 @@
+{
+  "skill": "review-integrity",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "howardhsu/BERT-for-RRC-ABSA",
+      "url": "https://github.com/howardhsu/BERT-for-RRC-ABSA",
+      "role": "domain",
+      "query": "curated",
+      "description": "code for our NAACL 2019 paper: \"BERT Post-Training for Review Reading Comprehension and Aspect-based Sentiment Analysis\"",
+      "stars": 461,
+      "license": "Apache-2.0",
+      "topics": ["bert", "reading-comprehension", "sentiment-analysis"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Meituan-Dianping/asap",
+      "url": "https://github.com/Meituan-Dianping/asap",
+      "role": "domain",
+      "query": "curated",
+      "description": "ASAP: A Chinese Review Dataset Towards Aspect Category Sentiment Analysis and Rating Prediction",
+      "stars": 372,
+      "license": "Apache-2.0",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "BUPTLdy/Sentiment-Analysis",
+      "url": "https://github.com/BUPTLdy/Sentiment-Analysis",
+      "role": "domain",
+      "query": "curated",
+      "description": "Chinese Shopping Reviews sentiment analysis",
+      "stars": 358,
+      "license": null,
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "rafacarrascosa/samr",
+      "url": "https://github.com/rafacarrascosa/samr",
+      "role": "domain",
+      "query": "curated",
+      "description": "An entry to kaggle's 'Sentiment Analysis on Movie Reviews' competition",
+      "stars": 182,
+      "license": "BSD-3-Clause",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "SayamAlt/Fake-Reviews-Detection",
+      "url": "https://github.com/SayamAlt/Fake-Reviews-Detection",
+      "role": "domain",
+      "query": "curated",
+      "description": "Successfully developed a machine learning model which can predict whether an online review is fraudulent or not. The main idea used to detect the fake nature of reviews is that the review should be computer generated through unfair means. If the review is created manually, then it is considered legal and original.",
+      "stars": 109,
+      "license": null,
+      "topics": [
+        "fake-review-detection",
+        "machine-learning",
+        "machine-learning-algorithms",
+        "natural-language-processing",
+        "text-processing"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "ashishsalunkhe/DeepSpamReview-Detection-of-Fake-Reviews-on-Online-Review-Platforms-using-DeepLearning-Architectures",
+      "url": "https://github.com/ashishsalunkhe/DeepSpamReview-Detection-of-Fake-Reviews-on-Online-Review-Platforms-using-DeepLearning-Architectures",
+      "role": "domain",
+      "query": "curated",
+      "description": "DeepSpamReview:  Detection of Fake Reviews on Online Review Platforms using Deep Learning Architectures. Summer Internship project at CoreView Systems.",
+      "stars": 69,
+      "license": null,
+      "topics": [
+        "attention",
+        "cnn",
+        "deep-learning-architectures",
+        "embeddings",
+        "fake-reviews",
+        "glove",
+        "lstm"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "darshandagly/Fake-Review-Detection",
+      "url": "https://github.com/darshandagly/Fake-Review-Detection",
+      "role": "domain",
+      "query": "curated",
+      "description": "Detecting Fake Reviews using Semi-Supervised Learning from the Yelp Restaurant Reviews Dataset",
+      "stars": 64,
+      "license": null,
+      "topics": [],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

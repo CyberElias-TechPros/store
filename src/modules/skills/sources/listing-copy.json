@@ -1,0 +1,200 @@
+{
+  "skill": "listing-copy",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "coreyhaines31/marketingskills",
+      "url": "https://github.com/coreyhaines31/marketingskills",
+      "role": "domain",
+      "query": "curated",
+      "description": "Marketing skills for Claude Code and AI agents. CRO, copywriting, SEO, analytics, and growth engineering.",
+      "stars": 66326,
+      "license": "MIT",
+      "topics": [
+        "agent-skills",
+        "ai-agents",
+        "ai-seo",
+        "claude",
+        "claude-code",
+        "claude-code-plugin",
+        "claude-skills",
+        "codex"
+      ],
+      "read": true,
+      "contribution": "A shared product-context skill that every other skill reads before acting — mirrored by PLATFORM_BRIEF in src/modules/skills/brief.ts."
+    },
+    {
+      "repo": "alirezarezvani/claude-skills",
+      "url": "https://github.com/alirezarezvani/claude-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "410 Claude Code skills & agent skills & plugins (120+ Agents, custom commands, 410+ skills, customizable references, scripts)for Claude Code, Codex, Gemini CLI, Cursor, and 8 more coding agents — engineering, marketing, product, compliance, C-level advisory, research, business operations, commercial & finance, and your daily productivity skills.",
+      "stars": 31286,
+      "license": "MIT",
+      "topics": [
+        "agent-plugins",
+        "agent-skills",
+        "agentic-ai",
+        "ai-coding-agent",
+        "anthropic-claude",
+        "claude-ai",
+        "claude-code",
+        "claude-code-plugins"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "bagisto/bagisto",
+      "url": "https://github.com/bagisto/bagisto",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open Source eCommerce & Multi-Vendor Marketplace Platform Built with Laravel for Enterprise-Scale Commerce, Supporting 10M+ SKUs",
+      "stars": 28543,
+      "license": "MIT",
+      "topics": [
+        "b2b-ecommerce",
+        "blockchain-ecommerce",
+        "ecommerce",
+        "ecommerce-framework",
+        "ecommerce-platform",
+        "hacktoberfest",
+        "headless-commerce",
+        "laravel"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "oxylabs/amazon-scraper",
+      "url": "https://github.com/oxylabs/amazon-scraper",
+      "role": "domain",
+      "query": "curated",
+      "description": "Free Trial Amazon Scraper API for extracting search, product, offer listing, reviews, question and answers, best sellers and sellers data.",
+      "stars": 3419,
+      "license": null,
+      "topics": [
+        "amazon-api-data",
+        "amazon-price-tracker",
+        "amazon-product-scraper",
+        "amazon-products-api",
+        "amazon-reviews-scraper",
+        "amazon-reviews-scraping",
+        "amazon-scrape-api",
+        "amazon-scraper"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "nexscope-ai/eCommerce-Skills",
+      "url": "https://github.com/nexscope-ai/eCommerce-Skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "E-commerce skills for AI agents — product research, marketing automation, supply chain optimization, and business analytics for online sellers across Amazon, Shopify, Etsy, TikTok Shop, and all platforms.",
+      "stars": 1703,
+      "license": "MIT",
+      "topics": [
+        "agent-skills",
+        "ai",
+        "ai-agent-skills",
+        "ai-agents",
+        "amazon-seller-tools",
+        "claude-code-skills",
+        "claude-skills",
+        "ecommerce"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "rampstackco/claude-skills",
+      "url": "https://github.com/rampstackco/claude-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "Stack-agnostic Claude Skills covering the full website lifecycle: brand, design, content, SEO, dev, ops, growth, and research. Build, ship, audit, optimize.",
+      "stars": 1181,
+      "license": "MIT",
+      "topics": [
+        "agent-skills",
+        "ai-agents",
+        "anthropic",
+        "claude",
+        "claude-ai",
+        "claude-code",
+        "claude-skills",
+        "mcp"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "nexscope-ai/nexscope-ecommerce-skills",
+      "url": "https://github.com/nexscope-ai/nexscope-ecommerce-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": "141 portable ecommerce skills for marketplace research, product discovery, keyword analysis, trends, sourcing, patent screening, multimodal tasks, and GEO workflows.",
+      "stars": 142,
+      "license": null,
+      "topics": [
+        "1688",
+        "agent-skills",
+        "ai-agent-skills",
+        "amazon",
+        "amazon-seller",
+        "claude-skills",
+        "codex-skills",
+        "competitor-analysis"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

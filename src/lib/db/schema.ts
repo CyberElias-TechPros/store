@@ -677,6 +677,31 @@ export const dailyStats = sqliteTable(
   ],
 );
 
+/**
+ * One anonymous search, kept for 30 days so the operator can answer "what are
+ * buyers looking for that the catalogue does not have?".
+ *
+ * Deliberately has no user, session, IP or filter column: a row is a term, a day
+ * and a result count. That is enough to rank gaps and not enough to identify
+ * anyone, which is what makes the report publishable internally without a
+ * privacy review every time it is opened.
+ */
+export const searchQueries = sqliteTable(
+  "search_queries",
+  {
+    id: text("id").primaryKey(),
+    term: text("term").notNull(),
+    /** UTC day bucket, `YYYY-MM-DD` — every query is a range over this. */
+    day: text("day").notNull(),
+    resultCount: integer("result_count").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("search_queries_day_idx").on(t.day),
+    index("search_queries_term_idx").on(t.term, t.day),
+  ],
+);
+
 export const statsCursors = sqliteTable("stats_cursors", {
   productId: text("product_id")
     .primaryKey()

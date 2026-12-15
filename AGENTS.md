@@ -66,6 +66,21 @@ Two consequences that look like missing markup or missing features and are not:
   a ₦0 rate or an invented return window is a false promise. See
   `src/modules/seo/listing-jsonld.ts` and `tests/unit/product-structured-data.test.ts`.
 
+Two more fields follow the same rule, because a warning is not permission:
+
+- `review` / `aggregateRating` publish from **published** review rows only, and a
+  review with no date or an impossible rating is skipped rather than repaired
+  (`reviewNodes()` in `listing-jsonld.ts`).
+- `brand` / `gtin` publish from a seller declaration — a typed brand, an explicit
+  "this is my own brand", or a barcode whose GS1 check digit validates. A store
+  name is never promoted to a product brand on the platform's initiative
+  (`src/modules/seo/product-identity.ts`).
+
+The warnings those fields describe are surfaced to the seller as tasks at
+`/dashboard/readiness`, not silenced in the markup. The reasoning, the gaps that
+remain and their order are in `docs/production-readiness-gaps.md`; the AI feature
+register is `docs/ai-skills.md` and `GET /api/v1/skills`.
+
 ## Before you push
 
 ```bash
@@ -86,6 +101,10 @@ repository, so a stray unformatted file anywhere will block the commit.
 - `docs/seo-and-ai-readiness.md` — the SEO checklist, and how to read a Rich
   Results report for this site (which warnings are temporary, which are policy).
 - `docs/runbook.md` — operations: health, abuse, restore, rotation, launch.
+- `docs/ai-skills.md` — every professional angle the app needs, which fifteen are
+  shipped as operating packs, and how a pack is sourced and verified.
+- `docs/production-readiness-gaps.md` — the Rich Results gaps, what closed them,
+  and the ordered backlog with acceptance checks.
 - `docs/production-database.md` — rules 1 and 2 above, in full.
 - `docs/codebase-review.md` — a 2026-12-11 outside-in review: what is strong,
   what is ranked for correction, and the thirty-day plan. Read it before

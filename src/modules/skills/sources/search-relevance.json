@@ -1,0 +1,173 @@
+{
+  "skill": "search-relevance",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "meilisearch/meilisearch",
+      "url": "https://github.com/meilisearch/meilisearch",
+      "role": "domain",
+      "query": "curated",
+      "description": "A lightning-fast search engine API bringing AI-powered hybrid search to your sites and applications.",
+      "stars": 60217,
+      "license": "NOASSERTION",
+      "topics": [
+        "ai",
+        "api",
+        "app-search",
+        "database",
+        "enterprise-search",
+        "faceting",
+        "full-text-search",
+        "fuzzy-search"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "typesense/typesense",
+      "url": "https://github.com/typesense/typesense",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open Source alternative to Algolia + Pinecone and an Easier-to-Use alternative to ElasticSearch ⚡ 🔍 ✨ Fast, typo tolerant, in-memory fuzzy Search Engine for building delightful search experiences",
+      "stars": 27243,
+      "license": "GPL-3.0",
+      "topics": [
+        "algolia",
+        "datastore",
+        "elasticsearch",
+        "enterprise-search",
+        "faceting",
+        "full-text-search",
+        "fuzzy-search",
+        "geosearch"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "timescale/pg_textsearch",
+      "url": "https://github.com/timescale/pg_textsearch",
+      "role": "domain",
+      "query": "curated",
+      "description": "PostgreSQL extension for BM25 relevance-ranked full-text search. Postgres OSS licensed.",
+      "stars": 4094,
+      "license": "PostgreSQL",
+      "topics": ["bm25", "c-extension", "full-text-search", "postgresql"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "metarank/metarank",
+      "url": "https://github.com/metarank/metarank",
+      "role": "domain",
+      "query": "curated",
+      "description": "A low code Machine Learning personalized ranking service for articles, listings, search results, recommendations that boosts user engagement. A friendly Learn-to-Rank engine",
+      "stars": 2464,
+      "license": "Apache-2.0",
+      "topics": [
+        "automl",
+        "data-engineering",
+        "data-science",
+        "deep-learning",
+        "feature-engineering",
+        "feature-extraction",
+        "kubernetes",
+        "machine-learning"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "ChenglongChen/kaggle-CrowdFlower",
+      "url": "https://github.com/ChenglongChen/kaggle-CrowdFlower",
+      "role": "domain",
+      "query": "curated",
+      "description": "1st Place Solution for CrowdFlower Product Search Results Relevance Competition on Kaggle.",
+      "stars": 1770,
+      "license": null,
+      "topics": [
+        "crowdflower",
+        "kaggle",
+        "kaggle-competetion",
+        "kaggle-crowdflower",
+        "natural-language-processing",
+        "nlp",
+        "product-search",
+        "relevance-competition"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "SeldonIO/seldon-server",
+      "url": "https://github.com/SeldonIO/seldon-server",
+      "role": "domain",
+      "query": "curated",
+      "description": "Machine Learning Platform and Recommendation Engine built on Kubernetes",
+      "stars": 1475,
+      "license": "Apache-2.0",
+      "topics": ["aws", "azure", "cloud", "deep-learning", "deployment", "docker", "gcp", "java"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "davidcelis/recommendable",
+      "url": "https://github.com/davidcelis/recommendable",
+      "role": "domain",
+      "query": "curated",
+      "description": ":+1::-1: A recommendation engine using Likes and Dislikes for your Ruby app",
+      "stars": 1354,
+      "license": "MIT",
+      "topics": ["rails", "recommendations", "redis", "ruby", "sidekiq"],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

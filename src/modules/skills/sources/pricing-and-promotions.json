@@ -1,0 +1,191 @@
+{
+  "skill": "pricing-and-promotions",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337864,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": true,
+      "contribution": "Brainstorm and specify before producing output, and verify before claiming completion — this pack's 'ask, then write' order and its self-check step follow that discipline."
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208078,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124764,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": true,
+      "contribution": "Constraints are decided once and enforced everywhere; automation is a smoke test and manual verification completes an audit. Cited in each pack's Quality bar."
+    },
+    {
+      "repo": "medusajs/medusa",
+      "url": "https://github.com/medusajs/medusa",
+      "role": "domain",
+      "query": "curated",
+      "description": "The world's most flexible commerce platform for agents and developers",
+      "stars": 37718,
+      "license": "NOASSERTION",
+      "topics": [
+        "ai-coding",
+        "ai-tools",
+        "commerce",
+        "e-commerce",
+        "ecommerce",
+        "framework",
+        "javascript",
+        "medusa"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "saleor/saleor",
+      "url": "https://github.com/saleor/saleor",
+      "role": "domain",
+      "query": "curated",
+      "description": "Saleor Core: the high performance, composable, headless commerce API.",
+      "stars": 23662,
+      "license": "BSD-3-Clause",
+      "topics": [
+        "cart",
+        "checkout",
+        "commerce",
+        "composable",
+        "e-commerce",
+        "ecommerce",
+        "graphql",
+        "headless"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "spree/spree",
+      "url": "https://github.com/spree/spree",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open Source Platform for DTC, B2B Commerce, Marketplaces & Omnichannel. REST APIs, TypeScript SDKs, and production-ready Next.js storefront. Self-host it. Own your data. No vendor lock-in. Zero platform fees.",
+      "stars": 15889,
+      "license": "BSD-3-Clause",
+      "topics": [
+        "ai-agents",
+        "b2b-commerce",
+        "docker",
+        "e-commerce",
+        "ecommerce",
+        "ecommerce-api",
+        "ecommerce-framework",
+        "ecommerce-platform"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "vendurehq/vendure",
+      "url": "https://github.com/vendurehq/vendure",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open-source headless commerce platform built with TypeScript, NestJS, React, and GraphQL",
+      "stars": 8646,
+      "license": "NOASSERTION",
+      "topics": [
+        "ecommerce",
+        "ecommerce-api",
+        "ecommerce-framework",
+        "ecommerce-platform",
+        "graphql",
+        "graphql-commerce",
+        "headless",
+        "headless-commerce"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "Sylius/Sylius",
+      "url": "https://github.com/Sylius/Sylius",
+      "role": "domain",
+      "query": "curated",
+      "description": "Headless open-source eCommerce platform on top of PHP/Symfony/API Platform",
+      "stars": 8580,
+      "license": "MIT",
+      "topics": [
+        "api",
+        "api-ecommerce",
+        "ecommerce",
+        "ecommerce-platform",
+        "framework",
+        "hacktoberfest",
+        "headless",
+        "headless-ecommerce"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "tule2236/Airbnb-Dynamic-Pricing-Optimization",
+      "url": "https://github.com/tule2236/Airbnb-Dynamic-Pricing-Optimization",
+      "role": "domain",
+      "query": "curated",
+      "description": "[BA project] Dynamic Pricing Optimization for Airbnb listing to optimize yearly profit for host. Use Clustering for competitive analysis, kNN regression for demand forecasting, and find dynamic optimal price with Optimization model.",
+      "stars": 244,
+      "license": null,
+      "topics": [],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "artefactory/choice-learn",
+      "url": "https://github.com/artefactory/choice-learn",
+      "role": "domain",
+      "query": "curated",
+      "description": "Discrete choice modeling in Python with large datasets & single choice / basket models - Assortment & Pricing Optimization .",
+      "stars": 133,
+      "license": "MIT",
+      "topics": [
+        "assortment",
+        "choice",
+        "choice-model",
+        "choice-modeling",
+        "conditional-logit-model",
+        "deep",
+        "discrete-choice-models",
+        "gurobi"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

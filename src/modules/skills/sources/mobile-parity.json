@@ -1,0 +1,172 @@
+{
+  "skill": "mobile-parity",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-14",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "domain",
+      "query": "curated",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 337873,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208091,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 124769,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "alirezarezvani/claude-skills",
+      "url": "https://github.com/alirezarezvani/claude-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "410 Claude Code skills & agent skills & plugins (120+ Agents, custom commands, 410+ skills, customizable references, scripts)for Claude Code, Codex, Gemini CLI, Cursor, and 8 more coding agents — engineering, marketing, product, compliance, C-level advisory, research, business operations, commercial & finance, and your daily productivity skills.",
+      "stars": 31288,
+      "license": "MIT",
+      "topics": [
+        "agent-plugins",
+        "agent-skills",
+        "agentic-ai",
+        "ai-coding-agent",
+        "anthropic-claude",
+        "claude-ai",
+        "claude-code",
+        "claude-code-plugins"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "OpenAPITools/openapi-generator",
+      "url": "https://github.com/OpenAPITools/openapi-generator",
+      "role": "domain",
+      "query": "curated",
+      "description": "OpenAPI Generator allows generation of API client libraries (SDK generation), server stubs, documentation and configuration automatically given an OpenAPI Spec (v2, v3)",
+      "stars": 26902,
+      "license": "Apache-2.0",
+      "topics": [
+        "api",
+        "api-client",
+        "api-server",
+        "generator",
+        "hacktoberfest",
+        "openapi",
+        "openapi-generator",
+        "openapi3"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "microsoft/typespec",
+      "url": "https://github.com/microsoft/typespec",
+      "role": "domain",
+      "query": "curated",
+      "description": null,
+      "stars": 5981,
+      "license": "MIT",
+      "topics": ["json-schema", "openapi3", "protobuf", "typespec"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "stoplightio/prism",
+      "url": "https://github.com/stoplightio/prism",
+      "role": "domain",
+      "query": "curated",
+      "description": "Turn any OpenAPI2/3 and Postman Collection file into an API server with mocking, transformations and validations.",
+      "stars": 5090,
+      "license": "Apache-2.0",
+      "topics": [
+        "api-testing",
+        "cli",
+        "hacktoberfest",
+        "http-proxy",
+        "mock-server",
+        "mocking",
+        "oas",
+        "openapi"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "eth-brownie/brownie",
+      "url": "https://github.com/eth-brownie/brownie",
+      "role": "domain",
+      "query": "contract testing",
+      "description": "A Python-based development and testing framework for smart contracts targeting the Ethereum Virtual Machine.",
+      "stars": 2715,
+      "license": "MIT",
+      "topics": ["ethereum", "solidity", "vyper", "web3py"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "pact-foundation/pact-ruby",
+      "url": "https://github.com/pact-foundation/pact-ruby",
+      "role": "domain",
+      "query": "curated",
+      "description": "Enables consumer driven contract testing, providing a mock service and DSL for the consumer project, and interaction playback and verification for the service provider project.",
+      "stars": 2196,
+      "license": "MIT",
+      "topics": ["contract-testing", "hacktoberfest", "pact", "smartbear-supported"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "pact-foundation/pact-js",
+      "url": "https://github.com/pact-foundation/pact-js",
+      "role": "domain",
+      "query": "contract testing",
+      "description": "JS version of Pact. Pact is a contract testing framework for HTTP APIs and non-HTTP asynchronous messaging systems.",
+      "stars": 1826,
+      "license": "NOASSERTION",
+      "topics": [
+        "consumer-driven-contracts",
+        "hacktoberfest",
+        "mocha",
+        "pact",
+        "pact-js",
+        "smartbear-supported",
+        "test-framework"
+      ],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

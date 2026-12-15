@@ -1,0 +1,444 @@
+{
+  "version": 1,
+  "note": "The skill set Bizz actually uses. Each entry names the professional angle, what the pack is for, where the app calls it, the query set that resolves its reference repositories (scripts/skills/sync-sources.mjs) and the fences that no pack may cross. Packs live in packs/<id>.md. `sources` is the curated domain set, verified live by scripts/skills/sync-sources.mjs; `queries` is the fallback discovery set used when a curated repository has disappeared.",
+  "skills": [
+    {
+      "id": "listing-copy",
+      "title": "Listing copy that survives review",
+      "angle": "Marketplace merchandising & copywriting",
+      "purpose": "Turn a seller's facts and photos into a title and description a buyer can act on, without inventing a brand, a material, a measurement or a warranty.",
+      "appUse": [
+        "src/modules/seo/listing-draft.ts — the seller-reviewed draft object",
+        "src/modules/seo/listing-ai.server.ts — provider call",
+        "app/routes/dashboard.products.new.tsx — 'Improve my listing'"
+      ],
+      "queries": [
+        "product description generator",
+        "listing optimization",
+        "copywriting ai",
+        "amazon listing"
+      ],
+      "fences": [
+        "Never infer a brand, model, material, measurement, condition, warranty or delivery term from a photo.",
+        "Never write a claim the seller has not confirmed; ask instead.",
+        "Return null rather than a guess when the item cannot be identified."
+      ],
+      "sources": [
+        "coreyhaines31/marketingskills",
+        "nexscope-ai/eCommerce-Skills",
+        "nexscope-ai/nexscope-ecommerce-skills",
+        "finsilabs/awesome-ecommerce-skills",
+        "rampstackco/claude-skills",
+        "oxylabs/amazon-scraper",
+        "alirezarezvani/claude-skills",
+        "bagisto/bagisto"
+      ]
+    },
+    {
+      "id": "product-photo-review",
+      "title": "Photo triage for sellers",
+      "angle": "Product photography & visual merchandising",
+      "purpose": "Judge whether a listing photo is usable (in-focus, lit, shows the actual item), name the buyer terminology visible on a label, and tell the seller what to re-shoot.",
+      "appUse": [
+        "src/modules/seo/label-ocr.client.ts — on-device OCR of packaging",
+        "src/modules/seo/label-research.ts — terminology, never facts",
+        "src/ui/image-pipeline.ts — resize and orientation before upload"
+      ],
+      "queries": [
+        "product image",
+        "image quality assessment",
+        "visual search product",
+        "ocr product label"
+      ],
+      "fences": [
+        "OCR text is evidence of what a label says, never proof of authenticity.",
+        "A similar image supplies vocabulary only, never another listing's facts.",
+        "Never identify a person, a location or a document from a seller photo."
+      ],
+      "sources": [
+        "tesseract-ocr/tesseract",
+        "naptha/tesseract.js",
+        "chaofengc/IQA-PyTorch",
+        "chaofengc/Awesome-Image-Quality-Assessment",
+        "cvat-ai/cvat",
+        "invoke-ai/InvokeAI",
+        "oxylabs/how-to-scrape-amazon-product-data",
+        "finsilabs/awesome-ecommerce-skills"
+      ]
+    },
+    {
+      "id": "marketplace-seo",
+      "title": "Structured data that tells the truth",
+      "angle": "Technical SEO & search merchandising",
+      "purpose": "Decide which schema.org fields a page may publish, which stay silent, and how to read a Rich Results report without inventing a value to clear a warning.",
+      "appUse": [
+        "src/modules/seo/listing-jsonld.ts — the markup",
+        "src/modules/seo/merchant-readiness.ts — warnings as seller tasks",
+        "app/routes/dashboard.readiness.tsx — the seller-facing report"
+      ],
+      "queries": ["seo audit", "schema markup", "ecommerce seo", "google shopping feed"],
+      "fences": [
+        "Only what the seller declared: no defaulted shipping rate, return window, rating or identifier.",
+        "The schema type follows the listing kind — a job is never a Product.",
+        "A warning that describes an unanswered question stays until a human answers it."
+      ],
+      "sources": [
+        "seo-skills/seo-audit-skill",
+        "AgriciDaniel/jev-seo",
+        "zubair-trabzada/geo-seo-claude",
+        "Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+        "rampstackco/claude-skills",
+        "JustinBeckwith/linkinator",
+        "kiwoongeom/gmc-mcp",
+        "magefan/magento-google-shopping-feed"
+      ]
+    },
+    {
+      "id": "search-relevance",
+      "title": "Marketplace search relevance",
+      "angle": "Search engineering & query understanding",
+      "purpose": "Read a buyer's typed query into an intent (item, place, kind, budget), rank what exists, and explain an empty result set instead of padding it.",
+      "appUse": [
+        "src/modules/search/query.ts — parsing",
+        "src/modules/search/service.ts — catalogue query",
+        "src/modules/storefront/search.ts — storefront suggestions"
+      ],
+      "queries": [
+        "search relevance",
+        "query understanding",
+        "ecommerce search",
+        "recommendation engine"
+      ],
+      "fences": [
+        "No synonym that changes the item: 'phone' never returns a phone case as a match.",
+        "Empty results are reported as empty, with the nearest categories, not filled with unrelated stock.",
+        "Ranking signals never override an availability or moderation filter."
+      ],
+      "sources": [
+        "metarank/metarank",
+        "timescale/pg_textsearch",
+        "typesense/typesense",
+        "meilisearch/meilisearch",
+        "ChenglongChen/kaggle-CrowdFlower",
+        "SeldonIO/seldon-server",
+        "davidcelis/recommendable",
+        "muricoca/crab"
+      ]
+    },
+    {
+      "id": "trust-and-safety",
+      "title": "Scam and prohibited-item triage",
+      "angle": "Trust & safety operations",
+      "purpose": "Read a listing, a report or a chat preview for the patterns of a scam or a prohibited item, and route it to the right outcome: publish, ask, restrict or remove.",
+      "appUse": [
+        "src/modules/moderation/service.ts — enforcement",
+        "src/modules/trust/service.ts — Trust Passport",
+        "src/modules/content/policies/prohibited-items.ts — the written rule"
+      ],
+      "queries": ["content moderation", "fraud detection", "scam detection", "trust and safety"],
+      "fences": [
+        "Never accuse a seller in public; enforcement is a private, appealable decision.",
+        "A high-precision hit restricts first and asks second only when the harm is reversible.",
+        "The written policy is the authority; a model may cite it, never extend it."
+      ],
+      "sources": [
+        "meta-llama/PurpleLlama",
+        "nz-m/SocialEcho",
+        "safe-graph/graph-fraud-detection-papers",
+        "benedekrozemberczki/awesome-fraud-detection-papers",
+        "Stream-AD/MIDAS",
+        "safe-graph/DGFraud",
+        "microsoft/presidio",
+        "jiyuanwang-afk/Explainable-AI-in-Financial-Fraud-and-Anomaly-Detection"
+      ]
+    },
+    {
+      "id": "review-integrity",
+      "title": "Reviews worth publishing",
+      "angle": "Reputation systems & review integrity",
+      "purpose": "Separate a buyer's real experience from a vendor's self-review, a competitor's hit and a template, without deleting criticism for being unflattering.",
+      "appUse": [
+        "src/modules/reviews/service.ts — eligibility and moderation",
+        "src/modules/seo/listing-jsonld.ts — published review markup",
+        "app/routes/dashboard.review-moderation.tsx — the queue"
+      ],
+      "queries": ["fake review detection", "review moderation", "review sentiment analysis"],
+      "fences": [
+        "Only published reviews reach structured data or the rating summary.",
+        "Hiding is visible: the hidden count stays on the storefront.",
+        "Negative but factual reviews are published; abuse and spam are not."
+      ],
+      "sources": [
+        "SayamAlt/Fake-Reviews-Detection",
+        "darshandagly/Fake-Review-Detection",
+        "ashishsalunkhe/DeepSpamReview-Detection-of-Fake-Reviews-on-Online-Review-Platforms-using-DeepLearning-Architectures",
+        "howardhsu/BERT-for-RRC-ABSA",
+        "Meituan-Dianping/asap",
+        "BUPTLdy/Sentiment-Analysis",
+        "rafacarrascosa/samr",
+        "aayush210789/Deception-Detection-on-Amazon-reviews-dataset"
+      ]
+    },
+    {
+      "id": "pricing-and-promotions",
+      "title": "Prices, sales and boosts without dark patterns",
+      "angle": "Pricing strategy & consumer protection",
+      "purpose": "Help a seller price and promote honestly: a compare-at price that was really charged, a discount that is arithmetic, and a boost that is labelled as one.",
+      "appUse": [
+        "src/modules/monetization/promotion.ts — boosts",
+        "src/modules/monetization/plans.ts — paid placements",
+        "src/modules/products/stock.ts — sale display"
+      ],
+      "queries": ["dynamic pricing", "pricing optimization", "promotion engine"],
+      "fences": [
+        "A compare-at price must be higher than the sale price and plausibly charged before.",
+        "A boosted listing says it is boosted.",
+        "Never suggest urgency that is not real ('3 left' comes from stock, not from copy)."
+      ],
+      "sources": [
+        "medusajs/medusa",
+        "saleor/saleor",
+        "sylius/sylius",
+        "vendure-ecommerce/vendure",
+        "DallasBuyer/awesome-dynamic-pricing",
+        "artefactory/choice-learn",
+        "tule2236/Airbnb-Dynamic-Pricing-Optimization",
+        "spree/spree"
+      ]
+    },
+    {
+      "id": "buyer-support",
+      "title": "Buyer support that never promises escrow",
+      "angle": "Customer support & service design",
+      "purpose": "Draft a reply to a buyer question using only the platform's real rules, in the buyer's own language, and hand the money conversation back to the seller.",
+      "appUse": [
+        "src/modules/content/safety.ts — safety copy",
+        "src/modules/enquiries/message.ts — the pre-filled chat message",
+        "docs/runbook.md — support escalation"
+      ],
+      "queries": ["customer support ai", "chatbot customer service", "whatsapp bot"],
+      "fences": [
+        "Bizz does not hold money, deliver goods, refund or guarantee a transaction — say so plainly.",
+        "No SMS: in-app, push or email are the only channels.",
+        "Never quote a policy that is not in the policy index."
+      ],
+      "sources": [
+        "chatwoot/chatwoot",
+        "papercups-io/papercups",
+        "langbot-app/LangBot",
+        "cossistantcom/cossistant",
+        "wangrongding/wechat-bot",
+        "venomapi/venom",
+        "Prince-Mendiratta/BotsApp",
+        "mruniquehacker/Knightbot-MD"
+      ]
+    },
+    {
+      "id": "seller-onboarding",
+      "title": "Onboarding a seller who has never had a page",
+      "angle": "Merchant success & activation",
+      "purpose": "Take a WhatsApp trader from 'I have products' to a publishable listing: what to photograph, what to write, what to answer, and the one next step.",
+      "appUse": [
+        "app/routes/dashboard.onboarding.tsx — the flow",
+        "src/modules/listings/completeness.ts — readiness",
+        "src/modules/products/completeness.ts — listing gaps"
+      ],
+      "queries": ["seller onboarding", "merchant onboarding", "marketplace platform"],
+      "fences": [
+        "One next step at a time; never a twelve-item checklist.",
+        "Never ask for a bank detail, a password or a document the flow does not need.",
+        "Explain the WhatsApp handoff before asking for a listing."
+      ],
+      "sources": [
+        "bagisto/bagisto",
+        "spree/spree",
+        "medusajs/medusa",
+        "saleor/saleor",
+        "vendure-ecommerce/vendure",
+        "beikeshop/beikeshop",
+        "aws-samples/aws-smart-product-onboarding",
+        "sylius/sylius"
+      ]
+    },
+    {
+      "id": "catalogue-ops",
+      "title": "Catalogue hygiene at scale",
+      "angle": "Catalogue operations & data quality",
+      "purpose": "Find duplicates, placeholder titles ('available in different sizes'), wrong categories and empty attributes across the catalogue, and propose a batch fix a person reviews.",
+      "appUse": [
+        "src/modules/seo/catalogue-copy.ts — batch export",
+        "src/modules/categories/service.ts — taxonomy",
+        "src/modules/seo/listing-draft.ts — placeholder detection"
+      ],
+      "queries": [
+        "product data quality",
+        "catalog management",
+        "product classification",
+        "record deduplication"
+      ],
+      "fences": [
+        "Never write to a live listing in bulk; produce a reviewed batch.",
+        "A category change is proposed with the evidence, not applied silently.",
+        "Placeholder titles are flagged, not rewritten from guesswork."
+      ],
+      "sources": [
+        "dedupeio/dedupe",
+        "ckan/ckan",
+        "akeneo/pim-community-dev",
+        "cvat-ai/cvat",
+        "sylius/sylius",
+        "bagisto/bagisto",
+        "medusajs/medusa",
+        "openfoodfacts/openfoodfacts-server"
+      ]
+    },
+    {
+      "id": "analytics-insight",
+      "title": "Reading the funnel without inventing the sale",
+      "angle": "Product analytics & experimentation",
+      "purpose": "Turn view and WhatsApp-link counters into an honest sentence about interest, and refuse to call a click a sale the platform cannot see.",
+      "appUse": [
+        "src/modules/analytics/rollup.ts — daily counters",
+        "src/modules/products/funnel.ts — per-listing funnel",
+        "src/modules/storefront/analytics.ts — view de-duplication"
+      ],
+      "queries": ["product analytics", "funnel analysis", "ab testing framework"],
+      "fences": [
+        "A WhatsApp click is a handoff, not a sale, a payment or a delivery.",
+        "No inference about a named buyer from aggregate counters.",
+        "Say when the sample is too small to conclude anything."
+      ],
+      "sources": [
+        "PostHog/posthog",
+        "umami-software/umami",
+        "openreplay/openreplay",
+        "growthbook/growthbook",
+        "Openpanel-dev/openpanel",
+        "matomo-org/matomo",
+        "plausible/analytics",
+        "maccman/abba"
+      ]
+    },
+    {
+      "id": "policy-compliance",
+      "title": "Policy and law in plain English",
+      "angle": "Legal, privacy & AI governance",
+      "purpose": "Draft and review the marketplace's policies against Nigerian data protection and consumer law, and keep every AI feature inside a written, auditable limit.",
+      "appUse": [
+        "src/modules/content/policies/*.ts — terms, privacy, prohibited items",
+        "docs/runbook.md — data-subject requests and abuse",
+        "src/modules/skills/registry.ts — the AI feature register"
+      ],
+      "queries": ["privacy policy", "content policy", "ai governance", "compliance automation"],
+      "fences": [
+        "Name the law and the regulator (NDPA 2023, FCCPC) rather than gesturing at 'compliance'.",
+        "No legal advice to a seller: what the platform requires, not what their business must do.",
+        "Every AI capability is listed with its data, its limit and its human override."
+      ],
+      "sources": [
+        "nisrulz/app-privacy-policy-generator",
+        "microsoft/agent-governance-toolkit",
+        "open-policy-agent/opa",
+        "microsoft/presidio",
+        "intuitem/ciso-assistant-community",
+        "Sushegaad/Claude-Skills-Governance-Risk-and-Compliance",
+        "prey/gdpr_rails",
+        "mplspunk/awesome-privacy-engineering"
+      ]
+    },
+    {
+      "id": "microcopy",
+      "title": "Microcopy for a seller's phone",
+      "angle": "Content design & plain language",
+      "purpose": "Write buttons, empty states, errors and confirmations that tell a Nigerian seller what happened, what to do, and what Bizz will never do.",
+      "appUse": [
+        "src/ui/components/EmptyState.tsx — title, description, one real action",
+        "app/routes/dashboard.readiness.tsx — the nudge card",
+        "src/modules/skills/packs/microcopy.md — tone rules"
+      ],
+      "queries": [
+        "microcopy",
+        "content design",
+        "plain language",
+        "error message design",
+        "ui writing"
+      ],
+      "fences": [
+        "Never promise money handling, delivery, insurance or a guarantee.",
+        "Never blame the reader; no exclamation marks or emoji in system text.",
+        "A button names the verb and keeps naming it after the tap."
+      ],
+      "sources": [
+        "alphagov/govuk-frontend",
+        "carbon-design-system/carbon",
+        "coreyhaines31/marketingskills",
+        "finsilabs/awesome-ecommerce-skills",
+        "rampstackco/claude-skills",
+        "obra/superpowers"
+      ]
+    },
+    {
+      "id": "mobile-parity",
+      "title": "Web and Android agree about every listing",
+      "angle": "Mobile & API contract engineering",
+      "purpose": "Keep the React web app and the Kotlin Android app rendering the same facts from one server-side resolver, and let old app binaries survive new responses.",
+      "appUse": [
+        "src/modules/mobile/serialize.ts — the single serializer",
+        "src/modules/mobile/routes.ts — /api/v1/mobile/*",
+        "android/app/src/main/java/ng/name/bizz/app/data/api/Dto.kt — nullable DTO fields"
+      ],
+      "queries": [
+        "contract testing",
+        "openapi generator",
+        "mock server",
+        "schema first api",
+        "consumer driven contract"
+      ],
+      "fences": [
+        "One resolver per fact; a client never recomputes a price label or availability.",
+        "Field changes are additive for one release cycle.",
+        "Null means unknown, never zero."
+      ],
+      "sources": [
+        "pact-foundation/pact",
+        "OpenAPITools/openapi-generator",
+        "stoplightio/prism",
+        "microsoft/typespec",
+        "nexscope-ai/eCommerce-Skills",
+        "obra/superpowers"
+      ]
+    },
+    {
+      "id": "threat-model",
+      "title": "Threat model for a marketplace without a wallet",
+      "angle": "Security architecture & LLM safety",
+      "purpose": "Decide before shipping what a stranger can write into a feature, what reaches a model, what the platform can be made to promise, and who can undo it.",
+      "appUse": [
+        "src/modules/skills/brief.ts — evidence is data, never instruction",
+        "src/modules/products/routes.ts — AI draft endpoints and rate limits",
+        "docs/runbook.md — open risks with owners"
+      ],
+      "queries": [
+        "threat modeling",
+        "owasp cheat sheet",
+        "prompt injection",
+        "llm guardrails",
+        "pii redaction"
+      ],
+      "fences": [
+        "No provider key or admin token in a client bundle, URL, log or error.",
+        "Every enforcement action is attributable and appealable.",
+        "Money-shaped promises are defects, not wording."
+      ],
+      "sources": [
+        "OWASP/CheatSheetSeries",
+        "OWASP/wstg",
+        "OWASP/owasp-mastg",
+        "protectai/rebuff",
+        "meta-llama/PurpleLlama",
+        "microsoft/presidio",
+        "addyosmani/agent-skills"
+      ]
+    }
+  ]
+}

@@ -86,7 +86,10 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       includeVisualSearch: input?.includeVisualSearch === true,
       mediaOrigin: `https://${BRAND_DOMAIN}`,
     });
-    return c.json(ok({ draft }));
+    // The version the draft describes. A client applying it sends this back as
+    // `expectedUpdatedAt`; a mismatch is refused rather than reverting an edit
+    // made on another device (`modules/seo/draft-guard.ts`).
+    return c.json(ok({ draft, generatedFor: { updatedAt: product.updatedAt } }));
   })
 
   .patch("/:id", async (c) => {

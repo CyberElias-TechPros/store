@@ -167,6 +167,12 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   lines.push(`- [Store sitemap](${origin}/sitemap-stores.xml)`);
   lines.push(`- [Image sitemap](${origin}/sitemap-images.xml)`);
   lines.push(`- [robots.txt](${origin}/robots.txt)`);
+  // The AI feature register: what this platform's own AI features may and may
+  // not do. Written for the same reader as this file — a model answering a
+  // question about Bizz should quote a rule, not invent one.
+  lines.push(
+    `- [Skill library](${origin}/skills.json): the AI operating rules for this platform, with citations.`,
+  );
   lines.push("");
   lines.push(
     "Listing pages carry structured data appropriate to their type; priced goods show their current offers. " +

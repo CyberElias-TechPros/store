@@ -325,6 +325,14 @@ export function SiteFooter({ browse, flush }: { browse?: Navigation | null; flus
             >
               Browse the market
             </RouterLink>
+            {/* Only this browser's own trail, rebuilt from the signed enquiry
+                cookie — the same proof the review form uses. */}
+            <RouterLink
+              to="/enquiries"
+              className="text-sm font-semibold text-paper/80 underline-offset-4 transition-colors hover:text-wa hover:underline"
+            >
+              Your enquiries
+            </RouterLink>
             <RouterLink
               to="/login"
               reloadDocument

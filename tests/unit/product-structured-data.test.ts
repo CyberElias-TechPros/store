@@ -221,3 +221,86 @@ describe("identifiers come from the seller, never from the listing title", () =>
     expect(props.map((p) => p.name)).not.toContain("Brand");
   });
 });
+
+/**
+ * The two warnings that used to be permanent: "no global identifier" and
+ * "missing review". Both are cleared here by real declarations — a brand or a
+ * validated barcode the seller typed, and reviews a moderator published — never
+ * by inventing a value to silence the report.
+ */
+describe("global identifiers come from the seller", () => {
+  it("publishes no brand and no gtin when the seller declared neither", () => {
+    const json = ld();
+    expect(json).not.toHaveProperty("brand");
+    expect(json).not.toHaveProperty("gtin8");
+    expect(json).not.toHaveProperty("gtin12");
+    expect(json).not.toHaveProperty("gtin13");
+    expect(json).not.toHaveProperty("gtin14");
+  });
+
+  it("publishes the brand and validated barcode the seller declared", () => {
+    const json = ld({
+      identity: { brand: "Nasco", gtin: { key: "gtin13", value: "4006381333931" } },
+    });
+    expect(json.brand).toEqual({ "@type": "Brand", name: "Nasco" });
+    expect(json.gtin13).toBe("4006381333931");
+  });
+
+  it("names the right gtin property for each barcode length", () => {
+    expect(ld({ identity: { brand: null, gtin: { key: "gtin8", value: "96385074" } } }).gtin8).toBe(
+      "96385074",
+    );
+    expect(
+      ld({ identity: { brand: null, gtin: { key: "gtin12", value: "036000291452" } } }).gtin12,
+    ).toBe("036000291452");
+  });
+});
+
+describe("reviews are published only when a person wrote one", () => {
+  const review = {
+    authorName: "Chinedu O.",
+    rating: 4,
+    title: "Exactly as described",
+    body: "Arrived in three days and the pouch was sealed.",
+    createdAt: new Date("2026-12-10T09:00:00Z"),
+    url: "https://bizz.name.ng/product/baobab-powder#reviews",
+  };
+
+  it("omits review nodes when nothing is published", () => {
+    expect(ld()).not.toHaveProperty("review");
+    expect(ld({ reviews: [] })).not.toHaveProperty("review");
+  });
+
+  it("emits a Review node with the author, date, stars and text", () => {
+    const json = ld({ reviews: [review] });
+    const [node] = json.review as Array<Record<string, unknown>>;
+    expect(node["@type"]).toBe("Review");
+    expect(node.author).toEqual({ "@type": "Person", name: "Chinedu O." });
+    expect(node.datePublished).toBe("2026-12-10T09:00:00.000Z");
+    expect(node.reviewRating).toMatchObject({ ratingValue: "4", bestRating: 5, worstRating: 1 });
+    expect(node.reviewBody).toBe("Arrived in three days and the pouch was sealed.");
+  });
+
+  it("drops a review with no date or no valid rating rather than repairing it", () => {
+    const json = ld({
+      reviews: [
+        { ...review, createdAt: "" },
+        { ...review, rating: 0 },
+        { ...review, rating: 6 },
+        { ...review, authorName: "   " },
+      ],
+    });
+    expect(json).not.toHaveProperty("review");
+  });
+
+  it("keeps the newest five", () => {
+    const many = Array.from({ length: 7 }, (_, index) => ({
+      ...review,
+      body: `Review ${index}`,
+      createdAt: new Date(`2026-12-0${index + 1}T09:00:00Z`),
+    }));
+    const nodes = ld({ reviews: many }).review as Array<Record<string, unknown>>;
+    expect(nodes).toHaveLength(5);
+    expect(nodes[0].datePublished).toBe("2026-12-07T09:00:00.000Z");
+  });
+});

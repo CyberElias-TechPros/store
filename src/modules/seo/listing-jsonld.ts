@@ -18,6 +18,25 @@ import {
  * nothing is invented to make a rich result more likely.
  */
 
+/**
+ * One published buyer review, as the storefront already reads it.
+ *
+ * Only `published` rows reach here — the reviews service recomputes the rating
+ * summary from published rows alone, and this type mirrors that. Emitting a
+ * `review` node is not an SEO decoration: Google shows the author and a snippet
+ * of the text beside the listing, so an unpublished or invented review becomes
+ * a published claim about a real shop.
+ */
+export type ListingReview = {
+  authorName: string;
+  rating: number;
+  title?: string | null;
+  body?: string | null;
+  createdAt: Date | string;
+  /** Absolute URL of the review (the product page), when known. */
+  url?: string | null;
+};
+
 export type ListingJsonLdInput = {
   kind: ListingKind;
   name: string;
@@ -44,6 +63,21 @@ export type ListingJsonLdInput = {
     country: string;
   };
   rating: { average: number | null; count: number } | null;
+  /**
+   * Published reviews, newest first as the page shows them. The `review` nodes
+   * are emitted from these and nothing else; an empty list means the markup has
+   * an `aggregateRating` at most, never a review that a person did not write.
+   */
+  reviews?: ListingReview[];
+  /**
+   * Brand and GTIN, already resolved from seller answers by
+   * `resolveProductIdentity`. Passing it in keeps this module a pure function of
+   * declarations — it cannot look at a store name and decide to call it a brand.
+   */
+  identity?: {
+    brand: string | null;
+    gtin: { key: "gtin8" | "gtin12" | "gtin13" | "gtin14"; value: string } | null;
+  } | null;
   /**
    * What the seller declared about getting the item to a buyer. Every field is
    * optional because most shops have said nothing, and silence must publish
@@ -263,6 +297,76 @@ function aggregateRating(input: ListingJsonLdInput): JsonLd {
   };
 }
 
+/** Google renders at most a handful; more markup than a shopper can read is weight. */
+const MAX_REVIEW_NODES = 5;
+const REVIEW_BODY_LIMIT = 1_200;
+
+/**
+ * `review` nodes from published buyer reviews — the field Rich Results asks for
+ * next to `aggregateRating`.
+ *
+ * Every value is copied from a row a moderator published: the author's own name,
+ * their stars, their words, and the date they wrote it. A review without a date
+ * or a rating is skipped rather than repaired with today's date, because a
+ * fabricated date changes where the review sorts and how current it looks.
+ */
+function reviewNodes(input: ListingJsonLdInput): JsonLd {
+  const rows = (input.reviews ?? [])
+    .map((review) => {
+      const published = iso(review.createdAt);
+      const rating = Number(review.rating);
+      const author = (review.authorName ?? "").replace(/\s+/g, " ").trim();
+      if (!published || !author) return null;
+      if (!Number.isFinite(rating) || rating < 1 || rating > 5) return null;
+      const body = review.body?.replace(/\s+/g, " ").trim() ?? "";
+      const title = review.title?.replace(/\s+/g, " ").trim() ?? "";
+      return {
+        at: published,
+        node: {
+          "@type": "Review",
+          author: { "@type": "Person", name: author },
+          datePublished: published,
+          reviewRating: {
+            "@type": "Rating",
+            ratingValue: String(rating),
+            bestRating: 5,
+            worstRating: 1,
+          },
+          ...(title ? { name: title } : {}),
+          ...(body
+            ? {
+                reviewBody:
+                  body.length > REVIEW_BODY_LIMIT
+                    ? `${body.slice(0, REVIEW_BODY_LIMIT - 1)}…`
+                    : body,
+              }
+            : {}),
+          ...(review.url ? { url: review.url } : {}),
+        } as JsonLd,
+      };
+    })
+    .filter((row): row is { at: string; node: JsonLd } => row !== null)
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, MAX_REVIEW_NODES);
+  return rows.length > 0 ? { review: rows.map((row) => row.node) } : {};
+}
+
+/**
+ * `brand` and a validated `gtin`, from the identity the seller declared.
+ *
+ * A GTIN names one product in one package size, so it belongs on the Product —
+ * variants carry their own `sku` and would need their own barcodes before they
+ * could carry their own GTIN. The platform's own id stays `sku`.
+ */
+function identityFields(input: ListingJsonLdInput): JsonLd {
+  const out: JsonLd = {};
+  const brand = input.identity ? input.identity.brand : input.attributes.brand?.trim();
+  if (brand) out.brand = { "@type": "Brand", name: brand };
+  const gtin = input.identity?.gtin;
+  if (gtin) out[gtin.key] = gtin.value;
+  return out;
+}
+
 /** `additionalProperty` rows for the kind's details — the labels a buyer sees. */
 function additionalProperty(input: ListingJsonLdInput): JsonLd {
   const rows = displayAttributes(input.kind, input.attributes).filter((row) => row.key !== "brand");
@@ -303,7 +407,6 @@ function place(input: ListingJsonLdInput, locality?: string | null): JsonLd {
 
 function productJsonLd(input: ListingJsonLdInput): JsonLd {
   const offers = offer(input);
-  const brand = input.attributes.brand?.trim();
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -311,9 +414,10 @@ function productJsonLd(input: ListingJsonLdInput): JsonLd {
     sku: input.id,
     description: input.description,
     ...(input.images.length > 0 ? { image: input.images } : {}),
-    ...(brand ? { brand: { "@type": "Brand", name: brand } } : {}),
+    ...identityFields(input),
     seller: { "@type": "Store", name: input.store.title, url: input.store.url },
     ...aggregateRating(input),
+    ...reviewNodes(input),
     ...(input.categoryName ? { category: input.categoryName } : {}),
     ...additionalProperty(input),
     ...(offers
@@ -351,6 +455,7 @@ function vehicleJsonLd(input: ListingJsonLdInput): JsonLd {
     description: input.description,
     ...(input.images.length > 0 ? { image: input.images } : {}),
     seller: { "@type": "Organization", name: input.store.title, url: input.store.url },
+    ...identityFields(input),
     ...(year ? { vehicleModelDate: year } : {}),
     ...(input.attributes.transmission
       ? { vehicleTransmission: input.attributes.transmission }
@@ -366,6 +471,7 @@ function vehicleJsonLd(input: ListingJsonLdInput): JsonLd {
         }
       : {}),
     ...aggregateRating(input),
+    ...reviewNodes(input),
     ...additionalProperty(input),
     ...(offers
       ? { offers: { ...offers, ...itemCondition(input.attributes), ...merchantTerms(input) } }
