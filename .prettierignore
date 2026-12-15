@@ -17,3 +17,5 @@ firestore.rules
 
 # Static Stitch reference exports; keep the original design source unchanged.
 newbizzuiux/
+# The Expo app ships its own formatting conventions in a separate project.
+mobile/dist/

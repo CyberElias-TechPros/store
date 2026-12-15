@@ -39,11 +39,12 @@ The fences are decisions, not gaps — the reasoning is in `AGENTS.md`.
 app/routes/         70 route modules; the storefront and the dashboard live here
 src/modules/        30 domain modules — each a service.ts plus its routes.ts
 src/modules/skills/ the AI skill library: 15 packs, 150 cited sources, an audit
-src/lib/db/         Drizzle schema (34 tables) over the D1 driver
-migrations/         20 append-only .sql files, applied at build time
+mobile/            the Expo (React Native) Android app: same API, same rules
+src/lib/db/         Drizzle schema (35 tables) over the D1 driver
+migrations/         21 append-only .sql files, applied at build time
 server/             Vercel + Worker entrypoints, the libSQL shim that mimics D1
 workers/            the optional Cloudflare Worker target
-tests/unit          95 files; the suite CI runs on every pull request
+tests/unit          93 files; the suite CI runs on every pull request
 tests/e2e/          Playwright journeys, run against a real preview
 scripts/            migration rehearsal, Turso helper, bundle budget
 docs/               operations, product intent, and the 2026-12-11 codebase review

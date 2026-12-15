@@ -1,0 +1,57 @@
+name: Mobile (Expo)
+
+# Typechecks and bundles the Expo app in mobile/ on every change to it. A signed
+# release is deliberate and manual: this job proves the code compiles and the
+# Metro/Hermes bundle builds, which is what a pull request should be able to prove
+# without a store account.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Typecheck and bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Bundle for Android (Metro + Hermes, no upload)
+        run: npm run export
+
+      - name: Bundle size
+        run: |
+          SIZE=$(du -sk dist | cut -f1)
+          echo "Bundle output: ${SIZE} KB"
+          # A Hermes bytecode bundle plus assets. Generous on purpose: this is a
+          # ratchet against a dependency being added carelessly, not a target.
+          if [ "$SIZE" -gt 40960 ]; then
+            echo "::error::mobile bundle is ${SIZE} KB (budget 40 MB)"
+            exit 1
+          fi
