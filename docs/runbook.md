@@ -554,8 +554,15 @@ Checklist, in order:
 
 ## The 12-hour dropshipping sync (GitHub Actions)
 
-`.github/workflows/dropship-sync.yml` runs at 00:00 and 12:00 UTC — 1:00 AM and
-1:00 PM Lagos time — and calls `POST /api/v1/admin/cron/dropship-sync`.
+**Paused — no dropshipping for now.** The 12-hour schedule is intentionally
+switched off (the `schedule:` trigger in `.github/workflows/dropship-sync.yml`
+is commented out), so nothing imports from afkit.ng on its own. The code, the
+day-window token, the admin on-ramp and the manual run are all still in place;
+this is a pause, not a removal. To resume, re-add the schedule trigger and the
+next 00:00/12:00 UTC run picks up. A manual run at any time: Actions →
+**Dropshipping Sync (Afkit -> Cyber Elias)** → Run workflow.
+
+`.github/workflows/dropship-sync.yml` calls `POST /api/v1/admin/cron/dropship-sync`.
 
 **No Turso credentials go on the GitHub side.** The workflow presents a
 day-window HMAC token derived from `TOKEN_SIGNING_KEY` (the value the Vercel
