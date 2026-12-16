@@ -127,3 +127,51 @@ export function completenessLabel(result: Completeness): string {
   if (missing === 0) return "Complete";
   return `${missing} thing${missing === 1 ? "" : "s"} missing · ${result.score}%`;
 }
+
+/**
+ * The fields a dashboard row actually has — `ProductListItem` shapes this way
+ * (`listingType`, not `kind`; `images`, not a count; `attributes`, not a
+ * count). It does not carry `videoKey`, `moq` or `wholesalePriceMinor`, so the
+ * two optional trade-and-video issues are never answerable from the row.
+ */
+export type ListingFactsInput = {
+  name: string;
+  description: string | null;
+  images: string[];
+  priceMinor: number;
+  priceType: string;
+  listingType: string;
+  attributes: Record<string, string>;
+  categoryId: string | null;
+};
+
+export function listingFactsFrom(input: ListingFactsInput): ListingFacts {
+  return {
+    name: input.name,
+    description: input.description,
+    imageCount: input.images.length,
+    categoryId: input.categoryId,
+    priceMinor: input.priceMinor,
+    priceType: input.priceType,
+    kind: input.listingType,
+    attributeCount: Object.keys(input.attributes).length,
+  };
+}
+
+/** The issues that cost a listing real visibility, not optional extras. */
+const SUBSTANTIVE_ISSUES = new Set(["photos", "description", "category", "price", "attributes"]);
+
+/**
+ * One line for the dashboard row: the cheapest *substantive* win, phrased as
+ * "2 things missing · 72% — <the fix>".
+ *
+ * When only the optional trade and video issues remain the row says nothing
+ * instead of nagging a one-off seller to add a wholesale price — the nudge is
+ * advisory, and an optional miss is not a reason to keep the line busy. Null
+ * means "structurally fine; fall back to the conversion hint."
+ */
+export function completenessHint(input: ListingFactsInput): string | null {
+  const result = listingCompleteness(listingFactsFrom(input));
+  if (result.next === null || !SUBSTANTIVE_ISSUES.has(result.next.id)) return null;
+  return `${completenessLabel(result)} — ${result.next.fix}`;
+}

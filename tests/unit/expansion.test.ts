@@ -24,7 +24,11 @@ import {
 } from "~/modules/records/service";
 import { canTransition, parseSlot } from "~/modules/bookings/service";
 import { isPlausibleEmail } from "~/modules/requests/service";
-import { completenessLabel, listingCompleteness } from "~/modules/listings/completeness";
+import {
+  completenessHint,
+  completenessLabel,
+  listingCompleteness,
+} from "~/modules/listings/completeness";
 import { notificationEmail, safeHref } from "~/modules/notifications/service";
 
 const at = (iso: string) => new Date(iso);
@@ -352,6 +356,51 @@ describe("listing completeness", () => {
       wholesalePriceMinor: null,
     }).score;
     expect(score).toBe(0);
+  });
+});
+
+describe("the dashboard row hint", () => {
+  const row = {
+    name: "Ankara tote",
+    description: "x".repeat(200),
+    images: ["a.jpg", "b.jpg", "c.jpg"],
+    priceMinor: 1_850_000,
+    priceType: "fixed",
+    listingType: "goods",
+    attributes: { condition: "new", brand: "Ankara", size: "M" },
+    categoryId: "bags",
+  };
+
+  it("names the highest-weight open substantive gap and keeps the label with it", () => {
+    // Photos (25) outweighs description (20), category/price/attributes (15).
+    const sparse = {
+      ...row,
+      images: [],
+      description: "",
+      categoryId: null,
+      priceType: "negotiable",
+      priceMinor: 0,
+      attributes: {},
+    };
+    const hint = completenessHint(sparse);
+    expect(hint).toMatch(/Add two more/);
+    expect(hint).toMatch(/things missing · \d+%/);
+  });
+
+  it("picks the right issue when only one substantive gap is open", () => {
+    expect(completenessHint({ ...row, images: [] })).toMatch(/Add two more/);
+    expect(completenessHint({ ...row, description: "" })).toMatch(/Say what it is/);
+    expect(completenessHint({ ...row, categoryId: null })).toMatch(/Pick the closest category/);
+    expect(completenessHint({ ...row, priceType: "negotiable", priceMinor: 0 })).toMatch(
+      /Add a starting figure/,
+    );
+    expect(completenessHint({ ...row, attributes: {} })).toMatch(/Add brand, size or colour/);
+  });
+
+  it("stays silent when only the optional trade and video issues are open", () => {
+    // The full row closes every substantive gap; the two 5-point extras
+    // (wholesale terms, a short video) are never nagged from the row.
+    expect(completenessHint(row)).toBeNull();
   });
 });
 

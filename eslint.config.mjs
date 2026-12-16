@@ -18,6 +18,11 @@ export default tseslint.config(
       // (React Native, JSX transformation). Linting it with the web config would
       // only produce noise about `React` being undefined.
       "mobile/**",
+      // Gradle and Playwright output under the Android project. `.eslintignore`
+      // declared this exclusion, but flat config does not read it — so without
+      // this line a local `android/app/build` left behind by a test run fails the
+      // repo-wide `eslint .` hook.
+      "android/app/build/**",
     ],
   },
   js.configs.recommended,
