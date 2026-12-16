@@ -1,0 +1,26 @@
+# Line endings
+#
+# The repository's format gate (`prettier --check .`) formats to LF, and every
+# committed blob is LF (CI runs on Linux and never sees CRLF). On a Windows
+# machine with `core.autocrlf=true` the checkout was silently CRLF, so the
+# whole working tree read as "unformatted" and the pre-commit hook's
+# repo-wide check failed on files nobody had touched.
+#
+# This pins the working tree to LF for every text file, whatever the machine,
+# so `git status` and Prettier agree with each other. The exception list keeps
+# genuinely binary or Windows-native formats alone.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.heic binary
+*.wasm binary
+*.zip binary
+
+# Generated lockfiles and build output: never rewrite them for line endings.
+*.lock text eol=lf
+*.exe binary
