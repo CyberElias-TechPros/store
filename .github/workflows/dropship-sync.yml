@@ -16,9 +16,21 @@ name: Dropshipping Sync (Afkit -> Cyber Elias)
 # neither, the job fails loudly with instructions rather than a bare
 # "TURSO_DATABASE_URL is required".
 
+# ── PAUSED (no dropshipping for now) ─────────────────────────────────────────
+# The 12-hour schedule is intentionally disabled. Dropshipping is not running
+# on purpose right now; the code, the admin on-ramp and the day-window token
+# all still exist, so this is a temporary pause, not a removal.
+#
+#   To resume: re-add the schedule trigger under `on:`
+#
+#     on:
+#       schedule:
+#         - cron: "0 0,12 * * *"   # 1:00 AM and 1:00 PM Lagos time
+#
+#   A manual run still works today: GitHub → Actions → "Dropshipping Sync
+#   (Afkit -> Cyber Elias)" → Run workflow. Until the schedule is back, no
+#   automatic import happens on its own.
 on:
-  schedule:
-    - cron: "0 0,12 * * *"
   workflow_dispatch:
 
 permissions:
