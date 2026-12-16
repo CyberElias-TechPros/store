@@ -1,7 +1,7 @@
 # Ibiye & Dasoye — Two-Fold Wedding Programme
 
 A print-ready programme for **Miss Ibiye Philip Benebo** and **Chief Dasoye David Opuda**
-— Saturday, 19th December 2026, 9:00 AM, Christ Embassy CC3, Rumuokwuta, Port Harcourt.
+— Saturday, 19th December 2026, 11:00 AM, Christ Embassy CC3, Rumuokwuta, Port Harcourt.
 
 Colours taken from their invitation: **gold · purple · green · white**, set on ivory card stock
 with gold foil rules, art-deco corner ornaments and an interlocking-rings crest.
