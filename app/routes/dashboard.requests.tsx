@@ -23,6 +23,8 @@ import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatIcon } from "~/ui/components/icons";
 import { TimeAgo } from "~/ui/components/TimeAgo";
 import { requireDashboardUser } from "../guards";
+import { REPLY_TEMPLATES, type ReplyTemplate } from "~/modules/enquiries/templates";
+import { useToast } from "~/ui/components/Toast";
 import {
   dueFollowUps,
   inboxStats,
@@ -66,6 +68,86 @@ export async function loader(args: LoaderFunctionArgs) {
  * screen a vendor opens after every conversation. Recording an outcome is
  * optional, never a form, and never blocks replying.
  */
+/**
+ * Copy-paste reply blocks, next to the button that opens the chat.
+ *
+ * The templates are the seller's own words, with `{{slot}}` gaps for the facts
+ * only they know (their delivery cost, their restock plan). The platform never
+ * writes those slots — filling in a promise Bizz does not make (a refund, a
+ * delivery date, free delivery) is exactly what the fences forbid, so the
+ * copy keeps the slot visible instead of inventing an answer.
+ */
+function QuickReplies() {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const { show } = useToast();
+
+  async function copy(template: ReplyTemplate) {
+    try {
+      await navigator.clipboard.writeText(template.body);
+      setCopied(template.id);
+      show("Copied — fill the {{slots}} with your own words before sending.");
+      window.setTimeout(() => setCopied((id) => (id === template.id ? null : id)), 2_000);
+    } catch {
+      show("Could not copy — select the text and copy it manually.", "error");
+    }
+  }
+
+  return (
+    <Card variant="outlined">
+      <CardContent sx={{ p: 0 }}>
+        <Button
+          fullWidth
+          variant="text"
+          onClick={() => setOpen((v) => !v)}
+          endIcon={<Typography variant="caption">{open ? "Hide" : "Show"}</Typography>}
+          sx={{ textTransform: "none", fontWeight: 700, justifyContent: "flex-start", py: 1.5 }}
+        >
+          Quick replies — safe words for the chat
+        </Button>
+        {open ? (
+          <Stack divider={<Divider flexItem />} sx={{ px: 2, pb: 1 }}>
+            {REPLY_TEMPLATES.map((template) => (
+              <Stack key={template.id} spacing={0.75} sx={{ py: 1.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                  {template.when}
+                </Typography>
+                <Typography
+                  component="pre"
+                  variant="body2"
+                  sx={{
+                    fontFamily: "inherit",
+                    whiteSpace: "pre-wrap",
+                    color: "text.primary",
+                    m: 0,
+                  }}
+                >
+                  {template.body}
+                </Typography>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => void copy(template)}
+                    sx={{ borderRadius: "999px", textTransform: "none" }}
+                  >
+                    {copied === template.id ? "Copied" : "Copy"}
+                  </Button>
+                  {template.placeholders.length > 0 ? (
+                    <Typography variant="caption" color="text.secondary">
+                      {template.placeholders.map((p) => p.slot).join(" · ")} — fill these in
+                    </Typography>
+                  ) : null}
+                </Stack>
+              </Stack>
+            ))}
+          </Stack>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Requests() {
   const { stats, followUps } = useLoaderData<typeof loader>();
   const data = useRouteLoaderData("routes/dashboard") as
@@ -165,6 +247,8 @@ export default function Requests() {
       </WorkspacePanel>
 
       {error ? <Alert severity="error">{error}</Alert> : null}
+
+      <QuickReplies />
 
       {followUps.length > 0 ? (
         <Alert severity="info" icon={false}>
