@@ -33,6 +33,7 @@ import policyPack from "./packs/policy-compliance.md?raw";
 import microcopyPack from "./packs/microcopy.md?raw";
 import mobileParityPack from "./packs/mobile-parity.md?raw";
 import threatModelPack from "./packs/threat-model.md?raw";
+import productPhotoPlanPack from "./packs/product-photo-plan.md?raw";
 
 import listingCopySources from "./sources/listing-copy.json";
 import productPhotoSources from "./sources/product-photo-review.json";
@@ -49,6 +50,7 @@ import policySources from "./sources/policy-compliance.json";
 import microcopySources from "./sources/microcopy.json";
 import mobileParitySources from "./sources/mobile-parity.json";
 import threatModelSources from "./sources/threat-model.json";
+import productPhotoPlanSources from "./sources/product-photo-plan.json";
 
 export type SourceRole = "domain" | "skill-craft";
 
@@ -97,6 +99,7 @@ const PACKS: Record<SkillId, string> = {
   microcopy: microcopyPack,
   "mobile-parity": mobileParityPack,
   "threat-model": threatModelPack,
+  "product-photo-plan": productPhotoPlanPack,
 };
 
 const SOURCE_FILES: Record<SkillId, SkillSourceFile> = {
@@ -115,6 +118,7 @@ const SOURCE_FILES: Record<SkillId, SkillSourceFile> = {
   microcopy: microcopySources as SkillSourceFile,
   "mobile-parity": mobileParitySources as SkillSourceFile,
   "threat-model": threatModelSources as SkillSourceFile,
+  "product-photo-plan": productPhotoPlanSources as SkillSourceFile,
 };
 
 export const SKILL_LIBRARY_VERSION: number = (catalogue as unknown as { version: number }).version;

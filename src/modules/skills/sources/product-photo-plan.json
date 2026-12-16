@@ -1,0 +1,173 @@
+{
+  "skill": "product-photo-plan",
+  "method": "Curated domain set from catalogue.json, verified live through the GitHub API; topped up to ten with agent-skill craft repositories and, if needed, by repository search (in:name,description, stars:>=5, forks and archived excluded). Citation only — no source code, prose or configuration is vendored. `role` distinguishes domain repositories from agent-skill craft repositories; `read` marks sources a maintainer actually read.",
+  "syncedAt": "2026-12-16",
+  "count": 10,
+  "sources": [
+    {
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "role": "domain",
+      "query": "curated",
+      "description": "An agentic skills framework & software development methodology that works.",
+      "stars": 339076,
+      "license": "MIT",
+      "topics": [
+        "ai",
+        "brainstorming",
+        "coding",
+        "obra",
+        "sdlc",
+        "skills",
+        "subagent-driven-development",
+        "superpowers"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Public repository for Agent Skills",
+      "stars": 208665,
+      "license": null,
+      "topics": ["agent-skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "Production-grade engineering skills for AI coding agents.",
+      "stars": 125248,
+      "license": "MIT",
+      "topics": ["agent-skills", "antigravity", "claude-code", "codex", "cursor", "skills"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "opencv/opencv",
+      "url": "https://github.com/opencv/opencv",
+      "role": "domain",
+      "query": "curated",
+      "description": "Open Source Computer Vision Library",
+      "stars": 92065,
+      "license": "Apache-2.0",
+      "topics": ["c-plus-plus", "computer-vision", "deep-learning", "image-processing", "opencv"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "coreyhaines31/marketingskills",
+      "url": "https://github.com/coreyhaines31/marketingskills",
+      "role": "domain",
+      "query": "curated",
+      "description": "Marketing skills for Claude Code and AI agents. CRO, copywriting, SEO, analytics, and growth engineering.",
+      "stars": 66700,
+      "license": "MIT",
+      "topics": [
+        "agent-skills",
+        "ai-agents",
+        "ai-seo",
+        "claude",
+        "claude-code",
+        "claude-code-plugin",
+        "claude-skills",
+        "codex"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "naptha/tesseract.js",
+      "url": "https://github.com/naptha/tesseract.js",
+      "role": "domain",
+      "query": "curated",
+      "description": "Pure Javascript OCR for more than 100 Languages 📖🎉🖥",
+      "stars": 38904,
+      "license": "Apache-2.0",
+      "topics": ["deep-learning", "javascript", "ocr", "tesseract", "webassembly"],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "alirezarezvani/claude-skills",
+      "url": "https://github.com/alirezarezvani/claude-skills",
+      "role": "skill-craft",
+      "query": "agent-skill craft",
+      "description": "410 Claude Code skills & agent skills & plugins (120+ Agents, custom commands, 410+ skills, customizable references, scripts)for Claude Code, Codex, Gemini CLI, Cursor, and 8 more coding agents — engineering, marketing, product, compliance, C-level advisory, research, business operations, commercial & finance, and your daily productivity skills.",
+      "stars": 31349,
+      "license": "MIT",
+      "topics": [
+        "agent-plugins",
+        "agent-skills",
+        "agentic-ai",
+        "ai-coding-agent",
+        "anthropic-claude",
+        "claude-ai",
+        "claude-code",
+        "claude-code-plugins"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "invoke-ai/InvokeAI",
+      "url": "https://github.com/invoke-ai/InvokeAI",
+      "role": "domain",
+      "query": "curated",
+      "description": "Invoke is a leading creative engine that uses image and video generation models to empower professionals, artists, and enthusiasts to generate and create visual media using the latest AI-driven technologies. The solution offers an industry-leading application interface, and serves as the foundation for multiple commercial products.",
+      "stars": 29363,
+      "license": "Apache-2.0",
+      "topics": [
+        "ai-art",
+        "artificial-intelligence",
+        "generative-art",
+        "image-generation",
+        "img2img",
+        "inpainting",
+        "latent-diffusion",
+        "linux"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "chaofengc/IQA-PyTorch",
+      "url": "https://github.com/chaofengc/IQA-PyTorch",
+      "role": "domain",
+      "query": "curated",
+      "description": "🔎 🖼️ 🔥PyTorch Toolbox for Image Quality Assessment, including PSNR, SSIM, LPIPS, FID, NIQE, NRQM(Ma), MUSIQ, TOPIQ, NIMA, DBCNN, BRISQUE, PI and more...",
+      "stars": 3465,
+      "license": "NOASSERTION",
+      "topics": [
+        "blind-image-quality-assessment",
+        "image-aesthetic-assessment",
+        "image-quality-assessment",
+        "iqa",
+        "ms-ssim",
+        "psnr",
+        "python",
+        "pytorch"
+      ],
+      "read": false,
+      "contribution": null
+    },
+    {
+      "repo": "finsilabs/awesome-ecommerce-skills",
+      "url": "https://github.com/finsilabs/awesome-ecommerce-skills",
+      "role": "domain",
+      "query": "curated",
+      "description": null,
+      "stars": 74,
+      "license": "MIT",
+      "topics": [],
+      "read": false,
+      "contribution": null
+    }
+  ]
+}

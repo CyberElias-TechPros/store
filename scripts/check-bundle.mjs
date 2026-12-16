@@ -42,11 +42,22 @@ try {
   process.exit(2);
 }
 
+// `walk` yields OS-native separators (forward on Linux, backslash on Windows).
+// The LAZY patterns (e.g. `//ocr\//`) are written to match the full forward-slash
+// path including the root, so test against the normalised full path and strip the
+// root prefix only for display. Without this, on Windows the tesseract wasm stops
+// being excluded and the OCR chunks drown out the total the budget watches.
+const rootPrefix = `${ROOT.split(/[\\/]/).join("/")}/`;
 const chunks = files
-  .filter((file) => file.endsWith(".js") && !LAZY.some((pattern) => pattern.test(file)))
-  .map((file) => ({
-    file: file.replace(`${ROOT}/`, ""),
-    kb: Math.round(gzipSync(readFileSync(file), { level: 9 }).length / 1024),
+  .map((native) => {
+    const full = native.split(/[\\/]/).join("/");
+    const relative = full.startsWith(rootPrefix) ? full.slice(rootPrefix.length) : full;
+    return { full, relative, native };
+  })
+  .filter(({ full }) => full.endsWith(".js") && !LAZY.some((pattern) => pattern.test(full)))
+  .map(({ relative, native }) => ({
+    file: relative,
+    kb: Math.round(gzipSync(readFileSync(native), { level: 9 }).length / 1024),
   }))
   .sort((a, b) => b.kb - a.kb);
 

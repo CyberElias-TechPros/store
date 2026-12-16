@@ -30,7 +30,8 @@ export type SkillId =
   | "policy-compliance"
   | "microcopy"
   | "mobile-parity"
-  | "threat-model";
+  | "threat-model"
+  | "product-photo-plan";
 
 export type SkillBrief = {
   id: SkillId;

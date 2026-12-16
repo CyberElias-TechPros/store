@@ -40,6 +40,7 @@ import { ImageIcon, PackageIcon } from "~/ui/components/icons";
 import { PriceTag } from "~/ui/components/PriceTag";
 import { availabilityLabel } from "~/modules/listings/kinds";
 import { listingFunnel } from "~/modules/products/funnel";
+import { completenessHint } from "~/modules/listings/completeness";
 import { useToast } from "~/ui/components/Toast";
 import type { ProductListItem } from "~/modules/products/service";
 import type { DashboardLoaderData } from "./dashboard";
@@ -196,6 +197,11 @@ function nextMove(product: ProductListItem): string | null {
       : `Marked ${availabilityLabel(product.listingType, false).toLowerCase()} — people can still ask about similar, or unpublish to take it down.`;
   if (product.images.length === 0)
     return "No photo yet — listings with a photo get the chats; add one in the editor.";
+  // A listing that still has substantive gaps gets the cheapest named win, in
+  // the row where the vendor works; only a structurally complete listing
+  // falls through to the conversion hint.
+  const hint = completenessHint(product);
+  if (hint) return hint;
   // Last, and only when the listing is otherwise complete: a listing missing a
   // photo has a known problem, and telling the vendor about its conversion rate
   // at the same time is telling them about the symptom instead of the cause.
