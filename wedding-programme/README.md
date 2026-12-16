@@ -6,26 +6,28 @@ A print-ready programme for **Miss Ibiye Philip Benebo** and **Chief Dasoye Davi
 Colours taken from their invitation: **gold · purple · green · white**, set on ivory card stock
 with gold foil rules, art-deco corner ornaments and an interlocking-rings crest.
 
+> **One sheet. Two sides. One fold.** The whole programme is a single A4 sheet printed
+> double-sided and folded once — the cheapest possible print, and the only file you need
+> to send to the printer.
+
 ---
 
 ## What is in this folder
 
 | File | What it is |
 | --- | --- |
-| `index.html` | **The programme.** Open it in a browser to view, edit and print. |
-| `Ibiye-Dasoye-Programme.pdf` | Print-ready PDF, 2 pages, A4 landscape (297 × 210 mm). |
-| `hymns-insert.html` | *Optional* hymn insert — extra room for long hymns. |
-| `Ibiye-Dasoye-Hymns-Insert.pdf` | Print-ready PDF of the insert, 2 pages, A4 landscape. |
+| `Ibiye-Dasoye-Programme.pdf` | **The print file.** 2 pages, A4 landscape (297 × 210 mm) — one sheet, both sides. |
+| `index.html` | The same programme, editable: open it, click **Edit text**, type, print. |
 | `assets/` | The four couple photographs, optimised for print. |
 | `fonts/` | Cinzel, Cormorant Garamond and Great Vibes (so the file works offline). |
-| `preview/` | JPG previews of every side — handy for sending on WhatsApp. |
+| `preview/` | JPG previews of both sides — handy for sending on WhatsApp. |
 
 ### The card, panel by panel
 
-A single A4 sheet, folded once down the middle, gives four A5 panels:
+One A4 sheet, folded once down the middle, gives four A5 panels:
 
 ```
-Sheet 1 (outside)          Sheet 2 (inside)
+Page 1 (outside)           Page 2 (inside)
 ┌───────────┬───────────┐  ┌───────────┬───────────┐
 │  BACK     │  FRONT    │  │  ORDER OF │           │
 │  COVER    │  COVER    │  │  SERVICE  │  HYMNS    │
@@ -40,26 +42,23 @@ Sheet 1 (outside)          Sheet 2 (inside)
 
 ## Printing
 
-1. Open the PDF (or `index.html` → **Print / Save PDF**).
+1. Send `Ibiye-Dasoye-Programme.pdf` to the printer (or open `index.html` → **Print / Save PDF**).
 2. Paper: **A4**, quality **Best**, **scale 100 %** — turn *off* “fit to page”.
 3. **Double-sided**, **flip on short edge** (this keeps the front cover on the outside).
-4. Card stock: **250–300 gsm** matte or lightly textured ivory. If your printer cannot
-   take card, print on 120 gsm and mount.
+4. Card stock: **250–300 gsm** matte or lightly textured ivory.
 5. Score and fold once down the middle; the two panels are exactly half the sheet,
-   so the fold line is the paper's centre — no measuring needed.
-6. *Optional:* print the hymn insert the same way and tuck it inside the fold.
+   so the fold is the paper's centre — no measuring needed.
 
-Page 1 is the outside (back cover on the left, front cover on the right);
-page 2 is the inside spread. That is the standard duplex order for a single-fold card.
+That is **one sheet per guest** — nothing else to print, no insert, no extra pages.
 
 ---
 
 ## Editing
 
 **In the browser (easiest).** Open `index.html`, click **Edit text**, then click any
-line — names, dates, venue, the order of service, appreciation, hymn titles — and type.
-Print or “Save as PDF” when done. Nothing you type is written back to the file,
-so reload the page to start again.
+line — names, dates, venue, the order of service, appreciation, hymn titles, hymn
+lyrics — and type. Print or “Save as PDF” when done. Nothing you type is written back
+to the file, so reload the page to start again.
 
 **In the file.** Open `index.html` in any text editor. Everything readable sits in the
 HTML body; look for `class="editable"`.
@@ -70,7 +69,11 @@ HTML body; look for `class="editable"`.
 | --- | --- |
 | Order of Service → *Officiating Ministers* | Three dotted rules are left for the names. Type over them, or delete the block if it is not wanted. |
 | Hymns → *title of hymn* | The dotted line under each “HYMN I / II / III”. |
-| Hymns → ruled areas | Type or paste the lyrics (the ruled lines stay behind the text), or leave them for guests to write on. If the hymns are long, use the insert. |
+| Hymns → ruled areas | Nine ruled lines per hymn. Type or paste the lyrics (the rules stay behind the text), or leave them for guests to write on. |
+
+If a hymn runs longer than nine lines, the type can be set smaller in one place —
+the `--line` and `font-size` values on `.lyrics` — or the hymn can be shortened to
+the verses that will actually be sung.
 
 ### Swapping a photograph
 
@@ -85,17 +88,17 @@ Portrait photographs work best, at least 1000 px on the short side.
   Cormorant Garamond for text and italics, Great Vibes for the script lines.
 - **Gold** — a real metallic gradient (`#8a6a20 → #f6ecd2 → #c19a32`), used for the
   frame rules, the crest and the couple’s names on the cover.
-- **Ornaments** — the art-deco corner brackets are drawn as vector paths, so they stay
-  razor sharp at any printer resolution.
+- **Ornaments** — the art-deco corner brackets and the rings crest are drawn as vector
+  paths, so they stay razor sharp at any printer resolution.
 - **Paper** — the inside panels carry a faint grain and a warm ivory wash so the card
   does not look like plain office paper.
-- **Hymn space** — each hymn gets eight ruled lines on the card; the optional insert
-  gives each hymn a full panel (25 lines).
+- **Trim safety** — the cover portrait’s backdrop was extended at the top so the hat
+  clears the trim edge; all text sits at least 8 mm inside the cut.
 
 ---
 
 ## If you need a different fold
 
 This file builds one fold (A4 → A5, four panels). A **tri-fold** (folded twice, six
-narrow panels) needs a different panel grid — say the word and it can be re-cut from
-the same styling.
+narrow panels) or a single **A5 card** needs a different panel grid — say the word and
+it can be re-cut from the same styling.
