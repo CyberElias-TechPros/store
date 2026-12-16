@@ -1,4 +1,4 @@
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import type { Database } from "~/lib/db";
 import { categories, merchants, productImages, products, stores, users } from "~/lib/db/schema";
 import { uuidv7 } from "~/lib/domain/ids";
@@ -6,6 +6,26 @@ import { uuidv7 } from "~/lib/domain/ids";
 const OWNER_EMAIL = "cyberelias.tk@gmail.com";
 const TARGET_URL = "https://afkit.ng/shop/listing?sort=random";
 const PROFIT_MARKUP_FACTOR = 1.15; // 15% margin markup
+
+/**
+ * The description a dropshipped listing carries — provenance only.
+ *
+ * This is what the sync actually knows: where the item came from, and that the
+ * buyer settles availability and delivery in the chat. It must not promise a
+ * delivery time or speed: Bizz does not carry parcels, and guaranteeing
+ * delivery is exactly the kind of promise the buyer-support pack forbids
+ * (AGENTS.md §4: publish only what a seller or a buyer actually stated).
+ */
+export const DROPSHIPPED_DESCRIPTION =
+  "Imported from our supply partner. Confirm availability and delivery in the chat before you order.";
+
+/**
+ * Wording used before the guarantee-free description above. The out-of-stock
+ * sweep still has to match these legacy rows, or the moment the sync stopped
+ * writing the old sentence those listings would stop being swept.
+ */
+export const LEGACY_DROPSHIPPED_DESCRIPTION =
+  "Imported verified dropshipping item. Fast delivery guaranteed.";
 
 /**
  * Ensures Cyber Elias's store is set to Business plan and verified, then fetches
@@ -112,10 +132,17 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
     let productId: string;
     if (existing[0]) {
       productId = existing[0].id;
-      // Update price / stock
+      // Update price / stock. Also refresh the description: the sync owns these
+      // rows, so a re-sync must not leave a legacy "guaranteed" sentence on a
+      // live listing. New rows and re-synced rows both carry the provenance text.
       await db
         .update(products)
-        .set({ priceMinor: markupPriceMinor, stockStatus: "in_stock", status: "published" })
+        .set({
+          priceMinor: markupPriceMinor,
+          description: DROPSHIPPED_DESCRIPTION,
+          stockStatus: "in_stock",
+          status: "published",
+        })
         .where(eq(products.id, productId));
     } else {
       // Insert new dropshipped product
@@ -125,7 +152,7 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
         storeId,
         name: rawName,
         slug,
-        description: "Imported verified dropshipping item. Fast delivery guaranteed.",
+        description: DROPSHIPPED_DESCRIPTION,
         priceMinor: markupPriceMinor,
         currency: "NGN",
         categoryId,
@@ -152,7 +179,10 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
     syncedCount++;
   }
 
-  // Mark dropshipped items no longer present on afkit.ng as out_of_stock
+  // Mark dropshipped items no longer present on afkit.ng as out_of_stock.
+  // Both wordings are swept: rows published under the legacy description are
+  // still dropshipped rows, and the sync stops re-matching them the moment it
+  // no longer writes the old sentence.
   if (seenSlugs.length > 0) {
     await db
       .update(products)
@@ -160,10 +190,7 @@ export async function runAfkitDropshippingSync(db: Database): Promise<{ synced: 
       .where(
         and(
           eq(products.storeId, storeId),
-          eq(
-            products.description,
-            "Imported verified dropshipping item. Fast delivery guaranteed.",
-          ),
+          inArray(products.description, [DROPSHIPPED_DESCRIPTION, LEGACY_DROPSHIPPED_DESCRIPTION]),
           notInArray(products.slug, seenSlugs),
         ),
       );
