@@ -15,6 +15,7 @@ import {
   type ListingDraft,
   type ListingEvidence,
 } from "~/modules/seo/listing-draft";
+import { composeSkillPrompt } from "~/modules/skills/brief";
 
 import {
   buildLabelResearchPrompt,
@@ -53,6 +54,21 @@ export function ListingCopyAssist({
       )
     : "";
   const researchPrompt = reviewedLabel ? buildLabelResearchPrompt(evidence, reviewedLabel) : "";
+  const photoPrompt = open
+    ? composeSkillPrompt({
+        skills: ["product-photo-plan"],
+        task: `Plan a phone-photo shoot for this listing: ${evidence.title}. ${
+          evidence.description ?? "No description yet."
+        }
+`,
+        evidence: {
+          kind: evidence.kind,
+          category: evidence.category,
+          details: evidence.details,
+          photoCount: evidence.photoUrls?.length ?? 0,
+        },
+      })
+    : "";
 
   async function readLabel(file: File) {
     if (import.meta.env.SSR) return;
@@ -323,6 +339,28 @@ export function ListingCopyAssist({
           <Button sx={{ alignSelf: "flex-start" }} onClick={() => void copyText(prompt)}>
             Copy prompt
           </Button>
+          {photoPrompt ? (
+            <Stack spacing={1} sx={{ mt: 0.5 }}>
+              <Typography variant="body2">
+                <strong>Plan my photos.</strong> A shot-by-shot plan for this item — a locked style,
+                one role per photo, and phone-camera tips. Copy it into an AI assistant for the
+                storyboard, then add any captions yourself in Canva or similar; never let a tool
+                bake unverified claims into the pixels.
+              </Typography>
+              <TextField
+                label="Copyable photo-plan prompt"
+                value={photoPrompt}
+                slotProps={{ input: { readOnly: true } }}
+                multiline
+                minRows={3}
+                maxRows={7}
+                fullWidth
+              />
+              <Button sx={{ alignSelf: "flex-start" }} onClick={() => void copyText(photoPrompt)}>
+                Copy photo-plan prompt
+              </Button>
+            </Stack>
+          ) : null}
           <TextField
             label="Paste the AI draft JSON"
             value={pasted}

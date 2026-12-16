@@ -21,8 +21,8 @@ import {
  * and nothing claims a source it does not have.
  */
 describe("the library", () => {
-  it("has twelve skills, each with ten or more cited repositories", () => {
-    expect(SKILLS).toHaveLength(15);
+  it("has sixteen skills, each with ten or more cited repositories", () => {
+    expect(SKILLS).toHaveLength(16);
     for (const skill of SKILLS) {
       expect(skill.sources.length, skill.id).toBeGreaterThanOrEqual(10);
     }

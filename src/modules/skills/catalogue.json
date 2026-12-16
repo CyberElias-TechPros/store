@@ -439,6 +439,37 @@
         "microsoft/presidio",
         "addyosmani/agent-skills"
       ]
+    },
+    {
+      "id": "product-photo-plan",
+      "title": "Plan the shots before the shoot",
+      "angle": "Product photography & visual merchandising",
+      "purpose": "Plan a seller's listing photos before the shoot: a style lock, a role-based shot list, caption rules and reshoot instructions, so the photos tell one story without inventing what the item is not.",
+      "appUse": [
+        "src/ui/components/ListingCopyAssist.tsx — the 'Plan my photos' copyable-prompt block",
+        "src/modules/seo/listing-draft.ts — the same seller-reviewed draft pattern"
+      ],
+      "queries": [
+        "product photography guidelines",
+        "visual merchandising",
+        "photography shot list",
+        "ecommerce product image best practices"
+      ],
+      "fences": [
+        "Never invent a product detail, accessory, logo or on-image claim the seller did not supply; the plan is advice, not a fabrication of the item.",
+        "On-image text is the seller's own caption, added in post, never a generated claim baked into pixels and never a ranking or health promise.",
+        "The plan never uploads, replaces or edits the seller's photos or listing — it only says what to shoot and how.",
+        "Reshoot instructions stay physical and one-shot ('photograph the sole next to a ruler'), not a lighting lecture."
+      ],
+      "sources": [
+        "chaofengc/IQA-PyTorch",
+        "opencv/opencv",
+        "naptha/tesseract.js",
+        "finsilabs/awesome-ecommerce-skills",
+        "invoke-ai/InvokeAI",
+        "obra/superpowers",
+        "coreyhaines31/marketingskills"
+      ]
     }
   ]
 }
