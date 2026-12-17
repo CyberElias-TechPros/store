@@ -19,8 +19,8 @@ with gold foil rules, art-deco corner ornaments and an interlocking-rings crest.
 | `Ibiye-Dasoye-Programme.pdf` | **The print file.** 2 pages, A4 landscape (297 × 210 mm) — one sheet, both sides. |
 | `index.html` | The same programme, editable: open it, click **Edit text**, type, print. |
 | `assets/` | The four couple photographs, optimised for print. |
-| `fonts/` | Cinzel, Cormorant Garamond and Great Vibes (so the file works offline). |
-| `preview/` | JPG previews of both sides — handy for sending on WhatsApp. |
+| `fonts/` | Cinzel (400–800), Cormorant Garamond (300–700, roman and italic) and Great Vibes, self-hosted so the file works offline — the 700s are what make real bold possible. |
+| `preview/` | JPG previews of both sides at 384 dpi (4488 × 3164 px) — sharp enough to zoom into on a phone, and safe to send on WhatsApp. |
 
 ### The card, panel by panel
 
@@ -67,12 +67,12 @@ HTML body; look for `class="editable"`.
 
 | Where | What to fill in |
 | --- | --- |
-| Order of Service → *Officiating Ministers* | Three dotted rules are left for the names. Type over them, or delete the block if it is not wanted. |
+| Order of Service → *Officiating Ministers* | The Officiating Minister line reads **Highly Esteemed Pastor Kelson Onoriode**. The two *Assisting Minister* rows are still blank rules — send the names and they can be set, or the rows can be deleted. |
 | Songs → *roles* | The italic line under each title (“Processional”, “Special rendition”, “Congregational” …). Change these to the moments that actually apply. |
 | Songs → lyrics | Each song carries a verse and chorus, plus the refrain where one is sung. Click any line to correct a word or trim a stanza. |
 
 The seven songs are set in two columns, roman type for the verses and italic for
-the chorus, at about 6.3 pt on 2.66 mm leading — the same as a hymnal page. The
+the chorus, at about 6.6 pt bold on 2.66 mm leading — hymnal proportions, but heavier. The
 column heights are balanced by hand, so if you remove lines from one column, take
 the same number from the other or the columns will end at different heights. Type
 size and leading live in one place: `font-size` and `line-height` on `.song-lyrics`.
@@ -92,8 +92,16 @@ Portrait photographs work best, at least 1000 px on the short side.
 
 - **Type** — Cinzel for names and headings (inscriptional Roman capitals),
   Cormorant Garamond for text and italics, Great Vibes for the script lines.
-- **Gold** — a real metallic gradient (`#8a6a20 → #f6ecd2 → #c19a32`), used for the
-  frame rules, the crest and the couple’s names on the cover.
+- **Gold** — a real metallic gradient (`#8a6a20 → #f6ecd2 → #c19a32`) on the frame
+  rules and the crest. The couple's names are a single solid gold (`#f0dcab`) rather
+  than gradient-filled type: gradient-filled or shadowed text has to be rasterised on
+  export, which is what made the names go soft when zoomed. Solid gold stays vector.
+- **Weight** — everything is set in the heaviest real cut that exists for each face
+  (Cinzel 700, Cormorant Garamond 700, italics included) so nothing relies on the
+  browser faking a bold. Faked bold is the other thing that looks blurry on zoom.
+- **No text effects** — no `text-shadow`, no `filter`, no `background-clip:text` anywhere
+  in the type, so the PDF contains live text with embedded fonts instead of pictures of
+  words. Zoom it as far as you like.
 - **Ornaments** — the art-deco corner brackets and the rings crest are drawn as vector
   paths, so they stay razor sharp at any printer resolution.
 - **Paper** — the inside panels carry a faint grain and a warm ivory wash so the card
