@@ -131,10 +131,17 @@ export function buildStoreWhatsAppMessage({
  * lines the WhatsApp message uses so the two never word the same enquiry
  * differently.
  */
-export function buildEmailMessage(
-  input: ProductMessageInput,
-): { subject: string; body: string } {
-  const { productName, priceLabel, productUrl, brand = BRAND_NAME, variantLabel, kind, quantity, deliverTo } = input;
+export function buildEmailMessage(input: ProductMessageInput): { subject: string; body: string } {
+  const {
+    productName,
+    priceLabel,
+    productUrl,
+    brand = BRAND_NAME,
+    variantLabel,
+    kind,
+    quantity,
+    deliverTo,
+  } = input;
   const subject = variantLabel
     ? `About ${productName} (${variantLabel}) on ${brand}`
     : `About ${productName} on ${brand}`;

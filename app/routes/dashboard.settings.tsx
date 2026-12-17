@@ -22,7 +22,12 @@ import { Form, redirect, redirectDocument, useRevalidator, useRouteLoaderData } 
 import { BRAND_NAME } from "~/lib/brand";
 import { toWhatsAppE164 } from "~/lib/location/phone";
 import { normalizeWhatsAppNumber } from "~/modules/enquiries/message";
-import { listStoreChannels, CHANNEL_KINDS, CHANNEL_LABELS, type ChannelKind } from "~/modules/channels";
+import {
+  listStoreChannels,
+  CHANNEL_KINDS,
+  CHANNEL_LABELS,
+  type ChannelKind,
+} from "~/modules/channels";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { stores } from "~/lib/db/schema";
@@ -636,14 +641,19 @@ export default function Settings() {
               the vendor filled in its value.
             */}
             <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}
+              >
                 <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                   Other ways to reach you
                 </Typography>
                 <Chip size="small" label="optional" />
               </Stack>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                Each one you fill in shows up on your product and store page. Leave it empty to hide it.
+                Each one you fill in shows up on your product and store page. Leave it empty to hide
+                it.
               </Typography>
               {(Object.keys(CHANNEL_LABELS) as ChannelKind[])
                 .filter((kind) => kind === "email" || kind === "telegram" || kind === "phone")
@@ -675,14 +685,19 @@ export default function Settings() {
             </Box>
 
             <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}
+              >
                 <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                   Find you elsewhere
                 </Typography>
                 <Chip size="small" label="links, not chat" />
               </Stack>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                Pages you already run. Shown to buyers so they can recognise you — they never open a chat.
+                Pages you already run. Shown to buyers so they can recognise you — they never open a
+                chat.
               </Typography>
               {(Object.keys(CHANNEL_LABELS) as ChannelKind[])
                 .filter((kind) => kind === "instagram" || kind === "facebook" || kind === "website")

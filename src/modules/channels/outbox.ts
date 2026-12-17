@@ -93,10 +93,7 @@ export type DrainSummary = {
  */
 const RECOVERABLE_AGE_MS = 10 * 60 * 1000;
 
-export async function drainOutbox(
-  db: Database,
-  provider: OutboxProvider,
-): Promise<DrainSummary> {
+export async function drainOutbox(db: Database, provider: OutboxProvider): Promise<DrainSummary> {
   // The column is epoch-milliseconds; a plain Date bound as a raw template
   // parameter would be serialised as an ISO string, and SQLite compares a
   // string against an integer in a way that makes "younger than the

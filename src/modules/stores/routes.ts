@@ -27,9 +27,12 @@ import { CHANNEL_KINDS } from "~/modules/channels";
  */
 export type ChannelPatchBody = Partial<Record<ChannelKind, string | null>>;
 
-export async function validateChannelPatch(body: ChannelPatchBody): Promise<{
-  ok: true
-} | { ok: false; field: string; message: string }> {
+export async function validateChannelPatch(body: ChannelPatchBody): Promise<
+  | {
+      ok: true;
+    }
+  | { ok: false; field: string; message: string }
+> {
   for (const [kind, raw] of Object.entries(body)) {
     const k = kind as ChannelKind;
     if (!(CHANNEL_KINDS as readonly string[]).includes(k)) continue;
@@ -209,7 +212,11 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (channels) {
       const channelResult = await validateChannelPatch(channels);
       if (!channelResult.ok) {
-        throw new ApiError(400, "VALIDATION_ERROR", `${channelResult.field}: ${channelResult.message}`);
+        throw new ApiError(
+          400,
+          "VALIDATION_ERROR",
+          `${channelResult.field}: ${channelResult.message}`,
+        );
       }
       const channelPatch = parseChannelPatch(channels);
       if (Object.keys(channelPatch).length > 0) {

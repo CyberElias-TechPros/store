@@ -103,7 +103,12 @@ export const telegramValueSchema = z
   .string()
   .trim()
   .max(64)
-  .transform((raw) => raw.replace(/^https?:\/\/t\.me\//i, "").replace(/^@/i, "").replace(/\/+$/i, ""))
+  .transform((raw) =>
+    raw
+      .replace(/^https?:\/\/t\.me\//i, "")
+      .replace(/^@/i, "")
+      .replace(/\/+$/i, ""),
+  )
   .pipe(
     z
       .string()
@@ -252,7 +257,7 @@ export function buildWebsiteUrl(url: string): string {
  * but the UI degrades to "not declared" rather than showing a broken href).
  */
 export function channelHref(
-  row: Pick<StoreChannelRow, "kind" | "value"> & { active?: boolean } | null,
+  row: (Pick<StoreChannelRow, "kind" | "value"> & { active?: boolean }) | null,
 ): string | null {
   if (!row || row.active === false) return null;
   switch (row.kind) {
@@ -296,7 +301,9 @@ export async function applyChannelPatch(
       // Cleared: delete the row (keeps "no row" = "no channel" invariant).
       await db
         .delete(storeChannels)
-        .where(and(eq(storeChannels.storeId, storeId), eq(storeChannels.kind, kind as ChannelKind)));
+        .where(
+          and(eq(storeChannels.storeId, storeId), eq(storeChannels.kind, kind as ChannelKind)),
+        );
       continue;
     }
     const value = await channelValueSchemas[kind as ChannelKind].parseAsync(entry.value);
@@ -371,7 +378,9 @@ export type MobileChannel = {
   chat: boolean;
 };
 
-export function mobileChannelLinks(rows: Array<Pick<StoreChannelRow, "kind" | "value" | "active">>): MobileChannel[] {
+export function mobileChannelLinks(
+  rows: Array<Pick<StoreChannelRow, "kind" | "value" | "active">>,
+): MobileChannel[] {
   const links: MobileChannel[] = [];
   for (const row of rows) {
     if (!row.active) continue;

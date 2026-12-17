@@ -58,9 +58,7 @@ describe("channel link builders", () => {
   it("builds an instagram.com profile link from a handle or a URL", () => {
     expect(buildInstagramUrl("@shop")).toBe("https://instagram.com/shop");
     expect(buildInstagramUrl("shop")).toBe("https://instagram.com/shop");
-    expect(buildInstagramUrl("https://www.instagram.com/shop/")).toBe(
-      "https://instagram.com/shop",
-    );
+    expect(buildInstagramUrl("https://www.instagram.com/shop/")).toBe("https://instagram.com/shop");
   });
 
   it("returns a website link verbatim", () => {
@@ -69,11 +67,13 @@ describe("channel link builders", () => {
 
   it("channelHref resolves each stored row to its link, and nulls inactive rows", () => {
     expect(channelHref({ kind: "email", value: "a@b.co", active: true })).toBe("mailto:a@b.co");
-    expect(channelHref({ kind: "telegram", value: "xshop", active: true })).toBe("https://t.me/xshop");
-    expect(channelHref({ kind: "phone", value: "+2348012345678", active: true })).toBe("tel:+2348012345678");
-    expect(
-      channelHref({ kind: "instagram", value: "shop", active: false }),
-    ).toBeNull();
+    expect(channelHref({ kind: "telegram", value: "xshop", active: true })).toBe(
+      "https://t.me/xshop",
+    );
+    expect(channelHref({ kind: "phone", value: "+2348012345678", active: true })).toBe(
+      "tel:+2348012345678",
+    );
+    expect(channelHref({ kind: "instagram", value: "shop", active: false })).toBeNull();
   });
 });
 
@@ -194,7 +194,9 @@ describe("applyChannelPatch", () => {
     const order = new Map(CHANNEL_KINDS.map((k, i) => [k, i]));
     const sorted = rows.map((r) => order.get(r.kind));
     expect(sorted.every((v) => v !== undefined)).toBe(true);
-    expect(sorted.map((v) => v as number).sort((a, b) => a - b)).toEqual(sorted.map((v) => v as number));
+    expect(sorted.map((v) => v as number).sort((a, b) => a - b)).toEqual(
+      sorted.map((v) => v as number),
+    );
   });
 
   it("mobileChannelLinks surfaces chat before presence, each with a real href", async () => {
@@ -253,10 +255,7 @@ describe("outbox drain", () => {
     const summary = await drainOutbox(db, okProvider);
     expect(summary.examined).toBe(1);
     expect(summary.sent).toBe(1);
-    const [row] = await db
-      .select()
-      .from(kingschatOutbox)
-      .where(eq(kingschatOutbox.id, rowId));
+    const [row] = await db.select().from(kingschatOutbox).where(eq(kingschatOutbox.id, rowId));
     expect(row.status).toBe("sent");
   });
 
@@ -274,10 +273,7 @@ describe("outbox drain", () => {
     // One pass: permanent failures mark the row failed immediately.
     const summary = await drainOutbox(db, failProvider);
     expect(summary.failed).toBe(1);
-    const [row] = await db
-      .select()
-      .from(kingschatOutbox)
-      .where(eq(kingschatOutbox.id, rowId));
+    const [row] = await db.select().from(kingschatOutbox).where(eq(kingschatOutbox.id, rowId));
     expect(row.status).toBe("failed");
     expect(row.attempts).toBe(1);
   });

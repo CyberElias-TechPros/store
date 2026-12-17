@@ -1,11 +1,6 @@
 import { mintNonce, mintTrackedChannelLink } from "~/modules/enquiries/token";
 import type { EnquirySource } from "~/modules/enquiries/source";
-import {
-  CHANNEL_LABELS,
-  channelHref,
-  isChatChannel,
-  type StoreChannelRow,
-} from "./index";
+import { CHANNEL_LABELS, channelHref, isChatChannel, type StoreChannelRow } from "./index";
 
 /**
  * A renderable contact link for the storefront contact sheet.

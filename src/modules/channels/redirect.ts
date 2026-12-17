@@ -12,12 +12,7 @@ import { notifyStoreOwner } from "~/modules/notifications/service";
 import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
 import { findVariantForProduct } from "~/modules/enquiries/service";
 import type { EnquirySource } from "~/modules/enquiries/source";
-import {
-  buildTelegramUrl,
-  buildPhoneUrl,
-  buildEmailUrl,
-  type ChatChannelKind,
-} from "./index";
+import { buildTelegramUrl, buildPhoneUrl, buildEmailUrl, type ChatChannelKind } from "./index";
 
 export type { ChatChannelKind } from "./index";
 
@@ -86,9 +81,7 @@ export async function resolveChannelRedirect(
   const [channelRow] = await db
     .select()
     .from(storeChannels)
-    .where(
-      and(eq(storeChannels.storeId, product.storeId), eq(storeChannels.kind, channel)),
-    )
+    .where(and(eq(storeChannels.storeId, product.storeId), eq(storeChannels.kind, channel)))
     .limit(1);
   if (!channelRow || !channelRow.active) {
     throw notFound(`This store has no ${channel} contact yet.`);

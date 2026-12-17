@@ -25,13 +25,7 @@ import type { ContactLink } from "~/modules/channels/links";
  * row only exists because the vendor saved it, validated), so there is
  * nothing here to default or invent.
  */
-export function ContactSheet({
-  links,
-  className,
-}: {
-  links: ContactLink[];
-  className?: string;
-}) {
+export function ContactSheet({ links, className }: { links: ContactLink[]; className?: string }) {
   if (links.length === 0) return null;
   const chat = links.filter((link) => link.grouped === "chat");
   const presence = links.filter((link) => link.grouped === "presence");

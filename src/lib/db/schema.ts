@@ -861,7 +861,9 @@ export const kingschatOutbox = sqliteTable(
      * so any server-sent channel reuses the same drain, retry bounds and
      * status machine. "kingschat" is the only value written today.
      */
-    channel: text("channel", { enum: ["kingschat"] }).notNull().default("kingschat"),
+    channel: text("channel", { enum: ["kingschat"] })
+      .notNull()
+      .default("kingschat"),
     /** KingsChat user id the vendor supplied for their store. */
     toUserId: text("to_user_id").notNull(),
     storeId: text("store_id").references(() => stores.id, { onDelete: "cascade" }),
@@ -908,7 +910,9 @@ export const storeChannels = sqliteTable(
   "store_channels",
   {
     id: text("id").primaryKey(),
-    storeId: text("store_id").notNull().references(() => stores.id, { onDelete: "cascade" }),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
     /** The channel. WhatsApp is not a row here — it is the spine. */
     kind: text("kind", {
       enum: ["email", "telegram", "phone", "instagram", "facebook", "website"],
