@@ -67,9 +67,12 @@ HTML body; look for `class="editable"`.
 
 | Where | What to fill in |
 | --- | --- |
-| Order of Service → *Officiating Ministers* | The Officiating Minister line reads **Highly Esteemed Pastor Kelson Onoriode**. The two *Assisting Minister* rows are still blank rules — send the names and they can be set, or the rows can be deleted. |
+| Order of Service → *Officiating Minister* | Set to **Highly Esteemed Pastor Kelson Onoriode**. He is the only minister listed, so the block holds a single row; add another by copying a `.minister-row` line if an assisting minister is ever added. |
 | Songs → *roles* | The italic line under each title (“Processional”, “Special rendition”, “Congregational” …). Change these to the moments that actually apply. |
 | Songs → lyrics | Each song carries a verse and chorus, plus the refrain where one is sung. Click any line to correct a word or trim a stanza. |
+
+The three hymns are numbered **Hymn 1–3** in the order of service and labelled the same way
+in the song panel, so guests can match a line in the programme to its words at a glance.
 
 The seven songs are set in two columns, roman type for the verses and italic for
 the chorus, at about 6.6 pt bold on 2.66 mm leading — hymnal proportions, but heavier. The
