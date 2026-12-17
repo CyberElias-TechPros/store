@@ -67,7 +67,7 @@ HTML body; look for `class="editable"`.
 
 | Where | What to fill in |
 | --- | --- |
-| Order of Service → *Officiating Minister* | Set to **Highly Esteemed Pastor Kelson Onoriode**. He is the only minister listed, so the block holds a single row; add another by copying a `.minister-row` line if an assisting minister is ever added. |
+| Order of Service → *Wedding Ministers* | Set to the three names supplied: **Highly Esteemed Pastor Linda Okocha**, **Esteemed Pastor Joshua Orji**, **Esteemed Pastor Kelson Onoriode**. Add or remove a name by copying or deleting one `.minister-name` line — the list is centred and the order of service below re-spaces itself. |
 | Songs → *roles* | The italic line under each title (“Processional”, “Special rendition”, “Congregational” …). Change these to the moments that actually apply. |
 | Songs → lyrics | Each song carries a verse and chorus, plus the refrain where one is sung. Click any line to correct a word or trim a stanza. |
 

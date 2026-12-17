@@ -287,6 +287,12 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
 .panel-title .thin{display:block;font-family:var(--serif);font-style:italic;font-size:8.8pt;letter-spacing:.06em;text-transform:none;color:var(--ink-soft);margin-top:1.5mm;font-weight:600}
 
 .minister-block{margin:4.6mm 0 0;display:grid;grid-template-columns:31mm 1fr;column-gap:3mm;align-items:end}
+.minister-block--roll{display:block;margin:4.4mm 0 0;text-align:center}
+.minister-block--roll .minister-head{margin-bottom:1.6mm}
+.minister-name{
+  font-family:var(--serif);font-weight:700;font-size:8.5pt;line-height:1.62;
+  letter-spacing:.045em;color:var(--purple);text-transform:none;
+}
 .minister-head{grid-column:1 / -1;font-family:var(--display);font-size:6.3pt;letter-spacing:.3em;text-indent:.3em;text-transform:uppercase;color:var(--gold-dark);text-align:center;margin-bottom:2mm}
 .minister-row{display:contents}
 .minister-row .role{font-family:var(--serif);font-style:italic;font-weight:700;font-size:7pt;color:var(--ink-soft);letter-spacing:.02em;text-align:right;line-height:1.3;padding-bottom:.4mm}
@@ -517,9 +523,11 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
             <span class="thin">Ibiye &amp; Dasoye &nbsp;·&nbsp; 19 . 12 . 2026</span>
           </h2>
 
-          <div class="minister-block">
-            <div class="minister-head">Officiating Minister</div>
-            <div class="minister-row"><span class="role">Officiating Minister</span><span class="nm nm--filled editable" contenteditable="false">Highly Esteemed Pastor Kelson Onoriode</span></div>
+          <div class="minister-block minister-block--roll">
+            <div class="minister-head">Wedding Ministers</div>
+            <div class="minister-name editable" contenteditable="false">Highly Esteemed Pastor Linda Okocha</div>
+            <div class="minister-name editable" contenteditable="false">Esteemed Pastor Joshua Orji</div>
+            <div class="minister-name editable" contenteditable="false">Esteemed Pastor Kelson Onoriode</div>
           </div>
 
           <ol class="order-list">
