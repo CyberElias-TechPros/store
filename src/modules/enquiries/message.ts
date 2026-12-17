@@ -124,6 +124,37 @@ export function buildStoreWhatsAppMessage({
 }
 
 /**
+ * The email prefill. Only the email channel can carry a prefilled message
+ * (`mailto:` has `subject` + `body`); Telegram and phone are pure handoffs —
+ * `t.me` opens the chat and `tel:` opens the dialler, neither accepts a body
+ * in the link. So this builder is email-only, and it reuses the exact same
+ * lines the WhatsApp message uses so the two never word the same enquiry
+ * differently.
+ */
+export function buildEmailMessage(
+  input: ProductMessageInput,
+): { subject: string; body: string } {
+  const { productName, priceLabel, productUrl, brand = BRAND_NAME, variantLabel, kind, quantity, deliverTo } = input;
+  const subject = variantLabel
+    ? `About ${productName} (${variantLabel}) on ${brand}`
+    : `About ${productName} on ${brand}`;
+  const body = [
+    `Hello! I found this on ${brand}:`,
+    "",
+    variantLabel ? `${productName} (${variantLabel})` : productName,
+    priceLabel,
+    quantity && quantity > 1 ? `Qty: ${quantity}` : null,
+    deliverTo ? `Deliver to: ${deliverTo}` : null,
+    productUrl,
+    "",
+    kindCopy(kind).enquiryQuestion,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+  return { subject, body };
+}
+
+/**
  * `wa.me` wants digits with no `+`, spaces or dashes.
  * Returns null when the number cannot be a valid international number.
  */

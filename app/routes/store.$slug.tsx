@@ -45,6 +45,8 @@ function shelfPageSize(url: URL): number {
 }
 import { deliverySummary } from "~/modules/stores/delivery";
 import { returnsSummary } from "~/modules/stores/returns";
+import { directStoreChannelLinks } from "~/modules/channels/links";
+import { ContactSheet } from "~/ui/components/ContactSheet";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
@@ -155,6 +157,9 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     navigation: await listNavigation(db),
     canonical,
     ogImage: store.logoKey ? `${origin}/media/${store.logoKey}` : null,
+    /** The store's declared channels as direct links (the store-level spine is
+     *  an untracked wa.me link, so the alternatives are too). */
+    channelLinks: directStoreChannelLinks(store.channels),
     storeWaUrl: buildWaMeUrl(
       store.whatsappE164,
       buildStoreWhatsAppMessage({ storeTitle: store.title, storeUrl: canonical }),
@@ -283,6 +288,7 @@ export default function StorePage() {
     storeRating,
     recentReviews,
     badges,
+    channelLinks,
   } = data;
   // Already `{ id, href }` — the shelf wants the same shape, and the loader's
   // array is what the append request returns too, so both pages of cards are
@@ -407,6 +413,11 @@ export default function StorePage() {
                     Message the store
                   </WhatsAppButton>
                 ) : null}
+                {/* The store's other declared channels, under the WhatsApp spine:
+                  chat links (email/Telegram/phone) are the direct store-level
+                  form, presence links (Instagram/Facebook/website) build trust.
+                  Empty list renders nothing — the page looks exactly as before. */}
+                <ContactSheet links={channelLinks} />
                 <ShareSheet
                   kind="store"
                   url={canonical}

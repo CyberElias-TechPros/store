@@ -184,6 +184,16 @@ class SqliteStatement {
 class SqliteD1Database {
   constructor(private readonly db: DatabaseSync) {}
 
+  /**
+   * Release the underlying node:sqlite handle. D1 has no close — a worker
+   * connection lives for the request — but a test that opens an on-disk DB
+   * must close it before deleting the file, and on Windows a directory
+   * holding an open SQLite file refuses to be removed (EPERM).
+   */
+  close(): void {
+    this.db.close();
+  }
+
   prepare(query: string): SqliteStatement {
     return new SqliteStatement(this.db, query);
   }

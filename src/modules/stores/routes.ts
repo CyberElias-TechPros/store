@@ -12,6 +12,36 @@ import { checkSlugSchema, createStoreSchema, e164Schema } from "./schema";
 import { rewardReferrerForStoreOpened } from "~/modules/monetization/points";
 import { checkSlugAvailability, createStoreForUser } from "./service";
 import { resolveStoreLocation } from "~/modules/locations/service";
+import {
+  applyChannelPatch,
+  parseChannelPatch,
+  channelValueSchemas,
+  type ChannelKind,
+} from "~/modules/channels";
+import { CHANNEL_KINDS } from "~/modules/channels";
+
+/**
+ * The optional channel block a PATCH may carry. Each known kind maps to a
+ * value (string) or null (clear). Unknown keys are dropped so a typo never
+ * 500s; a value that fails its kind's schema 400s with that field named.
+ */
+export type ChannelPatchBody = Partial<Record<ChannelKind, string | null>>;
+
+export async function validateChannelPatch(body: ChannelPatchBody): Promise<{
+  ok: true
+} | { ok: false; field: string; message: string }> {
+  for (const [kind, raw] of Object.entries(body)) {
+    const k = kind as ChannelKind;
+    if (!(CHANNEL_KINDS as readonly string[]).includes(k)) continue;
+    if (raw == null || raw === "") continue; // null/empty = clear, nothing to validate
+    const result = await channelValueSchemas[k].safeParseAsync(raw);
+    if (!result.success) {
+      const issue = result.error.issues[0];
+      return { ok: false, field: `channels.${k}`, message: issue?.message ?? "Invalid value" };
+    }
+  }
+  return { ok: true };
+}
 
 export const patchStoreSchema = z
   .object({
@@ -53,6 +83,13 @@ export const patchStoreSchema = z
       .max(64)
       .regex(/^[A-Za-z0-9._-]+$/, "KingsChat user ids are letters, numbers, dots, dashes")
       .nullable(),
+    /**
+     * Optional contact channels (email, Telegram, phone, Instagram, Facebook,
+     * website). Each kind maps to the vendor's value (string) or null to clear
+     * it. Validated per-kind after the patch parses — see
+     * `validateChannelPatch`. WhatsApp is never here: it is the spine column.
+     */
+    channels: z.record(z.string(), z.union([z.string(), z.null()])).optional(),
   })
   .partial();
 
@@ -134,7 +171,7 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     if (Object.keys(parsed.data).length === 0) {
       throw new ApiError(400, "EMPTY_PATCH", "Nothing to update.");
     }
-    const { cityId, stateId, city, state, ...rest } = parsed.data;
+    const { cityId, stateId, city, state, channels, ...rest } = parsed.data;
     const patch: Partial<typeof stores.$inferInsert> = { ...rest };
     if (
       cityId !== undefined ||
@@ -165,6 +202,19 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
       patch.state = location.state;
       patch.cityId = location.cityId;
       patch.stateId = location.stateId;
+    }
+    // The channel block is validated *before* anything is written, so a bad
+    // value leaves the store (and its channels) untouched rather than half
+    // updated. Empty channel patches (all keys null/absent) are a no-op.
+    if (channels) {
+      const channelResult = await validateChannelPatch(channels);
+      if (!channelResult.ok) {
+        throw new ApiError(400, "VALIDATION_ERROR", `${channelResult.field}: ${channelResult.message}`);
+      }
+      const channelPatch = parseChannelPatch(channels);
+      if (Object.keys(channelPatch).length > 0) {
+        await applyChannelPatch(db, store.id, channelPatch);
+      }
     }
     await db.update(stores).set(patch).where(eq(stores.id, store.id));
     return c.json(ok({ updated: true }));

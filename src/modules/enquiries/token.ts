@@ -103,3 +103,33 @@ export async function mintTrackedLink(
     throw error;
   }
 }
+
+/**
+ * The channel-aware twin of `mintTrackedLink`. The token is channel-agnostic —
+ * it proves which product was asked about and that this server minted the
+ * link. The channel is the route segment (`/go/<channel>/<token>`), so one
+ * token can back a store's whole contact sheet, and each tap lands on the
+ * resolver for the channel the buyer actually chose.
+ *
+ * A missing signing key degrades to untracked, exactly like the WhatsApp
+ * spine: the link still works (the caller builds the direct href), it just
+ * stops attributing. Never 500 the storefront over a lost secret.
+ */
+export async function mintTrackedChannelLink(
+  env: { TOKEN_SIGNING_KEY?: string },
+  channel: string,
+  payload: EnquiryTokenPayload,
+): Promise<TrackedLink> {
+  try {
+    const token = await signEnquiryToken(payload, getSigningKey(env));
+    return { tracked: true, href: `/go/${channel}/${token}` };
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "SIGNING_KEY_MISSING") {
+      console.error(
+        `[channel:${channel}] ${error.message} Serving an untracked link for product ${payload.productId}; clicks will not be attributed.`,
+      );
+      return { tracked: false, reason: error.message };
+    }
+    throw error;
+  }
+}

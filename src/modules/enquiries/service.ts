@@ -16,6 +16,7 @@ import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
 import { notifyStoreOwner } from "~/modules/notifications/service";
+import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
 import type { EnquirySource } from "./source";
 import { verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
@@ -99,6 +100,13 @@ async function findVariantForProduct(
   const variants = rows.map((row) => ({ ...row, options: parseOptionsJson(row.optionsJson) }));
   return findVariantByHandle(variants, handle);
 }
+
+/**
+ * The one place a variation is read from the product's own rows, shared by
+ * every tracked channel (WhatsApp and the newer chat channels) so a tampered
+ * `?variant=` can only ever name a real combination of the same product.
+ */
+export { findVariantForProduct };
 
 export async function resolveWhatsAppRedirect(
   db: Database,
@@ -186,6 +194,7 @@ export async function resolveWhatsAppRedirect(
       storeId: product.storeId,
       referrerHost: ctx.referrerHost,
       source: payload.source ?? ctx.source ?? null,
+      channel: "whatsapp",
     })
     .onConflictDoNothing({ target: enquiries.token })
     .returning({ id: enquiries.id });
@@ -222,8 +231,24 @@ export async function resolveWhatsAppRedirect(
     }).catch((err) => {
       console.error("enquiry notification failed", err);
     });
-    if (defer) defer(work);
-    else void work;
+    // The server-sent channel half of the same event: if the vendor opted into
+    // KingsChat, the drain pass will deliver it. It writes before we reply for
+    // the same reason the notification row does — the durable record outlives
+    // the redirect. It must not make the buyer wait, so it defers too. A store
+    // without an opt-in enqueues nothing.
+    const outbox = enqueueEnquiryForStore(db, product.storeId, {
+      id: inserted[0].id,
+      body: `${product.productName}: a new enquiry just landed on ${new URL(ctx.origin).hostname}.`,
+    }).catch((err) => {
+      console.error("enquiry outbox enqueue failed", err);
+    });
+    if (defer) {
+      defer(work);
+      defer(outbox);
+    } else {
+      void work;
+      void outbox;
+    }
   }
 
   return { url, productId: product.productId, storeId: product.storeId, counted: true };

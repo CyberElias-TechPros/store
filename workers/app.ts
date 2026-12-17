@@ -2,6 +2,7 @@ import { createRequestHandler, RouterContextProvider } from "react-router";
 import { api } from "~/api/app";
 import { getDb } from "~/lib/db";
 import { runDailyRollup } from "~/modules/analytics/rollup";
+import { drainAllOutboxes } from "~/modules/channels/outbox";
 import { purgeOldSearches } from "~/modules/analytics/search-log";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { cloudflareContext } from "../app/cloudflare";
@@ -58,6 +59,24 @@ export default {
       console.log(`[dropshipping] Synced ${syncRes.synced} items from afkit.ng`);
     } catch (err) {
       console.error("[dropshipping] Sync failed:", err);
+    }
+
+    // The server-sent channel outbox (KingsChat today; the `channel` column
+    // generalises it). One pass per day is the right cadence: a vendor's
+    // notification is not a missed call, and the row's retry bounds absorb
+    // the daily gap. A failed pass leaves rows pending; the next day's
+    // drain continues, and the recoverable-age guard requeues any row a
+    // crashed pass left stuck in `sending`.
+    try {
+      const drained = await drainAllOutboxes(db);
+      console.log(
+        `[outbox] ` +
+          drained
+            .map((s) => `${s.channel}: ${s.sent} sent, ${s.failed} failed, ${s.examined} examined`)
+            .join("; "),
+      );
+    } catch (err) {
+      console.error("[outbox] drain failed:", err);
     }
   },
 } satisfies ExportedHandler<CloudflareEnvironment>;

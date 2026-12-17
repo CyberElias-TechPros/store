@@ -6,6 +6,7 @@ import { getDb } from "~/lib/db";
 import { ApiError, fail, ok, unauthorized } from "~/lib/http";
 import { requireAdmin, requireUserFromRequest } from "~/modules/auth/guards";
 import { runDailyRollup } from "~/modules/analytics/rollup";
+import { drainAllOutboxes } from "~/modules/channels/outbox";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { verifyCronToken } from "./sync-token";
 
@@ -68,8 +69,18 @@ export const opsRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     ]);
     if (!timingSafeEqualHex(actual, expected))
       throw unauthorized("A valid cron token is required.");
-    const summary = await runDailyRollup(getDb(c.env));
+    const db = getDb(c.env);
+    const summary = await runDailyRollup(db);
     console.info(JSON.stringify({ event: "daily_rollup", ...summary }));
+    // The server-sent channel outbox drains on the same daily cadence as the
+    // rollup. A failed pass leaves its rows pending and the next day's job
+    // continues them; the recoverable-age guard requeues a crashed `sending`.
+    try {
+      const drained = await drainAllOutboxes(db);
+      console.info(JSON.stringify({ event: "outbox_drain", ...drained[0] }));
+    } catch (err) {
+      console.error("[outbox] drain failed:", err);
+    }
     c.header("Cache-Control", "no-store");
     return c.json(ok(summary));
   })

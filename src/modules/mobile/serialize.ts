@@ -11,6 +11,7 @@ import {
 import { isVariantKey, variantUrl } from "~/modules/products/images";
 import { deliverySummary } from "~/modules/stores/delivery";
 import { canEnquire, saleDisplay, stockBadge } from "~/modules/products/stock";
+import { mobileChannelLinks, type MobileChannel } from "~/modules/channels";
 import { formatMoney } from "~/lib/domain/money";
 import type {
   PublicProduct,
@@ -98,6 +99,15 @@ export type ApiStoreDetail = ApiStoreCard & {
    * building it from parts would eventually word it differently.
    */
   delivery: { headline: string; areas: string | null; scope: string | null } | null;
+  /**
+   * The store's declared contact channels, display-ready and self-contained:
+   * a link that opens on a phone, a label, and whether it is a chat channel
+   * (the vendor answers it) or a presence link (a page they already run).
+   * Empty when the vendor declared nothing — the app then leads with its
+   * WhatsApp button only. Additive: a build released before this field
+   * simply does not read it, and the WhatsApp spine above it is unchanged.
+   */
+  channels: MobileChannel[];
   createdAt: string;
 };
 
@@ -279,6 +289,7 @@ export function toStoreDetail(
     deliveryTerms: store.deliveryTerms,
     paymentTerms: store.paymentTerms,
     delivery: deliverySummary(store),
+    channels: mobileChannelLinks(store.channels),
     createdAt: store.createdAt.toISOString(),
     productCount,
     webUrl: storeWebUrl(origin, store.slug),
@@ -355,6 +366,7 @@ export function toProductDetail(
           deliveryTerms: null,
           delivery: null,
           paymentTerms: null,
+          channels: [],
           createdAt: new Date(0).toISOString(),
           productCount: opts.storeProductCount,
           webUrl: storeWebUrl(origin, product.storeSlug),
