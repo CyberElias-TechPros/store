@@ -498,6 +498,13 @@ export const enquiries = sqliteTable(
     referrerHost: text("referrer_host"),
     source: text("source"),
     /**
+     * Which channel this enquiry's tracked link opened: "whatsapp" (the
+     * original) or the deep-link channel it belongs to. Lets the vendor inbox
+     * and analytics say *how* a lead arrived without re-deriving it from the
+     * token. NULL = the legacy, WhatsApp-only rows.
+     */
+    channel: text("channel", { enum: ["whatsapp", "email", "telegram", "phone"] }),
+    /**
      * What the vendor says happened. The platform never sees the chat, so this
      * is the only honest source of conversion data — and the reason the vendor
      * comes back to the dashboard after every conversation.
@@ -848,6 +855,15 @@ export const kingschatOutbox = sqliteTable(
   "kingschat_outbox",
   {
     id: text("id").primaryKey(),
+    /**
+     * Which channel this row belongs to. The table is named after KingsChat
+     * because it was built for that channel first; the column generalises it
+     * so any server-sent channel reuses the same drain, retry bounds and
+     * status machine. "kingschat" is the only value written today.
+     */
+    channel: text("channel", { enum: ["kingschat"] })
+      .notNull()
+      .default("kingschat"),
     /** KingsChat user id the vendor supplied for their store. */
     toUserId: text("to_user_id").notNull(),
     storeId: text("store_id").references(() => stores.id, { onDelete: "cascade" }),
@@ -872,6 +888,50 @@ export const kingschatOutbox = sqliteTable(
     index("idx_kingschat_outbox_store").on(t.storeId),
   ],
 );
+
+/**
+ * A store's extra contact channels, one row per channel kind.
+ *
+ * WhatsApp stays on `stores.whatsapp_e164` — it is the spine (NOT NULL, the
+ * mobile serializer, the theme, the tracked link all read it), and moving it
+ * into this table would touch every one of those. This table holds the
+ * channels that are *optional by nature*: a vendor fills in the ones they
+ * actually use, and `active` lets them switch a channel off without deleting
+ * the value. A store that fills in none has no rows, which reads as
+ * "WhatsApp only" — the same default every existing store already has.
+ *
+ * `kind` is an open enum, not a closed one, on purpose: adding Telegram was
+ * the first entry, and the next channel is a new enum member plus a builder,
+ * not a new migration. `value` is the verified identifier the vendor typed
+ * (an email, a @handle, a URL, a phone), stored exactly as validated —
+ * never defaulted and never invented.
+ */
+export const storeChannels = sqliteTable(
+  "store_channels",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    /** The channel. WhatsApp is not a row here — it is the spine. */
+    kind: text("kind", {
+      enum: ["email", "telegram", "phone", "instagram", "facebook", "website"],
+    })
+      .notNull()
+      .unique(),
+    /** The vendor-declared identifier, exactly as they typed it. */
+    value: text("value").notNull(),
+    /** Display name for the storefront (e.g. the website's brand). */
+    label: text("label"),
+    /** Vendor can switch a channel off without deleting the value. */
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("store_channels_store_kind_uq").on(t.storeId, t.kind)],
+);
+
+export type StoreChannelRow = typeof storeChannels.$inferSelect;
 
 /**
  * A thing one person should know about — the persistent half of "notify me".

@@ -57,6 +57,7 @@ import { EnquiryDetails } from "~/ui/components/EnquiryDetails";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
+import { ContactSheet } from "~/ui/components/ContactSheet";
 import { NotifyMeButton } from "~/ui/components/NotifyMeButton";
 import { BookingRequestForm } from "~/ui/components/BookingRequestForm";
 import {
@@ -69,6 +70,8 @@ import {
 } from "~/ui/components/icons";
 import { deliverySummary } from "~/modules/stores/delivery";
 import { returnsSummary } from "~/modules/stores/returns";
+import { listStoreChannels } from "~/modules/channels";
+import { buildStoreChannelLinks } from "~/modules/channels/links";
 
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
@@ -163,6 +166,19 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const viewer = await getUserForSession(db, sessionTokenFromRequest(request));
   const cookieProductIds = readEnquiryCookie(headers.get("cookie"));
 
+  // The store's declared contact channels. Empty = "WhatsApp only", and the
+  // page then renders exactly as it did before this feature. The WhatsApp
+  // button above is still the primary CTA; these are the alternatives.
+  // Each chat channel mints its own tracked token (one product, one token per
+  // channel it offers); a missing signing key degrades every link to its
+  // direct form rather than taking the page down.
+  const channelRows = (await listStoreChannels(db, product.storeId)).filter((c) => c.active);
+  const channelLinks = await buildStoreChannelLinks(channelRows, {
+    env,
+    productId: product.id,
+    source: source !== "unknown" ? source : undefined,
+  });
+
   const [related, storeItemCount, ratingSummary, reviews, reviewEligibility] = await Promise.all([
     listPublishedProducts(db, {
       storeId: product.storeId,
@@ -219,6 +235,8 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     navigation: await listNavigation(db),
     origin,
     storeUrl,
+    /** The store's declared contact channels, pre-built into renderable links. */
+    channelLinks,
     /** False only when TOKEN_SIGNING_KEY is missing in production. */
     clickTracking: link.tracked,
     statusText: buildStatusText({ storeTitle: product.name, storeUrl: canonical }),
@@ -398,6 +416,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
     canonical,
     messagePreview,
     storeItemCount,
+    channelLinks,
     variants,
     initialVariantId,
     initialSelection,
@@ -746,6 +765,11 @@ function ProductDetails({ data }: { data: LoaderData }) {
                   asks that question (src/modules/enquiries/service.ts). */}
                 {inStock ? copy.cta : `${copy.unavailableCta} on WhatsApp`}
               </WhatsAppButton>
+              {/* The store's other declared channels, if any. Empty list =
+                nothing renders = the page looks exactly as before. Each chat
+                link was minted in the loader so this tap attributes to the
+                vendor the same way the WhatsApp button does. */}
+              <ContactSheet links={channelLinks} />
               {/* The tap hands the buyer to a stranger's chat; the sentence
                 under the button is the platform's only chance to say what
                 that means for their money. */}

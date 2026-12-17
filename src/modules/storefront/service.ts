@@ -23,6 +23,8 @@ import {
   type PricePeriod,
   type PriceType,
 } from "~/modules/listings/kinds";
+import { listStoreChannels } from "~/modules/channels";
+import type { StoreChannelRow } from "~/lib/db/schema";
 
 /** Public storefront queries. Everything here filters to published rows only. */
 
@@ -62,6 +64,13 @@ export type PublicStore = {
   deliveryAreas: string | null;
   /** NULL = never asked, 0 = no returns, N = a window in days. */
   returnDays: number | null;
+  /**
+   * The store's declared optional channels (email, Telegram, phone, Instagram,
+   * Facebook, website), active rows only, in presentation order. Empty means
+   * "WhatsApp only". The WhatsApp spine is never a row here — it is the
+   * NOT NULL `whatsappE164` above, and the contact sheet renders it first.
+   */
+  channels: StoreChannelRow[];
 };
 
 export type PublicProductSummary = {
@@ -148,6 +157,7 @@ export async function getPublishedStoreBySlug(
     .limit(1);
   const row = rows[0];
   if (!row) return null;
+  const channels = (await listStoreChannels(db, row.id)).filter((c) => c.active);
   return {
     id: row.id,
     slug: row.slug,
@@ -171,6 +181,7 @@ export async function getPublishedStoreBySlug(
     deliveryEtaDays: row.deliveryEtaDays,
     deliveryAreas: row.deliveryAreas,
     returnDays: row.returnDays,
+    channels,
   };
 }
 

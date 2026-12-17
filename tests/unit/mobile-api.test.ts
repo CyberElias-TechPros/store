@@ -141,6 +141,7 @@ describe("toStoreDetail", () => {
       deliveryEtaDays: null,
       deliveryAreas: null,
       returnDays: null,
+      channels: [],
     };
     const detail = toStoreDetail(ORIGIN, store, 7);
     expect(detail.logoUrl).toBe("https://bizz.name.ng/media/logos/abc.jpg");

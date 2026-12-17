@@ -22,6 +22,12 @@ import { Form, redirect, redirectDocument, useRevalidator, useRouteLoaderData } 
 import { BRAND_NAME } from "~/lib/brand";
 import { toWhatsAppE164 } from "~/lib/location/phone";
 import { normalizeWhatsAppNumber } from "~/modules/enquiries/message";
+import {
+  listStoreChannels,
+  CHANNEL_KINDS,
+  CHANNEL_LABELS,
+  type ChannelKind,
+} from "~/modules/channels";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { requireDashboardUser } from "../guards";
 import { stores } from "~/lib/db/schema";
@@ -49,10 +55,14 @@ export async function loader(args: LoaderFunctionArgs) {
   const rows = await db.select().from(stores).where(eq(stores.id, mine[0].id)).limit(1);
   const store = rows[0];
   if (!store) throw redirect("/dashboard/onboarding");
+  // The vendor's declared channels, one row per kind. The form below renders a
+  // field per kind in CHANNEL_KINDS order, and save posts them back as a
+  // partial map — a cleared field clears that kind's row, nothing else.
+  const channels = await listStoreChannels(db, store.id);
   const origin = new URL(args.request.url).origin;
   const error = new URL(args.request.url).searchParams.get("error");
   const storeAppeal = await latestAppealStatus(db, store.id, "store", store.id);
-  return { store, origin, error, storeAppeal };
+  return { store, channels, origin, error, storeAppeal };
 }
 
 /**
@@ -103,6 +113,7 @@ type ApiBody = { success: boolean; error?: { message: string } };
 export default function Settings() {
   const {
     store,
+    channels,
     origin,
     error: actionError,
     storeAppeal,
@@ -135,6 +146,12 @@ export default function Settings() {
       /** Null for stores created before the clickwrap was recorded. */
       rulesAcceptedAt: Date | null;
     };
+    /** The store's declared channel rows; empty for "WhatsApp only". */
+    channels: Array<{
+      kind: ChannelKind;
+      value: string;
+      active: boolean;
+    }>;
     origin: string;
     error: string | null;
     storeAppeal: import("~/modules/moderation/appeals").AppealStatus | null;
@@ -174,6 +191,18 @@ export default function Settings() {
     store.returnDays !== null ? String(store.returnDays) : "",
   );
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
+
+  // The optional channel values. One state entry per kind, keyed so a save
+  // posts the whole map back: a value the vendor cleared is sent as `null`
+  // and the row is deleted; a value they filled is upserted. Kinds they never
+  // touched send nothing, so an untouched page saves nothing new.
+  const [channelValues, setChannelValues] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const row of channels) initial[row.kind] = row.value;
+    return initial;
+  });
+  const setChannelValue = (kind: ChannelKind, value: string) =>
+    setChannelValues((prev) => ({ ...prev, [kind]: value }));
   /** The number exactly as it will be saved and as buyers' chats will open it.
    *  National formats (with or without the trunk 0) take the store's own
    *  country code rather than an assumed one — guessing "+234" for a Ghanaian
@@ -228,6 +257,16 @@ export default function Settings() {
           deliveryAreas: deliversTo === "local" ? deliveryAreas.trim() || null : null,
           returnDays: parseReturnDays(returnDays),
           whatsappE164: e164,
+          // The optional channels, one key per kind. Only send the kinds the
+          // form knows about: a cleared field becomes null (delete the row), a
+          // filled one upserts. Kinds never rendered send nothing, so saving
+          // the page without touching channels leaves them exactly as they were.
+          channels: Object.fromEntries(
+            CHANNEL_KINDS.filter((k) => channelValues[k] !== undefined).map((k) => [
+              k,
+              channelValues[k]?.trim() || null,
+            ]),
+          ),
         }),
       });
       const body = (await res.json()) as ApiBody;
@@ -583,6 +622,110 @@ export default function Settings() {
                   Test my chat — message myself ↗
                 </Button>
               ) : null}
+            </Box>
+
+            {/*
+              The vendor's optional contact channels, on top of the WhatsApp
+              spine above. Two groups, matching the storefront's contact sheet:
+
+              "Other ways to reach you" (email, Telegram, phone) — each becomes
+              a button a buyer can tap; the value is validated per kind on the
+              server so a wrong shape is rejected, not stored.
+
+              "Find you elsewhere" (Instagram, Facebook, website) — plain links
+              to a page the vendor maintains. A trust signal, not a chat.
+
+              A field left empty is cleared on save (its row is deleted), so
+              the storefront renders exactly what the vendor actually declared.
+              Nothing here is defaulted or invented: a channel only shows when
+              the vendor filled in its value.
+            */}
+            <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}
+              >
+                <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                  Other ways to reach you
+                </Typography>
+                <Chip size="small" label="optional" />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
+                Each one you fill in shows up on your product and store page. Leave it empty to hide
+                it.
+              </Typography>
+              {(Object.keys(CHANNEL_LABELS) as ChannelKind[])
+                .filter((kind) => kind === "email" || kind === "telegram" || kind === "phone")
+                .map((kind) => (
+                  <TextField
+                    key={kind}
+                    label={`${CHANNEL_LABELS[kind].title} (optional)`}
+                    fullWidth
+                    value={channelValues[kind] ?? ""}
+                    onChange={(e) => setChannelValue(kind, e.target.value)}
+                    placeholder={
+                      kind === "email"
+                        ? "shop@example.com"
+                        : kind === "telegram"
+                          ? "@yourshop or t.me/yourshop"
+                          : "+2348012345678"
+                    }
+                    helperText={CHANNEL_LABELS[kind].hint}
+                    slotProps={{
+                      htmlInput: {
+                        maxLength: kind === "phone" ? 16 : 80,
+                        autoCapitalize: kind === "telegram" ? "none" : undefined,
+                        spellCheck: false,
+                      },
+                    }}
+                    sx={{ mt: 1.5 }}
+                  />
+                ))}
+            </Box>
+
+            <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2.5 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.75 }}
+              >
+                <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                  Find you elsewhere
+                </Typography>
+                <Chip size="small" label="links, not chat" />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
+                Pages you already run. Shown to buyers so they can recognise you — they never open a
+                chat.
+              </Typography>
+              {(Object.keys(CHANNEL_LABELS) as ChannelKind[])
+                .filter((kind) => kind === "instagram" || kind === "facebook" || kind === "website")
+                .map((kind) => (
+                  <TextField
+                    key={kind}
+                    label={`${CHANNEL_LABELS[kind].title} (optional)`}
+                    fullWidth
+                    value={channelValues[kind] ?? ""}
+                    onChange={(e) => setChannelValue(kind, e.target.value)}
+                    placeholder={
+                      kind === "instagram"
+                        ? "@yourshop"
+                        : kind === "facebook"
+                          ? "https://facebook.com/yourshop"
+                          : "https://yourshop.com"
+                    }
+                    helperText={CHANNEL_LABELS[kind].hint}
+                    slotProps={{
+                      htmlInput: {
+                        maxLength: kind === "website" ? 200 : 200,
+                        autoCapitalize: "none",
+                        spellCheck: false,
+                      },
+                    }}
+                    sx={{ mt: 1.5 }}
+                  />
+                ))}
             </Box>
             <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
               {store.logoKey ? (
