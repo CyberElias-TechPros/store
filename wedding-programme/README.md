@@ -29,12 +29,12 @@ One A4 sheet, folded once down the middle, gives four A5 panels:
 ```
 Page 1 (outside)           Page 2 (inside)
 ┌───────────┬───────────┐  ┌───────────┬───────────┐
-│  BACK     │  FRONT    │  │  ORDER OF │           │
-│  COVER    │  COVER    │  │  SERVICE  │  HYMNS    │
-│ appreciate│ names,    │  │ 21 items, │ Hymn I    │
-│ -ion,     │ date,     │  │ officiating│ Hymn II  │
-│ photos,   │ venue,    │  │ ministers,│ Hymn III  │
-│ colours   │ families  │  │ verse     │ (ruled)   │
+│  BACK     │  FRONT    │  │  ORDER OF │  SONGS OF │
+│  COVER    │  COVER    │  │  SERVICE  │  THE DAY  │
+│ appreciate│ names,    │  │ 21 items, │ 7 songs,  │
+│ -ion,     │ date,     │  │ officiating│ words set │
+│ photos,   │ venue,    │  │ ministers,│ in two    │
+│ colours   │ families  │  │ verse     │ columns   │
 └───────────┴───────────┘  └───────────┴───────────┘
 ```
 
@@ -56,8 +56,8 @@ That is **one sheet per guest** — nothing else to print, no insert, no extra p
 ## Editing
 
 **In the browser (easiest).** Open `index.html`, click **Edit text**, then click any
-line — names, dates, venue, the order of service, appreciation, hymn titles, hymn
-lyrics — and type. Print or “Save as PDF” when done. Nothing you type is written back
+line — names, dates, venue, the order of service, appreciation, song titles, song
+words — and type. Print or “Save as PDF” when done. Nothing you type is written back
 to the file, so reload the page to start again.
 
 **In the file.** Open `index.html` in any text editor. Everything readable sits in the
@@ -68,12 +68,18 @@ HTML body; look for `class="editable"`.
 | Where | What to fill in |
 | --- | --- |
 | Order of Service → *Officiating Ministers* | Three dotted rules are left for the names. Type over them, or delete the block if it is not wanted. |
-| Hymns → *title of hymn* | The dotted line under each “HYMN I / II / III”. |
-| Hymns → ruled areas | Nine ruled lines per hymn. Type or paste the lyrics (the rules stay behind the text), or leave them for guests to write on. |
+| Songs → *roles* | The italic line under each title (“Processional”, “Special rendition”, “Congregational” …). Change these to the moments that actually apply. |
+| Songs → lyrics | Each song carries a verse and chorus, plus the refrain where one is sung. Click any line to correct a word or trim a stanza. |
 
-If a hymn runs longer than nine lines, the type can be set smaller in one place —
-the `--line` and `font-size` values on `.lyrics` — or the hymn can be shortened to
-the verses that will actually be sung.
+The seven songs are set in two columns, roman type for the verses and italic for
+the chorus, at about 6.3 pt on 2.66 mm leading — the same as a hymnal page. The
+column heights are balanced by hand, so if you remove lines from one column, take
+the same number from the other or the columns will end at different heights. Type
+size and leading live in one place: `font-size` and `line-height` on `.song-lyrics`.
+
+A note on rights: the words are reproduced for the wedding service. If the printer
+needs a licence line (CCLI or similar), add it beside the credit at the foot of the
+panel.
 
 ### Swapping a photograph
 

@@ -307,28 +307,36 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
 /* ============================================================
    HYMNS
    ============================================================ */
-.hymns-inner{position:relative;z-index:6;height:100%;padding:15mm 14mm 12mm;display:flex;flex-direction:column}
-.hymns-head{text-align:center;margin-bottom:2.4mm}
-.hymn{flex:1;display:flex;flex-direction:column;min-height:0;padding-top:2.6mm}
-.hymn + .hymn{border-top:0;margin-top:.6mm}
-.hymn-label{display:flex;align-items:baseline;justify-content:center;gap:2.6mm}
-.hymn-name{display:inline-flex;align-items:baseline;gap:2mm}
-.hymn-label i{height:.13mm;width:13mm;flex:none;background:linear-gradient(90deg,rgba(193,154,50,0),rgba(193,154,50,.85))}
-.hymn-label i:last-child{background:linear-gradient(90deg,rgba(193,154,50,.85),rgba(193,154,50,0))}
-.hymn-word{font-family:var(--display);font-weight:500;font-size:6.5pt;letter-spacing:.26em;text-indent:.26em;text-transform:uppercase;color:var(--gold-dark)}
-.hymn-num{
-  font-family:var(--display);font-size:8.4pt;letter-spacing:.06em;color:var(--purple);
-  line-height:1;
+.hymns-inner{position:relative;z-index:6;height:100%;padding:15mm 12mm 9mm;display:flex;flex-direction:column}
+.hymns-head{text-align:center;margin-bottom:2.6mm}
+.songs-flow{flex:1;min-height:0;display:flex;align-items:stretch}
+.song-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.song-col:first-child{padding-right:5.5mm}
+.song-col:last-child{border-left:.1mm solid rgba(193,154,50,.26);padding-left:5.5mm}
+.song{break-inside:avoid;page-break-inside:avoid;margin:0 0 2mm}
+.song:last-child{margin-bottom:0}
+.song-head{display:flex;align-items:baseline;gap:1.8mm}
+.song-num{font-family:var(--display);font-size:5.6pt;letter-spacing:.14em;color:var(--gold-dark);line-height:1;flex:none}
+.song-title{
+  font-family:var(--display);font-weight:500;font-size:6.75pt;letter-spacing:.13em;text-indent:.13em;
+  text-transform:uppercase;color:var(--purple);line-height:1.34;margin:0;
 }
-.hymn-cue{font-family:var(--serif);font-style:italic;font-weight:500;font-size:6.9pt;color:var(--ink-soft);letter-spacing:.02em}
-.hymn-title{margin:1.7mm auto 0;min-width:62mm;text-align:center;font-family:var(--serif);font-style:italic;font-weight:500;font-size:9.2pt;color:var(--ink-soft);border-bottom:.12mm dotted rgba(138,106,32,.55);padding-bottom:.5mm}
-.lyrics{
-  flex:1;min-height:0;margin:2.2mm 3.5mm 0;--line:4.3mm;
-  font-family:var(--serif);font-weight:500;font-size:7.3pt;line-height:var(--line);color:var(--ink);letter-spacing:.02em;
-  background-image:repeating-linear-gradient(to bottom,
-    rgba(177,138,46,0) 0,rgba(177,138,46,0) calc(var(--line) - .21mm),
-    rgba(177,138,46,.58) calc(var(--line) - .21mm),rgba(177,138,46,.58) var(--line));
-  background-position:0 0;
+.song-role{
+  font-family:var(--serif);font-style:italic;font-weight:500;font-size:6.2pt;color:var(--gold-dark);
+  letter-spacing:.015em;margin:.4mm 0 0 6mm;
+}
+.song-lyrics{
+  margin:.9mm 0 0 6mm;
+  font-family:var(--serif);font-weight:500;font-size:6.35pt;line-height:2.66mm;
+  color:var(--ink);letter-spacing:.012em;
+}
+.song-lyrics .ln{display:block}
+.song-lyrics .ln.gap{height:1.1mm}
+.song-lyrics .ln.ch{font-style:italic;color:#4a3a5c}
+.songs-credit{
+  margin-top:2.4mm;padding-top:2mm;border-top:.1mm solid rgba(193,154,50,.32);
+  text-align:center;font-family:var(--display);font-size:5.5pt;letter-spacing:.2em;
+  text-indent:.2em;text-transform:uppercase;color:var(--gold-dark);white-space:nowrap;
 }
 
 /* ============================================================
@@ -489,7 +497,7 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
        SHEET 2 — INSIDE   [ order of service | hymns ]
        ============================================================ -->
   <div class="sheet-wrap">
-    <div class="sheet-label"><em>Sheet 2 — inside</em><i></i><span>order of service &nbsp;|&nbsp; the hymns</span></div>
+    <div class="sheet-label"><em>Sheet 2 — inside</em><i></i><span>order of service &nbsp;|&nbsp; songs of the day</span></div>
     <div class="sheet" id="sheet-inside">
 
       <!-- ---------------- ORDER OF SERVICE ---------------- -->
@@ -517,25 +525,25 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
           <ol class="order-list">
             <li class="order-item"><span class="num">01</span><span class="txt editable" contenteditable="false">Prelude</span></li>
             <li class="order-item"><span class="num">02</span><span class="txt editable" contenteditable="false">Opening Prayer</span></li>
-            <li class="order-item"><span class="num">03</span><span class="txt editable" contenteditable="false">Processional Hymn</span><span class="cue editable" contenteditable="false">Hymn I</span></li>
+            <li class="order-item"><span class="num">03</span><span class="txt editable" contenteditable="false">Processional Hymn</span><span class="cue editable" contenteditable="false">Alabaster Box</span></li>
             <li class="order-item"><span class="num">04</span><span class="txt editable" contenteditable="false">Address</span></li>
             <li class="order-item"><span class="num">05</span><span class="txt editable" contenteditable="false">Giving of the Bride</span></li>
-            <li class="order-item"><span class="num">06</span><span class="txt editable" contenteditable="false">Hymn</span><span class="cue editable" contenteditable="false">Hymn II</span></li>
+            <li class="order-item"><span class="num">06</span><span class="txt editable" contenteditable="false">Hymn</span><span class="cue editable" contenteditable="false">Sovereign Majesty</span></li>
             <li class="order-item"><span class="num">07</span><span class="txt editable" contenteditable="false">Profession of Faith</span></li>
             <li class="order-item"><span class="num">08</span><span class="txt editable" contenteditable="false">Profession of Vows</span></li>
             <li class="order-item"><span class="num">09</span><span class="txt editable" contenteditable="false">Presentation of Rings</span></li>
             <li class="order-item"><span class="num">10</span><span class="txt editable" contenteditable="false">Pronouncement of Marriage</span></li>
             <li class="order-item"><span class="num">11</span><span class="txt editable" contenteditable="false">Communion</span></li>
             <li class="order-item"><span class="num">12</span><span class="txt editable" contenteditable="false">Prayer for the Newly Wed</span></li>
-            <li class="order-item"><span class="num">13</span><span class="txt editable" contenteditable="false">Hymn</span><span class="cue editable" contenteditable="false">Hymn III</span></li>
+            <li class="order-item"><span class="num">13</span><span class="txt editable" contenteditable="false">Hymn</span><span class="cue editable" contenteditable="false">Great King of All</span></li>
             <li class="order-item"><span class="num">14</span><span class="txt editable" contenteditable="false">Charge to the Husband &amp; Wife</span></li>
             <li class="order-item"><span class="num">15</span><span class="txt editable" contenteditable="false">Presentation of the Newly Wed to the Congregation</span></li>
-            <li class="order-item"><span class="num">16</span><span class="txt editable" contenteditable="false">Special Rendition</span><span class="cue editable" contenteditable="false">the choir</span></li>
+            <li class="order-item"><span class="num">16</span><span class="txt editable" contenteditable="false">Special Rendition</span><span class="cue editable" contenteditable="false">Monarch of the Universe</span></li>
             <li class="order-item"><span class="num">17</span><span class="txt editable" contenteditable="false">Exhortation</span></li>
             <li class="order-item"><span class="num">18</span><span class="txt editable" contenteditable="false">Signing of the Marriage Register</span></li>
             <li class="order-item"><span class="num">19</span><span class="txt editable" contenteditable="false">Thanksgiving</span></li>
             <li class="order-item"><span class="num">20</span><span class="txt editable" contenteditable="false">Announcements &amp; Benediction</span></li>
-            <li class="order-item"><span class="num">21</span><span class="txt editable" contenteditable="false">Recessional Hymn</span></li>
+            <li class="order-item"><span class="num">21</span><span class="txt editable" contenteditable="false">Recessional Hymn</span><span class="cue editable" contenteditable="false">Unending Joy</span></li>
           </ol>
 
           <div class="order-foot">
@@ -549,7 +557,7 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
         </div>
       </section>
 
-      <!-- ---------------- HYMNS ---------------- -->
+      <!-- ---------------- SONGS OF THE DAY ---------------- -->
       <section class="panel hymns-panel">
         <div class="paper"></div>
         <div class="frame"></div>
@@ -561,27 +569,169 @@ body.editing .editable:focus{background:rgba(193,154,50,.2);box-shadow:0 0 0 .3m
         <div class="hymns-inner">
           <div class="hymns-head">
             <div class="panel-eyebrow">Sung unto the Lord</div>
-            <h2 class="panel-title">The Hymns</h2>
-            <div class="orn" style="margin-top:2.6mm"><i></i><b></b><i></i></div>
+            <h2 class="panel-title">Songs of the Day</h2>
+            <div class="orn" style="margin-top:2.4mm"><i></i><b></b><i></i></div>
           </div>
 
-          <div class="hymn">
-            <div class="hymn-label"><i></i><span class="hymn-name"><span class="hymn-word">Hymn</span><span class="hymn-num">I</span></span><span class="hymn-cue editable" contenteditable="false">Processional</span><i></i></div>
-            <div class="hymn-title editable" contenteditable="false">title of hymn</div>
-            <div class="lyrics editable" contenteditable="false" spellcheck="false"></div>
+          <div class="songs-flow">
+            <div class="song-col">
+            <article class="song">
+              <div class="song-head"><span class="song-num">01</span><h3 class="song-title editable" contenteditable="false">Alabaster Box</h3></div>
+              <div class="song-role editable" contenteditable="false">Processional</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">With tears in her eyes</div>
+                <div class="ln">And gratitude in her heart</div>
+                <div class="ln">She carried her choicest perfume</div>
+                <div class="ln">In an alabaster box</div>
+                <div class="ln">She fell at Jesus’ feet</div>
+                <div class="ln">And poured it on His feet</div>
+                <div class="ln">Sobbing with gratitude</div>
+                <div class="ln">With her hair she wiped His feet</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">I am here to say thank You</div>
+                <div class="ln ch">For loving me</div>
+                <div class="ln ch">For loving someone like me</div>
+                <div class="ln ch">I am here to say thank You</div>
+                <div class="ln ch">With my alabaster box</div>
+                <div class="ln ch">As my offering to You</div>
+                <div class="ln gap"></div>
+                <div class="ln">With my lips filled with praise</div>
+                <div class="ln">Just want to say thank You</div>
+                <div class="ln">Thank You, for all You’ve done for me</div>
+              </div>
+            </article>
+
+            <article class="song">
+              <div class="song-head"><span class="song-num">02</span><h3 class="song-title editable" contenteditable="false">The Person of<br>Sovereign Majesty</h3></div>
+              <div class="song-role editable" contenteditable="false">Hymn · after the giving of the bride</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">Dear Spirit of God</div>
+                <div class="ln">You are the Holy One</div>
+                <div class="ln">You are the power of God</div>
+                <div class="ln">You are the life giver</div>
+                <div class="ln">Dear Spirit of God</div>
+                <div class="ln">You are the righteous One</div>
+                <div class="ln">The Father of Christ, our Lord</div>
+                <div class="ln">Of sovereign majesty</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">You’re the God of all grace</div>
+                <div class="ln ch">Mighty in this place</div>
+                <div class="ln ch">Spirit of the Lord, Most Holy</div>
+                <div class="ln ch">Holy Spirit, Counsellor</div>
+                <div class="ln ch">Whose words abide</div>
+                <div class="ln ch">Teacher, Friend, Standby and Guide</div>
+                <div class="ln ch">Glory of our days</div>
+                <div class="ln ch">The greater One, all glorious</div>
+                <div class="ln gap"></div>
+                <div class="ln">Gracious Comforter, our Advocate</div>
+                <div class="ln">The Intercessor in us, the revealer of truth</div>
+                <div class="ln">You’re forever of sovereign majesty</div>
+                <div class="ln">Where Your presence is, there all needs are met</div>
+              </div>
+            </article>
+
+            <article class="song">
+              <div class="song-head"><span class="song-num">03</span><h3 class="song-title editable" contenteditable="false">Great King of All</h3></div>
+              <div class="song-role editable" contenteditable="false">Hymn · after the prayer for the newly wed</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">From the depth of my heart</div>
+                <div class="ln">Lord, I sing of Your awesomeness</div>
+                <div class="ln">You are more than words can say</div>
+                <div class="ln">Power and might belong to You</div>
+                <div class="ln">Glory and strength are in Your dwelling place</div>
+                <div class="ln">Splendour and grace are before You, Lord</div>
+                <div class="ln">Honour and wealth come from You</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">Great King of all, God of all flesh</div>
+                <div class="ln ch">Creator of all, we glorify You</div>
+                <div class="ln ch">Lord God of Host, the Great I AM</div>
+                <div class="ln ch">Father of love, we glorify You</div>
+              </div>
+            </article>
+            </div>
+
+            <div class="song-col">
+            <article class="song">
+              <div class="song-head"><span class="song-num">04</span><h3 class="song-title editable" contenteditable="false">Monarch of the Universe</h3></div>
+              <div class="song-role editable" contenteditable="false">Special rendition</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">Hallelujah, Lord, You’re great</div>
+                <div class="ln">My soul magnifies Your name</div>
+                <div class="ln">I will live my life serving You</div>
+                <div class="ln">Most High God, Creator of heaven’s glory</div>
+                <div class="ln">Earth’s grandeur and the oceans’ greatness</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">I bless Your name, O Lord</div>
+                <div class="ln ch">Monarch of the universe</div>
+                <div class="ln ch">You are clothed with splendour and majesty</div>
+                <div class="ln ch">Hallelujah, Amen</div>
+              </div>
+            </article>
+
+            <article class="song">
+              <div class="song-head"><span class="song-num">05</span><h3 class="song-title editable" contenteditable="false">I Am Satisfied In Your Love</h3></div>
+              <div class="song-role editable" contenteditable="false">Congregational</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">You are my peace</div>
+                <div class="ln">In You I’ve found my rest</div>
+                <div class="ln">In You there’s everything</div>
+                <div class="ln">I have no need</div>
+                <div class="ln">You are my song</div>
+                <div class="ln">You are my melody</div>
+                <div class="ln">You are the life I live</div>
+                <div class="ln">I am complete in You</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">Almighty Father, You are</div>
+                <div class="ln ch">Your love is perfect and everlasting</div>
+                <div class="ln ch">Your faithfulness is great</div>
+                <div class="ln ch">And Your mercies are sure</div>
+                <div class="ln ch">I am satisfied in Your love</div>
+              </div>
+            </article>
+
+            <article class="song">
+              <div class="song-head"><span class="song-num">06</span><h3 class="song-title editable" contenteditable="false">Everyday</h3></div>
+              <div class="song-role editable" contenteditable="false">Congregational</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">Everyday I’ll sing of Your steadfast love and mercy</div>
+                <div class="ln">The exceeding riches of Your grace is beyond compare</div>
+                <div class="ln">The depth of Your love is unsearchable</div>
+                <div class="ln">O Lord, great is Your faithfulness</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">Everyday You are my portion</div>
+                <div class="ln ch">Everyday my cup overflows</div>
+                <div class="ln ch">Jesus, the glory of my strength</div>
+                <div class="ln ch">In Your favour my horn is exalted</div>
+                <div class="ln ch">Everyday You load me with benefits</div>
+                <div class="ln ch">Everyday new mercies I see</div>
+                <div class="ln ch">O Lord, Your testimonies are sure</div>
+                <div class="ln ch">I rejoice in You, the God of my salvation</div>
+              </div>
+            </article>
+
+            <article class="song">
+              <div class="song-head"><span class="song-num">07</span><h3 class="song-title editable" contenteditable="false">Unending Joy</h3></div>
+              <div class="song-role editable" contenteditable="false">Recessional · Moses Bliss &amp; Greatman Takit</div>
+              <div class="song-lyrics editable" contenteditable="false" spellcheck="false">
+                <div class="ln">I’ve got so much joy</div>
+                <div class="ln">Overflowing joy</div>
+                <div class="ln">’Cause Jehovah God dey my heart oh</div>
+                <div class="ln">This is the life of a man in Christ o</div>
+                <div class="ln">This is the life of a child of God o</div>
+                <div class="ln">I am born of God, I overcome this world</div>
+                <div class="ln">I’m standing on a solid rock</div>
+                <div class="ln">Nothing can steal my joy</div>
+                <div class="ln gap"></div>
+                <div class="ln ch">Unending joy, unspeakable</div>
+                <div class="ln ch">Dey my heart oh, dey my life oh</div>
+                <div class="ln ch">Unending joy, unspeakable</div>
+                <div class="ln ch">Dey my heart oh, dey my life oh</div>
+              </div>
+            </article>
+            </div>
           </div>
 
-          <div class="hymn">
-            <div class="hymn-label"><i></i><span class="hymn-name"><span class="hymn-word">Hymn</span><span class="hymn-num">II</span></span><span class="hymn-cue editable" contenteditable="false">After the Giving of the Bride</span><i></i></div>
-            <div class="hymn-title editable" contenteditable="false">title of hymn</div>
-            <div class="lyrics editable" contenteditable="false" spellcheck="false"></div>
-          </div>
-
-          <div class="hymn">
-            <div class="hymn-label"><i></i><span class="hymn-name"><span class="hymn-word">Hymn</span><span class="hymn-num">III</span></span><span class="hymn-cue editable" contenteditable="false">After the Prayer for the Newly Wed</span><i></i></div>
-            <div class="hymn-title editable" contenteditable="false">title of hymn</div>
-            <div class="lyrics editable" contenteditable="false" spellcheck="false"></div>
-          </div>
+          <div class="songs-credit">Loveworld Singers &nbsp;·&nbsp; Moses Bliss &amp; Greatman Takit</div>
         </div>
       </section>
 
