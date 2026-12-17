@@ -5,9 +5,9 @@ main = "./workers/app.ts"
 assets = {}
 
 # D1 backing the `DB` binding — created in the 289175720a30033010f7d376dbb99792
-# account on 2026-12-16 (WEUR). Local development can still fall back to a
-# `.wrangler/state` D1; this id is what the GitHub "Workers Builds" check
-# deploys against.
+# account on 2026-12-16 (WEUR). The Worker deploys as `store-mvp` (live at
+# store-mvp.ceang.workers.dev), staging only — production is Vercel + Turso.
+# Local development can still fall back to a `.wrangler/state` D1.
 [[d1_databases]]
 binding = "DB"
 database_name = "store-dev"

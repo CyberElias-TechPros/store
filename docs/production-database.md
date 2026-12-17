@@ -186,10 +186,13 @@ is in the deployment's function logs — look for
 - `docs/environment-variables.md` — where each variable must be set, and the
   `server/env.ts` allowlist trap.
 
-## The Cloudflare build check
+## The Cloudflare target and build check
 
-Pull requests show a red **"Workers Builds: store"** check. That is the unused
-Cloudflare target building the same repository. `docs/runbook.md` says of the
-Cloudflare steps: *"Do not run the steps below to repair the unused build check."*
-Ignore it, or disable the build in the Cloudflare dashboard. It is not a gate;
-the gate is GitHub Actions (`ci`, `e2e`, `gates`).
+Cloudflare hosts the `store-mvp` Worker — the `store-dev` D1 and
+`store-media-dev` R2, live at `store-mvp.ceang.workers.dev`, deployed with
+`npx wrangler deploy`. It is a staging/alternate target, **not** production
+(Vercel + Turso are). The legacy dashboard-template `store` worker, whose
+"Workers Builds: store" check went red on every pull request ("root directory
+not found"), is being retired: delete the worker and its check, keep the D1 and
+R2. Cloudflare is never a gate; the gate is GitHub Actions (`ci`, `e2e`,
+`gates`).

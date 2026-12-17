@@ -78,9 +78,11 @@ and seeds **before** it compiles — a migration that cannot be applied fails th
 build and the previous deployment keeps serving, so the site never runs new code
 against an old schema. Boot then verifies the ledger as the belt.
 
-Pull requests show a red **Workers Builds: store** check. That is the unused
-Cloudflare target building the repository; it is not a gate, and the runbook says
-not to repair it. The gates are GitHub Actions: `ci`, `e2e`, `gates`.
+Cloudflare hosts the `store-mvp` Worker (`store-dev` D1, `store-media-dev` R2,
+live at `store-mvp.ceang.workers.dev`) as a staging target; it is not
+production and not a gate. The legacy dashboard-template `store` worker and its
+red "Workers Builds: store" check are retired — delete the worker, keep the D1
+and R2. The gates are GitHub Actions: `ci`, `e2e`, `gates`.
 
 ## Docs
 

@@ -11,8 +11,9 @@ counter-intuitive and have already caused wrong instructions.
 - `env.DB` *looks* like Cloudflare D1 everywhere in `src/`, because every query
   is written against the D1 driver — but on Vercel it is Turso behind
   `server/shims/d1-libsql.ts`.
-- `wrangler.toml`'s D1 binding has the all-zero id and is **local development
-  only**. `wrangler d1 … --remote` is never the production path.
+- `wrangler.toml`'s D1 binding is the real `store-dev` id, attached to the
+  `store-mvp` staging Worker. `wrangler d1 … --remote` is never the production
+  path.
 - Full detail: [`docs/production-database.md`](./docs/production-database.md).
 
 ## 2. Migrations reach production before the code does
@@ -44,12 +45,17 @@ npm run db:migrate:local   # local D1 only — not production
 `migrations/` is append-only: never edit an applied file, never reuse a retired
 id (`0017`–`0020` are reserved), prefer additive changes.
 
-## 3. The red "Workers Builds: store" check is not a gate
+## 3. The Cloudflare target is staging; its check is not a gate
 
-It is the unused Cloudflare target. `docs/runbook.md` says not to repair it. The
-real gates are GitHub Actions: `ci` (typecheck, lint, format, migration
-rehearsal, unit tests, Worker build, Vercel build), `e2e` (Playwright) and
-`gates` (security pass, launch gate).
+The Cloudflare target is the `store-mvp` Worker: the `store-dev` D1 and
+`store-media-dev` R2 (`wrangler.toml`), live at `store-mvp.ceang.workers.dev`,
+deployed with `npx wrangler deploy`. The legacy dashboard-template `store`
+worker — whose "Workers Builds: store" check went red on every pull request
+("root directory not found") — is being retired: delete the worker and its
+check, **keep the D1 and R2**. It is still not a gate. The real gates are
+GitHub Actions: `ci` (typecheck, lint, format, migration rehearsal, unit tests,
+Worker build, Vercel build), `e2e` (Playwright) and `gates` (security pass,
+launch gate).
 
 ## 4. The fences are product decisions, not gaps
 

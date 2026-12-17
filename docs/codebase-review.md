@@ -85,6 +85,12 @@ it is not a spare tyre, it is a second steering wheel. Either **commit to
 Workers** (see §4.1: for Lagos latency it may actually be the right answer) or
 delete the target. A permanently red check teaches everyone to ignore red.
 
+**Resolved 2026-12-17.** `wrangler.toml` now carries the real `store-dev` D1 id
+and the Worker is live as `store-mvp` (`store-mvp.ceang.workers.dev`), staging
+only. The legacy dashboard-template `store` worker and its permanently red
+"Workers Builds: store" check are being deleted. Production remains Vercel +
+Turso (§1).
+
 ### 3.4 `root.tsx` puts a dashboard component library on every public page
 
 `ThemeProvider`, `CssBaseline` and `withEmotionCache` sit in the root layout, so
