@@ -303,7 +303,7 @@ Token payload binds product + store so the merchant's dashboard attributes the c
 - [ ] Wrangler project, staging + production environments; secrets layout — **partial**: dev bindings only; the `[env.staging]` / `[env.production]` sections need real D1/R2 ids from a Cloudflare account
 - [x] Drizzle + first migration (all §6 tables); seed scripts (categories, plus the demo storefront added in M5 — `database/seed/002-storefront.sql`, idempotent, and what makes README's canonical URLs resolve)
 - [x] CI: typecheck → lint → unit tests → build on every PR
-- [ ] Deploy empty app to `*.workers.dev` (staging) — pipeline proven end-to-end — **blocked**: no Cloudflare auth in this environment, so nothing has ever deployed
+- [x] Deploy empty app to `*.workers.dev` (staging) — deployed 2026-12-16 as `store-mvp` (`store-dev` D1 + `store-media-dev` R2, live at `store-mvp.ceang.workers.dev`)
 - [ ] Create GitHub branch protection on `main` — **blocked**: the GitHub integration gets `403 Resource not accessible by integration`
 
 **AC:** PR → CI green → auto-deploy → staging URL loads a themed page.

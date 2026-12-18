@@ -5,8 +5,9 @@ not remember any of this. Every command here has been run against this repositor
 where a command depends on a production resource that does not exist yet, it says
 so rather than pretending.
 
-Conventions: `store-dev` is the local D1 database, `store-media-dev` the local R2
-bucket (`wrangler.toml`). Production equivalents do not exist yet — see
+Conventions: `store-dev` is the D1 database (Cloudflare, WEUR) and
+`store-media-dev` the R2 bucket (`wrangler.toml`); local development mirrors
+the D1 under `.wrangler/state`. Production equivalents do not exist yet — see
 [First deploy](#first-deploy). Nothing in this runbook should be run against
 production data as a "quick check".
 
@@ -475,9 +476,12 @@ store backfill against the generated seed.
 ## First deploy on Cloudflare (optional alternative)
 
 The canonical domain uses [Vercel production](#vercel-production-bizznameng).
-The checked-in Worker config is for local development; the all-zero D1 ID is
-not deployable. Do not run the steps below to repair the unused build check.
-Use them only if an operator has approved a separate Cloudflare target and
+`wrangler.toml` now carries the real `store-dev` D1 id, and the Worker is live
+as `store-mvp` (D1 `store-dev`, R2 `store-media-dev`,
+`store-mvp.ceang.workers.dev`) — a staging target, not production. The legacy
+`store` dashboard-template worker and its red "Workers Builds: store" check are
+being retired (delete the worker, keep the D1/R2). Do not run the steps below
+unless an operator has approved a separate Cloudflare production target and
 reviewed its bindings, data, routes and scheduler.
 
 1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create

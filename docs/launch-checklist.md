@@ -54,7 +54,7 @@ Legend: ✅ done and proven · ⬜ blocked on something this repository cannot p
 
 | | Item | Evidence |
 | --- | --- | --- |
-| ⬜ | Production DNS or a `*.workers.dev` launch; force HTTPS; WAF on | Needs a Cloudflare account with deploy rights. `wrangler.toml` still carries a placeholder `database_id`. `docs/runbook.md` §"First deploy" is the exact sequence, including seeding **categories only** — `002-storefront.sql` is demo data and must not reach production |
+| ⬜ | Production DNS or a `*.workers.dev` launch; force HTTPS; WAF on | `wrangler.toml` carries the real `store-dev` D1 id and `store-mvp` is live at `store-mvp.ceang.workers.dev` (staging). `docs/runbook.md` §"First deploy" is the exact sequence, including seeding **categories only** — `002-storefront.sql` is demo data and must not reach production |
 | ⬜ | Turnstile keys | Until they exist, bot protection **fails open** by design (a Turnstile outage must not stop abuse reports) and `/healthz` reports `botProtection: false` |
 | ⬜ | Sitemap submitted to Search Console | `sitemap.xml` and its four children render and are asserted by the bug bash; submission needs the deployed origin |
 | ⬜ | Error tracking | `/healthz` plus the uptime probe cover "is it down". Sentry (or Workers Tail) covers "why did this one request fail" and needs a DSN |
