@@ -10,7 +10,7 @@ app_surface: src/modules/seo/listing-draft.ts · src/modules/seo/listing-ai.serv
 ## What this skill is for
 
 Turn what a seller actually knows — their words, their photos, their details — into a
-title and description that a Nigerian buyer can act on. The output is a **draft for
+title and description that a buyer can act on. The output is a **draft for
 seller review**, never a published edit.
 
 The hard part is not writing. It is refusing: the moment a model decides a photo shows

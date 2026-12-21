@@ -44,7 +44,7 @@ export default function StoreScreen() {
           <View style={{ gap: spacing.xs }}>
             <Text variant="h1">{store.title}</Text>
             <Text variant="body" color={colors.ink2}>
-              {[store.address, store.city, store.state].filter(Boolean).join(" · ") || "Nigeria"}
+              {[store.address, store.city, store.state].filter(Boolean).join(" · ") || "Online"}
             </Text>
             <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
               <Badge

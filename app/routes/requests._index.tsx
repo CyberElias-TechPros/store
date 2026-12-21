@@ -57,7 +57,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     {
       name: "description",
       content:
-        "Buyers post what they are looking for and Nigerian shops answer. Ask for a size, a budget, a city or a deadline.",
+        "Buyers post what they are looking for and shops answer. Ask for a size, a budget, a city or a deadline.",
     },
     {
       tagName: "link",

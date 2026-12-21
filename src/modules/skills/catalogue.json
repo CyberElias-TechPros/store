@@ -350,7 +350,7 @@
       "id": "microcopy",
       "title": "Microcopy for a seller's phone",
       "angle": "Content design & plain language",
-      "purpose": "Write buttons, empty states, errors and confirmations that tell a Nigerian seller what happened, what to do, and what Bizz will never do.",
+      "purpose": "Write buttons, empty states, errors and confirmations that tell a seller what happened, what to do, and what Bizz will never do.",
       "appUse": [
         "src/ui/components/EmptyState.tsx — title, description, one real action",
         "app/routes/dashboard.readiness.tsx — the nudge card",

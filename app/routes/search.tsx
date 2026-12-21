@@ -111,8 +111,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
     {
       name: "description",
       content: results.hasQuery
-        ? `${results.total} ${results.total === 1 ? "listing" : "listings"} matching “${filters.q}” from WhatsApp sellers across Nigeria.`
-        : `Search products, vehicles, property, services and jobs from WhatsApp sellers across Nigeria by category, city, price and availability.`,
+        ? `${results.total} ${results.total === 1 ? "listing" : "listings"} matching “${filters.q}” from WhatsApp sellers around the world.`
+        : `Search products, vehicles, property, services and jobs from WhatsApp sellers around the world by category, city, price and availability.`,
     },
     robots,
   ];

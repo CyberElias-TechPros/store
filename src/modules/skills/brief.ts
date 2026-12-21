@@ -78,7 +78,7 @@ export function skillBrief(id: string): SkillBrief | null {
  * `AGENTS.md`, written where a model will read them.
  */
 export const PLATFORM_BRIEF = [
-  "Bizz is a Nigerian marketplace. Every conversation ends on WhatsApp; Bizz introduces buyer and seller and then steps out of the way.",
+  "Bizz is a global marketplace of WhatsApp vendors. Every conversation ends on WhatsApp; Bizz introduces buyer and seller and then steps out of the way.",
   "Bizz never holds money, never escrows, never runs a cart or checkout, takes 0% commission on goods, and does not deliver parcels.",
   "Bizz never sends SMS. Buyer contact is in-app, push or email.",
   "Never invent a fact about a real shop, listing or buyer. Publish only what a seller or a buyer actually stated.",

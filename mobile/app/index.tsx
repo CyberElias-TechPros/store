@@ -70,7 +70,7 @@ export default function HomeScreen() {
             ? `${bootstrap.stats.publishedProducts.toLocaleString()} things for sale from ${
                 bootstrap.stats.publishedStores
               } shops`
-            : "The Nigerian marketplace where you chat directly with the seller."}
+            : "The marketplace where you chat directly with the seller."}
         </Text>
       </View>
 

@@ -1,6 +1,6 @@
 ---
 name: microcopy
-description: Write the words on buttons, empty states, errors and confirmations so a Nigerian seller knows what happened and what to do next.
+description: Write the words on buttons, empty states, errors and confirmations so a seller knows what happened and what to do next.
 when_to_use: A screen is added, an empty state or error is written, a button label is chosen, or a status change needs a sentence.
 app_surface: src/ui/components/EmptyState.tsx · src/ui/components/ErrorPage.tsx · src/ui/components/SupportTabs? · app/routes/*
 ---

@@ -74,10 +74,11 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   const { category, products, canonical, q, city } = loaderData;
   const origin = new URL(canonical).origin;
   const copy = kindCopy(category.kind);
-  // "Cars for sale in Nigeria", but "Houses & Flats for Rent in Nigeria" and
-  // "Office & Professional Jobs in Nigeria" — only goods and vehicles are sold.
+  // "Cars for sale", but "Houses & Flats for Rent" and "Office & Professional
+  // Jobs" — only goods and vehicles are sold. The country is the seller's own
+  // data, not a platform promise, so the title stays global.
   const forSale = category.kind === "goods" || category.kind === "vehicle";
-  const title = `${category.name}${forSale ? " for sale" : ""} in Nigeria | ${BRAND_NAME}`;
+  const title = `${category.name}${forSale ? " for sale" : ""} | ${BRAND_NAME}`;
   const description = `Browse ${products.length} ${
     products.length === 1 ? copy.noun : copy.plural
   } under ${category.name} on ${BRAND_NAME}. Every listing opens a WhatsApp chat with the person behind it — no middleman.`;
