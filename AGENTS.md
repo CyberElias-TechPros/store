@@ -51,11 +51,12 @@ The Cloudflare target is the `store-mvp` Worker: the `store-dev` D1 and
 `store-media-dev` R2 (`wrangler.toml`), live at `store-mvp.ceang.workers.dev`,
 deployed with `npx wrangler deploy`. The legacy dashboard-template `store`
 worker — whose "Workers Builds: store" check went red on every pull request
-("root directory not found") — is being retired: delete the worker and its
-check, **keep the D1 and R2**. It is still not a gate. The real gates are
-GitHub Actions: `ci` (typecheck, lint, format, migration rehearsal, unit tests,
-Worker build, Vercel build), `e2e` (Playwright) and `gates` (security pass,
-launch gate).
+("root directory not found") — is retired: the worker was deleted on
+2026-12-17 and its Workers Builds configuration and GitHub triggers were
+removed on 2026-12-21, **keeping the D1 and R2**. The Cloudflare target is
+still not a gate. The real gates are GitHub Actions: `ci` (typecheck, lint,
+format, migration rehearsal, unit tests, Worker build, Vercel build), `e2e`
+(Playwright) and `gates` (security pass, launch gate).
 
 ## 4. The fences are product decisions, not gaps
 

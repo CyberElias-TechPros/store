@@ -191,8 +191,8 @@ is in the deployment's function logs — look for
 Cloudflare hosts the `store-mvp` Worker — the `store-dev` D1 and
 `store-media-dev` R2, live at `store-mvp.ceang.workers.dev`, deployed with
 `npx wrangler deploy`. It is a staging/alternate target, **not** production
-(Vercel + Turso are). The legacy dashboard-template `store` worker, whose
-"Workers Builds: store" check went red on every pull request ("root directory
-not found"), is being retired: delete the worker and its check, keep the D1 and
-R2. Cloudflare is never a gate; the gate is GitHub Actions (`ci`, `e2e`,
-`gates`).
+(Vercel + Turso are). The legacy dashboard-template `store` worker was
+deleted on 2026-12-17, and its "Workers Builds: store" check — the Workers
+Builds configuration and its GitHub triggers — was removed on 2026-12-21,
+keeping the D1 and R2. Cloudflare is never a gate; the gate is GitHub Actions
+(`ci`, `e2e`, `gates`).
