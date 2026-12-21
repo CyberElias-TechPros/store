@@ -19,8 +19,8 @@ export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_ALT =
   "A paper shopping bag with a WhatsApp-green handle on a dark green background — a permanent online store for WhatsApp vendors.";
 
-/** Nigeria is the only target market; a single locale keeps hreflang out of it. */
-export const OG_LOCALE = "en_NG";
+/** The app's default locale; the location data is global, so a single locale tag. */
+export const OG_LOCALE = "en";
 
 /** Browser chrome / PWA theme colour, matching the ink token in the design system. */
 export const SITE_THEME_COLOR = "#131b2e";

@@ -57,7 +57,7 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   lines.push(`# ${BRAND_NAME}`);
   lines.push("");
   lines.push(
-    `> ${BRAND_NAME} is a marketplace of permanent, searchable online shops for WhatsApp sellers in Nigeria. ` +
+    `> ${BRAND_NAME} is a marketplace of permanent, searchable online shops for WhatsApp sellers. ` +
       `Vendors list a product once and share one link; buyers browse or search, then open a WhatsApp chat ` +
       `with the item, price and link already written. ${BRAND_NAME} never handles payment, delivery or escrow — ` +
       `the buyer and the vendor agree those in the chat.`,

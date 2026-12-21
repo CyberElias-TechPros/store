@@ -156,7 +156,7 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
               name: BRAND_NAME,
               url: `${loaderData?.origin ?? ""}/`,
               logo: `${loaderData?.origin ?? ""}/favicon-512.png`,
-              description: "A permanent, searchable online store for WhatsApp vendors in Nigeria.",
+              description: "A permanent, searchable online store for WhatsApp vendors.",
               // Real, published address (policy pages print it). sameAs and
               // foundingDate stay out: no social profiles exist yet, and a
               // invented date would be a lie in structured data.
@@ -281,13 +281,13 @@ export default function Home() {
               aria-labelledby="market-intro"
             >
               <p className="text-xs font-bold tracking-[0.14em] text-green uppercase">
-                The Nigerian marketplace
+                The WhatsApp marketplace
               </p>
               <h1
                 id="market-intro"
                 className="mt-2 max-w-3xl font-market-display text-3xl leading-tight font-normal tracking-tight sm:text-4xl lg:text-5xl"
               >
-                Discover local Nigerian sellers
+                Discover local sellers
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-2 sm:text-base">
                 Find goods, services and more from independent storefronts. Start the conversation

@@ -95,7 +95,7 @@ export const meta: MetaFunction = () => [
   {
     name: "description",
     content:
-      "Tell Nigerian shops exactly what you are looking for. They answer in the app and by email; no account needed.",
+      "Tell shops exactly what you are looking for. They answer in the app and by email; no account needed.",
   },
   ...siteMeta({ origin: `https://${BRAND_DOMAIN}` }),
 ];

@@ -8,9 +8,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Discover local Nigerian sellers",
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Discover local sellers");
     const logo = page.getByRole("banner").getByRole("img", { name: "Bizz", exact: true });
     await expect
       .poll(() => logo.evaluate((image: HTMLImageElement) => new URL(image.currentSrc).pathname))
