@@ -81,8 +81,10 @@ against an old schema. Boot then verifies the ledger as the belt.
 Cloudflare hosts the `store-mvp` Worker (`store-dev` D1, `store-media-dev` R2,
 live at `store-mvp.ceang.workers.dev`) as a staging target; it is not
 production and not a gate. The legacy dashboard-template `store` worker and its
-red "Workers Builds: store" check are retired — delete the worker, keep the D1
-and R2. The gates are GitHub Actions: `ci`, `e2e`, `gates`.
+"Workers Builds: store" check are retired — the worker was deleted on
+2026-12-17 and its Workers Builds configuration and GitHub triggers were
+removed on 2026-12-21, keeping the D1 and R2. The gates are GitHub Actions:
+`ci`, `e2e`, `gates`.
 
 ## Docs
 

@@ -479,8 +479,10 @@ The canonical domain uses [Vercel production](#vercel-production-bizznameng).
 `wrangler.toml` now carries the real `store-dev` D1 id, and the Worker is live
 as `store-mvp` (D1 `store-dev`, R2 `store-media-dev`,
 `store-mvp.ceang.workers.dev`) — a staging target, not production. The legacy
-`store` dashboard-template worker and its red "Workers Builds: store" check are
-being retired (delete the worker, keep the D1/R2). Do not run the steps below
+`store` dashboard-template worker and its red "Workers Builds: store" check
+were retired: the worker was deleted on 2026-12-17 and its Workers Builds
+configuration and GitHub triggers were removed on 2026-12-21 (the D1/R2 are
+kept). Do not run the steps below
 unless an operator has approved a separate Cloudflare production target and
 reviewed its bindings, data, routes and scheduler.
 
