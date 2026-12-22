@@ -14,8 +14,8 @@ export type ReviewEligibility = {
  * The form is rendered client-side rather than server-side on purpose. Rendering
  * it into the HTML for a buyer who is not eligible (a crawler, someone arriving
  * cold from Google) would put "Write a review" in front of people who will only
- * be told no when they press it. The loader still tells us who is eligible, so
- * there is no flash of the wrong state.
+ * be told no when they press it. The page starts from "not eligible" and
+ * `useVisit` corrects it for the few browsers that are.
  */
 export function ReviewSection({
   productSlug,

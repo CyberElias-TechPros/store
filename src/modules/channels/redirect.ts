@@ -7,7 +7,7 @@ import { formatMoney } from "~/lib/domain/money";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildEmailMessage } from "~/modules/enquiries/message";
-import { verifyEnquiryToken } from "~/modules/enquiries/token";
+import { enquiryKey, verifyEnquiryToken } from "~/modules/enquiries/token";
 import { notifyStoreOwner } from "~/modules/notifications/service";
 import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
 import { findVariantForProduct } from "~/modules/enquiries/service";
@@ -39,6 +39,8 @@ export type ChannelRedirect = {
 
 export type ChannelClickContext = {
   token: string;
+  /** `?n=` from the click; see `enquiryKey`. */
+  clickNonce?: string | null;
   secret: string;
   origin: string;
   referrerHost: string | null;
@@ -57,6 +59,7 @@ export async function resolveChannelRedirect(
   defer?: (work: Promise<unknown>) => void,
 ): Promise<ChannelRedirect> {
   const payload = await verifyEnquiryToken(ctx.token, ctx.secret);
+  const key = enquiryKey(ctx.token, payload, ctx.clickNonce, channel);
   const product = await getPublishedProductById(db, payload.productId);
   if (!product) throw notFound("This product is no longer available.");
 
@@ -118,7 +121,7 @@ export async function resolveChannelRedirect(
     .insert(enquiries)
     .values({
       id: uuidv7(),
-      token: ctx.token,
+      token: key,
       productId: product.productId,
       storeId: product.storeId,
       referrerHost: ctx.referrerHost,
@@ -141,7 +144,7 @@ export async function resolveChannelRedirect(
       title: `New enquiry via ${channel}: ${product.productName}`,
       body: "Someone opened a chat about this listing. Reply while it is fresh.",
       href: "/dashboard/requests",
-      dedupeKey: `enquiry:${ctx.token}`,
+      dedupeKey: `enquiry:${key}`,
       origin: ctx.origin,
     }).catch((err) => {
       console.error("channel enquiry notification failed", err);

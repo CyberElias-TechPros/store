@@ -204,9 +204,11 @@ m = re.search(r'href=\"(/go/whatsapp/[^\"]+)\"', sys.stdin.read())
 print(m.group(1) if m else '')
 ")
 [[ -n "$WA_HREF" ]] && check "the product page carries a tracked WhatsApp link" ok ok || check "the product page carries a tracked WhatsApp link" ok "no /go/whatsapp/ href found"
+# The browser adds one value per visit as the link is clicked (src/ui/page-visit.tsx).
+[[ "$WA_HREF" == *\?* ]] && WA_CLICK="$WA_HREF&n=launch-gate-visit" || WA_CLICK="$WA_HREF?n=launch-gate-visit"
 BEFORE=$(d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")
-LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" "$BASE$WA_HREF")
-CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE$WA_HREF")
+LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" "$BASE$WA_CLICK")
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE$WA_CLICK")
 check "the tracked link redirects" "302" "$CODE"
 contains "it goes to wa.me" "$LOC" "wa.me"
 contains "with the vendor's number" "$LOC" "2348012345678"
@@ -214,12 +216,12 @@ contains "and a prefilled message naming the product" "$(python3 -c "import urll
 AFTER=$(d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")
 check "the click was counted once" "$((BEFORE+1))" "$AFTER"
 check "an enquiry row was written" "1" "$(d1v "SELECT COUNT(*) AS n FROM enquiries WHERE product_id='$PID'" "n")"
-curl -s -o /dev/null -A "$UA" "$BASE$WA_HREF" >/dev/null
-check "a replay still redirects (the buyer gets through)" "302" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE$WA_HREF")"
+curl -s -o /dev/null -A "$UA" "$BASE$WA_CLICK" >/dev/null
+check "a replay still redirects (the buyer gets through)" "302" "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$BASE$WA_CLICK")"
 check "but a replay is not counted twice" "$((BEFORE+1))" "$(d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")"
 FORGED=$(printf '%s' "$WA_HREF" | sed 's/\(.\)$//')x
 check "a forged token 404s" "404" "$(status "$BASE$FORGED")"
-check "a bot is not counted as a buyer" "$((BEFORE+1))" "$(curl -s -o /dev/null -A "curl/8.0" "$BASE$WA_HREF"; d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")"
+check "a bot is not counted as a buyer" "$((BEFORE+1))" "$(curl -s -o /dev/null -A "curl/8.0" "$BASE$WA_CLICK"; d1v "SELECT wa_clicks AS v FROM products WHERE id='$PID'" "v")"
 
 echo
 echo "== 10. Merchant dashboard analytics =="

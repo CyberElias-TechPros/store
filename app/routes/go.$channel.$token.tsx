@@ -8,7 +8,7 @@ import {
   TRACKED_CHAT_CHANNELS,
   type ChatChannelKind,
 } from "~/modules/channels/redirect";
-import { classifyEnquirySource } from "~/modules/enquiries/source";
+import { classifyEnquirySource, parseEnquirySource } from "~/modules/enquiries/source";
 import { getSigningKey } from "~/modules/enquiries/token";
 import {
   readEnquiryCookie,
@@ -48,7 +48,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
         token: params.token ?? "",
         secret: getSigningKey(env),
         origin,
-        source: classifyEnquirySource(headers.get("Referer"), origin),
+        clickNonce: url.searchParams.get("n"),
+        // Where the shopper was before the page they clicked on. The referrer
+        // of this request is only ever that page itself.
+        source:
+          parseEnquirySource(url.searchParams.get("src") ?? undefined) ??
+          classifyEnquirySource(headers.get("Referer"), origin),
         referrerHost: referrerHost(headers.get("Referer")),
         count: !isBot(headers.get("User-Agent")),
         // The picker appends `?variant=` to any tracked link, same as WhatsApp.

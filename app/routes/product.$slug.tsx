@@ -20,19 +20,10 @@ import {
 import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
 import { resolveProductIdentity } from "~/modules/seo/product-identity";
-import { classifyEnquirySource } from "~/modules/enquiries/source";
 import { cataloguePhotoUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
-import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
-import { shouldCountView } from "~/modules/storefront/analytics";
-import {
-  getReviewEligibility,
-  getRatingSummary,
-  listPublishedReviews,
-  readEnquiryCookie,
-} from "~/modules/reviews/service";
-import { getUserForSession } from "~/modules/auth/session";
-import { sessionTokenFromRequest } from "~/modules/auth/guards";
+import { mintTrackedLink, SHARED_NONCE } from "~/modules/enquiries/token";
+import { getRatingSummary, listPublishedReviews } from "~/modules/reviews/service";
 import {
   findVariantByHandle,
   matchVariant,
@@ -41,10 +32,10 @@ import {
   variantSlug,
 } from "~/modules/products/variants";
 import { StarRating } from "~/ui/components/StarRating";
+import { useVisit } from "~/ui/page-visit";
 import { ReviewSection } from "~/ui/components/ReviewSection";
 import { VariantPicker } from "~/ui/components/VariantPicker";
 import {
-  bumpProductView,
   countStoreProducts,
   getPublishedProductBySlug,
   listPublishedProducts,
@@ -73,21 +64,16 @@ import { returnsSummary } from "~/modules/stores/returns";
 import { listStoreChannels } from "~/modules/channels";
 import { buildStoreChannelLinks } from "~/modules/channels/links";
 
+/**
+ * This loader must return the same thing for every visitor: the CDN keeps the
+ * result (`server/public-cache.ts`). Anything about *this* shopper belongs in
+ * `useVisit`.
+ */
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
   const product = await getPublishedProductBySlug(db, params.slug ?? "");
   if (!product) throw new Response("Product not found", { status: 404, statusText: "Not Found" });
-
-  const headers = request.headers;
-  if (
-    shouldCountView({
-      userAgent: headers.get("User-Agent"),
-      secFetchDest: headers.get("Sec-Fetch-Dest"),
-    })
-  ) {
-    await bumpProductView(db, product.id);
-  }
 
   const origin = new URL(request.url).origin;
   // "₦35,000", "From ₦5,000", "₦150,000/month" or "Negotiable" — the one
@@ -99,12 +85,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
 
   // Tracked when the signing key is present; a direct wa.me link when it is not.
   // A missing secret degrades attribution, it does not 500 the storefront.
-  const source = classifyEnquirySource(headers.get("Referer"), origin);
-  const link = await mintTrackedLink(env, {
-    productId: product.id,
-    nonce: mintNonce(),
-    ...(source !== "unknown" && source !== "product" ? { source } : {}),
-  });
+  const link = await mintTrackedLink(env, { productId: product.id, nonce: SHARED_NONCE });
   const waHref = link.tracked
     ? link.href
     : (buildWaMeUrl(
@@ -163,23 +144,18 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     handle: initialVariant ? variantSlug(initialVariant) : null,
   };
 
-  const viewer = await getUserForSession(db, sessionTokenFromRequest(request));
-  const cookieProductIds = readEnquiryCookie(headers.get("cookie"));
-
   // The store's declared contact channels. Empty = "WhatsApp only", and the
   // page then renders exactly as it did before this feature. The WhatsApp
   // button above is still the primary CTA; these are the alternatives.
-  // Each chat channel mints its own tracked token (one product, one token per
-  // channel it offers); a missing signing key degrades every link to its
+  // Each chat channel gets its own tracked link; a missing signing key degrades every link to its
   // direct form rather than taking the page down.
   const channelRows = (await listStoreChannels(db, product.storeId)).filter((c) => c.active);
   const channelLinks = await buildStoreChannelLinks(channelRows, {
     env,
     productId: product.id,
-    source: source !== "unknown" ? source : undefined,
   });
 
-  const [related, storeItemCount, ratingSummary, reviews, reviewEligibility] = await Promise.all([
+  const [related, storeItemCount, ratingSummary, reviews] = await Promise.all([
     listPublishedProducts(db, {
       storeId: product.storeId,
       excludeProductId: product.id,
@@ -188,14 +164,6 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     countStoreProducts(db, product.storeId),
     getRatingSummary(db, product.id),
     listPublishedReviews(db, product.id, 10),
-    // Only worth asking when the viewer could plausibly review: an anonymous
-    // visitor with no enquiry cookie gets "no_enquiry" without a query.
-    cookieProductIds.includes(product.id) || viewer
-      ? getReviewEligibility(db, product.id, {
-          userId: viewer?.id ?? null,
-          cookieProductIds,
-        })
-      : Promise.resolve({ eligible: false, reason: "no_enquiry" as const }),
   ]);
 
   // The buyer is told exactly what the chat will open with, because "the message
@@ -219,7 +187,6 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     initialSelection,
     ratingSummary,
     reviews,
-    reviewEligibility,
     messagePreview,
     priceLabel,
     /** The kind's words for this page: labels, the button, the truth rows. */
@@ -422,10 +389,10 @@ function ProductDetails({ data }: { data: LoaderData }) {
     initialSelection,
     ratingSummary,
     reviews,
-    reviewEligibility,
     copy,
     details,
   } = data;
+  const reviewEligibility = useVisit("product", product.id);
   // The two things a buyer asks before agreeing a price: how does it get here,
   // and what if I change my mind. Both are the shop's answers, never ours —
   // `deliverySummary` and `returnsSummary` return null when the seller has said

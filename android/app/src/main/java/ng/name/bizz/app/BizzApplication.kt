@@ -108,12 +108,14 @@ class BizzApplication : Application() {
             }
         }
 
+        // A safety net: enquiries arrive by FCM push. Every 15 minutes this was 96
+        // server requests a day per signed-in phone.
         val workRequest = PeriodicWorkRequestBuilder<ng.name.bizz.app.worker.EnquiryPollWorker>(
-            15, TimeUnit.MINUTES
+            6, TimeUnit.HOURS
         ).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "bizz_enquiry_poll",
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             workRequest
         )
     }

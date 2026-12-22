@@ -53,6 +53,9 @@ served `no-cache, must-revalidate` for exactly this reason — a page that rende
 for a TTL. Sitemaps keep `s-maxage=3600` and images keep `immutable`, where staleness
 is harmless.
 
+**Superseded 2026-12-22:** HTML is now cached and *deleted* on every public write, so the
+moderator still never waits for a TTL (`vercel-usage.md`).
+
 ## 3. AC2 — a backup restores into a scratch DB in a rehearsed run
 
 ```

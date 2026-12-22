@@ -25,7 +25,7 @@ import {
 import { signInWithFirebaseIdentity } from "~/modules/auth/firebase-signin";
 import { createSession, listStoresForUser, revokeSession } from "~/modules/auth/session";
 import { buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
-import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
+import { mintTrackedLink, SHARED_NONCE } from "~/modules/enquiries/token";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { checkIpLimit, checkLimit } from "~/modules/security/rate-limit";
@@ -165,7 +165,7 @@ export const mobileRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const webUrl = productWebUrl(origin, product.slug);
     const tracked = await mintTrackedLink(c.env, {
       productId: product.id,
-      nonce: mintNonce(),
+      nonce: SHARED_NONCE,
       source: "android",
     });
     const whatsappUrl = tracked.tracked

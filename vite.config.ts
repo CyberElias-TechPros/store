@@ -55,7 +55,13 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         // Router 8 reads it from the `ssr` environment (and copies it into each
         // per-bundle `ssr_*` environment the Vercel preset creates).
         environments: {
-          ssr: { build: { rollupOptions: { input: "./server/app.ts" } } },
+          ssr: {
+            build: { rollupOptions: { input: "./server/app.ts" } },
+            // Bundle dependencies instead of leaving them in node_modules. The
+            // function otherwise parses thousands of files on every cold start,
+            // MUI alone being two thirds of it: 1,500 ms of CPU against 215 ms.
+            resolve: { noExternal: true },
+          },
         },
         resolve: {
           alias: {

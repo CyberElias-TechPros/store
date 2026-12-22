@@ -19,13 +19,8 @@ import {
   buildWaMeUrl,
   buildWhatsAppMessage,
 } from "~/modules/enquiries/message";
-import { mintNonce, mintTrackedLink } from "~/modules/enquiries/token";
-import { shouldCountView } from "~/modules/storefront/analytics";
-import {
-  bumpStoreView,
-  getPublishedStoreBySlug,
-  listPublishedProductsPage,
-} from "~/modules/storefront/service";
+import { mintTrackedLink, SHARED_NONCE } from "~/modules/enquiries/token";
+import { getPublishedStoreBySlug, listPublishedProductsPage } from "~/modules/storefront/service";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { SHELF_PAGE_SIZE, ProductShelf } from "~/ui/components/ProductShelf";
 
@@ -46,6 +41,7 @@ function shelfPageSize(url: URL): number {
 import { deliverySummary } from "~/modules/stores/delivery";
 import { returnsSummary } from "~/modules/stores/returns";
 import { directStoreChannelLinks } from "~/modules/channels/links";
+import { useVisit } from "~/ui/page-visit";
 import { ContactSheet } from "~/ui/components/ContactSheet";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
@@ -60,21 +56,12 @@ import {
   TruckIcon,
 } from "~/ui/components/icons";
 
+/** Same for every visitor, because the CDN keeps the result (`server/public-cache.ts`). */
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
   const store = await getPublishedStoreBySlug(db, params.slug ?? "");
   if (!store) throw new Response("Store not found", { status: 404, statusText: "Not Found" });
-
-  const headers = request.headers;
-  if (
-    shouldCountView({
-      userAgent: headers.get("User-Agent"),
-      secFetchDest: headers.get("Sec-Fetch-Dest"),
-    })
-  ) {
-    await bumpStoreView(db, store.id);
-  }
 
   const origin = new URL(request.url).origin;
   const canonical = `${origin}/store/${store.slug}`;
@@ -124,7 +111,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
           : buildRestockMessage({ productName: product.name, productUrl, kind });
       const link = await mintTrackedLink(env, {
         productId: product.id,
-        nonce: mintNonce(),
+        nonce: SHARED_NONCE,
         source: "store",
       });
       return {
@@ -290,6 +277,7 @@ export default function StorePage() {
     badges,
     channelLinks,
   } = data;
+  useVisit("store", store.id);
   // Already `{ id, href }` — the shelf wants the same shape, and the loader's
   // array is what the append request returns too, so both pages of cards are
   // keyed identically.

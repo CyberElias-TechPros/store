@@ -30,7 +30,7 @@ describe("enquiry token signing", () => {
     expect(a).toBe(b);
   });
 
-  it("mints distinct nonces so each render counts separately", () => {
+  it("mints distinct nonces so separate clicks count separately", () => {
     const nonces = new Set(Array.from({ length: 50 }, () => mintNonce()));
     expect(nonces.size).toBe(50);
   });
