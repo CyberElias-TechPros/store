@@ -38,14 +38,23 @@ jobs:
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
       - name: Bundle edge Worker without deployment
         run: npx wrangler deploy -c workers/edge/wrangler.toml --dry-run
-      - name: Build and bundle the production Worker without deployment
-        env:
-          WRANGLER_CONFIG: wrangler.production.toml
-        run: npm run build && npx wrangler deploy --dry-run
       - name: Build Vercel application
         run: npm run build:vercel
       - name: Client bundle budget
         run: npm run check:bundle
+      # docs/free-hosting.md. Without RENDER set it serves throwaway demo data.
+      - name: Build and start the Node server
+        run: |
+          set -euo pipefail
+          npm run build:node
+          PORT=10000 NODE_ENV=production npm start &
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:10000/ 2>/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:10000/livez
+          curl -fsS --compressed http://127.0.0.1:10000/product/ankara-tote-bag | grep -q "Ankara Tote Bag"
+          curl -fsS -o /dev/null http://127.0.0.1:10000/site.webmanifest
 
   # The shell gates: the README's critical scenarios, the security pass and the
   # design-token/brand/disclaimer sections, end to end against a local D1 and a

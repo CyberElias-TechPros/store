@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { createClient, type Client, type InValue } from "@libsql/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +12,6 @@ import { serializeEnquiryCookie } from "~/modules/reviews/service";
 import { changesPublicPages } from "../../server/public-cache";
 import { openTursoDatabase } from "../../server/shims/d1-libsql";
 import edge, { type EdgeEnv } from "../../workers/edge/index";
-import { answerPipeline, type PipelineRequest } from "../helpers/turso-pipeline";
 
 const SITE = "https://bizz.name.ng";
 const TURSO = "https://bizz-test.turso.io";
@@ -30,18 +28,43 @@ const PHONE = "Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile";
 let dir: string;
 let d1: D1Database;
 let turso: Client;
-/** What the Worker talks to; `turso` is how the tests look at the same file. */
-let connection: DatabaseSync;
 let tursoUp = true;
 /** Requests that reached Vercel, and every statement sent to Turso. */
 let vercel: Request[] = [];
 let statements: string[] = [];
 
+type Arg = { type: string; value?: string | number };
+const decode = (arg: Arg): InValue =>
+  arg.type === "null" ? null : arg.type === "integer" ? Number(arg.value) : arg.value!;
+const encode = (value: unknown) =>
+  value === null
+    ? { type: "null" }
+    : typeof value === "number"
+      ? Number.isInteger(value)
+        ? { type: "integer", value: String(value) }
+        : { type: "float", value }
+      : { type: "text", value: String(value) };
+
+/** Turso's `/v2/pipeline`, in front of a real libSQL file. */
 async function pipeline(request: Request): Promise<Response> {
   if (!tursoUp) return new Response("busy", { status: 503 });
   expect(request.headers.get("Authorization")).toBe("Bearer token");
-  const { requests } = (await request.json()) as { requests: PipelineRequest[] };
-  return answerPipeline(connection, requests, (sql) => statements.push(sql));
+  const { requests } = (await request.json()) as {
+    requests: { type: string; stmt?: { sql: string; args: Arg[] } }[];
+  };
+  const results = [];
+  for (const { stmt } of requests) {
+    if (!stmt) {
+      results.push({ type: "ok", response: { type: "close" } });
+      continue;
+    }
+    statements.push(stmt.sql);
+    const set = await turso.execute({ sql: stmt.sql, args: stmt.args.map(decode) });
+    const cols = set.columns.map((name) => ({ name }));
+    const rows = set.rows.map((row) => set.columns.map((_, i) => encode(row[i])));
+    results.push({ type: "ok", response: { type: "execute", result: { cols, rows } } });
+  }
+  return Response.json({ results });
 }
 
 async function send(path: string, init: RequestInit = {}, env: EdgeEnv = ENV): Promise<Response> {
@@ -67,10 +90,8 @@ beforeAll(async () => {
   d1 = (await openTursoDatabase(url, undefined)) as D1Database;
   await d1.exec(readFileSync("database/seed/002-storefront.sql", "utf8"));
   turso = createClient({ url });
-  connection = new DatabaseSync(join(dir, "store.db"));
 });
 afterAll(() => {
-  connection.close();
   turso.close();
   rmSync(dir, { recursive: true, force: true });
 });

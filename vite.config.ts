@@ -17,6 +17,10 @@ import tsconfigPaths from "vite-tsconfig-paths";
  */
 const isVercelTarget = process.env.STORE_TARGET === "vercel" || process.env.VERCEL !== undefined;
 
+/** `npm run build:node`: the same app as Vercel's, as one ordinary Node server. */
+const isNodeTarget = process.env.STORE_TARGET === "node";
+const runsOnNode = isVercelTarget || isNodeTarget;
+
 async function getAvailablePort() {
   return new Promise<number>((resolve, reject) => {
     const server = createServer();
@@ -36,7 +40,7 @@ async function getAvailablePort() {
 }
 
 export default defineConfig(async (): Promise<UserConfig> => ({
-  // Vercel Web Analytics loads a script only Vercel serves.
+  // Vercel Web Analytics loads a script that only Vercel serves.
   define: { __ON_VERCEL__: JSON.stringify(isVercelTarget) },
   worker: {
     // Tesseract resolves its language by the fixed eng.traineddata.gz basename.
@@ -50,7 +54,7 @@ export default defineConfig(async (): Promise<UserConfig> => ({
     strictPort: true,
     allowedHosts: true,
   },
-  ...(isVercelTarget
+  ...(runsOnNode
     ? {
         // Custom server entrypoint: the Hono API + React Router handler in
         // server/app.ts replaces React Router's default server entry. React
@@ -58,7 +62,9 @@ export default defineConfig(async (): Promise<UserConfig> => ({
         // per-bundle `ssr_*` environment the Vercel preset creates).
         environments: {
           ssr: {
-            build: { rollupOptions: { input: "./server/app.ts" } },
+            build: {
+              rollupOptions: { input: isNodeTarget ? "./server/node.ts" : "./server/app.ts" },
+            },
             // Bundle dependencies instead of leaving them in node_modules. The
             // function otherwise parses thousands of files on every cold start,
             // MUI alone being two thirds of it: 1,500 ms of CPU against 215 ms.
@@ -75,12 +81,10 @@ export default defineConfig(async (): Promise<UserConfig> => ({
       }
     : {}),
   plugins: [
-    ...(isVercelTarget
+    ...(runsOnNode
       ? []
       : [
           cloudflare({
-            // wrangler.production.toml for the live site; wrangler.toml otherwise.
-            configPath: process.env.WRANGLER_CONFIG,
             inspectorPort: await getAvailablePort(),
             viteEnvironment: { name: "ssr" },
           }),

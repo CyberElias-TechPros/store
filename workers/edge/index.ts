@@ -20,7 +20,7 @@ import { openWhatsAppChat } from "~/modules/enquiries/open-chat";
 import { withSecurityHeaders } from "~/modules/security/apply-headers";
 import { PUBLISHED } from "~/modules/storefront/service";
 import { parseVisit, recordVisit } from "~/modules/storefront/visits";
-import { openTurso } from "../turso";
+import { openTurso } from "./turso";
 
 export type EdgeEnv = {
   TURSO_DATABASE_URL?: string;

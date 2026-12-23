@@ -2,13 +2,29 @@ import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { auditConfig, hasCriticalIssue } from "~/lib/config";
 import { hmacSha256Hex, timingSafeEqualHex } from "~/lib/crypto";
-import { getDb } from "~/lib/db";
+import { getDb, type Database } from "~/lib/db";
 import { ApiError, fail, ok, unauthorized } from "~/lib/http";
 import { requireAdmin, requireUserFromRequest } from "~/modules/auth/guards";
-import { runDailyRollup } from "~/modules/analytics/rollup";
+import { runDailyRollup, type RollupSummary } from "~/modules/analytics/rollup";
 import { drainAllOutboxes } from "~/modules/channels/outbox";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { verifyCronToken } from "./sync-token";
+
+/** Vercel calls this through the route below; the Node server (`server/node.ts`) directly. */
+export async function runDailyJob(db: Database): Promise<RollupSummary> {
+  const summary = await runDailyRollup(db);
+  console.info(JSON.stringify({ event: "daily_rollup", ...summary }));
+  // The server-sent channel outbox drains on the same daily cadence as the
+  // rollup. A failed pass leaves its rows pending and the next day's job
+  // continues them; the recoverable-age guard requeues a crashed `sending`.
+  try {
+    const drained = await drainAllOutboxes(db);
+    console.info(JSON.stringify({ event: "outbox_drain", ...drained[0] }));
+  } catch (err) {
+    console.error("[outbox] drain failed:", err);
+  }
+  return summary;
+}
 
 /**
  * Admin-only operational health, plus the cron-callable jobs.
@@ -69,18 +85,7 @@ export const opsRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     ]);
     if (!timingSafeEqualHex(actual, expected))
       throw unauthorized("A valid cron token is required.");
-    const db = getDb(c.env);
-    const summary = await runDailyRollup(db);
-    console.info(JSON.stringify({ event: "daily_rollup", ...summary }));
-    // The server-sent channel outbox drains on the same daily cadence as the
-    // rollup. A failed pass leaves its rows pending and the next day's job
-    // continues them; the recoverable-age guard requeues a crashed `sending`.
-    try {
-      const drained = await drainAllOutboxes(db);
-      console.info(JSON.stringify({ event: "outbox_drain", ...drained[0] }));
-    } catch (err) {
-      console.error("[outbox] drain failed:", err);
-    }
+    const summary = await runDailyJob(getDb(c.env));
     c.header("Cache-Control", "no-store");
     return c.json(ok(summary));
   })

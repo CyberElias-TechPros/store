@@ -1,0 +1,41 @@
+# The live site on Render's free plan. Set-up and limits: docs/free-hosting.md.
+# Every service here must say `plan: free`: without it Render picks a paid one.
+services:
+  - type: web
+    name: bizz
+    runtime: node
+    plan: free
+    region: oregon # beside the Turso database (aws-us-west-2)
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build:node
+    startCommand: npm start
+    healthCheckPath: /livez
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: R2_PUBLIC_URL
+        value: https://media.bizz.name.ng
+      - key: APP_STORE_URL
+        value: https://galaxystore.samsung.com/detail/ng.name.bizz
+      - key: FIREBASE_PROJECT_ID
+        value: bizz-name-ng
+      - key: FIREBASE_PROJECT_ID_2
+        value: bizz-name-ng-play
+      - key: FIREBASE_WEB_PROJECT_ID
+        value: bizz-name-ng
+      # Render asks for these when the service is created. The site cannot run
+      # without them. The optional ones are listed in docs/free-hosting.md.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: TOKEN_SIGNING_KEY
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false

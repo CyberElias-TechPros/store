@@ -129,8 +129,10 @@ async function migrate() {
  * keeps serving — the site never sees the pending state that turns into a 503.
  */
 async function migrateDeploy() {
-  const mode = process.env.VERCEL_ENV;
-  if (mode !== "production") {
+  // Same rule as server/runtime-settings.ts.
+  const { RENDER, IS_PULL_REQUEST, VERCEL_ENV: mode } = process.env;
+  const production = RENDER === "true" ? IS_PULL_REQUEST !== "true" : mode === "production";
+  if (!production) {
     console.log(
       `[db] VERCEL_ENV=${mode ?? "unset"} — not a production deploy, no migrations applied`,
     );

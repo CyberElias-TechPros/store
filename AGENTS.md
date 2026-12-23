@@ -14,6 +14,10 @@ counter-intuitive and have already caused wrong instructions.
 - `wrangler.toml`'s D1 binding is the real `store-dev` id, attached to the
   `store-mvp` staging Worker. `wrangler d1 … --remote` is never the production
   path.
+- The same code also builds as a plain Node server (`npm run build:node`,
+  `render.yaml`), to run on Render's free plan with the same database. Whether the
+  domain has moved there, and how: [`docs/free-hosting.md`](./docs/free-hosting.md).
+- Hosting has to stay **free**. The owner has ruled out paid plans.
 - Full detail: [`docs/production-database.md`](./docs/production-database.md).
 
 ## 2. Migrations reach production before the code does
@@ -57,13 +61,6 @@ removed on 2026-12-21, **keeping the D1 and R2**. The Cloudflare target is
 still not a gate. The real gates are GitHub Actions: `ci` (typecheck, lint,
 format, migration rehearsal, unit tests, Worker build, Vercel build), `e2e`
 (Playwright) and `gates` (security pass, launch gate).
-
-A separate Worker, `bizz-production` (`wrangler.production.toml`), runs the same app
-against the **production** Turso database and R2 bucket. It is how the site moves off
-Vercel; section 1 stays true until the domain is routed to it. The steps, and how to
-tell which one is serving, are in
-[`docs/cloudflare-production.md`](./docs/cloudflare-production.md). A setting added to
-`server/env.ts` must also go in `scripts/production-secrets.mjs`.
 
 ## 4. The fences are product decisions, not gaps
 

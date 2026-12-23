@@ -1,8 +1,12 @@
 import type { R2S3Config } from "./shims/r2-s3";
 
 export function runtimeSettings(env: Readonly<Record<string, string | undefined>>) {
-  const production = env.VERCEL_ENV === "production";
-  const hostedNonProduction = !production && (Boolean(env.VERCEL_ENV) || env.VERCEL === "1");
+  // Render has no production/preview variable: everything it runs is the live
+  // service except a pull-request preview.
+  const onRender = env.RENDER === "true";
+  const production = onRender ? env.IS_PULL_REQUEST !== "true" : env.VERCEL_ENV === "production";
+  const hostedNonProduction =
+    !production && (onRender || Boolean(env.VERCEL_ENV) || env.VERCEL === "1");
   // No hosted staging integrations. Incidental non-production builds use only
   // disposable data, even if the project accidentally exposes live variables.
   const scoped = (key: string) => (hostedNonProduction ? undefined : env[key] || undefined);
