@@ -67,7 +67,15 @@ jobs:
           trap 'rm -f "$secrets"' EXIT
           (umask 077 && jq -n '[$ENV | {TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, TOKEN_SIGNING_KEY}
             | to_entries[] | select(.value != "")] | from_entries' > "$secrets")
-          npx wrangler deploy -c workers/edge/wrangler.toml --minify --secrets-file "$secrets"
+          log="$RUNNER_TEMP/edge-deploy.log"
+          if ! NO_COLOR=1 npx wrangler deploy -c workers/edge/wrangler.toml --minify \
+            --secrets-file "$secrets" 2>&1 | tee "$log"; then
+            # Put Cloudflare's reason on the run page, not only inside this step's log.
+            reason=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -A 12 -m 1 'ERROR' || tail -n 12 "$log")
+            reason=${reason//'%'/'%25'}
+            echo "::error title=Cloudflare refused the deployment::${reason//$'\n'/'%0A'}"
+            exit 1
+          fi
 
       - name: Check it is answering on the live site
         if: ${{ inputs.action == 'deploy' }}

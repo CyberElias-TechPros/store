@@ -53,6 +53,7 @@ its DNS record proxied (orange cloud).
 
    `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already there for the migration workflow.
 4. Actions → **Edge Worker** → Run workflow, on `main`. It deploys and then checks the live site.
+   If Cloudflare refuses, its reason is shown under *Annotations* on the run page.
 
 If Vercel will not show the signing key, make a new random one and set it in both places, redeploy
 Vercel, then run the workflow. WhatsApp links people saved before that stop working.
