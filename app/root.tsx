@@ -21,6 +21,7 @@ import { BRAND_NAME } from "~/lib/brand";
 import { siteMeta } from "~/modules/seo/meta";
 import { ErrorPage } from "~/ui/components/ErrorPage";
 import { ToastProvider } from "~/ui/components/Toast";
+import { VisitTracker } from "~/ui/page-visit";
 import { theme } from "~/ui/theme";
 
 /** `og:image` must be an absolute URL, and root meta has no loader by default,
@@ -115,6 +116,7 @@ export default function App() {
     <EnquiryBasketProvider>
       <Outlet />
       <AppDownloadBanner />
+      <VisitTracker />
     </EnquiryBasketProvider>
   );
 }

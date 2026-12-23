@@ -18,7 +18,7 @@ import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./messa
 import { notifyStoreOwner } from "~/modules/notifications/service";
 import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
 import type { EnquirySource } from "./source";
-import { verifyEnquiryToken } from "./token";
+import { enquiryKey, verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
 
 export type WhatsAppRedirect = {
@@ -31,6 +31,8 @@ export type WhatsAppRedirect = {
 
 export type ClickContext = {
   token: string;
+  /** `?n=` from the click; see `enquiryKey`. */
+  clickNonce?: string | null;
   secret: string;
   /** Absolute origin, for the product URL inside the prefilled message. */
   origin: string;
@@ -126,6 +128,7 @@ export async function resolveWhatsAppRedirect(
   defer?: (work: Promise<unknown>) => void,
 ): Promise<WhatsAppRedirect> {
   const payload = await verifyEnquiryToken(ctx.token, ctx.secret);
+  const key = enquiryKey(ctx.token, payload, ctx.clickNonce, "whatsapp");
   const product = await getPublishedProductById(db, payload.productId);
   if (!product) {
     throw notFound("This product is no longer available.");
@@ -189,7 +192,7 @@ export async function resolveWhatsAppRedirect(
     .insert(enquiries)
     .values({
       id: uuidv7(),
-      token: ctx.token,
+      token: key,
       productId: product.productId,
       storeId: product.storeId,
       referrerHost: ctx.referrerHost,
@@ -226,7 +229,7 @@ export async function resolveWhatsAppRedirect(
       title: `New enquiry: ${product.productName}`,
       body: "Someone opened a chat about this listing. Reply while it is fresh.",
       href: "/dashboard/requests",
-      dedupeKey: `enquiry:${ctx.token}`,
+      dedupeKey: `enquiry:${key}`,
       origin: ctx.origin,
     }).catch((err) => {
       console.error("enquiry notification failed", err);

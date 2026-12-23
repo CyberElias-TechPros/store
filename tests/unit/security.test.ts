@@ -129,9 +129,10 @@ describe("securityHeaders", () => {
 });
 
 describe("cache policy", () => {
-  it("does not let the edge cache public HTML, so hiding a listing is instant", () => {
+  it("gives no lifetime to caches that cannot be purged, so hiding a listing is instant", () => {
     // The M5 acceptance criterion is that a hidden product disappears from
-    // public routes. Any s-maxage here is a window where it does not.
+    // public routes. Any s-maxage here is a window where it does not. Vercel's
+    // CDN is purged on the write instead: tests/unit/public-cache.test.ts.
     expect(publicHtmlCacheControl()).not.toContain("s-maxage");
     expect(publicHtmlCacheControl()).toContain("no-cache");
   });

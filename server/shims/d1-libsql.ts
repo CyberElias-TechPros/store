@@ -22,6 +22,7 @@
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import type { Client, InValue, ResultSet, Row } from "@libsql/client";
+import { noteStatement } from "../public-cache";
 
 type BindValue =
   null | undefined | number | bigint | boolean | string | ArrayBuffer | ArrayBufferView;
@@ -123,13 +124,20 @@ class LibsqlStatement {
     return this.params.map(toLibsqlArg);
   }
 
+  /** For the CDN purge: which statement a batch just ran. */
+  get text(): string {
+    return this.sql;
+  }
+
   /** What `client.batch` wants: the statement with its bound arguments. */
   statement(): { sql: string; args: InValue[] } {
     return { sql: this.sql, args: this.args() };
   }
 
   private async execute(): Promise<ResultSet> {
-    return this.client.execute(this.statement());
+    const result = await this.client.execute(this.statement());
+    noteStatement(this.sql);
+    return result;
   }
 
   async all<T = D1Row>(): Promise<D1Result<T>> {
@@ -169,6 +177,7 @@ class LibsqlD1Database {
       statements.map((statement) => statement.statement()),
       "write",
     );
+    for (const statement of statements) noteStatement(statement.text);
     return sets.map((rs) => toResult(rs, startedAt, true));
   }
 
@@ -305,7 +314,11 @@ export async function openTursoDatabase(
   authToken: string | undefined,
   options: { initialize?: boolean } = {},
 ): Promise<unknown> {
-  const { createClient } = await import("@libsql/client");
+  // Turso is reached over HTTP. The package's default entry also loads a native
+  // SQLite binary, which only a local `file:` database needs.
+  const { createClient } = /^(?:file:|:memory:)/.test(url)
+    ? await import("@libsql/client")
+    : await import("@libsql/client/http");
   const client = createClient({ url, authToken, intMode: "number" });
   try {
     if (options.initialize === false) await verifyMigrations(client);

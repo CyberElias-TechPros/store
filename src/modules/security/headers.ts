@@ -112,14 +112,12 @@ export function securityHeaders(
 }
 
 /**
- * Cache policy for public HTML.
+ * Cache policy for public HTML in browsers and in any CDN that cannot be purged.
  *
- * Deliberately *not* cached at the edge. The M5 acceptance criterion is that a
- * hidden product disappears from public routes, and every minute of
- * `s-maxage` is a minute a moderator cannot undo. The pages are server-rendered
- * from D1 in ~20ms, so there is nothing to gain. Sitemaps and robots.txt are the
- * exception (they are generated per request and already carry s-maxage=3600,
- * where an hour of staleness costs nothing).
+ * The M5 acceptance criterion is that a hidden product disappears from public
+ * routes, so nothing here may hold a copy a moderator cannot remove. Vercel's
+ * CDN *can* be purged, so it does cache these pages, through a header only it
+ * reads: see `server/public-cache.ts`.
  */
 export function publicHtmlCacheControl(): string {
   return "no-cache, must-revalidate";

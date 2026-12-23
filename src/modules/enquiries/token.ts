@@ -7,9 +7,14 @@ import { hmacSha256Hex, randomToken, timingSafeEqualHex } from "~/lib/crypto";
  *
  * The token is stateless: `<productId>.<nonce>.<hmac>`. Nothing is written to
  * the database until somebody actually clicks, so a page view is never counted
- * as an enquiry. The nonce makes each rendered page mint a distinct token —
- * `enquiries.token` is UNIQUE, so replaying one link can only ever be counted
- * once, which is what keeps `wa_clicks` honest.
+ * as an enquiry. `enquiries.token` is UNIQUE, so one token is counted once,
+ * which is what keeps `wa_clicks` honest.
+ *
+ * Public pages are cached and shared by every visitor, so their tokens carry
+ * `SHARED_NONCE` and cannot themselves be the thing that is counted once: the
+ * second shopper would never register. The browser adds its own nonce to the
+ * link as it is clicked (`src/ui/page-visit.tsx`) and `enquiryKey` combines the
+ * two. The signature still proves which product was asked about.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,6 +22,29 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SIG_HEX_LENGTH = 32;
 
 export type EnquiryTokenPayload = { productId: string; nonce: string; source?: EnquirySource };
+
+/** Marks a token printed on a cached page, where every visitor gets the same one. */
+export const SHARED_NONCE = "page";
+
+const CLICK_NONCE_RE = /^[A-Za-z0-9_-]{8,32}$/;
+
+/**
+ * What to store as `enquiries.token` for this click.
+ *
+ * `clickNonce` is unsigned, so a script can invent new ones to inflate a count.
+ * That was already possible by reloading the page for fresh tokens; this is no
+ * weaker.
+ */
+export function enquiryKey(
+  token: string,
+  payload: EnquiryTokenPayload,
+  clickNonce: string | null | undefined,
+  channel: string,
+): string {
+  if (payload.nonce !== SHARED_NONCE) return token;
+  const nonce = clickNonce && CLICK_NONCE_RE.test(clickNonce) ? clickNonce : mintNonce();
+  return `${token}.${channel}.${nonce}`;
+}
 
 export function mintNonce(): string {
   return randomToken(6);

@@ -43,6 +43,9 @@ and `config` on a value you expect to stay hidden. Use this:
 | **Secret** | `TOKEN_SIGNING_KEY`, `RESEND_API_KEY`, `BREVO_API_KEY`, `TURSO_AUTH_TOKEN`, `TURNSTILE_SECRET_KEY`, `FIREBASE_ADMIN_PRIVATE_KEY`, `PAYSTACK_SECRET_KEY`, `GMAIL_SMTP_PASS`, `R2_SECRET_ACCESS_KEY` | Knowing one lets you sign links, send mail as the brand, or read/write the database |
 | **Plain Text** (`config`) | `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_PROJECT_ID`, `FIREBASE_WEB_APP_ID`, `FIREBASE_WEB_AUTH_DOMAIN`, `TURNSTILE_SITE_KEY`, `EMAIL_FROM`, `SUPPORT_EMAIL`, `TURSO_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL` | Public by design: the Firebase config ships in every browser bundle, the Turnstile site key is in the HTML, and the rest are addresses |
 
+`PUBLIC_CDN_CACHE` is optional and normally unset. `off` stops public pages being cached
+(`docs/vercel-usage.md`).
+
 `TURSO_DATABASE_URL` is Plain Text on purpose — it names a database, it does not
 authorise access to one. The auth token is the secret.
 

@@ -42,9 +42,9 @@ CAT_ID=$(curl -s "$BASE/api/v1/categories" | jqv "['data']['categories'][0]['id'
 
 STORE_A="m4-lagos-$TS"; STORE_B="m4-kano-$TS"
 SID_A=$(curl -s -X POST "$BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' \
-  -d "{\"businessName\":\"M4 Lagos Store\",\"slug\":\"$STORE_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+  -d "{\"businessName\":\"M4 Lagos Store\",\"slug\":\"$STORE_A\",\"whatsappE164\":\"+2348012345678\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 SID_B=$(curl -s -X POST "$BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type: application/json' \
-  -d "{\"businessName\":\"M4 Kano Store\",\"slug\":\"$STORE_B\",\"whatsappE164\":\"+2348099999999\",\"city\":\"Kano\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+  -d "{\"businessName\":\"M4 Kano Store\",\"slug\":\"$STORE_B\",\"whatsappE164\":\"+2348099999999\",\"city\":\"Kano\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 [[ "$SID_A" != "None" && "$SID_B" != "None" ]] && check "both stores created" "ok" "ok" || check "both stores created" "ok" "missing"
 
 mkproduct() { # jar name price stock status description -> id
@@ -226,12 +226,16 @@ check "an admin can run the rollup" "true" "$(printf '%s' "$R1" | jqv "['success
 R2=$(curl -s -b "$JAR_ADMIN" -X POST "$BASE/api/v1/admin/analytics/rollup")
 check "re-running attributes nothing twice (cursor advanced)" "0" "$(printf '%s' "$R2" | jqv "['data']['products']")"
 
-# Now generate exactly one view and one WhatsApp click, through M3's real paths,
+# Now generate exactly two views and one WhatsApp click, through M3's real paths,
 # and prove the rollup attributes both.
 PDP=$(curl -s -A "$BROWSER_UA" -H "Sec-Fetch-Dest: document" "$BASE/product/$SLUG_1")
 TOKEN=$(printf '%s' "$PDP" | grep -oE '/go/whatsapp/[A-Za-z0-9._-]+' | head -1 | sed 's|/go/whatsapp/||')
 check "the product page minted a tracked deep link" "true" "$([[ -n "$TOKEN" ]] && echo true || echo false)"
-check "the view was counted on the product" "200" "$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" -H "Sec-Fetch-Dest: document" "$BASE/product/$SLUG_1")"
+PRODUCT_1="${TOKEN%%.*}"
+for _ in 1 2; do
+  VIEWED=$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" -H 'Content-Type: application/json' -d "{\"type\":\"product\",\"id\":\"$PRODUCT_1\",\"count\":true}" "$BASE/api/v1/visits")
+done
+check "two visits were counted on the product" "200" "$VIEWED"
 check "the click redirected to WhatsApp" "302" "$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$BASE/go/whatsapp/$TOKEN")"
 
 R3=$(curl -s -b "$JAR_ADMIN" -X POST "$BASE/api/v1/admin/analytics/rollup")

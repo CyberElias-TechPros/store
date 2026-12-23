@@ -19,6 +19,7 @@ import { api } from "~/api/app";
 import { withSecurityHeaders } from "~/modules/security/apply-headers";
 import { cloudflareContext } from "../app/cloudflare";
 import { previewContext, previewEnv } from "./env";
+import { flushPurge, isScannerProbe, withPublicCache } from "./public-cache";
 import { classifyBootstrapFailure } from "./bootstrap-failure";
 import { deployedRevision } from "../src/lib/build-info";
 
@@ -28,6 +29,9 @@ const isProduction = import.meta.env.MODE === "production";
 export default async function handler(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
+  if (isScannerProbe(pathname)) {
+    return withSecurityHeaders(new Response("Not found", { status: 404 }), url, isProduction);
+  }
   let env: CloudflareEnvironment;
   try {
     env = await previewEnv();
@@ -68,10 +72,16 @@ export default async function handler(request: Request): Promise<Response> {
   }
 
   if (pathname === "/api" || pathname.startsWith("/api/")) {
-    return withSecurityHeaders(await api.fetch(request, env, previewContext), url, isProduction);
+    return finish(request, url, await api.fetch(request, env, previewContext));
   }
 
   const routerContext = new RouterContextProvider();
   routerContext.set(cloudflareContext, { env, ctx: previewContext });
-  return withSecurityHeaders(await requestHandler(request, routerContext), url, isProduction);
+  return finish(request, url, await requestHandler(request, routerContext));
+}
+
+/** The last step for every app response: purge what it changed, cache what it may, stamp headers. */
+async function finish(request: Request, url: URL, response: Response): Promise<Response> {
+  await flushPurge((work) => previewContext.waitUntil(work));
+  return withSecurityHeaders(withPublicCache(request, url, response), url, isProduction);
 }

@@ -206,7 +206,9 @@ echo "== 6. tracked WhatsApp links cannot be forged, and cannot redirect elsewhe
 PDP=$(page "$BASE/product/$SLUG_A")
 TOKEN=$(printf '%s' "$PDP" | grep -oE '/go/whatsapp/[A-Za-z0-9._-]+' | head -1 | sed 's|/go/whatsapp/||')
 [[ -n "$TOKEN" ]] && check "product page mints a tracked link" ok ok || check "product page mints a tracked link" ok missing
-LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" "$BASE/go/whatsapp/$TOKEN")
+# What the browser adds on the click: one value per visit (src/ui/page-visit.tsx).
+VISIT="security-pass-visit"
+LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" "$BASE/go/whatsapp/$TOKEN?n=$VISIT")
 contains "valid token redirects to wa.me" "$LOC" "https://wa.me/"
 PROD_ID=$(echo "$TOKEN" | cut -d. -f1); NONCE=$(echo "$TOKEN" | cut -d. -f2); SIG=$(echo "$TOKEN" | cut -d. -f3)
 # Flip one hex digit of the signature to a value it does not already have. The
@@ -221,8 +223,8 @@ check "empty token → 404"          "404" "$(status "$BASE/go/whatsapp/")"
 check "path traversal → 404"       "404" "$(status "$BASE/go/whatsapp/..%2f..%2fdashboard")"
 # Replay must still work for the buyer (a shared link is normal) but count once.
 BEFORE=$(d1v "SELECT COUNT(*) AS n FROM enquiries WHERE product_id='$PROD_ID'" "n")
-curl -s -o /dev/null -A "$UA" "$BASE/go/whatsapp/$TOKEN"
-curl -s -o /dev/null -A "$UA" "$BASE/go/whatsapp/$TOKEN"
+curl -s -o /dev/null -A "$UA" "$BASE/go/whatsapp/$TOKEN?n=$VISIT"
+curl -s -o /dev/null -A "$UA" "$BASE/go/whatsapp/$TOKEN?n=$VISIT"
 check "replay does not duplicate the enquiry row" "$BEFORE" "$(d1v "SELECT COUNT(*) AS n FROM enquiries WHERE product_id='$PROD_ID'" "n")"
 
 echo

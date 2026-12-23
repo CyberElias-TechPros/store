@@ -17,6 +17,8 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { waitUntil } from "@vercel/functions";
+import { flushPurge } from "./public-cache";
 import { openTursoDatabase } from "./shims/d1-libsql";
 import { openPreviewDatabase } from "./shims/d1-sqlite";
 import { runtimeSettings } from "./runtime-settings";
@@ -133,12 +135,22 @@ async function open(): Promise<CloudflareEnvironment> {
 }
 
 /**
- * The `ctx` the Worker receives. Nothing in the app calls `waitUntil` (the
- * analytics rollup is a cron), so this only needs to satisfy the type.
+ * The `ctx` the Worker receives.
+ *
+ * `waitUntil` is real: the search log, the vendor's enquiry notification and
+ * the KingsChat outbox all run after the response, and Vercel freezes the
+ * instance once a response is sent unless it is told there is more to do. This
+ * used to only swallow rejections, so that work was finished by luck. Outside
+ * Vercel `waitUntil` from the package is a no-op and the promise simply runs.
  */
 export const previewContext: ExecutionContext = {
   waitUntil(promise: Promise<unknown>) {
-    void promise.catch(() => {});
+    waitUntil(
+      promise
+        .catch((error) => console.error("deferred work failed", error))
+        // Deferred work can write too, after the request's own flush has run.
+        .then(() => flushPurge(waitUntil)),
+    );
   },
   passThroughOnException() {},
 } as unknown as ExecutionContext;

@@ -35,7 +35,7 @@ CAT_SLUG=$(curl -s "$BASE/api/v1/categories" | jqv "['data']['categories'][0]['s
 
 STORE_SLUG="m3-store-$TS"
 STORE_ID=$(curl -s -X POST "$BASE/api/v1/stores" -b "$JAR_A" -H 'Content-Type: application/json' \
-  -d "{\"businessName\":\"M3 Smoke Store\",\"slug\":\"$STORE_SLUG\",\"whatsappE164\":\"+$PHONE_A\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\"}" \
+  -d "{\"businessName\":\"M3 Smoke Store\",\"slug\":\"$STORE_SLUG\",\"whatsappE164\":\"+$PHONE_A\",\"city\":\"Lagos\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" \
   | jqv "['data']['store']['id']")
 [[ "$STORE_ID" != "None" ]] && check "store created" "ok" "ok" || check "store created" "ok" "missing"
 
@@ -52,7 +52,7 @@ BASE_KEY=$(curl -s -X POST "$BASE/api/v1/media/product-images" -b "$JAR_A" \
 
 PRODUCT_NAME="Ankara Tote $TS"
 PID=$(curl -s -X POST "$BASE/api/v1/products" -b "$JAR_A" -H 'Content-Type: application/json' \
-  -d "{\"name\":\"$PRODUCT_NAME\",\"priceMinor\":1850000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\",\"description\":\"Handmade in Lagos.\",\"images\":[\"$BASE_KEY\"]}" \
+  -d "{\"name\":\"$PRODUCT_NAME\",\"priceMinor\":1850000,\"categoryId\":\"$CAT_ID\",\"stockStatus\":\"in_stock\",\"status\":\"published\",\"description\":\"Handmade in Lagos from cotton ankara with a lined inside.\",\"images\":[\"$BASE_KEY\"]}" \
   | jqv "['data']['product']['id']")
 PSLUG=$(curl -s -b "$JAR_A" "$BASE/api/v1/products/$PID" | jqv "['data']['product']['slug']")
 [[ "$PID" != "None" ]] && check "product published ($PSLUG)" "ok" "ok" || check "product published" "ok" "missing"
@@ -86,7 +86,7 @@ print(m.group(1) if m else '')
 [[ -n "$WA_TOKEN" ]] && check "token extracted from page" "ok" "ok" || check "token extracted from page" "ok" "missing"
 
 CLICK=$(curl -s -o /dev/null -w '%{http_code}|%{redirect_url}' -A "$BROWSER_UA" \
-  -H "Referer: https://web.whatsapp.com/" "$BASE/go/whatsapp/$WA_TOKEN")
+  -H "Referer: https://web.whatsapp.com/" "$BASE/go/whatsapp/$WA_TOKEN?n=smoke-visit-one")
 check "click returns 302" "302" "${CLICK%%|*}"
 LOCATION="${CLICK#*|}"
 check "redirects to wa.me" "https://wa.me/$PHONE_A" "$(printf '%s' "$LOCATION" | cut -d'?' -f1)"
@@ -103,18 +103,12 @@ contains "prefilled text asks availability" "$TEXT" "Is it still available?"
 
 echo "== click is counted exactly once =="
 check "wa_clicks = 1 after one click" "1" "$(counters waClicks)"
-REPLAY=$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$BASE/go/whatsapp/$WA_TOKEN")
+REPLAY=$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$BASE/go/whatsapp/$WA_TOKEN?n=smoke-visit-one")
 check "replayed token still redirects" "302" "$REPLAY"
 check "replay does not double-count" "1" "$(counters waClicks)"
 
-PDP2=$(curl -s -A "$BROWSER_UA" "$BASE/product/$PSLUG")
-TOKEN2=$(printf '%s' "$PDP2" | python3 -c "
-import sys, re
-m = re.search(r'/go/whatsapp/([A-Za-z0-9._-]+)', sys.stdin.read())
-print(m.group(1) if m else '')
-")
-[[ "$TOKEN2" != "$WA_TOKEN" ]] && check "fresh render mints a new token" "ok" "ok" || check "fresh render mints a new token" "ok" "same token"
-curl -s -o /dev/null -A "$BROWSER_UA" "$BASE/go/whatsapp/$TOKEN2"
+# Every visitor is served the same link; the browser adds its own value per visit.
+curl -s -o /dev/null -A "$BROWSER_UA" "$BASE/go/whatsapp/$WA_TOKEN?n=smoke-visit-two"
 check "second genuine click counts" "2" "$(counters waClicks)"
 
 echo "== forged / stale tokens fail closed =="
@@ -141,16 +135,19 @@ check "tampered product id -> 404" "404" "$(curl -s -o /dev/null -w '%{http_code
 check "forged token did not count" "2" "$(counters waClicks)"
 
 echo "== view counting is bot- and prefetch-safe =="
+# The page reports the visit once it is on screen (src/ui/page-visit.tsx).
+visit() { curl -s -o /dev/null -A "$1" -H 'Content-Type: application/json' -d "{\"type\":\"product\",\"id\":\"$PID\",\"count\":$2}" "$BASE/api/v1/visits"; }
 VIEWS_BEFORE=$(counters viewCount)
-curl -s -o /dev/null -A "$BROWSER_UA" -H "Sec-Fetch-Dest: document" "$BASE/product/$PSLUG"
+visit "$BROWSER_UA" true
 VIEWS_AFTER_DOC=$(counters viewCount)
 [[ "$VIEWS_AFTER_DOC" -gt "$VIEWS_BEFORE" ]] && check "document view counts" "ok" "ok" || check "document view counts" "ok" "no increment ($VIEWS_BEFORE -> $VIEWS_AFTER_DOC)"
-curl -s -o /dev/null -A "Googlebot/2.1 (+http://www.google.com/bot.html)" -H "Sec-Fetch-Dest: document" "$BASE/product/$PSLUG"
-curl -s -o /dev/null -A "WhatsApp/2.23.20" -H "Sec-Fetch-Dest: document" "$BASE/product/$PSLUG"
-curl -s -o /dev/null -A "curl/8.4.0" "$BASE/product/$PSLUG"
+visit "Googlebot/2.1 (+http://www.google.com/bot.html)" true
+visit "WhatsApp/2.23.20" true
+visit "curl/8.4.0" true
+curl -s -o /dev/null -A "$BROWSER_UA" "$BASE/product/$PSLUG"
 check "crawlers/previews/clients do not count" "$VIEWS_AFTER_DOC" "$(counters viewCount)"
-curl -s -o /dev/null -A "$BROWSER_UA" -H "Sec-Fetch-Dest: empty" "$BASE/product/$PSLUG"
-check "router prefetch does not count" "$VIEWS_AFTER_DOC" "$(counters viewCount)"
+visit "$BROWSER_UA" false
+check "in-app navigation does not count" "$VIEWS_AFTER_DOC" "$(counters viewCount)"
 
 echo "== bots are redirected but never counted as clicks =="
 CLICKS_BEFORE=$(counters waClicks)
@@ -226,14 +223,14 @@ check "draft product page -> 404" "404" "$(curl -s -o /dev/null -w '%{http_code}
 check "unknown product -> 404" "404" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/product/nope-$TS")"
 curl -s -o /dev/null -X PATCH "$BASE/api/v1/products/$PID" -b "$JAR_A" -H 'Content-Type: application/json' -d '{"status":"draft"}'
 check "unpublished product disappears" "404" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/product/$PSLUG")"
-check "its WhatsApp link dies too" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$BASE/go/whatsapp/$TOKEN2")"
+check "its WhatsApp link dies too" "404" "$(curl -s -o /dev/null -w '%{http_code}' -A "$BROWSER_UA" "$BASE/go/whatsapp/$WA_TOKEN")"
 curl -s -o /dev/null -X PATCH "$BASE/api/v1/products/$PID" -b "$JAR_A" -H 'Content-Type: application/json' -d '{"status":"published"}'
 check "republished product is public again" "200" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/product/$PSLUG")"
 
 echo "== product slugs are globally unique (README /product/:slug) =="
 B_STORE="m3-b-$TS"
 B_CAT=$(curl -s -X POST "$BASE/api/v1/stores" -b "$JAR_B" -H 'Content-Type: application/json' \
-  -d "{\"businessName\":\"M3 Rival Store\",\"slug\":\"$B_STORE\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\"}" | jqv "['data']['store']['id']")
+  -d "{\"businessName\":\"M3 Rival Store\",\"slug\":\"$B_STORE\",\"whatsappE164\":\"+2348099998888\",\"city\":\"Abuja\",\"categoryId\":\"$CAT_ID\",\"rulesAccepted\":true}" | jqv "['data']['store']['id']")
 [[ "$B_CAT" != "None" ]] && check "vendor B store created" "ok" "ok" || check "vendor B store created" "ok" "missing"
 B_SLUG=$(curl -s -X POST "$BASE/api/v1/products" -b "$JAR_B" -H 'Content-Type: application/json' \
   -d "{\"name\":\"$PRODUCT_NAME\",\"priceMinor\":2000,\"status\":\"published\"}" | jqv "['data']['product']['slug']")

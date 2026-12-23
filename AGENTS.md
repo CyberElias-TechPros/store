@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Orientation for anyone — human or model — changing this repository. Read this
-before giving deployment or database advice; two of the four rules below are
+before giving deployment or database advice; two of the five rules below are
 counter-intuitive and have already caused wrong instructions.
 
 ## 1. Production is Vercel + Turso. Not Cloudflare.
@@ -88,6 +88,15 @@ The warnings those fields describe are surfaced to the seller as tasks at
 remain and their order are in `docs/production-readiness-gaps.md`; the AI feature
 register is `docs/ai-skills.md` and `GET /api/v1/skills`.
 
+## 5. Public pages are cached and shared
+
+On Vercel, storefront pages are served from the CDN and deleted from it whenever a
+write changes something public (`server/public-cache.ts`). So **a public loader must
+return the same thing to every visitor**: no session, cookie or random value. What
+depends on the visitor goes through `POST /api/v1/visits` or is added in the browser
+(`src/ui/page-visit.tsx`). Details, checks and the off switch:
+[`docs/vercel-usage.md`](./docs/vercel-usage.md).
+
 ## Before you push
 
 ```bash
@@ -112,6 +121,9 @@ repository, so a stray unformatted file anywhere will block the commit.
   shipped as operating packs, and how a pack is sourced and verified.
 - `docs/production-readiness-gaps.md` — the Rich Results gaps, what closed them,
   and the ordered backlog with acceptance checks.
+- `docs/product-coverage-framework.md` — how to check a feature or the whole product
+  for gaps, with three modes: build, audit, improve. Use it before calling a feature
+  done. The scored result is `docs/product-coverage-audit.md`.
 - `docs/production-database.md` — rules 1 and 2 above, in full.
 - `docs/codebase-review.md` — a 2026-12-11 outside-in review: what is strong,
   what is ranked for correction, and the thirty-day plan. Read it before

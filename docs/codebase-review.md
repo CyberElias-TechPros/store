@@ -140,6 +140,8 @@ along and the Workers target deserves to win, not be deleted.
 
 ### 4.2 Public HTML is not cached
 
+**Done 2026-12-22:** cached until something public is written. See `vercel-usage.md`.
+
 The only `Cache-Control` on a read path is the 503's own. A product page that
 changes twice a month is recomputed per request. `s-maxage=60,
 stale-while-revalidate=600` on catalogue reads, purged on write, cuts both

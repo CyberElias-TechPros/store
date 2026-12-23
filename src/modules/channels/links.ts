@@ -1,4 +1,4 @@
-import { mintNonce, mintTrackedChannelLink } from "~/modules/enquiries/token";
+import { mintTrackedChannelLink, SHARED_NONCE } from "~/modules/enquiries/token";
 import type { EnquirySource } from "~/modules/enquiries/source";
 import { CHANNEL_LABELS, channelHref, isChatChannel, type StoreChannelRow } from "./index";
 
@@ -34,9 +34,9 @@ function targetFor(kind: string): "_blank" | undefined {
 /**
  * Build the contact sheet's links from a store's active channel rows.
  *
- * Chat channels (email, Telegram, phone) each mint their *own* tracked token,
+ * Chat channels (email, Telegram, phone) are each counted separately,
  * so a tap on "Telegram" attributes a distinct enquiry from a tap on
- * "WhatsApp" — one product, one token per channel it offers. Presence
+ * "WhatsApp" — the channel is part of what the click is recorded under. Presence
  * channels are never tracked: they point at a page the vendor already
  * maintains, and counting a profile visit would be noise, not a lead.
  *
@@ -64,7 +64,7 @@ export async function buildStoreChannelLinks(
     if (isChatChannel(row.kind)) {
       const tracked = await mintTrackedChannelLink(opts.env, row.kind, {
         productId: opts.productId,
-        nonce: mintNonce(),
+        nonce: SHARED_NONCE,
         ...(opts.source ? { source: opts.source } : {}),
       });
       if (tracked.tracked) {

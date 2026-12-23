@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { fail } from "~/lib/http";
+import { viewRoutes } from "~/modules/storefront/view-routes";
 import { analyticsRoutes } from "~/modules/analytics/routes";
 import { authRoutes } from "~/modules/auth/routes";
 import { storeRoutes } from "~/modules/stores/routes";
@@ -35,6 +36,7 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   // `/:id/variants` is additive on the same prefix; Hono tries `productRoutes`
   // first and falls through, so an existing `/api/v1/products/:id` keeps working.
   .route("/api/v1/products", variantRoutes)
+  .route("/api/v1", viewRoutes)
   .route("/api/v1", reviewRoutes)
   // Expansion spine: notifications and saved items, the seller inbox, receipts,
   // the request board, service bookings and the Trust Passport.

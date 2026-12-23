@@ -181,7 +181,7 @@ export default function BookingPage() {
                     href={waHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="press inline-flex items-center gap-2 rounded-full bg-wa px-4 py-2.5 text-sm font-bold text-white"
+                    className="press inline-flex items-center gap-2 rounded-full bg-wa px-4 py-2.5 text-sm font-bold text-wa-ink"
                   >
                     <WhatsAppIcon className="size-4" aria-hidden="true" />
                     Message the shop
