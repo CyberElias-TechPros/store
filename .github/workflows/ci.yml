@@ -147,6 +147,8 @@ jobs:
           done
           exit 1
 
+      - name: Install Chromium (the dashboard draws in the browser)
+        run: npx playwright install --with-deps chromium
       - name: Security pass
         run: bash scripts/security-pass.sh
       - name: Launch gate
