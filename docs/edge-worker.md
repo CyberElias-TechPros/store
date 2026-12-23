@@ -25,9 +25,8 @@ request to Vercel, which answers as it did before. Look for `edge_fallback` and
 
 Two limits it cannot step aside from by itself:
 
-- **100,000 requests a day.** In Cloudflare, open the Worker → Settings → Domains & Routes, edit
-  each route and set the request limit failure mode to **Fail open**. Past the limit, requests
-  then go straight to Vercel instead of showing an error.
+- **100,000 requests a day.** Past the limit, a route set to **Fail open** sends requests straight
+  to Vercel; otherwise visitors see an error. Both routes must have it (step 4 below).
 - **10 ms of CPU per request.** Going over shows the visitor error 1102. Measured in Cloudflare's
   local runtime, including the test harness's own 1–3 ms: a view is about 2 ms (4–6 on a fresh
   instance) and a tap about 5 ms (10–16 on a fresh instance). Cloudflare tolerates an occasional
@@ -52,8 +51,17 @@ its DNS record proxied (orange cloud).
    | `TURSO_EDGE_TOKEN` | Optional, recommended: see below |
 
    `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are already there for the migration workflow.
-4. Actions → **Edge Worker** → Run workflow, on `main`. It deploys and then checks the live site.
-   If Cloudflare refuses, its reason is shown under *Annotations* on the run page.
+4. Actions → **Edge Worker** → Run workflow, on `main`. The first run uploads the Worker, then
+   fails its check because nothing is routed to it yet. In Cloudflare, open `bizz.name.ng` →
+   Workers Routes and add two routes to `bizz-edge`, both with request limit failure mode
+   **Fail open**:
+   - `https://bizz.name.ng/api/v1/visits`
+   - `https://bizz.name.ng/go/whatsapp/*`
+5. Run the workflow again. It deploys and checks the live site. If Cloudflare refuses, its reason
+   is shown under *Annotations* on the run page.
+
+The routes are not in `workers/edge/wrangler.toml` on purpose. If they were, every
+deployment would replace them, and Wrangler has no setting for Fail open.
 
 If Vercel will not show the signing key, make a new random one and set it in both places, redeploy
 Vercel, then run the workflow. WhatsApp links people saved before that stop working.
@@ -84,8 +92,8 @@ Every answer from the Worker carries `X-Bizz-Edge: 1`.
 
 ## Taking it away
 
-Run the workflow with `remove`, or delete the two routes in Cloudflare. Both paths go back to
-Vercel at once; nothing else changes.
+Delete the two routes in Cloudflare. Both paths go back to Vercel; nothing else changes. To delete
+the Worker as well, run the workflow with `remove` afterwards.
 
 ## Rules for changing it
 

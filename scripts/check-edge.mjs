@@ -25,7 +25,9 @@ async function visits() {
     body: JSON.stringify({ type: "store", id: crypto.randomUUID(), count: false }),
   });
   if (!response.ok) return `view counts answered ${response.status}`;
-  if (!fromEdge(response)) return "view counts are still answered by Vercel";
+  if (!fromEdge(response)) {
+    return "view counts are still answered by Vercel: is the route for /api/v1/visits in Cloudflare?";
+  }
 }
 
 async function taps() {
@@ -39,7 +41,7 @@ async function taps() {
     return `a WhatsApp tap answered ${response.status} instead of opening the chat`;
   }
   if (!fromEdge(response)) {
-    return "WhatsApp taps work but are still answered by Vercel: TOKEN_SIGNING_KEY is missing or differs from Vercel's";
+    return "WhatsApp taps work but are still answered by Vercel: the route for /go/whatsapp/* is missing, or TOKEN_SIGNING_KEY differs from Vercel's";
   }
 }
 

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "remove puts view counts and WhatsApp taps back on Vercel"
+        description: "remove deletes the Worker: delete its two routes in Cloudflare first"
         required: true
         default: deploy
         type: choice
