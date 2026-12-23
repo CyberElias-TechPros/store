@@ -78,6 +78,9 @@ and seeds **before** it compiles — a migration that cannot be applied fails th
 build and the previous deployment keeps serving, so the site never runs new code
 against an old schema. Boot then verifies the ledger as the belt.
 
+The site can also run on Render's free plan, against the same database and photos:
+[`docs/free-hosting.md`](./docs/free-hosting.md).
+
 Cloudflare hosts the `store-mvp` Worker (`store-dev` D1, `store-media-dev` R2,
 live at `store-mvp.ceang.workers.dev`) as a staging target; it is not
 production and not a gate. The legacy dashboard-template `store` worker and its

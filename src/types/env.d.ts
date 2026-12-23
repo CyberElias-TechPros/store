@@ -86,3 +86,6 @@ interface Env {
   /** Where "update" sends the user. Galaxy Store link. */
   APP_STORE_URL?: string;
 }
+
+/** Build-time constant from `vite.config.ts`. */
+declare const __ON_VERCEL__: boolean;

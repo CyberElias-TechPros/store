@@ -14,6 +14,10 @@ counter-intuitive and have already caused wrong instructions.
 - `wrangler.toml`'s D1 binding is the real `store-dev` id, attached to the
   `store-mvp` staging Worker. `wrangler d1 … --remote` is never the production
   path.
+- The same code also builds as a plain Node server (`npm run build:node`,
+  `render.yaml`), to run on Render's free plan with the same database. Whether the
+  domain has moved there, and how: [`docs/free-hosting.md`](./docs/free-hosting.md).
+- Hosting has to stay **free**. The owner has ruled out paid plans.
 - Full detail: [`docs/production-database.md`](./docs/production-database.md).
 
 ## 2. Migrations reach production before the code does
