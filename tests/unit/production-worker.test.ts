@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { deployedRevision } from "~/lib/build-info";
@@ -142,6 +142,21 @@ describe("the production Worker's settings", () => {
   it("never names a setting both as a public value and as a secret", () => {
     const vars = [...toml.matchAll(/^([A-Z0-9_]+) = /gm)].map((m) => m[1]!);
     expect(vars.filter((name) => WORKER_SECRETS.includes(name))).toEqual([]);
+  });
+
+  it("is given its secrets by name, never the whole repository's", () => {
+    const folder = ".github/workflows";
+    for (const file of readdirSync(folder)) {
+      const text = readFileSync(`${folder}/${file}`, "utf8");
+      expect(text, file).not.toMatch(/toJSON\(\s*secrets\s*\)/i);
+    }
+    const workflow = readFileSync(`${folder}/production-worker.yml`, "utf8");
+    const step = workflow.split("- name: ").find((part) => part.startsWith("Collect"))!;
+    const named = [...step.matchAll(/^ +([A-Z0-9_]+): \$\{\{ secrets\.\1 \}\}$/gm)].map(
+      (m) => m[1]!,
+    );
+    const deployOnly = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "R2_BUCKET_NAME"];
+    expect(named.sort()).toEqual([...WORKER_SECRETS, ...deployOnly].sort());
   });
 
   it("sends only the Worker's own secrets, and stops without the database", () => {
