@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Pick the production Worker's secrets out of the repository's, for
+ * Collect the production Worker's secrets from the environment, for
  * .github/workflows/production-worker.yml.
  *
- *   ALL_SECRETS='{"NAME":"value"}' node scripts/production-secrets.mjs <out.json>
+ *   NAME=value ... node scripts/production-secrets.mjs <out.json>
  *
  * Exits 1 if the site cannot run without what is missing, and warns about each
  * feature that would be off. Never prints a value. `wrangler deploy
@@ -68,6 +68,7 @@ const OPTIONAL = [
   "APP_ANNOUNCEMENT_ACTION_ROUTE",
 ];
 
+/** A name added here must be added to the workflow too; a test compares them. */
 export const WORKER_SECRETS = [...FEATURES.flatMap((f) => f.anyOf.flat()), ...OPTIONAL];
 
 export function pickSecrets(all) {
@@ -84,7 +85,7 @@ export function pickSecrets(all) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { secrets, errors, warnings } = pickSecrets(JSON.parse(process.env.ALL_SECRETS ?? "{}"));
+  const { secrets, errors, warnings } = pickSecrets(process.env);
   for (const message of warnings) console.log(`::warning::${message}`);
   for (const message of errors) console.log(`::error::${message}`);
   if (errors.length) process.exit(1);

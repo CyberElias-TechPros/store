@@ -37,10 +37,48 @@ jobs:
 
       - name: Collect the Worker's secrets
         env:
-          ALL_SECRETS: ${{ toJSON(secrets) }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          # Only what the Worker uses, by name: this step never sees the Android
+          # signing keys or anything else. Same list as scripts/production-secrets.mjs.
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          TOKEN_SIGNING_KEY: ${{ secrets.TOKEN_SIGNING_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          GMAIL_SMTP_USER: ${{ secrets.GMAIL_SMTP_USER }}
+          GMAIL_SMTP_PASS: ${{ secrets.GMAIL_SMTP_PASS }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          FIREBASE_WEB_APP_ID: ${{ secrets.FIREBASE_WEB_APP_ID }}
+          FIREBASE_ADMIN_PRIVATE_KEY: ${{ secrets.FIREBASE_ADMIN_PRIVATE_KEY }}
+          FIREBASE_ADMIN_CLIENT_EMAIL: ${{ secrets.FIREBASE_ADMIN_CLIENT_EMAIL }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          BREVO_FROM: ${{ secrets.BREVO_FROM }}
+          GMAIL_SMTP_FROM: ${{ secrets.GMAIL_SMTP_FROM }}
+          SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FIREBASE_WEB_AUTH_DOMAIN: ${{ secrets.FIREBASE_WEB_AUTH_DOMAIN }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          LISTING_AI_ENDPOINT: ${{ secrets.LISTING_AI_ENDPOINT }}
+          LISTING_AI_KEYLESS_OVH_MODEL: ${{ secrets.LISTING_AI_KEYLESS_OVH_MODEL }}
+          LISTING_AI_KEYLESS_KILO: ${{ secrets.LISTING_AI_KEYLESS_KILO }}
+          LISTING_AI_TEXT_MODEL: ${{ secrets.LISTING_AI_TEXT_MODEL }}
+          LISTING_AI_VISION_MODEL: ${{ secrets.LISTING_AI_VISION_MODEL }}
+          LISTING_AI_MODEL: ${{ secrets.LISTING_AI_MODEL }}
+          LISTING_AI_KEY: ${{ secrets.LISTING_AI_KEY }}
+          LISTING_VISUAL_SEARCH_KEY: ${{ secrets.LISTING_VISUAL_SEARCH_KEY }}
+          APP_ANNOUNCEMENT_TEXT: ${{ secrets.APP_ANNOUNCEMENT_TEXT }}
+          APP_ANNOUNCEMENT_ID: ${{ secrets.APP_ANNOUNCEMENT_ID }}
+          APP_ANNOUNCEMENT_ACTION_LABEL: ${{ secrets.APP_ANNOUNCEMENT_ACTION_LABEL }}
+          APP_ANNOUNCEMENT_ACTION_ROUTE: ${{ secrets.APP_ANNOUNCEMENT_ACTION_ROUTE }}
         run: |
           set -euo pipefail
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID R2_BUCKET_NAME; do
