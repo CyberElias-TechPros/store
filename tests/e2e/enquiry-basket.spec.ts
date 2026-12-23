@@ -4,6 +4,9 @@ import { seedStorefront } from "./helpers";
 test("buyer prepares a single-store enquiry using current prices and in-stock variants", async ({
   page,
 }) => {
+  // The app-download popup opens 1.5 s after a visitor's first page and covers
+  // the buttons, so whether it is in the way depends on how fast pages load.
+  await page.addInitScript(() => sessionStorage.setItem("bizz_app_popup_shown", "true"));
   const seed = await seedStorefront({
     products: [
       { name: "Basket blue shirt", priceMinor: 100000 },

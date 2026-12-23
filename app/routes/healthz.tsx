@@ -48,7 +48,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
     mode: import.meta.env.MODE,
     // Which build is answering. Without it, "is the rollback still live?" took
     // a dashboard visit and a sitemap diff to answer.
-    revision: deployedRevision(),
+    revision: deployedRevision(env),
     checks: {
       database,
       whatsappTracking: !missing("TOKEN_SIGNING_KEY"),
@@ -59,7 +59,10 @@ export async function loader({ context }: LoaderFunctionArgs) {
       // Derived from the environment, not from the audit: the audit stays
       // silent when *no* R2 value is set (a local checkout legitimately uses
       // disk), so "no issue" must not be read as "storage is durable".
-      mediaPersistent: r2Complete(env),
+      //
+      // On Cloudflare storage is a real R2 binding and needs none of them. The
+      // Vercel stand-in has no multipart upload, which tells the two apart.
+      mediaPersistent: r2Complete(env) || "createMultipartUpload" in env.MEDIA,
     },
   };
 

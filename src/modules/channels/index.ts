@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { storeChannels, type StoreChannelRow } from "~/lib/db/schema";
+import { storeChannels, stores, type StoreChannelRow } from "~/lib/db/schema";
 import type { Database } from "~/lib/db";
-import { and, eq } from "drizzle-orm";
+import { prepared } from "~/lib/db/prepared";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { uuidv7 } from "~/lib/domain/ids";
 
 export type { StoreChannelRow } from "~/lib/db/schema";
@@ -335,8 +336,34 @@ export async function applyChannelPatch(
 
 /** All of a store's channel rows, in CHANNEL_KINDS order (missing kinds absent). */
 export async function listStoreChannels(db: Database, storeId: string): Promise<StoreChannelRow[]> {
-  const rows = await db.select().from(storeChannels).where(eq(storeChannels.storeId, storeId));
-  // Stable presentation order regardless of DB collation.
+  const rows = await prepared(db, "store-channels", (db) =>
+    db
+      .select()
+      .from(storeChannels)
+      .where(eq(storeChannels.storeId, sql.placeholder("storeId")))
+      .prepare(),
+  ).all({ storeId });
+  return inPresentationOrder(rows);
+}
+
+/** The same rows by store slug, for a page that has not looked the store up yet. */
+export async function listStoreChannelsBySlug(
+  db: Database,
+  slug: string,
+): Promise<StoreChannelRow[]> {
+  const rows = await prepared(db, "store-channels-by-slug", (db) =>
+    db
+      .select(getTableColumns(storeChannels))
+      .from(storeChannels)
+      .innerJoin(stores, eq(storeChannels.storeId, stores.id))
+      .where(eq(stores.slug, sql.placeholder("slug")))
+      .prepare(),
+  ).all({ slug });
+  return inPresentationOrder(rows);
+}
+
+/** Stable whatever order the database returns. */
+function inPresentationOrder(rows: StoreChannelRow[]): StoreChannelRow[] {
   const order = new Map(CHANNEL_KINDS.map((k, i) => [k, i]));
   return rows.sort((a, b) => (order.get(a.kind) ?? 99) - (order.get(b.kind) ?? 99));
 }

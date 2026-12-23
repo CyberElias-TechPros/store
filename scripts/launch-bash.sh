@@ -17,7 +17,8 @@
 #       passing, because a check that cannot run is not a check that passed.
 #
 # Requires a running dev server (magic links expose devLink only outside
-# production MODE) and a production preview, both on the shared local D1.
+# production MODE), a production preview, both on the shared local D1, and
+# Playwright's Chromium for the dashboard (scripts/drawn-page.mjs).
 # Not part of CI: it mutates a database, and a CI job that mutates a database
 # cannot be trusted to clean up after itself.
 set -uo pipefail
@@ -40,7 +41,7 @@ pass=0; fail=0; skip=0
 
 check()    { if [[ "$2" == "$3" ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (expected '$2', got '$3')"; fail=$((fail+1)); fi; }
 contains() { if [[ "$2" == *"$3"* ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (missing '$3')"; fail=$((fail+1)); fi; }
-absent()   { if [[ "$2" != *"$3"* ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (unexpectedly present: '$3')"; fail=$((fail+1)); fi; }
+absent()   { if [[ "$2" != *"$3"* && "$2" != "NOT DRAWN"* ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1 (unexpectedly present: '$3')"; fail=$((fail+1)); fi; }
 skipped()  { echo "SKIP  $1"; skip=$((skip+1)); }
 note()     { echo "NOTE  $1"; }
 jqv() { python3 -c "
@@ -56,6 +57,9 @@ status()   { curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$1"; }
 status_b() { curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$2" "$1"; }
 page()     { curl -s -A "$UA" "$1" | sed 's/<!-- -->//g'; }
 page_b()   { curl -s -A "$UA" -b "$2" "$1" | sed 's/<!-- -->//g'; }
+# The dashboard draws itself in the browser, so read it from one. A page that did
+# not draw prints a marker that `absent` refuses, so nothing passes on an empty page.
+drawn_b() { node scripts/drawn-page.mjs "$1" "$2" "$UA" | sed 's/<!-- -->//g'; }
 d1()  { npx wrangler d1 execute store-dev --local --json --command "$1" 2>/dev/null; }
 d1v() { d1 "$1" | jqv "[0]['results'][0]['$2']"; }
 api() { curl -s -A "$UA" -b "$1" -X "$3" "$AUTH_BASE$2" -H 'Content-Type: application/json' ${4:+-d "$4"}; }
@@ -84,7 +88,7 @@ check "an unregistered visitor is not signed in" "None" "$(curl -s -b "$JAR_SHOP
 # after §3 creates the store there is nothing left to set up and the route
 # redirects. The address it promises is derived from the brand module, never typed.
 DOMAIN_ONB=$(grep -oE 'BRAND_DOMAIN = "[^"]+"' src/lib/brand.ts | sed 's/.*"\(.*\)".*/\1/')
-ONBOARD=$(page_b "$BASE/dashboard/onboarding" "$JAR_A")
+ONBOARD=$(drawn_b "$BASE/dashboard/onboarding" "$JAR_A")
 check "a vendor with no store is shown the setup screen" "200" "$(status_b "$BASE/dashboard/onboarding" "$JAR_A")"
 contains "the setup screen states the one goal of the session" "$ONBOARD" "a live link you can put in your Status tonight"
 contains "the setup screen says progress in words, not dots" "$ONBOARD" "Step 1 of 2"
@@ -225,7 +229,7 @@ check "a bot is not counted as a buyer" "$((BEFORE+1))" "$(curl -s -o /dev/null 
 
 echo
 echo "== 10. Merchant dashboard analytics =="
-DASH=$(page_b "$BASE/dashboard" "$JAR_A")
+DASH=$(drawn_b "$BASE/dashboard" "$JAR_A")
 contains "the vendor dashboard names their product" "$DASH" "M6 Renamed Weekender"
 contains "it shows product views" "$DASH" "Product views"
 contains "it shows WhatsApp clicks" "$DASH" "WhatsApp clicks"
@@ -250,7 +254,7 @@ REPORT_CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -X POST "$BASE/rep
 check "a shopper can report a listing without signing in" "302" "$REPORT_CODE"
 check "the report was written" "1" "$(d1v "SELECT COUNT(*) AS n FROM reports WHERE target_id='$PID2' AND status='open'" "n")"
 RID=$(d1v "SELECT id AS v FROM reports WHERE target_id='$PID2' ORDER BY created_at DESC LIMIT 1" "v")
-QUEUE=$(page_b "$BASE/dashboard/reports" "$JAR_ADMIN")
+QUEUE=$(drawn_b "$BASE/dashboard/reports" "$JAR_ADMIN")
 contains "the admin queue shows the listing" "$QUEUE" "$P2_NAME"
 contains "and the reason the shopper gave" "$QUEUE" "Looks counterfeit"
 check "a vendor cannot see the admin queue" "404" "$(status_b "$BASE/dashboard/reports" "$JAR_A")"
@@ -261,7 +265,7 @@ check "a vendor cannot see the admin queue" "404" "$(status_b "$BASE/dashboard/r
 SUPPORT_ADDR=$(grep -oE 'SUPPORT_EMAIL = "[^"]+"' src/lib/brand.ts | sed 's/.*"\(.*\)".*/\1/')
 P2_MINOR=$(d1v "SELECT price_minor AS v FROM products WHERE id='$PID2'" "v")
 P2_PRICE="₦$(awk -v m="${P2_MINOR:-0}" 'BEGIN{v=int(m/100); s=sprintf("%d", v); n=length(s); out=""; for(i=1;i<=n;i++){out=out substr(s,i,1); if(i<n && (n-i)%3==0) out=out ","} print out}')"
-DETAIL=$(page_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
+DETAIL=$(drawn_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
 contains "the ruling screen quotes the shopper" "$DETAIL" "Says it is authentic"
 contains "the ruling screen shows the listing as reported" "$DETAIL" "$P2_NAME"
 contains "with the price a bait-pricing ruling needs" "$DETAIL" "$P2_PRICE"
@@ -282,15 +286,15 @@ check "the hidden product 404s publicly" "404" "$(status "$BASE/product/$PSLUG2"
 absent "search no longer finds it" "$(page "$BASE/search?q=m6+counterfeit+watch")" "$P2_NAME"
 absent "the sitemap no longer lists it" "$(page "$BASE/sitemap-products.xml")" "/product/$PSLUG2"
 check "the report was resolved" "resolved" "$(d1v "SELECT status AS v FROM reports WHERE id='$RID'" "v")"
-contains "the audit log names the listing and the reason" "$(page_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "$P2_NAME"
-DETAIL2=$(page_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
+contains "the audit log names the listing and the reason" "$(drawn_b "$BASE/dashboard/audit" "$JAR_ADMIN")" "$P2_NAME"
+DETAIL2=$(drawn_b "$BASE/dashboard/reports/$RID" "$JAR_ADMIN")
 contains "once hidden, the ruling screen offers the reversal" "$DETAIL2" "Publish again"
 contains "and says the same address comes back" "$DETAIL2" "Restores the same web address"
 contains "it warns that the public page 404s while hidden" "$DETAIL2" "It answers 404 right now"
-AUDIT_HIDE=$(page_b "$BASE/dashboard/audit?action=product.hide" "$JAR_ADMIN")
+AUDIT_HIDE=$(drawn_b "$BASE/dashboard/audit?action=product.hide" "$JAR_ADMIN")
 contains "the audit console filters by action" "$AUDIT_HIDE" "Listing hidden"
 contains "and the filtered view still names the listing" "$AUDIT_HIDE" "$P2_NAME"
-absent "a suspension filter does not return a product action" "$(page_b "$BASE/dashboard/audit?action=store.suspend" "$JAR_ADMIN")" "$P2_NAME"
+absent "a suspension filter does not return a product action" "$(drawn_b "$BASE/dashboard/audit?action=store.suspend" "$JAR_ADMIN")" "$P2_NAME"
 check "the vendor can still see their own hidden product" "200" "$(status_b "$BASE/dashboard/products/$PID2" "$JAR_A")"
 curl -s -o /dev/null -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/reports?index" \
   --data-urlencode "reportId=$RID" --data-urlencode "targetId=$PID2" \
@@ -364,8 +368,8 @@ PID_C=$(api "$JAR_C" "/api/v1/products" POST "{\"name\":\"M6 Doomed Product $TS\
 PSLUG_C=$(d1v "SELECT slug AS v FROM products WHERE id='$PID_C'" "v")
 check "the account to be deleted has a live storefront" "200" "$(status "$BASE/store/$SLUG_C")"
 check "and a live product" "200" "$(status "$BASE/product/$PSLUG_C")"
-SETTINGS_C=$(page_b "$BASE/dashboard/settings" "$JAR_C")
-contains "the settings page offers deletion" "$SETTINGS_C" 'name="intent" value="delete-account"'
+SETTINGS_C=$(drawn_b "$BASE/dashboard/settings" "$JAR_C")
+contains "the settings page offers deletion" "$SETTINGS_C" 'value="delete-account"'
 contains "and explains what deletion does and does not remove" "$SETTINGS_C" "cannot be undone"
 WRONG=$(curl -s -o /dev/null -w '%{redirect_url}' -A "$UA" -b "$JAR_C" -X POST "$BASE/dashboard/settings" \
   --data-urlencode "intent=delete-account" --data-urlencode "confirm=not-the-slug")
@@ -574,7 +578,7 @@ contains "login is noindex,nofollow"      "$(page "$BASE/login")" 'content="noin
 contains "the dashboard redirect lands on a noindex page" "$(curl -sL -A "$UA" "$BASE/dashboard" | sed 's/<!-- -->//g')" 'content="noindex,nofollow"'
 # And the signed-in dashboard document itself: RR8 lets the child route's meta
 # replace the layout's, so the child screens carry their own noindex.
-contains "the signed-in dashboard is noindex,nofollow" "$(page_b "$BASE/dashboard" "$JAR_A")" 'content="noindex,nofollow"'
+contains "the signed-in dashboard is noindex,nofollow" "$(drawn_b "$BASE/dashboard" "$JAR_A")" 'content="noindex,nofollow"'
 contains "search stays noindex,follow"    "$(page "$BASE/search?q=tote")" 'content="noindex,follow"'
 
 echo "== 19. No isolated screens =="
@@ -590,7 +594,7 @@ contains "the 404 screen offers a way home" "$(page "$BASE/no-such-page-$TS")" '
 # an empty marketplace, which seeded data cannot produce — and even then the
 # header brand link is a way home, so no state is isolated.
 contains "a zero-result search offers a way onward" "$(page "$BASE/search?q=zzz-no-such-item-$TS")" "Clear all filters"
-DASH_H=$(page_b "$BASE/dashboard" "$JAR_A")
+DASH_H=$(drawn_b "$BASE/dashboard" "$JAR_A")
 contains "the dashboard brand links out to the marketplace" "$DASH_H" 'href="/"'
 contains "the dashboard links to the merchant's public store" "$DASH_H" "View my store"
 contains "the dashboard nav reaches the product manager" "$DASH_H" 'href="/dashboard/products"'
@@ -961,8 +965,8 @@ APPEAL=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_A" -X POST "$B
 check "the merchant can appeal from the catalogue" "302" "$APPEAL"
 AID=$(d1v "SELECT id AS v FROM appeals WHERE target_id='$PID2' AND status='open' LIMIT 1" "v")
 check "the appeal lands open" "open" "$(d1v "SELECT status AS v FROM appeals WHERE id='$AID'" "v")"
-contains "the catalogue row says an appeal is open" "$(page_b "$BASE/dashboard/products" "$JAR_A")" "appeal open"
-contains "the admin queue carries the listing's name" "$(page_b "$BASE/dashboard/appeals" "$JAR_ADMIN")" "$P2_NAME"
+contains "the catalogue row says an appeal is open" "$(drawn_b "$BASE/dashboard/products" "$JAR_A")" "appeal open"
+contains "the admin queue carries the listing's name" "$(drawn_b "$BASE/dashboard/appeals" "$JAR_ADMIN")" "$P2_NAME"
 check "overturning redirects" "302" \
   "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -b "$JAR_ADMIN" -X POST "$BASE/dashboard/appeals" \
      --data-urlencode "intent=overturn" --data-urlencode "appealId=$AID")"

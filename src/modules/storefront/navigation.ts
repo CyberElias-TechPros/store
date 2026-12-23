@@ -1,5 +1,6 @@
 import { count, eq } from "drizzle-orm";
 import type { Database } from "~/lib/db";
+import { prepared } from "~/lib/db/prepared";
 import { categories, products, stores } from "~/lib/db/schema";
 import { listCitiesWithProducts, type CitySummary } from "./cities";
 import { PUBLISHED } from "./service";
@@ -47,32 +48,36 @@ export async function listNavigation(db: Database): Promise<Navigation> {
   // opens. The count must mean exactly "what you will find".
   const publishedWithProducts = PUBLISHED;
 
-  const rows = await db
-    .select({
-      slug: categories.slug,
-      name: categories.name,
-      kind: categories.kind,
-      groupSlug: categories.groupSlug,
-      groupName: categories.groupName,
-      sortOrder: categories.sortOrder,
-      productCount: count(products.id),
-    })
-    .from(categories)
-    .innerJoin(products, eq(products.categoryId, categories.id))
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .where(publishedWithProducts)
-    .groupBy(
-      categories.slug,
-      categories.name,
-      categories.kind,
-      categories.groupSlug,
-      categories.groupName,
-      categories.sortOrder,
-    )
-    // Market order (Shop, Vehicles, Property, Services, Digital, Jobs), not the
-    // alphabet: a rail that reads "Agriculture, Baby, Buses…" tells a shopper
-    // nothing about how the market is laid out.
-    .orderBy(categories.sortOrder, categories.name);
+  const categoryRows = prepared(db, "navigation", (db) =>
+    db
+      .select({
+        slug: categories.slug,
+        name: categories.name,
+        kind: categories.kind,
+        groupSlug: categories.groupSlug,
+        groupName: categories.groupName,
+        sortOrder: categories.sortOrder,
+        productCount: count(products.id),
+      })
+      .from(categories)
+      .innerJoin(products, eq(products.categoryId, categories.id))
+      .innerJoin(stores, eq(products.storeId, stores.id))
+      .where(publishedWithProducts)
+      .groupBy(
+        categories.slug,
+        categories.name,
+        categories.kind,
+        categories.groupSlug,
+        categories.groupName,
+        categories.sortOrder,
+      )
+      // Market order (Shop, Vehicles, Property, Services, Digital, Jobs), not the
+      // alphabet: a rail that reads "Agriculture, Baby, Buses…" tells a shopper
+      // nothing about how the market is laid out.
+      .orderBy(categories.sortOrder, categories.name)
+      .prepare(),
+  ).all();
+  const [rows, cities] = await Promise.all([categoryRows, listCitiesWithProducts(db)]);
 
   return {
     categories: rows.map((r) => ({
@@ -83,6 +88,6 @@ export async function listNavigation(db: Database): Promise<Navigation> {
       groupName: r.groupName,
       productCount: r.productCount,
     })),
-    cities: await listCitiesWithProducts(db),
+    cities,
   };
 }

@@ -38,6 +38,15 @@ jobs:
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
       - name: Bundle edge Worker without deployment
         run: npx wrangler deploy -c workers/edge/wrangler.toml --dry-run
+      # The free plan allows 10 ms a request (docs/cloudflare-production.md).
+      - name: Production Worker stays inside the free plan
+        run: |
+          set -euo pipefail
+          npm run build:worker
+          npx wrangler deploy --dry-run
+          node scripts/bench-worker.mjs 60 / /product/ankara-tote-bag /store/mary-fashion \
+            /category/fashion --max=10 2>&1 | tee "$RUNNER_TEMP/bench.log"
+          if grep "not drawn" "$RUNNER_TEMP/bench.log"; then exit 1; fi
       - name: Build Vercel application
         run: npm run build:vercel
       - name: Client bundle budget
@@ -138,6 +147,8 @@ jobs:
           done
           exit 1
 
+      - name: Install Chromium (the dashboard draws in the browser)
+        run: npx playwright install --with-deps chromium
       - name: Security pass
         run: bash scripts/security-pass.sh
       - name: Launch gate

@@ -1,6 +1,8 @@
-import { Box, Button, Container, Typography } from "@mui/material";
+import { useSyncExternalStore } from "react";
+import { Box, Button, Container, ThemeProvider, Typography } from "@mui/material";
 import { Link as RouterLink, NavLink, Outlet, redirectDocument, useLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { theme } from "~/ui/theme";
 import { Wordmark } from "~/ui/components/SiteHeader";
 import { CompanyLine } from "~/ui/components/CompanyLine";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
@@ -145,7 +147,47 @@ function WorkspaceNav({ label, items }: { label: string; items: typeof SELLER_NA
   );
 }
 
+const never = () => () => {};
+
+/**
+ * The dashboard is drawn in the browser. The server still checks the session and
+ * loads the data, and sends both with the page; it only skips building MUI's
+ * markup, which costs several times what a Worker may spend on a request and
+ * which no crawler or link preview ever reads.
+ */
 export default function DashboardLayout() {
+  const inBrowser = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+  if (!inBrowser) return <DashboardLoading />;
+  return (
+    <ThemeProvider theme={theme}>
+      <DashboardShell />
+    </ThemeProvider>
+  );
+}
+
+function DashboardLoading() {
+  return (
+    <div className="flex min-h-dvh flex-col bg-paper md:grid md:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="border-b border-line bg-card px-4 py-3 md:border-r md:border-b-0 md:py-5">
+        <Wordmark tone="light" />
+      </div>
+      <main id="main-content" tabIndex={-1} aria-busy="true" className="px-4 py-8 sm:px-6">
+        <p role="status" className="text-sm font-semibold text-ink-muted">
+          Loading your dashboard…
+        </p>
+        <noscript>
+          <p className="mt-2 text-sm text-ink-2">The dashboard needs JavaScript turned on.</p>
+        </noscript>
+      </main>
+    </div>
+  );
+}
+
+function DashboardShell() {
   const { user, stores, unreadNotifications, pendingBookings } = useLoaderData<typeof loader>();
   const store = stores[0];
   const isAdmin = user.role === "admin";

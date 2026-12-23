@@ -60,8 +60,14 @@ import {
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
-  const store = await getPublishedStoreBySlug(db, params.slug ?? "");
-  if (!store) throw new Response("Store not found", { status: 404, statusText: "Not Found" });
+  // Two trips to the database: these, then everything that needs the store's id.
+  const [found, navigation] = await Promise.all([
+    getPublishedStoreBySlug(db, params.slug ?? ""),
+    listNavigation(db),
+  ]);
+  if (!found) throw new Response("Store not found", { status: 404, statusText: "Not Found" });
+  // As on the product page: a count of visits here would defeat `drawn-pages.ts`.
+  const { viewCount: _views, ...store } = found;
 
   const origin = new URL(request.url).origin;
   const canonical = `${origin}/store/${store.slug}`;
@@ -73,22 +79,22 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // uses the same component and the same `?page=` grammar.
   const url = new URL(request.url);
   const requestedPage = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
-  const listingPage = await listPublishedProductsPage(db, {
-    storeId: store.id,
-    page: requestedPage,
-    pageSize: shelfPageSize(url),
-  });
-  const products = listingPage.items;
 
   // The shop's own trust signals, read together: an average across every
   // published review it has ever received, and the most recent ones. A store
   // page that shows only its products asks a buyer to judge a seller by
   // photography.
-  const [storeRating, recentReviews, trust] = await Promise.all([
+  const [listingPage, storeRating, recentReviews, trust] = await Promise.all([
+    listPublishedProductsPage(db, {
+      storeId: store.id,
+      page: requestedPage,
+      pageSize: shelfPageSize(url),
+    }),
     getStoreRating(db, store.id),
     listRecentPublishedReviews(db, store.id, 6),
     getStoreTrust(db, store.id),
   ]);
+  const products = listingPage.items;
   // The storefront shows the evidence a buyer can act on, not a score: tenure,
   // verification, reply speed and the report record. The full record lives at
   // `/verify/:slug`, which is the link a vendor can put in a bio.
@@ -141,7 +147,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
       year: "numeric",
       timeZone: "UTC",
     }),
-    navigation: await listNavigation(db),
+    navigation,
     canonical,
     ogImage: store.logoKey ? `${origin}/media/${store.logoKey}` : null,
     /** The store's declared channels as direct links (the store-level spine is

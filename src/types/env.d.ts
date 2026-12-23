@@ -59,16 +59,18 @@ interface Env {
    */
   ADMIN_EMAIL?: string;
   /**
-   * Vercel-only (ignored on Cloudflare, where `DB` is the D1 binding): the
-   * Turso/libSQL database URL (`libsql://…`) that makes the Vercel deployment
-   * persistent. When unset, the server falls back to a per-instance preview
-   * database in `/tmp`. See docs/runbook.md and server/shims/d1-libsql.ts.
+   * The Turso/libSQL database URL (`libsql://…`) that holds production data, on
+   * Vercel and on the production Worker. When unset, Vercel falls back to a
+   * per-instance preview database in `/tmp` and a Worker uses its D1 binding.
+   * See docs/runbook.md, server/shims/d1-libsql.ts and workers/turso.ts.
    */
   TURSO_DATABASE_URL?: string;
   /** Turso auth token paired with `TURSO_DATABASE_URL`. */
   TURSO_AUTH_TOKEN?: string;
   /** Vercel production cron authentication; not sent to browsers. */
   CRON_SECRET?: string;
+  /** The commit the production Worker was built from; reported by `/healthz`. */
+  RELEASE_SHA?: string;
   // --- Remote config (`/api/v1/mobile/config`) -------------------------
   // All optional. With none set the app uses the copy baked into its
   // strings.xml and the force-update gate stays disabled (0). These are plain

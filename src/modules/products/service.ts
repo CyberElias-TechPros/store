@@ -1,5 +1,6 @@
-import { and, asc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
+import { prepared } from "~/lib/db/prepared";
 import {
   categories,
   merchants,
@@ -646,19 +647,22 @@ export async function listStorefrontVariants(
   db: Database,
   productId: string,
 ): Promise<StorefrontVariant[]> {
-  const rows = await db
-    .select({
-      id: productVariants.id,
-      sku: productVariants.sku,
-      optionsJson: productVariants.optionsJson,
-      priceMinor: productVariants.priceMinor,
-      stockStatus: productVariants.stockStatus,
-      imageKey: productImages.r2Key,
-    })
-    .from(productVariants)
-    .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
-    .where(eq(productVariants.productId, productId))
-    .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt));
+  const rows = await prepared(db, "variants", (db) =>
+    db
+      .select({
+        id: productVariants.id,
+        sku: productVariants.sku,
+        optionsJson: productVariants.optionsJson,
+        priceMinor: productVariants.priceMinor,
+        stockStatus: productVariants.stockStatus,
+        imageKey: productImages.r2Key,
+      })
+      .from(productVariants)
+      .leftJoin(productImages, eq(productVariants.imageId, productImages.id))
+      .where(eq(productVariants.productId, sql.placeholder("productId")))
+      .orderBy(asc(productVariants.sortOrder), asc(productVariants.createdAt))
+      .prepare(),
+  ).all({ productId });
 
   return rows.map((row) => ({
     id: row.id,
