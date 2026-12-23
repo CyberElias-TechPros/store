@@ -1,6 +1,8 @@
 name = "store-mvp"
 compatibility_date = "2026-11-01"
 main = "./workers/app.ts"
+# Only adds AsyncLocalStorage (workers/turso.ts).
+compatibility_flags = ["nodejs_als"]
 
 assets = {}
 

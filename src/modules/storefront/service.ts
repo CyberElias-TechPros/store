@@ -4,6 +4,7 @@ import type { BoostKind } from "~/modules/monetization/plans";
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "~/lib/db";
+import { prepared } from "~/lib/db/prepared";
 import {
   categories,
   cities,
@@ -23,7 +24,7 @@ import {
   type PricePeriod,
   type PriceType,
 } from "~/modules/listings/kinds";
-import { listStoreChannels } from "~/modules/channels";
+import { listStoreChannelsBySlug } from "~/modules/channels";
 import type { StoreChannelRow } from "~/lib/db/schema";
 
 /** Public storefront queries. Everything here filters to published rows only. */
@@ -150,14 +151,20 @@ export async function getPublishedStoreBySlug(
   db: Database,
   slug: string,
 ): Promise<PublicStore | null> {
-  const rows = await db
-    .select()
-    .from(stores)
-    .where(and(eq(stores.slug, slug), eq(stores.status, "published")))
-    .limit(1);
+  const [rows, channelRows] = await Promise.all([
+    prepared(db, "store-by-slug", (db) =>
+      db
+        .select()
+        .from(stores)
+        .where(and(eq(stores.slug, sql.placeholder("slug")), eq(stores.status, "published")))
+        .limit(1)
+        .prepare(),
+    ).all({ slug }),
+    listStoreChannelsBySlug(db, slug),
+  ]);
   const row = rows[0];
   if (!row) return null;
-  const channels = (await listStoreChannels(db, row.id)).filter((c) => c.active);
+  const channels = channelRows.filter((c) => c.active);
   return {
     id: row.id,
     slug: row.slug,
@@ -230,38 +237,48 @@ export async function getPublishedProductBySlug(
   db: Database,
   slug: string,
 ): Promise<PublicProduct | null> {
-  const rows = await db
-    .select({
-      ...SUMMARY_COLUMNS,
-      description: products.description,
-      attributesJson: products.attributesJson,
-      viewCount: products.viewCount,
-      waClicks: products.waClicks,
-      publishedAt: products.publishedAt,
-      storeId: stores.id,
-      storeLogoKey: stores.logoKey,
-      storeWhatsappE164: stores.whatsappE164,
-      storeDeliversTo: stores.deliversTo,
-      storeDeliveryFeeMinor: stores.deliveryFeeMinor,
-      storeDeliveryEtaDays: stores.deliveryEtaDays,
-      storeDeliveryAreas: stores.deliveryAreas,
-      storeReturnDays: stores.returnDays,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
-    })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .leftJoin(categories, eq(products.categoryId, categories.id))
-    .where(and(eq(products.slug, slug), PUBLISHED))
-    .limit(1);
+  const [rows, imageRows] = await Promise.all([
+    prepared(db, "product-by-slug", (db) =>
+      db
+        .select({
+          ...SUMMARY_COLUMNS,
+          description: products.description,
+          attributesJson: products.attributesJson,
+          viewCount: products.viewCount,
+          waClicks: products.waClicks,
+          publishedAt: products.publishedAt,
+          storeId: stores.id,
+          storeLogoKey: stores.logoKey,
+          storeWhatsappE164: stores.whatsappE164,
+          storeDeliversTo: stores.deliversTo,
+          storeDeliveryFeeMinor: stores.deliveryFeeMinor,
+          storeDeliveryEtaDays: stores.deliveryEtaDays,
+          storeDeliveryAreas: stores.deliveryAreas,
+          storeReturnDays: stores.returnDays,
+          categoryName: categories.name,
+          categorySlug: categories.slug,
+        })
+        .from(products)
+        .innerJoin(stores, eq(products.storeId, stores.id))
+        .leftJoin(categories, eq(products.categoryId, categories.id))
+        .where(and(eq(products.slug, sql.placeholder("slug")), PUBLISHED))
+        .limit(1)
+        .prepare(),
+    ).all({ slug }),
+    // By slug, not by the id the first query finds, so both go in one trip.
+    prepared(db, "product-images", (db) =>
+      db
+        .select({ r2Key: productImages.r2Key })
+        .from(productImages)
+        .innerJoin(products, eq(productImages.productId, products.id))
+        .where(eq(products.slug, sql.placeholder("slug")))
+        .orderBy(asc(productImages.sortOrder))
+        .prepare(),
+    ).all({ slug }),
+  ]);
   const row = rows[0];
   if (!row) return null;
 
-  const imageRows = await db
-    .select({ r2Key: productImages.r2Key })
-    .from(productImages)
-    .where(eq(productImages.productId, row.id))
-    .orderBy(asc(productImages.sortOrder));
   const images = imageRows.map((i) => i.r2Key);
 
   const { attributesJson, ...rest } = row;
@@ -277,6 +294,28 @@ export async function getPublishedProductBySlug(
     images,
   };
 }
+
+type Scope = { storeId?: string; categorySlug?: string; excludeProductId?: string };
+
+/** The fixed-shape filters, as placeholders. `scopeKey` says which are present. */
+function scopeConditions(opts: Scope) {
+  return [
+    opts.storeId ? eq(products.storeId, sql.placeholder("storeId")) : undefined,
+    opts.categorySlug ? eq(categories.slug, sql.placeholder("categorySlug")) : undefined,
+    opts.excludeProductId ? ne(products.id, sql.placeholder("excludeProductId")) : undefined,
+  ].filter((condition) => condition !== undefined);
+}
+
+const scopeKey = (opts: Scope) =>
+  [opts.storeId && "store", opts.categorySlug && "category", opts.excludeProductId && "exclude"]
+    .filter(Boolean)
+    .join("+");
+
+const scopeValues = ({ storeId, categorySlug, excludeProductId }: Scope) => ({
+  storeId,
+  categorySlug,
+  excludeProductId,
+});
 
 export async function listPublishedProducts(
   db: Database,
@@ -299,10 +338,7 @@ export async function listPublishedProducts(
     excludeProductId?: string;
   } = {},
 ): Promise<PublicProductSummary[]> {
-  const conditions = [PUBLISHED];
-  if (opts.storeId) conditions.push(eq(products.storeId, opts.storeId));
-  if (opts.categorySlug) conditions.push(eq(categories.slug, opts.categorySlug));
-  if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
+  const conditions = [PUBLISHED, ...scopeConditions(opts)];
 
   const city = normalizeCityFilter(opts.city);
   if (opts.cityId) conditions.push(placeScopeSql(sql`${stores.cityId}`, opts.cityId));
@@ -331,31 +367,43 @@ export async function listPublishedProducts(
   const promoted = opts.promotion
     ? activePromotion(products.id, stores.id, opts.promotion)
     : sql<number>`0`;
-  const rows = await db
-    .select({
-      ...SUMMARY_COLUMNS,
-      description: products.description,
-      promoted,
-      firstImage: productImages.r2Key,
-      firstImageOrder: productImages.sortOrder,
-      publishedAt: products.publishedAt,
-    })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .leftJoin(categories, eq(products.categoryId, categories.id))
-    .leftJoin(
-      productImages,
-      and(eq(productImages.productId, products.id), eq(productImages.sortOrder, 0)),
-    )
-    .where(and(...conditions))
-    .orderBy(
-      ...(opts.promotion ? [desc(promoted)] : []),
-      desc(products.publishedAt),
-      desc(products.createdAt),
-      asc(products.id),
-    )
-    .limit(opts.limit ?? 24)
-    .offset(opts.offset ?? 0);
+  const build = (db: Database) =>
+    db
+      .select({
+        ...SUMMARY_COLUMNS,
+        description: products.description,
+        promoted,
+        firstImage: productImages.r2Key,
+        firstImageOrder: productImages.sortOrder,
+        publishedAt: products.publishedAt,
+      })
+      .from(products)
+      .innerJoin(stores, eq(products.storeId, stores.id))
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .leftJoin(
+        productImages,
+        and(eq(productImages.productId, products.id), eq(productImages.sortOrder, 0)),
+      )
+      .where(and(...conditions))
+      .orderBy(
+        ...(opts.promotion ? [desc(promoted)] : []),
+        desc(products.publishedAt),
+        desc(products.createdAt),
+        asc(products.id),
+      )
+      .limit(sql.placeholder("limit"))
+      .offset(sql.placeholder("offset"))
+      .prepare();
+  // A place or a typed filter puts its own values in the text, so those are built fresh.
+  const reusable = !opts.cityId && !city && !needle;
+  const query = reusable
+    ? prepared(db, `products:${scopeKey(opts)}:${opts.promotion ?? ""}`, build)
+    : build(db);
+  const rows = await query.all({
+    ...scopeValues(opts),
+    limit: opts.limit ?? 24,
+    offset: opts.offset ?? 0,
+  });
 
   return rows.map((r) => ({
     id: r.id,
@@ -480,10 +528,7 @@ export async function countPublishedProducts(
   db: Database,
   opts: Parameters<typeof listPublishedProducts>[1] = {},
 ): Promise<number> {
-  const conditions = [PUBLISHED];
-  if (opts.storeId) conditions.push(eq(products.storeId, opts.storeId));
-  if (opts.categorySlug) conditions.push(eq(categories.slug, opts.categorySlug));
-  if (opts.excludeProductId) conditions.push(ne(products.id, opts.excludeProductId));
+  const conditions = [PUBLISHED, ...scopeConditions(opts)];
 
   const city = normalizeCityFilter(opts.city);
   if (opts.cityId) conditions.push(placeScopeSql(sql`${stores.cityId}`, opts.cityId));
@@ -503,23 +548,23 @@ export async function countPublishedProducts(
     );
   }
 
-  const rows = await db
-    .select({ total: count(products.id) })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .leftJoin(categories, eq(products.categoryId, categories.id))
-    .where(and(...conditions));
+  const build = (db: Database) =>
+    db
+      .select({ total: count(products.id) })
+      .from(products)
+      .innerJoin(stores, eq(products.storeId, stores.id))
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(and(...conditions))
+      .prepare();
+  const reusable = !opts.cityId && !city && !needle;
+  const query = reusable ? prepared(db, `count:${scopeKey(opts)}`, build) : build(db);
+  const rows = await query.all(scopeValues(opts));
 
   return rows[0]?.total ?? 0;
 }
 
 export async function countStoreProducts(db: Database, storeId: string): Promise<number> {
-  const rows = await db
-    .select({ total: count(products.id) })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .where(and(PUBLISHED, eq(products.storeId, storeId)));
-  return rows[0]?.total ?? 0;
+  return countPublishedProducts(db, { storeId });
 }
 
 export type CategoryWithCount = {
@@ -533,26 +578,29 @@ export type CategoryWithCount = {
 };
 
 export async function listCategoriesWithCounts(db: Database): Promise<CategoryWithCount[]> {
-  const rows = await db
-    .select({
-      id: categories.id,
-      slug: categories.slug,
-      name: categories.name,
-      kind: categories.kind,
-      groupSlug: categories.groupSlug,
-      groupName: categories.groupName,
-      sortOrder: categories.sortOrder,
-      /** Reachable products only — the same predicate the shelf itself uses, so
-       *  a chip that says 16 opens a shelf holding 16. A plain `count()` here
-       *  used to include drafts, archived items and suspended stores, which is
-       *  a number no shopper could ever verify. */
-      productCount: sql<number>`coalesce(sum(case when ${PUBLISHED} then 1 else 0 end), 0)`,
-    })
-    .from(categories)
-    .leftJoin(products, eq(products.categoryId, categories.id))
-    .leftJoin(stores, eq(products.storeId, stores.id))
-    .groupBy(categories.id)
-    .orderBy(asc(categories.sortOrder), asc(categories.name));
+  const rows = await prepared(db, "categories-with-counts", (db) =>
+    db
+      .select({
+        id: categories.id,
+        slug: categories.slug,
+        name: categories.name,
+        kind: categories.kind,
+        groupSlug: categories.groupSlug,
+        groupName: categories.groupName,
+        sortOrder: categories.sortOrder,
+        /** Reachable products only — the same predicate the shelf itself uses, so
+         *  a chip that says 16 opens a shelf holding 16. A plain `count()` here
+         *  used to include drafts, archived items and suspended stores, which is
+         *  a number no shopper could ever verify. */
+        productCount: sql<number>`coalesce(sum(case when ${PUBLISHED} then 1 else 0 end), 0)`,
+      })
+      .from(categories)
+      .leftJoin(products, eq(products.categoryId, categories.id))
+      .leftJoin(stores, eq(products.storeId, stores.id))
+      .groupBy(categories.id)
+      .orderBy(asc(categories.sortOrder), asc(categories.name))
+      .prepare(),
+  ).all();
 
   return rows.map((r) => ({
     id: r.id,

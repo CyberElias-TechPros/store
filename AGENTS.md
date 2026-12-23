@@ -4,10 +4,15 @@ Orientation for anyone — human or model — changing this repository. Read thi
 before giving deployment or database advice; two of the five rules below are
 counter-intuitive and have already caused wrong instructions.
 
-## 1. Production is Vercel + Turso. Not Cloudflare.
+## 1. Production data is Turso, never D1. The host is moving.
 
-- `bizz.name.ng` serves the **Vercel** build (`npm run build:vercel`) against a
-  **Turso** (libSQL) database.
+- `bizz.name.ng` points at the **Vercel** build (`npm run build:vercel`), which Vercel
+  paused on 23 December 2026. Its **Turso** (libSQL) database is unaffected.
+- Its replacement is the `bizz-production` Worker on Cloudflare's free plan
+  (`npm run build:worker`, `wrangler.production.toml`), on the same database. Whether the
+  domain has moved, and how: [`docs/cloudflare-production.md`](./docs/cloudflare-production.md).
+  A request there gets **10 ms of CPU**, so read "Fitting the free plan" in that file before
+  changing a public loader, and measure with `scripts/bench-worker.mjs`.
 - `env.DB` *looks* like Cloudflare D1 everywhere in `src/`, because every query
   is written against the D1 driver — but on Vercel it is Turso behind
   `server/shims/d1-libsql.ts`.
@@ -15,8 +20,7 @@ counter-intuitive and have already caused wrong instructions.
   `store-mvp` staging Worker. `wrangler d1 … --remote` is never the production
   path.
 - The same code also builds as a plain Node server (`npm run build:node`,
-  `render.yaml`), to run on Render's free plan with the same database. Whether the
-  domain has moved there, and how: [`docs/free-hosting.md`](./docs/free-hosting.md).
+  `render.yaml`) for Render's free plan, the fallback: [`docs/free-hosting.md`](./docs/free-hosting.md).
 - Hosting has to stay **free**. The owner has ruled out paid plans.
 - Full detail: [`docs/production-database.md`](./docs/production-database.md).
 
@@ -98,7 +102,9 @@ On Vercel, storefront pages are served from the CDN and deleted from it whenever
 write changes something public (`server/public-cache.ts`). So **a public loader must
 return the same thing to every visitor**: no session, cookie or random value. What
 depends on the visitor goes through `POST /api/v1/visits` or is added in the browser
-(`src/ui/page-visit.tsx`). Details, checks and the off switch:
+(`src/ui/page-visit.tsx`). Elsewhere the drawn HTML is reused while the loader's data is
+identical (`server/drawn-pages.ts`), so a counter in that data is as bad as a random value.
+Details, checks and the off switch:
 [`docs/vercel-usage.md`](./docs/vercel-usage.md).
 
 `/api/v1/visits` and `/go/whatsapp/*` can also be answered by a second, small Cloudflare

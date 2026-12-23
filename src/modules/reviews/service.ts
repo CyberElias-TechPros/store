@@ -26,6 +26,7 @@
 
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
+import { prepared } from "~/lib/db/prepared";
 import {
   enquiries,
   merchants,
@@ -382,15 +383,18 @@ export function meanRating(count: number, sum: number): number | null {
 // ── Reading ──────────────────────────────────────────────────────────────────
 
 export async function getRatingSummary(db: Database, productId: string): Promise<RatingSummary> {
-  const rows = await db
-    .select({
-      count: productRatingSummary.ratingCount,
-      sum: productRatingSummary.ratingSum,
-      hidden: productRatingSummary.hiddenCount,
-    })
-    .from(productRatingSummary)
-    .where(eq(productRatingSummary.productId, productId))
-    .limit(1);
+  const rows = await prepared(db, "product-rating", (db) =>
+    db
+      .select({
+        count: productRatingSummary.ratingCount,
+        sum: productRatingSummary.ratingSum,
+        hidden: productRatingSummary.hiddenCount,
+      })
+      .from(productRatingSummary)
+      .where(eq(productRatingSummary.productId, sql.placeholder("productId")))
+      .limit(1)
+      .prepare(),
+  ).all({ productId });
   const row = rows[0];
   if (!row) return { count: 0, average: null, hiddenCount: 0 };
   return {
@@ -406,22 +410,30 @@ export async function listPublishedReviews(
   productId: string,
   limit = 10,
 ): Promise<PublicReview[]> {
-  const rows = await db
-    .select({
-      id: productReviews.id,
-      authorName: productReviews.authorName,
-      rating: productReviews.rating,
-      title: productReviews.title,
-      body: productReviews.body,
-      createdAt: productReviews.createdAt,
-      enquiryId: productReviews.enquiryId,
-      vendorReply: productReviews.vendorReply,
-      vendorRepliedAt: productReviews.vendorRepliedAt,
-    })
-    .from(productReviews)
-    .where(and(eq(productReviews.productId, productId), eq(productReviews.status, "published")))
-    .orderBy(desc(productReviews.createdAt))
-    .limit(limit);
+  const rows = await prepared(db, "product-reviews", (db) =>
+    db
+      .select({
+        id: productReviews.id,
+        authorName: productReviews.authorName,
+        rating: productReviews.rating,
+        title: productReviews.title,
+        body: productReviews.body,
+        createdAt: productReviews.createdAt,
+        enquiryId: productReviews.enquiryId,
+        vendorReply: productReviews.vendorReply,
+        vendorRepliedAt: productReviews.vendorRepliedAt,
+      })
+      .from(productReviews)
+      .where(
+        and(
+          eq(productReviews.productId, sql.placeholder("productId")),
+          eq(productReviews.status, "published"),
+        ),
+      )
+      .orderBy(desc(productReviews.createdAt))
+      .limit(sql.placeholder("limit"))
+      .prepare(),
+  ).all({ productId, limit });
 
   return rows.map((row) => ({
     id: row.id,
@@ -634,15 +646,18 @@ export async function recomputeStoreRating(db: Database, storeId: string): Promi
 }
 
 export async function getStoreRating(db: Database, storeId: string): Promise<RatingSummary> {
-  const rows = await db
-    .select({
-      count: storeRatingSummary.ratingCount,
-      sum: storeRatingSummary.ratingSum,
-      hidden: storeRatingSummary.hiddenCount,
-    })
-    .from(storeRatingSummary)
-    .where(eq(storeRatingSummary.storeId, storeId))
-    .limit(1);
+  const rows = await prepared(db, "store-rating", (db) =>
+    db
+      .select({
+        count: storeRatingSummary.ratingCount,
+        sum: storeRatingSummary.ratingSum,
+        hidden: storeRatingSummary.hiddenCount,
+      })
+      .from(storeRatingSummary)
+      .where(eq(storeRatingSummary.storeId, sql.placeholder("storeId")))
+      .limit(1)
+      .prepare(),
+  ).all({ storeId });
   const row = rows[0];
   if (!row) return { count: 0, average: null, hiddenCount: 0 };
   return {
@@ -663,25 +678,33 @@ export async function listRecentPublishedReviews(
   storeId: string,
   limit = 20,
 ): Promise<Array<PublicReview & { productName: string; productSlug: string; rating: number }>> {
-  const rows = await db
-    .select({
-      id: productReviews.id,
-      authorName: productReviews.authorName,
-      rating: productReviews.rating,
-      title: productReviews.title,
-      body: productReviews.body,
-      createdAt: productReviews.createdAt,
-      enquiryId: productReviews.enquiryId,
-      vendorReply: productReviews.vendorReply,
-      vendorRepliedAt: productReviews.vendorRepliedAt,
-      productName: products.name,
-      productSlug: products.slug,
-    })
-    .from(productReviews)
-    .innerJoin(products, eq(productReviews.productId, products.id))
-    .where(and(eq(productReviews.storeId, storeId), eq(productReviews.status, "published")))
-    .orderBy(desc(productReviews.createdAt))
-    .limit(limit);
+  const rows = await prepared(db, "store-reviews", (db) =>
+    db
+      .select({
+        id: productReviews.id,
+        authorName: productReviews.authorName,
+        rating: productReviews.rating,
+        title: productReviews.title,
+        body: productReviews.body,
+        createdAt: productReviews.createdAt,
+        enquiryId: productReviews.enquiryId,
+        vendorReply: productReviews.vendorReply,
+        vendorRepliedAt: productReviews.vendorRepliedAt,
+        productName: products.name,
+        productSlug: products.slug,
+      })
+      .from(productReviews)
+      .innerJoin(products, eq(productReviews.productId, products.id))
+      .where(
+        and(
+          eq(productReviews.storeId, sql.placeholder("storeId")),
+          eq(productReviews.status, "published"),
+        ),
+      )
+      .orderBy(desc(productReviews.createdAt))
+      .limit(sql.placeholder("limit"))
+      .prepare(),
+  ).all({ storeId, limit });
 
   return rows.map((row) => ({
     id: row.id,

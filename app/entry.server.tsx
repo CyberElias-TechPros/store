@@ -1,9 +1,8 @@
-import { CacheProvider } from "@emotion/react";
-import createCache from "@emotion/cache";
-import createEmotionServer from "@emotion/server/create-instance";
 import { renderToReadableStream } from "react-dom/server";
 import type { EntryContext, RouterContextProvider } from "react-router";
 import { ServerRouter } from "react-router";
+import { drawnPageKey, findDrawnPage, keepDrawnPage } from "../server/drawn-pages";
+import { cloudflareContext } from "./cloudflare";
 
 /**
  * How long React Router waits for deferred loader data before rejecting it.
@@ -13,30 +12,25 @@ import { ServerRouter } from "react-router";
 export const streamTimeout = 5_000;
 
 /**
- * Custom SSR entry so emotion/MUI styles are present in the server-rendered
- * HTML (no flash of unstyled content on slow connections).
+ * Waits for `allReady`, then sends one complete document. React Router emits the
+ * hydration payload from inside `<Suspense>` boundaries, so `renderToString`
+ * would leave it out and nothing on the page would ever become clickable.
  *
- * This must stay a *streaming* render that waits for `allReady`. React Router's
- * `<ServerRouter>` emits the hydration payload (the turbo-stream
- * `streamController.enqueue(...)` / `close()` scripts) from inside `<Suspense>`
- * boundaries. `renderToString` does not wait for suspended content: it emits the
- * fallback, so those scripts never reach the browser, `HydratedRouter` suspends
- * forever on the undecoded stream and React never hydrates — every click
- * handler (MUI selects, "Sign out", forms) is dead on arrival.
- *
- * Waiting for `allReady` and then buffering the full document keeps the old
- * behaviour (one complete HTML string, critical emotion CSS injected into
- * <head>) while including every chunk React Router needs to hydrate.
+ * No component library's styles are collected here. Public pages use Tailwind
+ * alone, and the dashboard, which uses MUI, draws itself in the browser.
  */
 export default async function handleRequest(
   request: Request,
   responseStatusCode: number,
   responseHeaders: Headers,
   routerContext: EntryContext,
-  _loadContext: RouterContextProvider,
+  loadContext: RouterContextProvider,
 ): Promise<Response> {
-  const cache = createCache({ key: "css" });
-  const emotionServer = createEmotionServer(cache);
+  responseHeaders.set("Content-Type", "text/html; charset=utf-8");
+
+  const key = await drawnPageKey(request, responseStatusCode, routerContext);
+  const page = key && (await findDrawnPage(key));
+  if (page) return new Response(page, { status: responseStatusCode, headers: responseHeaders });
 
   let statusCode = responseStatusCode;
   let shellRendered = false;
@@ -48,9 +42,7 @@ export default async function handleRequest(
 
   try {
     const stream = await renderToReadableStream(
-      <CacheProvider value={cache}>
-        <ServerRouter context={routerContext} url={request.url} />
-      </CacheProvider>,
+      <ServerRouter context={routerContext} url={request.url} />,
       {
         signal: controller.signal,
         onError(error: unknown) {
@@ -64,15 +56,11 @@ export default async function handleRequest(
     shellRendered = true;
 
     await stream.allReady;
-    const html = await new Response(stream).text();
+    const document = new Uint8Array(await new Response(stream).arrayBuffer());
 
-    const chunks = emotionServer.extractCriticalToChunks(html);
-    const styles = emotionServer.constructStyleTagsFromChunks(chunks);
-    const markup = html.includes("</head>") ? html.replace("</head>", `${styles}</head>`) : html;
-    // React's stream already emits the doctype for an <html> root; renderToString did not.
-    const document = /^<!DOCTYPE html>/i.test(markup) ? markup : `<!DOCTYPE html>${markup}`;
-
-    responseHeaders.set("Content-Type", "text/html; charset=utf-8");
+    if (key && statusCode === 200) {
+      loadContext.get(cloudflareContext).ctx.waitUntil(keepDrawnPage(key, document));
+    }
 
     return new Response(document, {
       status: statusCode,

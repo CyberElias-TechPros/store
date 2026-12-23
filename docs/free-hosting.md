@@ -1,4 +1,7 @@
-# Running the live site for $0
+# Running the live site on Render, for $0
+
+**The fallback.** [Cloudflare](./cloudflare-production.md) is the first choice: it does not sleep,
+and moving to it needs no DNS change. Use this if pages there exceed the free CPU limit.
 
 The site can run on [Render](https://render.com)'s free plan instead of Vercel, with
 Cloudflare's free plan in front, as today. It uses the **same** Turso database and the
@@ -8,7 +11,7 @@ cannot charge anything.
 | | Vercel Hobby | Render free | Cloudflare Workers free |
 | --- | --- | --- | --- |
 | Limit that matters | 4 h of CPU a month, then paused | 5 GB sent a month, then stopped until the 1st | 10 ms of CPU a page |
-| Fits this app | Not in December 2026 | Yes, see below | No, a page takes about 20 ms |
+| Fits this app | Not in December 2026 | Yes, see below | Measured to fit; not yet proven live |
 
 The code is the same as on Vercel. `server/node.ts` wraps `server/app.ts` and adds what Vercel
 provided: static files, compression, the photo redirect and the daily job. `render.yaml` holds

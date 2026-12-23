@@ -97,7 +97,11 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
         })),
       cities: cityPages,
     },
-    stats,
+    // Not `waClicks`: the page does not show it, and it changes all day.
+    stats: {
+      publishedProducts: stats.publishedProducts,
+      publishedStores: stats.publishedStores,
+    },
     q,
     city,
     origin: url.origin,

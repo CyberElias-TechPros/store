@@ -7,6 +7,7 @@
     "dev": "react-router dev",
     "build": "react-router build",
     "build:vercel": "npm run db:migrate:deploy && STORE_TARGET=vercel react-router build",
+    "build:worker": "WRANGLER_CONFIG=wrangler.production.toml npm run build",
     "build:node": "npm run db:migrate:deploy && STORE_TARGET=node react-router build",
     "start": "node build/server/index.js",
     "typegen": "wrangler types && react-router typegen",
@@ -35,7 +36,6 @@
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
-    "@emotion/server": "^11.11.0",
     "@emotion/styled": "^11.14.1",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",

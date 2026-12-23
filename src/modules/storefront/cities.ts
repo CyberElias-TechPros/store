@@ -1,6 +1,7 @@
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "~/lib/db";
+import { prepared } from "~/lib/db/prepared";
 import { cities, products, stores } from "~/lib/db/schema";
 import { slugify } from "~/lib/domain/slug";
 import { findPlaceBySlug, placeScopeSql, type Place } from "~/modules/locations/service";
@@ -34,25 +35,28 @@ const metro = alias(cities, "metro");
 
 /** Cities that have at least one published product, richest first. */
 export async function listCitiesWithProducts(db: Database): Promise<CitySummary[]> {
-  const rows = await db
-    .select({
-      city: stores.city,
-      cityId: sql<number | null>`COALESCE(${metro.id}, ${place.id})`,
-      canonicalName: sql<string | null>`COALESCE(${metro.name}, ${place.name})`,
-      canonicalSlug: sql<string | null>`COALESCE(${metro.slug}, ${place.slug})`,
-      productCount: count(products.id),
-      storeCount: sql<number>`count(DISTINCT ${stores.id})`,
-    })
-    .from(products)
-    .innerJoin(stores, eq(products.storeId, stores.id))
-    .leftJoin(place, eq(place.id, stores.cityId))
-    .leftJoin(metro, eq(metro.id, place.metroId))
-    .where(PUBLISHED_WITH_PRODUCTS)
-    .groupBy(sql`COALESCE(${metro.id}, ${place.id}, lower(trim(${stores.city})))`)
-    .orderBy(
-      desc(count(products.id)),
-      sql`lower(COALESCE(${metro.name}, ${place.name}, ${stores.city})) ASC`,
-    );
+  const rows = await prepared(db, "cities", (db) =>
+    db
+      .select({
+        city: stores.city,
+        cityId: sql<number | null>`COALESCE(${metro.id}, ${place.id})`,
+        canonicalName: sql<string | null>`COALESCE(${metro.name}, ${place.name})`,
+        canonicalSlug: sql<string | null>`COALESCE(${metro.slug}, ${place.slug})`,
+        productCount: count(products.id),
+        storeCount: sql<number>`count(DISTINCT ${stores.id})`,
+      })
+      .from(products)
+      .innerJoin(stores, eq(products.storeId, stores.id))
+      .leftJoin(place, eq(place.id, stores.cityId))
+      .leftJoin(metro, eq(metro.id, place.metroId))
+      .where(PUBLISHED_WITH_PRODUCTS)
+      .groupBy(sql`COALESCE(${metro.id}, ${place.id}, lower(trim(${stores.city})))`)
+      .orderBy(
+        desc(count(products.id)),
+        sql`lower(COALESCE(${metro.name}, ${place.name}, ${stores.city})) ASC`,
+      )
+      .prepare(),
+  ).all();
 
   // Legacy free-text rows: "Lagos" and "lagos " are one city to a shopper, so
   // merge on the slug. Canonical rows are already one per place.

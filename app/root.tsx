@@ -5,8 +5,6 @@ import "@fontsource/alata/latin-400.css";
 import "@fontsource-variable/bricolage-grotesque/index.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "./app.css";
-import { withEmotionCache } from "@emotion/react";
-import { CssBaseline, ThemeProvider } from "@mui/material";
 import {
   isRouteErrorResponse,
   Links,
@@ -19,10 +17,10 @@ import {
 import { Analytics } from "@vercel/analytics/react";
 import { BRAND_NAME } from "~/lib/brand";
 import { siteMeta } from "~/modules/seo/meta";
+import { AppDownloadBanner } from "~/ui/components/AppDownloadBanner";
 import { ErrorPage } from "~/ui/components/ErrorPage";
 import { ToastProvider } from "~/ui/components/Toast";
 import { VisitTracker } from "~/ui/page-visit";
-import { theme } from "~/ui/theme";
 
 /** `og:image` must be an absolute URL, and root meta has no loader by default,
  * so expose the origin here. Cheap: it runs once per document request, SSR-side. */
@@ -61,9 +59,9 @@ export const links = () => [
 ];
 
 /**
- * Document shell. Emotion styles collected during SSR are injected into <head>
- * by entry.server.tsx (extractCritical); on the client emotion inserts via
- * useInsertionEffect as usual.
+ * Document shell. MUI and its styling engine are not here on purpose: only the
+ * dashboard uses them (`app/routes/dashboard.tsx`), and wrapping every public
+ * page in them cost server CPU and download size on pages that show neither.
  *
  * This is the route module's `Layout` export rather than the default component
  * so that the `ErrorBoundary` below renders *inside* it. A root component that
@@ -71,7 +69,7 @@ export const links = () => [
  * ship without a head — no stylesheet, no viewport meta — which on a phone is
  * an unstyled page laid out at 980px and zoomed out to fit.
  */
-export const Layout = withEmotionCache(({ children }: { children: ReactNode }) => {
+export function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
@@ -97,19 +95,14 @@ export const Layout = withEmotionCache(({ children }: { children: ReactNode }) =
         >
           Skip to content
         </a>
-        <ThemeProvider theme={theme}>
-          <CssBaseline />
-          <ToastProvider>{children}</ToastProvider>
-        </ThemeProvider>
+        <ToastProvider>{children}</ToastProvider>
         <ScrollRestoration />
         <Scripts />
         {__ON_VERCEL__ && <Analytics />}
       </body>
     </html>
   );
-});
-
-import { AppDownloadBanner } from "~/ui/components/AppDownloadBanner";
+}
 
 export default function App() {
   return (

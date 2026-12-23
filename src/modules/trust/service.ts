@@ -25,6 +25,7 @@
 
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import type { Database } from "~/lib/db";
+import { prepared } from "~/lib/db/prepared";
 import {
   auditLogs,
   enquiries,
@@ -129,60 +130,74 @@ export function daysBetween(from: Date, to: Date = new Date()): number {
 }
 
 export async function getStoreTrust(db: Database, storeId: string): Promise<StoreTrust | null> {
-  const rows = await db
-    .select({
-      id: stores.id,
-      slug: stores.slug,
-      title: stores.title,
-      createdAt: stores.createdAt,
-      verified: stores.verified,
-      verificationStatus: stores.verificationStatus,
-      verifiedAt: stores.verifiedAt,
-      verificationMethod: stores.verificationMethod,
-      cacNumber: stores.cacNumber,
-    })
-    .from(stores)
-    .where(eq(stores.id, storeId))
-    .limit(1);
-  const store = rows[0];
-  if (!store) return null;
-
   const since = new Date(Date.now() - 30 * 86_400_000);
 
-  const [enquiryRows, ratingRows, reportRows, listingRows, lastPublished] = await Promise.all([
-    db
-      .select({ createdAt: enquiries.createdAt, respondedAt: enquiries.respondedAt })
-      .from(enquiries)
-      .where(and(eq(enquiries.storeId, storeId), gte(enquiries.createdAt, since))),
-    db
-      .select({
-        count: storeRatingSummary.ratingCount,
-        sum: storeRatingSummary.ratingSum,
-      })
-      .from(storeRatingSummary)
-      .where(eq(storeRatingSummary.storeId, storeId))
-      .limit(1),
-    db
-      .select({ value: count() })
-      .from(reports)
-      // `resolved` is the moderation console's word for "upheld"; a dismissed
-      // report never reaches a buyer-facing surface.
-      .where(
-        and(
-          eq(reports.targetType, "store"),
-          eq(reports.targetId, storeId),
-          eq(reports.status, "resolved"),
-        ),
-      ),
-    db
-      .select({ value: count() })
-      .from(products)
-      .where(and(eq(products.storeId, storeId), eq(products.status, "published"))),
-    db
-      .select({ at: sql<number | null>`max(${products.publishedAt})` })
-      .from(products)
-      .where(and(eq(products.storeId, storeId), eq(products.status, "published"))),
+  const [rows, enquiryRows, ratingRows, reportRows, listingRows] = await Promise.all([
+    prepared(db, "trust-store", (db) =>
+      db
+        .select({
+          id: stores.id,
+          slug: stores.slug,
+          title: stores.title,
+          createdAt: stores.createdAt,
+          verified: stores.verified,
+          verificationStatus: stores.verificationStatus,
+          verifiedAt: stores.verifiedAt,
+          verificationMethod: stores.verificationMethod,
+          cacNumber: stores.cacNumber,
+        })
+        .from(stores)
+        .where(eq(stores.id, sql.placeholder("storeId")))
+        .limit(1)
+        .prepare(),
+    ).all({ storeId }),
+    prepared(db, "trust-enquiries", (db) =>
+      db
+        .select({ createdAt: enquiries.createdAt, respondedAt: enquiries.respondedAt })
+        .from(enquiries)
+        .where(
+          and(
+            eq(enquiries.storeId, sql.placeholder("storeId")),
+            gte(enquiries.createdAt, sql.param(sql.placeholder("since"), enquiries.createdAt)),
+          ),
+        )
+        .prepare(),
+    ).all({ storeId, since }),
+    prepared(db, "trust-rating", (db) =>
+      db
+        .select({ count: storeRatingSummary.ratingCount, sum: storeRatingSummary.ratingSum })
+        .from(storeRatingSummary)
+        .where(eq(storeRatingSummary.storeId, sql.placeholder("storeId")))
+        .limit(1)
+        .prepare(),
+    ).all({ storeId }),
+    prepared(db, "trust-reports", (db) =>
+      db
+        .select({ value: count() })
+        .from(reports)
+        // `resolved` is the moderation console's word for "upheld"; a dismissed
+        // report never reaches a buyer-facing surface.
+        .where(
+          and(
+            eq(reports.targetType, "store"),
+            eq(reports.targetId, sql.placeholder("storeId")),
+            eq(reports.status, "resolved"),
+          ),
+        )
+        .prepare(),
+    ).all({ storeId }),
+    prepared(db, "trust-listings", (db) =>
+      db
+        .select({ value: count(), at: sql<number | null>`max(${products.publishedAt})` })
+        .from(products)
+        .where(
+          and(eq(products.storeId, sql.placeholder("storeId")), eq(products.status, "published")),
+        )
+        .prepare(),
+    ).all({ storeId }),
   ]);
+  const store = rows[0];
+  if (!store) return null;
 
   const times = enquiryRows
     .map((row) => responseMinutes(row))
@@ -193,7 +208,7 @@ export async function getStoreTrust(db: Database, storeId: string): Promise<Stor
   // Stored as a sum, divided here: rounding an average twice is how 4.5 becomes
   // 4.4. No row means no published reviews, which is not a zero-star shop.
   const ratingAverage = ratingCount > 0 ? Number(rating?.sum ?? 0) / ratingCount : null;
-  const lastAt = lastPublished[0]?.at;
+  const lastAt = listingRows[0]?.at;
 
   return {
     storeId: store.id,

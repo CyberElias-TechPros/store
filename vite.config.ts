@@ -85,6 +85,8 @@ export default defineConfig(async (): Promise<UserConfig> => ({
       ? []
       : [
           cloudflare({
+            // wrangler.production.toml for the live site; wrangler.toml otherwise.
+            configPath: process.env.WRANGLER_CONFIG,
             inspectorPort: await getAvailablePort(),
             viteEnvironment: { name: "ssr" },
           }),

@@ -1,0 +1,46 @@
+# The live site on Cloudflare: the whole app, against the production Turso
+# database and the production R2 bucket. Deployed only by
+# .github/workflows/production-worker.yml. Runs on the free plan, which allows a
+# request 10 ms of CPU: check with scripts/bench-worker.mjs. Moving here, checks and going
+# back: docs/cloudflare-production.md.
+#
+# Staging is a different Worker, in wrangler.toml.
+name = "bizz-production"
+main = "./workers/app.ts"
+compatibility_date = "2026-11-01"
+# A request to our own domain (the admin's "run sync now") must reach this
+# Worker, not whatever server DNS still points at.
+# `nodejs_als` only adds AsyncLocalStorage (workers/turso.ts).
+compatibility_flags = ["global_fetch_strictly_public", "nodejs_als"]
+
+assets = {}
+
+# For checking a release before the domain points here. The domain itself is a
+# route added once in Cloudflare; do not list it, or every deploy needs a token
+# with access to the zone.
+workers_dev = true
+preview_urls = false
+
+# Every page makes several database round trips, so run beside Turso (Oregon).
+[placement]
+region = "aws:us-west-2"
+
+[observability]
+enabled = true
+
+# The workflow replaces this name with the production bucket's.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "store-media-prod"
+
+[triggers]
+crons = ["17 0 * * *"]
+
+# Public values, as in wrangler.toml. Anything the workflow sends as a secret must
+# not be named here: a var and a secret cannot share a name.
+[vars]
+APP_STORE_URL = "https://galaxystore.samsung.com/detail/ng.name.bizz"
+FIREBASE_PROJECT_ID = "bizz-name-ng"
+FIREBASE_PROJECT_ID_2 = "bizz-name-ng-play"
+FIREBASE_WEB_PROJECT_ID = "bizz-name-ng"
+MIN_APP_VERSION_CODE = "0"

@@ -22,27 +22,23 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const db = getDb(env);
   const slug = params.slug ?? "";
 
-  const rows = await db
-    .select({
-      id: categories.id,
-      slug: categories.slug,
-      name: categories.name,
-      kind: categories.kind,
-      groupSlug: categories.groupSlug,
-      groupName: categories.groupName,
-    })
-    .from(categories)
-    .where(eq(categories.slug, slug))
-    .limit(1);
-  const row = rows[0];
-  if (!row) throw new Response("Category not found", { status: 404, statusText: "Not Found" });
-  const category = { ...row, kind: toListingKind(row.kind) };
-
   const url = new URL(request.url);
   const q = url.searchParams.get("q") ?? "";
   const city = url.searchParams.get("city") ?? "";
 
-  const [products, cityRows] = await Promise.all([
+  const [rows, products, cityRows, navigation] = await Promise.all([
+    db
+      .select({
+        id: categories.id,
+        slug: categories.slug,
+        name: categories.name,
+        kind: categories.kind,
+        groupSlug: categories.groupSlug,
+        groupName: categories.groupName,
+      })
+      .from(categories)
+      .where(eq(categories.slug, slug))
+      .limit(1),
     listPublishedProducts(db, {
       categorySlug: slug,
       q: q || null,
@@ -50,7 +46,11 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
       limit: 48,
     }),
     listCities(db),
+    listNavigation(db),
   ]);
+  const row = rows[0];
+  if (!row) throw new Response("Category not found", { status: 404, statusText: "Not Found" });
+  const category = { ...row, kind: toListingKind(row.kind) };
 
   return {
     category,
@@ -58,7 +58,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     cities: cityRows,
     q,
     city,
-    navigation: await listNavigation(db),
+    navigation,
     canonical: `${url.origin}/category/${slug}`,
   };
 }

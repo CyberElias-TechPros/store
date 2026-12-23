@@ -4,6 +4,8 @@
 name = "bizz-edge"
 main = "./index.ts"
 compatibility_date = "2026-11-01"
+# Only adds AsyncLocalStorage (workers/turso.ts).
+compatibility_flags = ["nodejs_als"]
 
 # Reachable only through its two routes, never on *.workers.dev. The routes are
 # added once in Cloudflare (docs/edge-worker.md) and must not be listed here:

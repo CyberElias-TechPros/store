@@ -72,8 +72,15 @@ import { buildStoreChannelLinks } from "~/modules/channels/links";
 export async function loader({ request, params, context }: LoaderFunctionArgs) {
   const { env } = context.get(cloudflareContext);
   const db = getDb(env);
-  const product = await getPublishedProductBySlug(db, params.slug ?? "");
-  if (!product) throw new Response("Product not found", { status: 404, statusText: "Not Found" });
+  // Two trips to the database: these, then everything that needs the product's id.
+  const [found, navigation] = await Promise.all([
+    getPublishedProductBySlug(db, params.slug ?? ""),
+    listNavigation(db),
+  ]);
+  if (!found) throw new Response("Product not found", { status: 404, statusText: "Not Found" });
+  // The counters are the vendor's, and one that rises with every visit would stop
+  // `server/drawn-pages.ts` ever reusing this page.
+  const { viewCount: _views, waClicks: _taps, ...product } = found;
 
   const origin = new URL(request.url).origin;
   // "₦35,000", "From ₦5,000", "₦150,000/month" or "Negotiable" — the one
@@ -104,12 +111,23 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     : null;
   const storeUrl = `${origin}/store/${product.storeSlug}`;
 
-  // One round trip for everything the page reads *about* the product. The
-  // variation rows carry their image's storage key through a left join so the
+  // The variation rows carry their image's storage key through a left join so the
   // gallery can swap photos without a second query when a shopper picks a colour.
   // One reader for both clients: `listStorefrontVariants` is what the mobile API
   // uses too, so a size sold out on the website is sold out in the app.
-  const variants = await listStorefrontVariants(db, product.id);
+  const [variants, allChannels, related, storeItemCount, ratingSummary, reviews] =
+    await Promise.all([
+      listStorefrontVariants(db, product.id),
+      listStoreChannels(db, product.storeId),
+      listPublishedProducts(db, {
+        storeId: product.storeId,
+        excludeProductId: product.id,
+        limit: 4,
+      }),
+      countStoreProducts(db, product.storeId),
+      getRatingSummary(db, product.id),
+      listPublishedReviews(db, product.id, 10),
+    ]);
 
   // A shared link can name a combination: `?variant=AWD-XL-IND` (SKU or slug) or
   // `?opt_Size=XL&opt_Colour=Indigo`. Resolved here rather than in the component
@@ -149,22 +167,11 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // button above is still the primary CTA; these are the alternatives.
   // Each chat channel gets its own tracked link; a missing signing key degrades every link to its
   // direct form rather than taking the page down.
-  const channelRows = (await listStoreChannels(db, product.storeId)).filter((c) => c.active);
+  const channelRows = allChannels.filter((c) => c.active);
   const channelLinks = await buildStoreChannelLinks(channelRows, {
     env,
     productId: product.id,
   });
-
-  const [related, storeItemCount, ratingSummary, reviews] = await Promise.all([
-    listPublishedProducts(db, {
-      storeId: product.storeId,
-      excludeProductId: product.id,
-      limit: 4,
-    }),
-    countStoreProducts(db, product.storeId),
-    getRatingSummary(db, product.id),
-    listPublishedReviews(db, product.id, 10),
-  ]);
 
   // The buyer is told exactly what the chat will open with, because "the message
   // is already written" is the claim that removes the last doubt before the tap.
@@ -199,7 +206,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
      *  set, and a rich result with one image is a worse carousel than with four. */
     imageUrls: product.images.map((key) => new URL(cataloguePhotoUrl(key, "medium"), origin).href),
     waHref,
-    navigation: await listNavigation(db),
+    navigation,
     origin,
     storeUrl,
     /** The store's declared contact channels, pre-built into renderable links. */

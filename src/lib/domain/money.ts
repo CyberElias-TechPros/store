@@ -37,6 +37,9 @@ export function toMinorUnits(input: string | number, currency: string): number {
   return Math.round(raw * 10 ** units);
 }
 
+/** Building one is most of the cost of using one, and a page shows dozens of prices. */
+const formatters = new Map<string, Intl.NumberFormat>();
+
 /** Format minor units for display, e.g. formatMoney(3500000, "NGN") => "₦35,000". */
 export function formatMoney(amountMinor: number, currency: string): string {
   const code = currency.toUpperCase();
@@ -44,12 +47,17 @@ export function formatMoney(amountMinor: number, currency: string): string {
   const fractionDigits = NO_DECIMAL_DISPLAY.has(code) ? 0 : units;
   const major = amountMinor / 10 ** units;
   try {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: code,
-      minimumFractionDigits: fractionDigits,
-      maximumFractionDigits: fractionDigits,
-    }).format(major);
+    let formatter = formatters.get(code);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat("en-NG", {
+        style: "currency",
+        currency: code,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
+      });
+      formatters.set(code, formatter);
+    }
+    return formatter.format(major);
   } catch {
     return `${code} ${major.toFixed(fractionDigits)}`;
   }

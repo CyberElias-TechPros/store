@@ -13,13 +13,13 @@ Live at **[bizz.name.ng](https://bizz.name.ng)** · 39 listings, 16 storefronts,
 
 | Piece | Where |
 |---|---|
-| Storefront and dashboard | Vercel (`bizz.name.ng`), React Router SSR |
+| Storefront and dashboard | React Router SSR. Vercel (`bizz.name.ng`, paused), moving to a free Cloudflare Worker — see `docs/cloudflare-production.md` |
 | API (`/api/v1/…`) | Hono, mounted in the same deployment |
 | Database | **Turso** (libSQL) behind a D1-shaped shim — see `docs/production-database.md` |
 | Media | Cloudflare R2, resized on upload |
 | Auth | Email magic link, Firebase account linking |
 | Email | Resend, Brevo as the fallback |
-| Cloudflare Worker | An optional second target, used for the local dev database. **Not** the production path. |
+| Staging | The `store-mvp` Worker with its own D1 database (`wrangler.toml`). **Not** production. |
 
 ## Rules this product does not break
 
