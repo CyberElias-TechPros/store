@@ -27,7 +27,8 @@ Cloudflare that is a real D1 binding. On Vercel there is no D1, so
 | Local `npm run dev` (Cloudflare plugin) | Real D1, the `store-dev` binding in `wrangler.toml`, stored in `.wrangler/state` |
 | Vercel **production** (`VERCEL_ENV=production`) | **Turso / libSQL** via `server/shims/d1-libsql.ts` |
 | Vercel preview / any non-production hosted build | A throwaway SQLite file in `/tmp` that vanishes on the next cold start |
-| Cloudflare Worker (`workers/app.ts`) | Real D1 — but the checked-in binding has the all-zero database id `00000000-0000-0000-0000-000000000000`, which is **not deployable**. See `docs/runbook.md` §"First deploy on Cloudflare (optional alternative)". |
+| Staging Worker `store-mvp` (`wrangler.toml`) | Real D1, `store-dev` |
+| Production Worker `bizz-production` (`wrangler.production.toml`) | **The same production Turso** via `workers/turso.ts`. See [`cloudflare-production.md`](./cloudflare-production.md) |
 
 `server/runtime-settings.ts` refuses to boot production without Turso:
 

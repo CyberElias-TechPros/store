@@ -7,6 +7,7 @@ import { purgeOldSearches } from "~/modules/analytics/search-log";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { cloudflareContext } from "../app/cloudflare";
 import { withSecurityHeaders } from "~/modules/security/apply-headers";
+import { tursoD1 } from "./turso";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -15,10 +16,35 @@ const requestHandler = createRequestHandler(
 
 const isProduction = import.meta.env.MODE === "production";
 
+/**
+ * Production (`wrangler.production.toml`) has no D1 binding: its data is in
+ * Turso. Staging and local development set no Turso URL and keep D1.
+ */
+function withDatabase(env: CloudflareEnvironment): CloudflareEnvironment {
+  const { TURSO_DATABASE_URL: url, TURSO_AUTH_TOKEN: token } = env;
+  return url && token ? { ...env, DB: tursoD1(url, token) } : env;
+}
+
+/**
+ * The live site sends image requests to the media host, whose CDN copy is near
+ * the visitor; this Worker runs near the database. Same rule as `vercel.json`.
+ */
+function mediaRedirect(url: URL): Response | null {
+  const path = /^\/media\/((?:logos|products)\/.+)$/.exec(url.pathname)?.[1];
+  if (!path || url.hostname !== "bizz.name.ng") return null;
+  return new Response(null, {
+    status: 307,
+    headers: { Location: `https://media.bizz.name.ng/${path}${url.search}` },
+  });
+}
+
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, bindings, ctx) {
+    const env = withDatabase(bindings);
     const url = new URL(request.url);
     const { pathname } = url;
+    const media = mediaRedirect(url);
+    if (media) return withSecurityHeaders(media, url, isProduction);
     if (pathname === "/api" || pathname.startsWith("/api/")) {
       return withSecurityHeaders(await api.fetch(request, env, ctx), url, isProduction);
     }
@@ -38,7 +64,7 @@ export default {
    * after a partial failure cannot double count a view.
    */
   async scheduled(_event, env, _ctx) {
-    const db = getDb(env);
+    const db = getDb(withDatabase(env));
     const summary = await runDailyRollup(db);
     console.log(
       `[rollup] ${summary.day}: ${summary.products} products moved, ` +
@@ -54,11 +80,15 @@ export default {
       console.error("[search-log] purge failed:", err);
     }
 
-    try {
-      const syncRes = await runAfkitDropshippingSync(db);
-      console.log(`[dropshipping] Synced ${syncRes.synced} items from afkit.ng`);
-    } catch (err) {
-      console.error("[dropshipping] Sync failed:", err);
+    // Dropshipping is paused for the live shop (.github/workflows/dropship-sync.yml),
+    // so only a Worker on its own D1 database, never production's Turso, imports.
+    if (!env.TURSO_DATABASE_URL) {
+      try {
+        const syncRes = await runAfkitDropshippingSync(db);
+        console.log(`[dropshipping] Synced ${syncRes.synced} items from afkit.ng`);
+      } catch (err) {
+        console.error("[dropshipping] Sync failed:", err);
+      }
     }
 
     // The server-sent channel outbox (KingsChat today; the `channel` column

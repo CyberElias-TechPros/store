@@ -58,6 +58,13 @@ still not a gate. The real gates are GitHub Actions: `ci` (typecheck, lint,
 format, migration rehearsal, unit tests, Worker build, Vercel build), `e2e`
 (Playwright) and `gates` (security pass, launch gate).
 
+A separate Worker, `bizz-production` (`wrangler.production.toml`), runs the same app
+against the **production** Turso database and R2 bucket. It is how the site moves off
+Vercel; section 1 stays true until the domain is routed to it. The steps, and how to
+tell which one is serving, are in
+[`docs/cloudflare-production.md`](./docs/cloudflare-production.md). A setting added to
+`server/env.ts` must also go in `scripts/production-secrets.mjs`.
+
 ## 4. The fences are product decisions, not gaps
 
 Bizz never holds buyer money: no wallet, no escrow, no cart or checkout, no

@@ -473,44 +473,15 @@ additions and renamed rows, never a renumbering. The unit test
 `tests/unit/locations.test.ts` checks the key function, the alias layer and the
 store backfill against the generated seed.
 
-## First deploy on Cloudflare (optional alternative)
+## Cloudflare: staging and production
 
-The canonical domain uses [Vercel production](#vercel-production-bizznameng).
-`wrangler.toml` now carries the real `store-dev` D1 id, and the Worker is live
-as `store-mvp` (D1 `store-dev`, R2 `store-media-dev`,
-`store-mvp.ceang.workers.dev`) — a staging target, not production. The legacy
-`store` dashboard-template worker and its red "Workers Builds: store" check
-were retired: the worker was deleted on 2026-12-17 and its Workers Builds
-configuration and GitHub triggers were removed on 2026-12-21 (the D1/R2 are
-kept). Do not run the steps below
-unless an operator has approved a separate Cloudflare production target and
-reviewed its bindings, data, routes and scheduler.
+`wrangler.toml` is the staging Worker, `store-mvp` (D1 `store-dev`, R2 `store-media-dev`,
+`store-mvp.ceang.workers.dev`). `wrangler.production.toml` is the live site on Cloudflare,
+`bizz-production`, against the same Turso database as Vercel. Moving to it, checking it and
+going back: [`cloudflare-production.md`](./cloudflare-production.md).
 
-1. `npx wrangler d1 create store-prod` → put the real id in `wrangler.toml`; create
-   the R2 bucket (`store-media-prod`) and update its binding.
-2. `npx wrangler d1 migrations apply store-prod --remote` — every migration in
-   `migrations/` (0000–0010), in order. `migrations/0002_products_fts.sql` is hand-written and absent from
-   `meta/`; drizzle-kit cannot model FTS5 virtual tables or triggers, so
-   `npm run db:generate` must never be allowed to renumber or regenerate it.
-3. Seed the **reference data only**: `database/seed/001-categories.sql` (48 categories
-   in six groups) and `database/seed/004-locations.sql` (countries, states, Nigerian
-   places and aliases — §14). Both upsert, so re-running them ships new rows.
-   `002-storefront.sql` and `003-market-sections.sql` are demo data — five fake
-   vendors and 43 listings — and must not reach production.
-4. `wrangler secret put` for `TOKEN_SIGNING_KEY` (32+ random characters),
-   `GMAIL_SMTP_USER/PASS/FROM`, `TURNSTILE_SITE_KEY/SECRET_KEY`; `wrangler vars put
-   SUPPORT_EMAIL` with a real inbox. Do **not** set `ADMIN_EMAIL` in production — it is
-   ignored there by design; create the first admin deliberately.
-5. Turn on the WAF rate-limiting rule for `/api/v1/auth/magic-link`,
-   `/api/v1/media/*` and `/report/*`. The in-process limiter is per isolate (§6) and is
-   the second line, not the first.
-6. Force HTTPS, enable HSTS (add `preload` only once the domain is committed), and set
-   `vars.PUBLIC_URL` so the uptime workflow runs.
-7. `npm run deploy`, then `curl -s https://$PUBLIC_URL/healthz | jq` and
-   `/api/v1/admin/health` as the new admin. Confirm `status: ok` with no warnings, then
-   submit `sitemap.xml` to Search Console.
-
-Then: `docs/launch-checklist.md`.
+Never load `002-storefront.sql` or `003-market-sections.sql` into production: they are demo
+data, five fake vendors and 43 listings.
 
 ## Vercel production (bizz.name.ng)
 

@@ -103,7 +103,7 @@ export const Layout = withEmotionCache(({ children }: { children: ReactNode }) =
         </ThemeProvider>
         <ScrollRestoration />
         <Scripts />
-        <Analytics />
+        {__ON_VERCEL__ && <Analytics />}
       </body>
     </html>
   );

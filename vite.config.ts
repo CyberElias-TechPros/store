@@ -36,6 +36,8 @@ async function getAvailablePort() {
 }
 
 export default defineConfig(async (): Promise<UserConfig> => ({
+  // Vercel Web Analytics loads a script only Vercel serves.
+  define: { __ON_VERCEL__: JSON.stringify(isVercelTarget) },
   worker: {
     // Tesseract resolves its language by the fixed eng.traineddata.gz basename.
     // Keep the content hash in the directory so updates still bust caches.
@@ -77,6 +79,8 @@ export default defineConfig(async (): Promise<UserConfig> => ({
       ? []
       : [
           cloudflare({
+            // wrangler.production.toml for the live site; wrangler.toml otherwise.
+            configPath: process.env.WRANGLER_CONFIG,
             inspectorPort: await getAvailablePort(),
             viteEnvironment: { name: "ssr" },
           }),

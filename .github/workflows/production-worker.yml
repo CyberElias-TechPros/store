@@ -1,0 +1,112 @@
+name: Production Worker
+
+# Puts the whole site on Cloudflare (wrangler.production.toml). Set-up, moving
+# the domain and going back: docs/cloudflare-production.md.
+#
+# Run by hand until the domain points at the Worker. Then set the repository
+# variable PRODUCTION_ON_CLOUDFLARE to true and every merge to main deploys.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Shared with turso-migrate.yml: both change the production database.
+  group: turso-migration-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_ON_CLOUDFLARE == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Collect the Worker's secrets
+        env:
+          ALL_SECRETS: ${{ toJSON(secrets) }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID R2_BUCKET_NAME; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Add the repository secret $name (docs/cloudflare-production.md)."
+              exit 1
+            fi
+          done
+          node scripts/production-secrets.mjs "$RUNNER_TEMP/worker-secrets.json"
+
+      - name: Build
+        env:
+          WRANGLER_CONFIG: wrangler.production.toml
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+        run: |
+          set -euo pipefail
+          npm run build
+          config=build/server/wrangler.json
+          jq '.r2_buckets[0].bucket_name = env.R2_BUCKET_NAME' "$config" > "$config.tmp"
+          mv "$config.tmp" "$config"
+
+      # Before the code, as on Vercel. Only ever adds (scripts/migration-safety.mjs).
+      - name: Apply pending database migrations
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: npm run db:migrate:turso && npm run db:seed:turso
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          secrets="$RUNNER_TEMP/worker-secrets.json"
+          trap 'rm -f "$secrets"' EXIT
+          log="$RUNNER_TEMP/deploy.log"
+          if ! NO_COLOR=1 npx wrangler deploy --var "RELEASE_SHA:$GITHUB_SHA" \
+            --secrets-file "$secrets" 2>&1 | tee "$log"; then
+            # Put Cloudflare's reason on the run page, not only inside this step's log.
+            reason=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -A 12 -m 1 'ERROR' || tail -n 12 "$log")
+            reason=${reason//'%'/'%25'}
+            echo "::error title=Cloudflare refused the deployment::${reason//$'\n'/'%0A'}"
+            exit 1
+          fi
+          url=$(grep -oE 'https://bizz-production\.[a-z0-9-]+\.workers\.dev' "$log" | head -n 1 || true)
+          echo "WORKER_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Check it is serving this release
+        run: |
+          set -euo pipefail
+          if [ -z "$WORKER_URL" ]; then
+            echo "::warning::The Worker has no workers.dev address, so this run did not check it."
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5 6; do
+            health=$(curl -sS -m 20 "$WORKER_URL/healthz" || true)
+            if jq -e --arg sha "${GITHUB_SHA:0:7}" \
+              '.checks.database and .checks.mediaPersistent and .revision == $sha' <<<"$health" >/dev/null 2>&1; then
+              home=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' "$WORKER_URL/")
+              if [ "$home" = 200 ]; then
+                echo "::notice title=Deployed::$WORKER_URL answers with this release. $health"
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::$WORKER_URL is not serving this release. Homepage: ${home:-not tried}. Health: $health"
+          exit 1
