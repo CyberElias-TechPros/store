@@ -97,6 +97,12 @@ depends on the visitor goes through `POST /api/v1/visits` or is added in the bro
 (`src/ui/page-visit.tsx`). Details, checks and the off switch:
 [`docs/vercel-usage.md`](./docs/vercel-usage.md).
 
+`/api/v1/visits` and `/go/whatsapp/*` can also be answered by a second, small Cloudflare
+Worker in front of the live site (`workers/edge/`, not the staging one in section 3). It runs the
+same code but **does not deploy with the site**: after changing `storefront/visits.ts`,
+`enquiries/open-chat.ts` or what they import, run the *Edge Worker* workflow. See
+[`docs/edge-worker.md`](./docs/edge-worker.md).
+
 ## Before you push
 
 ```bash

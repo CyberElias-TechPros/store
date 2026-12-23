@@ -36,6 +36,8 @@ jobs:
         run: npm run build
       - name: Bundle Worker without deployment
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
+      - name: Bundle edge Worker without deployment
+        run: npx wrangler deploy -c workers/edge/wrangler.toml --dry-run
       - name: Build Vercel application
         run: npm run build:vercel
       - name: Client bundle budget

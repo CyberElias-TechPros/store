@@ -15,8 +15,6 @@ import { BRAND_NAME } from "~/lib/brand";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
-import { notifyStoreOwner } from "~/modules/notifications/service";
-import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
 import type { EnquirySource } from "./source";
 import { enquiryKey, verifyEnquiryToken } from "./token";
 import { findVariantByHandle, parseOptionsJson } from "~/modules/products/variants";
@@ -114,18 +112,10 @@ export async function resolveWhatsAppRedirect(
   db: Database,
   ctx: ClickContext,
   /**
-   * The worker env, passed through so a counted enquiry can push the store
-   * owner. Optional so existing callers that don't care about push keep
-   * compiling; when absent the redirect happens and no push is sent.
+   * Called once for a new enquiry with the key it was stored under, so the
+   * caller can tell the seller (`announceEnquiry`) without delaying the redirect.
    */
-  env?: unknown,
-  /**
-   * How to run work that must not delay the redirect (the Worker's
-   * `ctx.waitUntil`). Without it the notification is fired and may be cut off
-   * when the response finishes, which is acceptable — the push path already had
-   * that property and the in-app record is a single fast insert.
-   */
-  defer?: (work: Promise<unknown>) => void,
+  onCounted?: (key: string) => void,
 ): Promise<WhatsAppRedirect> {
   const payload = await verifyEnquiryToken(ctx.token, ctx.secret);
   const key = enquiryKey(ctx.token, payload, ctx.clickNonce, "whatsapp");
@@ -207,53 +197,18 @@ export async function resolveWhatsAppRedirect(
     return { url, productId: product.productId, storeId: product.storeId, counted: false };
   }
 
-  await db
-    .update(products)
-    .set({ waClicks: sql`${products.waClicks} + 1` })
-    .where(eq(products.id, product.productId));
-  await db
-    .update(stores)
-    .set({ waClicks: sql`${stores.waClicks} + 1` })
-    .where(eq(stores.id, product.storeId));
+  await db.batch([
+    db
+      .update(products)
+      .set({ waClicks: sql`${products.waClicks} + 1` })
+      .where(eq(products.id, product.productId)),
+    db
+      .update(stores)
+      .set({ waClicks: sql`${stores.waClicks} + 1` })
+      .where(eq(stores.id, product.storeId)),
+  ]);
 
-  // A real, new enquiry becomes one durable notification (in-app + email +
-  // push, subject to the owner's preferences) instead of a bare FCM poke. The
-  // row is what makes the bell worth opening when the push is missed.
-  //
-  // It must not delay the 302 — the buyer is waiting to land in WhatsApp — so
-  // it goes through `waitUntil` when the caller has one, and is fired best-effort
-  // otherwise. Delivery failure still leaves the notification unread in the app.
-  if (env != null) {
-    const work = notifyStoreOwner(db, env, product.storeId, {
-      kind: "enquiry",
-      title: `New enquiry: ${product.productName}`,
-      body: "Someone opened a chat about this listing. Reply while it is fresh.",
-      href: "/dashboard/requests",
-      dedupeKey: `enquiry:${key}`,
-      origin: ctx.origin,
-    }).catch((err) => {
-      console.error("enquiry notification failed", err);
-    });
-    // The server-sent channel half of the same event: if the vendor opted into
-    // KingsChat, the drain pass will deliver it. It writes before we reply for
-    // the same reason the notification row does — the durable record outlives
-    // the redirect. It must not make the buyer wait, so it defers too. A store
-    // without an opt-in enqueues nothing.
-    const outbox = enqueueEnquiryForStore(db, product.storeId, {
-      id: inserted[0].id,
-      body: `${product.productName}: a new enquiry just landed on ${new URL(ctx.origin).hostname}.`,
-    }).catch((err) => {
-      console.error("enquiry outbox enqueue failed", err);
-    });
-    if (defer) {
-      defer(work);
-      defer(outbox);
-    } else {
-      void work;
-      void outbox;
-    }
-  }
-
+  onCounted?.(key);
   return { url, productId: product.productId, storeId: product.storeId, counted: true };
 }
 
