@@ -1,0 +1,82 @@
+name: Edge Worker
+
+# Puts the edge Worker (workers/edge/) in front of the live site, or takes it
+# away again. Manual only. Set-up: docs/edge-worker.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "remove puts view counts and WhatsApp taps back on Vercel"
+        required: true
+        default: deploy
+        type: choice
+        options: [deploy, remove]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-worker
+  cancel-in-progress: false
+
+jobs:
+  edge:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Only needed when the token can see more than one Cloudflare account.
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Deploy
+        if: ${{ inputs.action == 'deploy' }}
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          # Prefer a token limited to what the Worker does.
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_EDGE_TOKEN || secrets.TURSO_AUTH_TOKEN }}
+          TOKEN_SIGNING_KEY: ${{ secrets.TOKEN_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN TURSO_DATABASE_URL TURSO_AUTH_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Add the repository secret $name (docs/edge-worker.md)."
+              exit 1
+            fi
+          done
+          # The Worker relies on the site to alert the seller, so the site goes first.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+            -d '{}' https://bizz.name.ng/api/v1/enquiries/announce)
+          if [ "$code" != 400 ]; then
+            echo "::error::The live site answered $code on /api/v1/enquiries/announce, not 400. Deploy the site first."
+            exit 1
+          fi
+          if [ -z "$TOKEN_SIGNING_KEY" ]; then
+            echo "::warning::TOKEN_SIGNING_KEY is not set, so WhatsApp taps stay on Vercel. View counts move."
+          fi
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
+          secrets="$RUNNER_TEMP/edge-secrets.json"
+          trap 'rm -f "$secrets"' EXIT
+          (umask 077 && jq -n '[$ENV | {TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, TOKEN_SIGNING_KEY}
+            | to_entries[] | select(.value != "")] | from_entries' > "$secrets")
+          npx wrangler deploy -c workers/edge/wrangler.toml --minify --secrets-file "$secrets"
+
+      - name: Check it is answering on the live site
+        if: ${{ inputs.action == 'deploy' }}
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TOKEN_SIGNING_KEY != '' }}
+        run: node scripts/check-edge.mjs $([ "$HAS_SIGNING_KEY" = true ] || echo --views-only)
+
+      - name: Remove
+        if: ${{ inputs.action == 'remove' }}
+        run: |
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
+          npx wrangler delete -c workers/edge/wrangler.toml --force

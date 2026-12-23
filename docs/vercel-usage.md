@@ -60,6 +60,7 @@ Vercel and our purge does not reach it, so hidden listings would stay up.
 | --- | --- | --- |
 | Product photos and logos | Cloudflare R2, `media.bizz.name.ng` | Vercel still answers the first request with a redirect, without running a function |
 | Photo resizing, HEIC, OCR | The seller's browser | Already client-side |
+| View counts and WhatsApp taps | Cloudflare Worker, once deployed: [`edge-worker.md`](./edge-worker.md) | Free plan. With it, a visit to a cached product or shop page runs nothing on Vercel |
 | Scanner traffic | **Move to a Cloudflare WAF rule** | Free. Block `/wp-*`, `*.php`, `/.env`, `/.git`: they then never reach Vercel |
 | Rate limits on sign-in and reports | **Add a Cloudflare rate-limiting rule** | The in-app limit is per instance |
 | Dropship sync | GitHub Actions, by way of Vercel or directly to Turso | Paused. Run directly it uses no Vercel CPU, but skips the purge, so pages lag by up to an hour |
