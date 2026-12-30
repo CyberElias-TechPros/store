@@ -19,3 +19,5 @@ firestore.rules
 newbizzuiux/
 # The Expo app ships its own formatting conventions in a separate project.
 mobile/dist/
+# Standalone print artwork (programme cards); hand-tuned print CSS, not app code.
+wedding-programme/
