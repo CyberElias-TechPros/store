@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { uuidv7 } from "~/lib/domain/ids";
 import { ApiError } from "~/lib/http";
 import { auditLogs, products, reports, stores, users } from "~/lib/db/schema";
@@ -479,6 +479,68 @@ export async function listAuditLog(
       createdAt: toEpochMs(r.createdAt) ?? 0,
     };
   });
+}
+
+/**
+ * The most recent moderation reason recorded against a target, as the vendor
+ * should read it.
+ *
+ * A listing that has been hidden is a dead end for the vendor who owns it: the
+ * editor opens, the save fails with "hidden by moderation", and nothing says
+ * why. Jiji's editor shows the rejection reason in the form itself, and that is
+ * the whole difference between a vendor who fixes the problem and a vendor who
+ * opens a ticket.
+ *
+ * The reason is already written — `applyEnforcement` records it in
+ * `audit_logs.meta_json` — so this is a reader, not new data. It returns null
+ * when there is no reason (an enforcement applied without one, which the
+ * console allows) and when the target has never been moderated, so the caller
+ * renders nothing rather than an empty box.
+ *
+ * Deliberately NOT the vendor's own report history: the reason a moderator gave
+ * is the actionable sentence, and the report that triggered it is already
+ * visible to the vendor on the listing's report trail.
+ */
+export async function latestEnforcementReason(
+  db: Database,
+  targetId: string,
+): Promise<{ reason: string | null; action: EnforcementAction; at: number } | null> {
+  const rows = await db
+    .select({
+      action: auditLogs.action,
+      metaJson: auditLogs.metaJson,
+      createdAt: auditLogs.createdAt,
+    })
+    .from(auditLogs)
+    .where(and(eq(auditLogs.target, targetId), ne(auditLogs.action, "report.dismiss")))
+    // `created_at` is millisecond precision, so two enforcements applied in the
+    // same millisecond tie. The `id` tiebreak is a UUIDv7, which is ordered at
+    // millisecond granularity but random within one — so it makes the order
+    // *stable between reads* rather than *correct*. Two enforcements in the
+    // same millisecond is genuinely ambiguous, and both reasons are true of the
+    // listing; what must not happen is the answer changing between two loads of
+    // the same page, which this prevents.
+    .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) return null;
+
+  // The reason lives in JSON because the audit row carries other context too.
+  // A malformed blob is not worth throwing over: the caller shows nothing.
+  let reason: string | null = null;
+  try {
+    const meta = JSON.parse(row.metaJson ?? "{}") as { reason?: unknown };
+    if (typeof meta.reason === "string" && meta.reason.trim()) reason = meta.reason.trim();
+  } catch {
+    reason = null;
+  }
+
+  return {
+    reason,
+    action: row.action as EnforcementAction,
+    at: toEpochMs(row.createdAt) ?? 0,
+  };
 }
 
 export async function countOpenReports(db: Database): Promise<number> {

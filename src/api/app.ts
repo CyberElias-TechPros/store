@@ -9,6 +9,7 @@ import { categoryRoutes } from "~/modules/categories/routes";
 import { mediaRoutes } from "~/modules/media/routes";
 import { opsRoutes } from "~/modules/ops/routes";
 import { productRoutes, variantRoutes } from "~/modules/products/routes";
+import { chatRoutes } from "~/modules/chat/routes";
 import { mobileConfigRoutes } from "~/modules/config/routes";
 import { mobileRoutes } from "~/modules/mobile/routes";
 import { monetizationRoutes } from "~/modules/monetization/routes";
@@ -34,6 +35,9 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   .route("/api/v1/locations", locationsRoutes)
   .route("/api/v1/media", mediaRoutes)
   .route("/api/v1/products", productRoutes)
+  // Behind the `platform_chat` flag: every route 404s while it is off, so an
+  // operator flipping the switch takes the feature away everywhere at once.
+  .route("/api/v1/chat", chatRoutes)
   // `/:id/variants` is additive on the same prefix; Hono tries `productRoutes`
   // first and falls through, so an existing `/api/v1/products/:id` keeps working.
   .route("/api/v1/products", variantRoutes)

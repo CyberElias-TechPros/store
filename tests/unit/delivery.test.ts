@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliverySummary } from "~/modules/stores/delivery";
+import { deliverySummary, payOnDeliveryLabel } from "~/modules/stores/delivery";
 
 describe("deliverySummary", () => {
   it("says nothing when the vendor has said nothing", () => {
@@ -79,5 +79,34 @@ describe("deliverySummary", () => {
       deliveryAreas: null,
     });
     expect(summary?.headline).toBe("Delivers nationwide");
+  });
+});
+
+/**
+ * Pay on delivery (docs/jiji-feature-gap-analysis.md §2.5 #32).
+ *
+ * "Pay on delivery" is the phrase that reassures a Nigerian buyer more than any
+ * other, and it is the question asked before almost anything else. It was
+ * previously only free text inside `paymentTerms`, which nothing could filter
+ * on, badge, or prefill into the chat message.
+ *
+ * The rule that matters is the empty case, and it is the same rule that governs
+ * the delivery terms above: a shop that has not answered must not be published
+ * as *refusing* payment on delivery.
+ */
+describe("payOnDeliveryLabel", () => {
+  it("says nothing when the vendor has not said", () => {
+    // The ordinary case, and the one that matters. Most shops will never fill
+    // this in, and a line inventing a refusal on their behalf would be a
+    // promise the platform is not entitled to make.
+    expect(payOnDeliveryLabel(null)).toBeNull();
+  });
+
+  it("says yes when the vendor accepts it", () => {
+    expect(payOnDeliveryLabel(true)).toBe("Pay on delivery available");
+  });
+
+  it("says no when the vendor refuses it", () => {
+    expect(payOnDeliveryLabel(false)).toBe("Payment before delivery");
   });
 });

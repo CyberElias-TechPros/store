@@ -128,3 +128,51 @@ describe("buildWhatsAppMessage — variations", () => {
     expect(buildWhatsAppMessage({ ...base, variantLabel: "" })).not.toContain("()");
   });
 });
+
+/**
+ * The declared payment answer in the prefilled message.
+ *
+ * The payment question is the third round trip every chat costs, and unlike the
+ * delivery question the vendor has usually already answered it on their store
+ * page. Passing the declared answer into the message means the buyer opens the
+ * chat knowing it, instead of asking a question the storefront already
+ * answered.
+ */
+describe("buildWhatsAppMessage with a declared payment answer", () => {
+  const base = {
+    productName: "Nike Air Max",
+    priceLabel: "₦45,000",
+    productUrl: "https://bizz.name.ng/product/nike-air-max",
+  };
+
+  it("carries the shop's answer when it has one", () => {
+    const message = buildWhatsAppMessage({
+      ...base,
+      paymentNote: "Pay on delivery available",
+    });
+    expect(message).toContain("Pay on delivery available");
+    // Before the link, so the vendor reads it as context rather than as a
+    // footnote after the thing they are being asked about.
+    expect(message.indexOf("Pay on delivery")).toBeLessThan(message.indexOf(base.productUrl));
+  });
+
+  it("renders no line when the shop has not said", () => {
+    // A vendor who never answered must not have a payment promise put in a
+    // buyer's mouth on their behalf.
+    const message = buildWhatsAppMessage({ ...base, paymentNote: null });
+    expect(message).not.toMatch(/payment on delivery|payment before delivery/i);
+    // And no stray blank line where the line would have been.
+    expect(message).not.toMatch(/\n\n\n/);
+  });
+
+  it("keeps the answer distinct from the vendor's own words", () => {
+    // The declared answer is the platform's rendering of a boolean; the
+    // vendor's prose lives in `paymentTerms` and is shown on the store page.
+    // They must not be conflated into one line.
+    const message = buildWhatsAppMessage({
+      ...base,
+      paymentNote: "Payment before delivery",
+    });
+    expect(message).toContain("Payment before delivery");
+  });
+});

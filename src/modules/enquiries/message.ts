@@ -41,6 +41,19 @@ export type ProductMessageInput = {
    * the answer.
    */
   deliverTo?: string | null;
+  /**
+   * The shop's declared payment answer, when it has one — "Pay on delivery
+   * available" or "Payment before delivery".
+   *
+   * The payment question is the third round trip every chat costs, and unlike
+   * the delivery question the vendor has usually already answered it on their
+   * store page. Passing the declared answer into the message means the buyer
+   * opens the chat knowing it, instead of asking a question the storefront
+   * already answered. It is the vendor's declaration, never the platform's:
+   * `payOnDeliveryLabel` returns null for a shop that has not said, and null
+   * renders no line.
+   */
+  paymentNote?: string | null;
 };
 
 export function buildWhatsAppMessage({
@@ -52,6 +65,7 @@ export function buildWhatsAppMessage({
   kind,
   quantity,
   deliverTo,
+  paymentNote,
 }: ProductMessageInput): string {
   return [
     `Hello! I found this on ${brand}:`,
@@ -62,6 +76,7 @@ export function buildWhatsAppMessage({
     // not the buyer's, and the buyer is the one whose message this is.
     quantity && quantity > 1 ? `Qty: ${quantity}` : null,
     deliverTo ? `Deliver to: ${deliverTo}` : null,
+    paymentNote ?? null,
     productUrl,
     "",
     // The question fits the thing: nobody asks whether a job is "still

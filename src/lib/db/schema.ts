@@ -42,6 +42,15 @@ export const users = sqliteTable(
     /** Set when the user signed up through someone else's code. */
     referredBy: text("referred_by"),
     /**
+     * Store ids this buyer has hidden from their own results (#22).
+     *
+     * A JSON array rather than a table: the list is small, it is only ever read
+     * whole to filter a page, and a join per listing would be a cost on the
+     * hottest query in the product for a feature most buyers never touch.
+     * `null` is the ordinary state.
+     */
+    hiddenStoreIdsJson: text("hidden_store_ids_json"),
+    /**
      * Channel preferences for the notification spine. Both default on: a missed
      * lead is the expensive failure, and every email carries its own opt-out.
      * In-app notifications are never suppressed — the bell is the record.
@@ -185,6 +194,95 @@ export const cities = sqliteTable(
   ],
 );
 
+/**
+ * A delivery provider a vendor can hand a parcel to (docs/jiji-feature-gap-analysis.md #31).
+ *
+ * The spec asked for "Jiji Delivery" — partner drop-off points with the fee paid
+ * up front. That is fenced, because it makes Bizz a logistics company: it would
+ * hold a vendor's money for a third party's service, and it would be answerable
+ * for a parcel it never touched.
+ *
+ * The unbuilt middle ground is a directory: a list of real providers per metro,
+ * with their published rates, that a vendor or buyer can contact directly. It
+ * sells no service, takes no fee, and holds no money — it is the same shape as
+ * the storefront's channel list, which publishes what a vendor declared.
+ *
+ * Nothing here is a claim about a provider beyond what they published. A row
+ * with no rate says "ask them", and renders no number at all.
+ */
+export const deliveryProviders = sqliteTable(
+  "delivery_providers",
+  {
+    id: text("id").primaryKey(),
+    /** The provider's own name, as they publish it. */
+    name: text("name").notNull(),
+    /** The metro they cover, matched to a canonical place id when possible. */
+    cityId: integer("city_id").references(() => cities.id),
+    /** Free text for a place the dataset does not have, exactly like a store. */
+    city: text("city"),
+    /** How to reach them: phone, WhatsApp number, or a booking URL. */
+    contact: text("contact").notNull(),
+    /** `tel:`, `https:` or `wa.me` — the storefront builds the link from this. */
+    contactKind: text("contact_kind", { enum: ["phone", "whatsapp", "website"] })
+      .notNull()
+      .default("phone"),
+    /** Published rate in minor units, or null for "ask them". */
+    baseFeeMinor: integer("base_fee_minor"),
+    /** Typical delivery time in days, or null when unpublished. */
+    etaDays: integer("eta_days"),
+    /** Free text the provider publishes about coverage. Never invented. */
+    coverageNote: text("coverage_note"),
+    /**
+     * Whether the directory lists them at all. A provider that has not agreed to
+     * be listed, or whose details are out of date, is switched off rather than
+     * deleted, so the vendor who reported the stale number still sees why.
+     */
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("delivery_providers_city_idx").on(t.cityId),
+    index("delivery_providers_active_idx").on(t.active),
+  ],
+);
+
+/**
+ * The manager assigned to a vendor's store (docs/jiji-feature-gap-analysis.md #41).
+ *
+ * The spec sells "a personal manager" as a reward on the top plan tiers. The gap
+ * analysis was right that this is a staffing decision rather than a build, and
+ * that is still true — but the *record* of who is assigned is not, and without it
+ * a vendor has nobody to contact and the platform cannot say whether the promise
+ * was kept.
+ *
+ * So this is a narrow assignment row: which staff member looks after which store,
+ * and how a vendor reaches them. It creates no inbox and routes no messages —
+ * that is the staffing decision — and it renders nothing at all until someone is
+ * assigned, so a store with no manager does not advertise one.
+ */
+export const storeManagers = sqliteTable(
+  "store_managers",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" })
+      .unique(),
+    /** The staff user who looks after this vendor. */
+    managerUserId: text("manager_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** How the vendor reaches them. Never invented — set by the manager. */
+    contact: text("contact").notNull(),
+    /** Free text the manager writes, e.g. their working hours. */
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("store_managers_manager_idx").on(t.managerUserId)],
+);
+
 /** Spellings that are not a place name themselves: "ph" → Port Harcourt. */
 export const cityAliases = sqliteTable(
   "city_aliases",
@@ -228,6 +326,35 @@ export const stores = sqliteTable(
      * for every existing store and every new one that does not fill it in.
      */
     kingschatUserId: text("kingschat_user_id"),
+    /**
+     * A second channel: the store's own phone number, shown as a `tel:` link
+     * (docs/jiji-feature-gap-analysis.md #26).
+     *
+     * Nullable and off by default, because a phone number is the vendor's to
+     * give away: it is the one contact detail that rings *them* rather than
+     * opening a chat window, and publishing it is a different decision from
+     * publishing a WhatsApp number. Nothing renders when it is null, so the
+     * absence is a gap and not a dead link.
+     */
+    phoneE164: text("phone_e164"),
+    /**
+     * How this vendor takes payment (#43).
+     *
+     * The spec asked for a bank transfer or offline-payment option on checkout.
+     * Bizz does not hold money — the sale is arranged off-platform over
+     * WhatsApp, and a payment option here is a *statement about the vendor*,
+     * not a checkout step. So this is an enum the vendor sets, rendered as a
+     * line on their store and listing, and never a button that takes a card.
+     *
+     * `unknown` is the default for every existing store, and renders nothing:
+     * a store that has not said is not the same as a store that does not take
+     * transfers, and guessing would be inventing a claim about someone's shop.
+     */
+    paymentMethods: text("payment_methods", {
+      enum: ["unknown", "cash", "transfer", "cash_or_transfer"],
+    })
+      .notNull()
+      .default("unknown"),
     logoKey: text("logo_key"),
     currency: text("currency").notNull().default("NGN"),
     status: text("status", { enum: ["draft", "published", "suspended"] })
@@ -250,6 +377,39 @@ export const stores = sqliteTable(
     /** How this store expects to be paid — the sentence the advance-payment
      *  warning tells buyers to compare the chat against. */
     paymentTerms: text("payment_terms"),
+    /**
+     * When the shop is open, in the vendor's own words (migration 0028).
+     *
+     * Prose rather than a seven-day grid, deliberately: a Nigerian shop's hours
+     * are routinely "Mon–Sat 9–7, closed when I travel", and forcing a vendor
+     * into a grid would make them publish a fiction. The buyer reads a sentence;
+     * the vendor writes one. NULL means the vendor has not said, and the
+     * storefront renders nothing rather than inventing hours.
+     */
+    tradingHours: text("trading_hours"),
+    /**
+     * A map link the vendor pasted (migration 0028) — Google Maps or any map
+     * app. A pasted link rather than coordinates we geocode from the address:
+     * geocoding free text in a market is unreliable, and a wrong pin is worse
+     * than no pin.
+     */
+    mapUrl: text("map_url"),
+    /**
+     * Whether this store accepts payment on delivery (migration 0027).
+     *
+     * "Pay on delivery" is the phrase that reassures a Nigerian buyer more than
+     * any other, and it was previously only free text inside `paymentTerms` —
+     * which the storefront renders but nothing can filter on, badge, or
+     * prefill into the chat message that asks the question.
+     *
+     * Three states, and they must stay distinct: NULL means the vendor has not
+     * said, `true` means they accept it, `false` means they do not. A shop that
+     * never filled the field in must not be published as *refusing* payment on
+     * delivery — the same rule that governs `shippingDetails` and
+     * `hasMerchantReturnPolicy` (AGENTS.md §4): publish only what the seller
+     * declared.
+     */
+    payOnDelivery: integer("pay_on_delivery", { mode: "boolean" }),
     /**
      * Where this store delivers: "nationwide", "local", "pickup", or null when
      * the vendor has not said. A fixed vocabulary, not prose, so the storefront
@@ -413,6 +573,35 @@ export const products = sqliteTable(
     /** The kind's own details as a small JSON object (see `sanitizeAttributes`). */
     attributesJson: text("attributes_json"),
     /**
+     * The listing's condition, promoted out of `attributes_json` so search can
+     * filter on it (migration 0025). Jiji's default filter on phones, cars and
+     * electronics is exactly this, and a buyer reaches for it before the price.
+     *
+     * NULL means the vendor has not said — which must stay distinct from "new",
+     * because a listing nobody described is not a listing in mint condition.
+     * The vocabulary is the kind's own (`new` / `used_like_new` / `used_good` /
+     * `used_fair` for goods, `new` / `foreign_used` / `nigerian_used` for
+     * vehicles) and is validated against that kind's attribute options by the
+     * product service, not by this column.
+     *
+     * The attribute copy in `attributes_json` is kept for the details table the
+     * product page renders; this column is the query copy. They are written
+     * together.
+     */
+    condition: text("condition"),
+    /**
+     * A short clip for the listing, as an R2 base key (`products/<uuid>`), the
+     * same shape as a photo. The column has existed since migration 0004 and
+     * `listings/completeness.ts` has always scored it — but it was never
+     * declared here, so no code could read or write it and the completeness
+     * meter graded a feature that did not exist. Declaring it is the fix; the
+     * upload path and the player are wired beside it.
+     *
+     * Optional, and never required: a clip answers more questions than three
+     * photos, but a listing without one is a complete listing.
+     */
+    videoKey: text("video_key"),
+    /**
      * Wholesale offer (Bizz Supply, first slice). `moq` is the minimum order
      * quantity and `wholesalePriceMinor` the per-unit price at that quantity.
      * Both must be present for the listing to render as a trade offer; either
@@ -422,6 +611,17 @@ export const products = sqliteTable(
     wholesalePriceMinor: integer("wholesale_price_minor"),
     viewCount: integer("view_count").notNull().default(0),
     waClicks: integer("wa_clicks").notNull().default(0),
+    /**
+     * When the listing was last bumped — refreshed to the top of the "newest"
+     * sort (migration 0026). Distinct from `publishedAt`, which a bump also
+     * moves: `publishedAt` is what the sort reads, and this is what enforces
+     * the free-once-a-week rule. Overwriting one with the other would make a
+     * bumped listing look brand new forever.
+     *
+     * NULL means never bumped, which is the ordinary case for every listing
+     * created before this existed.
+     */
+    lastBumpedAt: integer("last_bumped_at", { mode: "timestamp_ms" }),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -732,12 +932,21 @@ export const productBoosts = sqliteTable(
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
     storeId: text("store_id").notNull(),
-    kind: text("kind", { enum: ["featured", "city_pin"] })
+    kind: text("kind", { enum: ["featured", "city_pin", "top"] })
       .notNull()
       .default("featured"),
     pointsSpent: integer("points_spent").notNull(),
     startsAt: text("starts_at").notNull(),
     expiresAt: text("expires_at").notNull(),
+    /**
+     * Re-buy this boost when it expires, while the vendor has the points
+     * (migration 0026). The daily job does the renewing, so a vendor who pays
+     * for a month of visibility gets a month of it rather than one day and a
+     * surprise. Stops the moment the balance runs out — renewal never spends a
+     * vendor into the negative, and never charges for a listing that has been
+     * unpublished or moderated.
+     */
+    autoRenew: integer("auto_renew", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("idx_product_boosts_active").on(t.productId, t.expiresAt)],
@@ -964,6 +1173,7 @@ export const notifications = sqliteTable(
         "booking",
         "verification",
         "receipt",
+        "saved_search_match",
         "system",
       ],
     }).notNull(),
@@ -1177,6 +1387,185 @@ export const savedItems = sqliteTable(
   ],
 );
 
+/**
+ * A search a buyer saved, so the platform can tell them when something new
+ * matches (migration 0029).
+ *
+ * A buyer who searches "tokunbo corolla" and finds nothing today has two
+ * options: check back manually, or give up. A saved search turns the second
+ * into the first.
+ *
+ * The filters are stored as the URL's own search parameters rather than as a
+ * typed column each. The filter list grows (category, city, condition,
+ * pay-on-delivery, price bounds), and a column per filter means a migration
+ * every time one is added. The params are validated by `parseSearchFilters` on
+ * the way in, so storing them is storing something the search path accepts
+ * verbatim — and re-running the search feeds them back through the same parser,
+ * which cannot drift from the real one.
+ */
+export const savedSearches = sqliteTable(
+  "saved_searches",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The term as the buyer typed it, for the list the buyer reads back. */
+    term: text("term").notNull().default(""),
+    /**
+     * The URL search params as JSON, minus the term. Validated by
+     * `parseSearchFilters` when the search is re-run, so nothing here is
+     * trusted as SQL.
+     */
+    filtersJson: text("filters_json").notNull().default("{}"),
+    createdAt: createdAt(),
+    /**
+     * When a new match was last reported. NULL means never, which the daily job
+     * reads as "everything published since the search was saved" — the honest
+     * first notification, rather than one that starts from now and misses the
+     * listings that made the buyer save it.
+     */
+    lastNotifiedAt: integer("last_notified_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("saved_searches_user_idx").on(t.userId)],
+);
+
+/**
+ * In-platform messages, behind the `platform_chat` flag.
+ *
+ * Bizz's deal closes in the vendor's own WhatsApp, and that is deliberate: no
+ * inbox to moderate, no number exposed early, no chat the platform has to
+ * police. The flag exists because Jiji has this and a buyer who does not want
+ * to hand over a number has no way to ask a question today.
+ *
+ * The table is deliberately thin — a thread, a sender, a body, a read stamp —
+ * because what makes in-platform chat work is not the schema, it is that
+ * somebody reads the reports. `platform_chat`'s definition says so: the
+ * moderation paths must be staffed before it is switched on.
+ */
+export const chatThreads = sqliteTable("chat_threads", {
+  id: text("id").primaryKey(),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
+  storeId: text("store_id")
+    .notNull()
+    .references(() => stores.id, { onDelete: "cascade" }),
+  buyerUserId: text("buyer_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+  /** Stamped when either side sends, so the inbox sorts by activity. */
+  lastMessageAt: integer("last_message_at", { mode: "timestamp_ms" }),
+  lastMessageBy: text("last_message_by", { enum: ["buyer", "vendor"] }),
+});
+
+export const chatMessages = sqliteTable("chat_messages", {
+  id: text("id").primaryKey(),
+  threadId: text("thread_id")
+    .notNull()
+    .references(() => chatThreads.id, { onDelete: "cascade" }),
+  sender: text("sender", { enum: ["buyer", "vendor"] }).notNull(),
+  /** The sender's user id, so a message is attributable, never anonymous. */
+  senderUserId: text("sender_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: createdAt(),
+  /** NULL until the other side opens the thread. */
+  readAt: integer("read_at", { mode: "timestamp_ms" }),
+});
+
+/**
+ * Sponsored rows in search and category pages (docs/jiji-feature-gap-analysis.md #37, #38).
+ *
+ * Jiji's Pro Sales is pay-per-click: a vendor sets a daily budget from ₦5,000
+ * and a bid from ₦50, and pays each time a buyer taps. The sponsored row *is*
+ * the product — a clearly labelled listing above the organic results.
+ *
+ * The two are one table because a campaign without a row is not a campaign, and
+ * a row without a budget is a promise the platform cannot keep. Splitting them
+ * would let one exist without the other, which is the state that produces an
+ * unlabelled ad or an unbilled click.
+ *
+ * `spent_minor` is tracked per campaign rather than recomputed from clicks,
+ * because the click ledger is the platform's record and the campaign budget is
+ * the vendor's promise — recomputing one from the other means a lost click row
+ * silently frees budget the vendor has already spent.
+ */
+export const sponsoredCampaigns = sqliteTable("sponsored_campaigns", {
+  id: text("id").primaryKey(),
+  storeId: text("store_id")
+    .notNull()
+    .references(() => stores.id, { onDelete: "cascade" }),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
+  /** The vendor's daily ceiling, in minor units. */
+  dailyBudgetMinor: integer("daily_budget_minor").notNull(),
+  /** What one tap costs the vendor, in minor units. */
+  bidMinor: integer("bid_minor").notNull(),
+  /** What has actually been spent, in minor units. */
+  spentMinor: integer("spent_minor").notNull().default(0),
+  /** The UTC day `spent_minor` covers; a new day resets the spend. */
+  spentOn: text("spent_on").notNull(),
+  status: text("status", { enum: ["active", "paused", "exhausted"] })
+    .notNull()
+    .default("active"),
+  createdAt: createdAt(),
+});
+
+export type SponsoredCampaignRow = typeof sponsoredCampaigns.$inferSelect;
+
+/**
+ * Live TOP slots (docs/jiji-feature-gap-analysis.md #36).
+ *
+ * One row per held position, keyed by category. The cap is counted against
+ * `expires_at`, so a lapsed slot stops occupying a position without a cleanup
+ * job — the count query is the only thing that decides availability.
+ */
+export const topSlots = sqliteTable("top_slots", {
+  id: text("id").primaryKey(),
+  categoryId: text("category_id")
+    .notNull()
+    .references(() => categories.id, { onDelete: "cascade" }),
+  storeId: text("store_id").notNull(),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
+  startsAt: text("starts_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/**
+ * Admin-switchable capability flags.
+ *
+ * Nine Jiji-shaped features were left unbuilt because each needs something Bizz
+ * does not have yet — a KYC provider, an escrow partner, a lender, a Meta
+ * approval, an SMS sender. `platform/flags.ts` is the switch that turns each
+ * one's *surface* on and off, so a partner signed on a Thursday is visible that
+ * afternoon without a deploy.
+ *
+ * Keyed by the flag name rather than by an id because the set is small, known
+ * at compile time, and read by name at every call site; a row missing here
+ * means "use the declared default", which is what lets a migration land before
+ * the admin page has ever been opened.
+ */
+export const featureFlags = sqliteTable("feature_flags", {
+  key: text("key").primaryKey(),
+  /** 1 when the surface is on. Text/integer rather than a boolean: SQLite. */
+  enabled: integer("enabled").notNull().default(0),
+  /** The admin who last switched it. A storefront claim needs an owner. */
+  updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
+});
+
+export type FeatureFlagRow = typeof featureFlags.$inferSelect;
+export type TopSlotRow = typeof topSlots.$inferSelect;
+export type ChatThreadRow = typeof chatThreads.$inferSelect;
+export type ChatMessageRow = typeof chatMessages.$inferSelect;
+export type SavedSearchRow = typeof savedSearches.$inferSelect;
 export type KingschatOutboxRow = typeof kingschatOutbox.$inferSelect;
 
 export type User = typeof users.$inferSelect;
@@ -1199,3 +1588,4 @@ export type RequestRow = typeof requests.$inferSelect;
 export type RequestResponse = typeof requestResponses.$inferSelect;
 export type SavedItem = typeof savedItems.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
+export type FeatureFlag = typeof featureFlags.$inferSelect;

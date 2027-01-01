@@ -6,6 +6,9 @@ import { getPublishedProductBySlug } from "~/modules/storefront/service";
 import { getDb } from "~/lib/db";
 import { ApiError, fail, ok } from "~/lib/http";
 import { requireUserFromRequest } from "~/modules/auth/guards";
+import { parseBulkFile, bulkTemplate } from "./bulk";
+import { bulkEditProducts, isBulkAction } from "./bulk-edit";
+import { readFlag } from "~/modules/platform/flags";
 import { createProductSchema, patchProductSchema } from "./schema";
 import {
   createProduct,
@@ -23,6 +26,120 @@ export const productRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
     const items = await listProductsForUser(db, user.id);
     return c.json(ok({ products: items }));
   })
+
+  /**
+   * Multi-select publish, pause and price edit
+   * (docs/jiji-feature-gap-analysis.md #12).
+   *
+   * The import gets a catalogue in; this gets it managed. Every selected id is
+   * validated and ownership-checked individually, and failures are reported per
+   * row so one moderation-hidden listing does not stop twenty-nine legitimate
+   * ones.
+   */
+  .post("/bulk-edit", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    if (!(await readFlag(db, "bulk_listing_tools"))) {
+      throw new ApiError(404, "NOT_FOUND", "That feature is not enabled.");
+    }
+    const body = (await c.req.json().catch(() => null)) as {
+      action?: unknown;
+      productIds?: unknown;
+      pricePercent?: unknown;
+    } | null;
+    const action = String(body?.action ?? "");
+    if (!isBulkAction(action)) throw new ApiError(400, "VALIDATION_ERROR", "Unknown action.");
+    const rawIds = Array.isArray(body?.productIds) ? body.productIds : [];
+    const productIds = rawIds.filter((id): id is string => typeof id === "string").slice(0, 200);
+    if (productIds.length === 0) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Select at least one listing.");
+    }
+    const outcome = await bulkEditProducts(db, user.id, {
+      action,
+      productIds,
+      pricePercent: typeof body?.pricePercent === "number" ? body.pricePercent : undefined,
+    });
+    return c.json(ok(outcome));
+  })
+
+  /**
+   * Bulk import (docs/jiji-feature-gap-analysis.md §2.2 #17).
+   *
+   * Accepts the raw CSV body rather than JSON: the file arrives from a file
+   * input, and asking a vendor to base64 it into JSON is asking them to do the
+   * work the import was meant to save.
+   *
+   * Rows that fail are reported per row and the rest still import. A vendor
+   * with 300 rows must not lose the whole file to one typo.
+   */
+  .post("/import", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const body = await c.req.text();
+    if (body.length > 1_000_000)
+      throw new ApiError(413, "PAYLOAD_TOO_LARGE", "That file is too large.");
+    const parsed = parseBulkFile(body);
+    if (parsed.fileErrors.length > 0) {
+      return c.json(fail("VALIDATION_ERROR", parsed.fileErrors.join(" ")), 400);
+    }
+
+    const valid = parsed.rows.filter((row) => row.errors.length === 0);
+    const created: { row: number; slug: string }[] = [];
+    const failures = parsed.rows
+      .filter((row) => row.errors.length > 0)
+      .map((row) => ({ row: row.row, errors: row.errors.map((error) => error.message) }));
+
+    for (const row of valid) {
+      // One validator governs both paths. The bulk row is shaped into the
+      // create schema and run through it, so a field the schema rejects cannot
+      // reach the service through the import and nowhere else — the import is
+      // not a second, looser door into the same table.
+      const parsedRow = createProductSchema.safeParse({
+        listingType: "product",
+        name: row.name,
+        description: row.description ?? undefined,
+        priceMinor: row.priceMinor ?? undefined,
+        categoryId: row.categorySlug ?? undefined,
+        stockQuantity: row.stockQuantity ?? undefined,
+        condition: row.condition ?? undefined,
+      });
+      if (!parsedRow.success) {
+        failures.push({
+          row: row.row,
+          errors: parsedRow.error.issues.map(
+            (issue) => `${issue.path.join(".")}: ${issue.message}`,
+          ),
+        });
+        continue;
+      }
+      try {
+        const product = await createProduct(db, user.id, parsedRow.data);
+        created.push({ row: row.row, slug: product.slug });
+      } catch (error) {
+        // A duplicate name, an unpublished category and a moderation block all
+        // fail one row. Recording it per row is the whole point: the vendor
+        // fixes the two bad rows instead of re-uploading 300 good ones.
+        failures.push({
+          row: row.row,
+          errors: [error instanceof Error ? error.message : "That listing could not be created."],
+        });
+      }
+    }
+    return c.json(ok({ created, failures, total: parsed.rows.length }), 201);
+  })
+
+  /** The template a vendor fills in, so the columns are never a guess. */
+  .get(
+    "/import/template.csv",
+    () =>
+      new Response(bulkTemplate(), {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="bizz-listings-template.csv"',
+          "Cache-Control": "no-store",
+        },
+      }),
+  )
 
   .post("/", async (c) => {
     const db = getDb(c.env);

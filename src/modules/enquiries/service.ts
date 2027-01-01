@@ -14,6 +14,7 @@ import { formatMoney } from "~/lib/domain/money";
 import { BRAND_NAME } from "~/lib/brand";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
+import { payOnDeliveryLabel } from "~/modules/stores/delivery";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
 import type { EnquirySource } from "./source";
 import { enquiryKey, verifyEnquiryToken } from "./token";
@@ -161,6 +162,10 @@ export async function resolveWhatsAppRedirect(
         kind,
         quantity,
         deliverTo,
+        // The shop's declared payment answer, when it has one. The buyer opens
+        // the chat knowing it instead of asking a question the storefront
+        // already answered — and a shop that has not said renders no line.
+        paymentNote: payOnDeliveryLabel(product.storePayOnDelivery),
       })
     : buildRestockMessage({
         productName: variantLabel
@@ -207,6 +212,12 @@ export async function resolveWhatsAppRedirect(
       .set({ waClicks: sql`${stores.waClicks} + 1` })
       .where(eq(stores.id, product.storeId)),
   ]);
+
+  // Charge a sponsored campaign for this tap (#37). Done here, where the tap is
+  // already counted, because that is the one place the platform knows a tap
+  // really happened — a separate tracking pixel would be a second source of
+  // truth for the same event, and the two would drift.
+  await chargeSponsoredTap(db, product.productId).catch(() => false);
 
   onCounted?.(key);
   return { url, productId: product.productId, storeId: product.storeId, counted: true };
@@ -303,4 +314,27 @@ export async function listVendorRequests(
     customerId: row.customerId,
     customerName: row.customerName,
   }));
+}
+
+/**
+ * Charge the listing's sponsored campaign for one counted tap.
+ *
+ * Best effort and never throws: a failed charge must not break the WhatsApp
+ * redirect the buyer is already on. The tap is the platform's record of the
+ * event; the charge is a consequence of it, and the two are allowed to fail
+ * apart.
+ */
+async function chargeSponsoredTap(db: Database, productId: string): Promise<boolean> {
+  const { sponsoredCampaigns } = await import("~/lib/db/schema");
+  const [campaign] = await db
+    .select({ id: sponsoredCampaigns.id })
+    .from(sponsoredCampaigns)
+    .where(
+      and(eq(sponsoredCampaigns.productId, productId), eq(sponsoredCampaigns.status, "active")),
+    )
+    .limit(1);
+  if (!campaign) return false;
+  const { chargeTap } = await import("~/modules/monetization/sponsored");
+  const result = await chargeTap(db, campaign.id);
+  return result.charged;
 }

@@ -1,4 +1,4 @@
-import { Stack } from "@mui/material";
+import { Alert, Box, Stack } from "@mui/material";
 import { asc, eq } from "drizzle-orm";
 import { useNavigate, useRouteLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
@@ -15,6 +15,7 @@ import {
 import { parseOptionsJson } from "~/modules/products/variants";
 import { VariantEditor } from "~/ui/components/VariantEditor";
 import { getProductForUser } from "~/modules/products/service";
+import { latestEnforcementReason } from "~/modules/moderation/service";
 import { ProductForm } from "~/ui/components/ProductForm";
 
 export const meta: MetaFunction = () => [
@@ -41,8 +42,15 @@ export async function loader(args: LoaderFunctionArgs) {
       .where(eq(productVariants.productId, product.id))
       .orderBy(asc(productVariants.sortOrder));
 
+    // Why a hidden listing was hidden. The editor is the only place a vendor
+    // sees their listing, and a save that fails with "hidden by moderation" and
+    // no reason is a dead end — the vendor either opens a ticket or gives up.
+    // Jiji shows the rejection reason in the form itself.
+    const moderation = await latestEnforcementReason(db, product.id);
+
     return {
       product,
+      moderation,
       categories: categoryRows,
       variants: variantRows.map((row) => ({
         id: row.id,
@@ -58,9 +66,11 @@ export async function loader(args: LoaderFunctionArgs) {
 export default function EditProduct() {
   const {
     product,
+    moderation,
     categories: categoryRows,
     variants,
   } = useRouteLoaderData("routes/dashboard.products.$id") as {
+    moderation: { reason: string | null; action: string; at: number } | null;
     product: {
       id: string;
       name: string;
@@ -72,6 +82,7 @@ export default function EditProduct() {
       compareAtPriceMinor: number | null;
       description: string | null;
       images: string[];
+      videoKey: string | null;
       listingType: string;
       priceType: PriceType;
       pricePeriod: PricePeriod | null;
@@ -90,6 +101,23 @@ export default function EditProduct() {
 
   return (
     <Stack spacing={2}>
+      {/* The moderation reason, above the form where the vendor is looking.
+          Only when there is one: an enforcement applied without a reason, and
+          a listing nobody moderated, both render nothing. */}
+      {moderation?.reason ? (
+        <Alert severity="warning" variant="outlined">
+          <strong>This listing was hidden by moderation.</strong> {moderation.reason}
+          {moderation.at ? (
+            <Box component="span" sx={{ display: "block", mt: 0.5, opacity: 0.8 }}>
+              {new Date(moderation.at).toLocaleDateString("en-NG", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              })}
+            </Box>
+          ) : null}
+        </Alert>
+      ) : null}
       <ProductForm
         mode="edit"
         categories={categoryRows}
@@ -104,6 +132,7 @@ export default function EditProduct() {
           compareAtPriceMinor: product.compareAtPriceMinor,
           description: product.description,
           images: product.images,
+          videoKey: product.videoKey,
           listingType: product.listingType,
           priceType: product.priceType,
           pricePeriod: product.pricePeriod,

@@ -79,7 +79,14 @@ export default function DashboardHome() {
                 Reporting a listing or a shop, and having the report traceable.
               </Typography>
               <Typography component="li" variant="body2">
-                Keeping your saved items across devices, in the app.
+                Keeping your saved items across devices —{" "}
+                <RouterLink
+                  to="/dashboard/saved"
+                  className="font-semibold text-green underline-offset-4 hover:underline"
+                >
+                  see your list
+                </RouterLink>
+                .
               </Typography>
             </Stack>
           </CardContent>

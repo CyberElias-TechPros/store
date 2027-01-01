@@ -1,5 +1,5 @@
 import { toMinorUnits } from "~/lib/domain/money";
-import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
+import { CATEGORY_GROUPS, LISTING_KINDS, conditionOptionsFor } from "~/modules/listings/kinds";
 
 /**
  * Search query construction (pure — unit tested).
@@ -11,12 +11,23 @@ import { CATEGORY_GROUPS } from "~/modules/listings/kinds";
  */
 
 export const SEARCH_PAGE_SIZE = 24;
+
+/**
+ * Every condition value any listing kind offers, collected once from the kinds
+ * module rather than written out by hand. A hand-copied list is a second
+ * source of truth that drifts the day a kind gains an option, and a filter
+ * that silently refuses the new value is worse than one that refuses a typo.
+ */
+const ALL_CONDITION_VALUES = new Set(
+  LISTING_KINDS.flatMap((kind) => conditionOptionsFor(kind).map((option) => option.value)),
+);
+
 const MAX_TERMS = 12;
 const MAX_TERM_LENGTH = 40;
 const MAX_PAGE = 1000;
 const MAX_PRICE_MAJOR = 1_000_000_000;
 
-export const SORTS = ["relevance", "newest", "price_asc", "price_desc"] as const;
+export const SORTS = ["relevance", "newest", "price_asc", "price_desc", "distance"] as const;
 export type SortKey = (typeof SORTS)[number];
 
 /**
@@ -75,6 +86,21 @@ export function parseCountryFilter(value: string | null): string | null {
   return /^[A-Z]{2}$/.test(code) ? code : null;
 }
 
+/**
+ * The condition filter, as one of the listing kinds' own option values.
+ *
+ * The vocabulary is not a flat enum — a used phone and a tokunbo car are
+ * different claims — so this accepts any slug the kinds module defines rather
+ * than a hand-copied list that would drift the moment a kind gains an option.
+ * An unknown value is refused here, which keeps a typo from becoming an
+ * expensive `condition = 'nonsense'` scan that can only return nothing.
+ */
+export function parseConditionFilter(value: string | null): string | null {
+  const raw = value?.trim().toLowerCase() ?? "";
+  if (!/^[a-z][a-z0-9_]{1,31}$/.test(raw)) return null;
+  return ALL_CONDITION_VALUES.has(raw) ? raw : null;
+}
+
 /** Price bounds arrive in major units (`?min=1000` = ₦1,000) and leave in minor. */
 export function parsePriceBound(value: string | null): number | null {
   const raw = value?.trim() ?? "";
@@ -101,6 +127,29 @@ export function parsePage(value: string | null): number {
 }
 
 /** Relevance only means something when there is a query to be relevant to. */
+/**
+ * A coordinate pair from the URL, or null.
+ *
+ * Both halves or neither: one coordinate is not a position, and a half-filled
+ * pair would place every listing at an arbitrary line of latitude.
+ */
+export function parseNear(
+  latRaw: string | null,
+  lngRaw: string | null,
+): { lat: number; lng: number } | null {
+  // `Number(null)` is 0 and `Number("")` is 0, so the emptiness check has to
+  // come first — otherwise an absent parameter becomes a coordinate in the Gulf
+  // of Guinea and every listing sorts by its distance from there.
+  if (!latRaw || !lngRaw) return null;
+  const lat = Number(latRaw);
+  const lng = Number(lngRaw);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  // Outside the valid ranges there is no place, and a latitude of 200 would
+  // compute a distance to nowhere while looking like a coordinate.
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
 export function parseSort(value: string | null, hasQuery: boolean): SortKey {
   const requested = SORTS.find((sort) => sort === value);
   if (requested) return requested;
@@ -120,11 +169,42 @@ export type SearchFilters = {
   /** The market section every category belongs to; coarser than `category`. */
   group: string | null;
   city: string | null;
+  /**
+   * The buyer's coordinates, when the `distance` sort is asked for (#2). Set
+   * from the chosen city's canonical coordinates, never from a GPS prompt —
+   * the buyer has already said where they are by choosing a place.
+   */
+  near: { lat: number; lng: number } | null;
   state: string | null;
   country: string | null;
   inStockOnly: boolean;
   minPriceMinor: number | null;
   maxPriceMinor: number | null;
+  /**
+   * The condition filter — one of the listing kinds' own option values, or
+   * null for "any condition". This is the filter a Nigerian phone or car buyer
+   * reaches for first, and it only became possible once the value had its own
+   * column (migration 0025) instead of living inside `attributes_json`.
+   */
+  condition: string | null;
+  /**
+   * Restrict to stores that accept payment on delivery.
+   *
+   * "Pay on delivery" is the phrase that reassures a Nigerian buyer more than
+   * any other, and it is the question asked before almost anything else. The
+   * filter reads the vendor's *declared* answer (migration 0027), so a shop
+   * that never filled the field in is excluded rather than assumed either way.
+   */
+  payOnDeliveryOnly: boolean;
+  /**
+   * Restrict to listings that state a previous price above their current one —
+   * the Deals shelf.
+   *
+   * The predicate is the same one `discountFor` uses, so a listing appears here
+   * exactly when the product page would render a saving for it. A vendor who
+   * typed the same number twice is not on a deals list.
+   */
+  dealsOnly: boolean;
   sort: SortKey;
   page: number;
 };
@@ -147,11 +227,22 @@ export function parseSearchFilters(params: URLSearchParams): SearchFilters {
     category: parseCategoryFilter(params.get("category")),
     group: parseGroupFilter(params.get("group")),
     city: parseCityFilter(params.get("city")),
+    // Coordinates arrive from the URL when the distance sort is in use, so the
+    // query is reproducible: the same URL gives the same page, which a
+    // request-scoped geolocation would not.
+    near: parseNear(params.get("lat"), params.get("lng")),
     state: parseStateFilter(params.get("state")),
     country: parseCountryFilter(params.get("country")),
     inStockOnly: inStockRaw === "1" || inStockRaw === "true" || inStockRaw === "on",
     minPriceMinor,
     maxPriceMinor,
+    condition: parseConditionFilter(params.get("condition")),
+    payOnDeliveryOnly:
+      params.get("pay_on_delivery") === "1" ||
+      params.get("pay_on_delivery") === "true" ||
+      params.get("pay_on_delivery") === "on",
+    dealsOnly:
+      params.get("deals") === "1" || params.get("deals") === "true" || params.get("deals") === "on",
     sort: parseSort(params.get("sort"), fts != null),
     page: parsePage(params.get("page")),
   };
@@ -162,9 +253,14 @@ export type SearchLinkParams = Partial<{
   category: string | null;
   group: string | null;
   city: string | null;
+  state: string | null;
+  country: string | null;
   inStockOnly: boolean | null;
   minPriceMinor: number | null;
   maxPriceMinor: number | null;
+  condition: string | null;
+  payOnDeliveryOnly: boolean | null;
+  dealsOnly: boolean | null;
   sort: SortKey | null;
   page: number | null;
 }>;
@@ -179,9 +275,14 @@ export function buildSearchHref(params: SearchLinkParams): string {
   if (params.category) search.set("category", params.category);
   if (params.group) search.set("group", params.group);
   if (params.city) search.set("city", params.city);
+  if (params.state) search.set("state", params.state);
+  if (params.country) search.set("country", params.country);
   if (params.inStockOnly) search.set("in_stock", "1");
   if (params.minPriceMinor != null) search.set("min", String(params.minPriceMinor / 100));
   if (params.maxPriceMinor != null) search.set("max", String(params.maxPriceMinor / 100));
+  if (params.condition) search.set("condition", params.condition);
+  if (params.payOnDeliveryOnly) search.set("pay_on_delivery", "1");
+  if (params.dealsOnly) search.set("deals", "1");
   if (params.sort && params.sort !== defaultSortFor(params.q)) {
     search.set("sort", params.sort);
   }
@@ -199,6 +300,9 @@ export function hasActiveFilters(filters: SearchFilters): boolean {
     filters.city ||
     filters.inStockOnly ||
     filters.minPriceMinor != null ||
-    filters.maxPriceMinor != null,
+    filters.maxPriceMinor != null ||
+    filters.condition != null ||
+    filters.payOnDeliveryOnly ||
+    filters.dealsOnly,
   );
 }

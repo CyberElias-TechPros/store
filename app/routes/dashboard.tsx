@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Box, Button, Container, ThemeProvider, Typography } from "@mui/material";
+import { Alert, Box, Button, Container, ThemeProvider, Typography } from "@mui/material";
 import { Link as RouterLink, NavLink, Outlet, redirectDocument, useLoaderData } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { theme } from "~/ui/theme";
@@ -9,6 +9,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
 import { getUserForSession, listStoresForUser, parseSessionCookie } from "~/modules/auth/session";
+import { getStoreManager } from "~/modules/stores/manager";
 import { getVendorRange } from "~/modules/analytics/series";
 import type { VendorRange } from "~/modules/analytics/series";
 import { getVendorTotals } from "~/modules/storefront/service";
@@ -41,6 +42,11 @@ export type DashboardLoaderData = {
   }>;
   /** Unread notifications, for the bell in the sidebar. */
   unreadNotifications: number;
+  /**
+   * The vendor's assigned manager (#41), or null. Null renders nothing: a store
+   * with no manager must not advertise one.
+   */
+  manager: { contact: string; note: string | null } | null;
   /** Booking requests waiting on the vendor, for the same badge. */
   pendingBookings: number;
   /** The vendor's inbox, newest first — see `dashboard.requests`. */
@@ -75,6 +81,16 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const requests = await listVendorRequests(db, user.id);
 
   const origin = new URL(request.url).origin;
+  /**
+   * The vendor's assigned manager (#41), for the first store.
+   *
+   * Null when nobody is assigned, and the page renders nothing at all: a store
+   * with no manager must not advertise one. This is the record of an assignment,
+   * not an inbox — routing messages to a manager is the staffing decision, and
+   * pretending otherwise would be selling a feature that does not exist.
+   */
+  const manager = storeRows[0] ? await getStoreManager(db, storeRows[0].id) : null;
+
   return {
     user,
     origin,
@@ -84,13 +100,16 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     requests,
     unreadNotifications,
     pendingBookings,
+    manager,
   } satisfies DashboardLoaderData;
 }
 
 const SELLER_NAV = [
   { to: "/dashboard", label: "Overview", end: true },
   { to: "/dashboard/products", label: "Catalogue", end: false },
+  { to: "/dashboard/import", label: "Bulk import", end: false },
   { to: "/dashboard/readiness", label: "Search listing health", end: true },
+  { to: "/dashboard/insights", label: "Insights", end: true },
   { to: "/dashboard/requests", label: "Inbox", end: false },
   { to: "/dashboard/customers", label: "Customers", end: false },
   { to: "/dashboard/bookings", label: "Bookings", end: false },
@@ -188,7 +207,8 @@ function DashboardLoading() {
 }
 
 function DashboardShell() {
-  const { user, stores, unreadNotifications, pendingBookings } = useLoaderData<typeof loader>();
+  const { user, stores, unreadNotifications, pendingBookings, manager } =
+    useLoaderData<typeof loader>();
   const store = stores[0];
   const isAdmin = user.role === "admin";
 
@@ -268,6 +288,19 @@ function DashboardShell() {
         maxWidth="xl"
         sx={{ width: "100%", minWidth: 0, py: { xs: 2, sm: 3, md: 4 } }}
       >
+        {/* The vendor's assigned manager (#41), above every dashboard page.
+
+            Rendered only when someone is actually assigned: "contact your
+            manager" with nobody behind it is the same offence as an invented
+            claim, and a vendor who follows it finds a dead end. */}
+        {manager ? (
+          <Alert severity="info" icon={false} sx={{ mb: 3, borderRadius: 3 }}>
+            <strong>Your account manager</strong>
+            <br />
+            {manager.contact}
+            {manager.note ? ` · ${manager.note}` : ""}
+          </Alert>
+        ) : null}
         <Outlet />
         <Box
           component="footer"

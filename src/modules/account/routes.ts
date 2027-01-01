@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getDb } from "~/lib/db";
 import { ApiError, fail } from "~/lib/http";
 import { requireUserFromRequest } from "~/modules/auth/guards";
+import { listHiddenStores, setHidden } from "~/modules/enquiries/hidden-stores";
 import { buildAccountExport } from "./export";
 
 /**
@@ -28,6 +29,34 @@ export const accountRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
         "Cache-Control": "no-store",
       },
     });
+  })
+
+  /**
+   * "Hide this store" (#22).
+   *
+   * Two routes because the buyer needs to see the list as well as add to it: a
+   * control that hides a shop with no way back to it is a trap, and the spec's
+   * ask was a filter rather than a permanent decision.
+   */
+  .get("/hidden-stores", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    return c.json({ success: true, data: { stores: await listHiddenStores(db, user.id) } });
+  })
+  .post("/hidden-stores", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const body = (await c.req.json().catch(() => null)) as {
+      storeId?: unknown;
+      hidden?: unknown;
+    } | null;
+    const storeId = String(body?.storeId ?? "");
+    if (!storeId) {
+      throw new ApiError(400, "INVALID_INPUT", "storeId is required.");
+    }
+    const result = await setHidden(db, user.id, storeId, body?.hidden !== false);
+    if (!result.ok) throw new ApiError(409, "HIDDEN_STORE_LIMIT", result.reason);
+    return c.json({ success: true, data: { hidden: result.hidden } });
   })
 
   .onError((err, c) => {

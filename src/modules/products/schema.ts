@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LISTING_KINDS, PRICE_PERIODS, PRICE_TYPES } from "~/modules/listings/kinds";
-import { isImageBaseKey } from "./images";
+import { isImageBaseKey, isVideoBaseKey } from "./images";
 
 /**
  * Base key for a logical product image: `products/<uuid>`, optionally with the
@@ -11,11 +11,36 @@ import { isImageBaseKey } from "./images";
  */
 export const imageBaseKeySchema = z.string().refine(isImageBaseKey, "Invalid image reference");
 
+/**
+ * A stored clip's key. Validated separately from a photo because the two live
+ * in the same `products/` prefix but are not interchangeable: a photo key may
+ * carry no extension at all (`products/<uuid>`, resolved as WebP), and a clip
+ * must name one of the playable encodings. Accepting an image key here would
+ * store a JPEG the player cannot open.
+ */
+export const videoBaseKeySchema = z.string().refine(isVideoBaseKey, "Invalid video reference");
+
 export const stockStatusSchema = z.enum(["in_stock", "out_of_stock"]);
 export const productStatusSchema = z.enum(["draft", "published", "hidden"]);
 export const listingTypeSchema = z.enum(LISTING_KINDS);
 export const priceTypeSchema = z.enum(PRICE_TYPES);
 export const pricePeriodSchema = z.enum(PRICE_PERIODS);
+
+/**
+ * A condition value, as one of the kind's own options. The vocabulary is not
+ * a flat enum because a used phone and a tokunbo car are genuinely different
+ * claims; `conditionValuesFor(kind)` is what validates a submitted value
+ * against the listing's kind, so a vehicle's "foreign_used" cannot be stored
+ * on a handbag and a goods listing cannot claim "tokunbo".
+ *
+ * The schema only bounds the *shape* here (a short slug); the kind check lives
+ * in the service, where the kind is known.
+ */
+export const conditionSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z][a-z0-9_]{1,31}$/, "Unknown condition")
+  .nullable();
 
 /**
  * The kind's own details — a vehicle's year, a flat's bedrooms, a job's
@@ -62,6 +87,18 @@ export const createProductSchema = z
     description: z.string().trim().max(4000).optional(),
     attributes: attributesSchema.optional(),
     images: z.array(imageBaseKeySchema).max(4).default([]),
+    /**
+     * The condition, as one of the listing kind's own options (see
+     * `listings/kinds.ts`). Optional: a vendor who has not said gets NULL, and
+     * an unstated condition never becomes "new" by default. Validated against
+     * the kind in the service, because only there is the kind known.
+     */
+    condition: conditionSchema.default(null),
+    /**
+     * A short clip's R2 base key, optional. The column has existed since
+     * migration 0004; this is the first path that can write it.
+     */
+    videoKey: videoBaseKeySchema.nullable().default(null),
   })
   .refine(
     (p) => p.priceType === "negotiable" || p.priceMinor > 0,
@@ -84,6 +121,8 @@ export const patchProductSchema = z
     description: z.string().trim().max(4000).nullable(),
     attributes: attributesSchema.nullable(),
     images: z.array(imageBaseKeySchema).max(4),
+    condition: conditionSchema,
+    videoKey: videoBaseKeySchema.nullable(),
     /**
      * Optional precondition for edits that come from a generated draft: the
      * `updatedAt` the draft was written against. A mismatch is a 409, not a

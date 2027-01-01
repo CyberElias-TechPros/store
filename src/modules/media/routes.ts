@@ -161,6 +161,69 @@ mediaRoutes.post("/product-images", async (c) => {
   return c.json(ok({ baseKey }), 201);
 });
 
+/**
+ * A listing clip (`products.video_key`).
+ *
+ * The column has existed since migration 0004 and the completeness meter has
+ * always scored it, but nothing could write it — so the meter graded a feature
+ * that did not exist. This is the missing half.
+ *
+ * One file, not three: a photo is resized into thumb/medium/large because it
+ * is painted at three sizes, but a clip is streamed once by a `<video>` and
+ * transcoding it would need a pipeline this platform does not have. So the key
+ * carries the encoding directly (`products/<uuid>.mp4`) and `/media/*` serves
+ * it as-is.
+ *
+ * The size cap is the honest constraint. A 10-second phone clip at 720p is
+ * roughly 2–5 MB, which is why the cap is 8 MB rather than the 2 MB a photo
+ * gets: a vendor who records a walkaround of a car should not be told their
+ * clip is "too large" when the completeness copy just told them a clip is
+ * worth more than three photos. Above 8 MB the answer is to trim it, not to
+ * upload a film.
+ */
+const VIDEO_MAX_BYTES = 8 * 1024 * 1024;
+const VIDEO_TYPES: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+  // A phone that hands over a clip with no label at all. The bytes are still
+  // the clip the vendor picked, and MP4 is what a camera produces, so take it
+  // and store it as MP4 rather than refusing an upload over a missing header.
+  "": "mp4",
+  "application/octet-stream": "mp4",
+};
+
+mediaRoutes.post("/product-video", async (c) => {
+  const db = getDb(c.env);
+  await requireUserFromRequest(db, c.req.raw);
+
+  const form = await c.req.formData().catch(() => null);
+  if (!form) throw new ApiError(400, "INVALID_FORM", "Expected multipart form data.");
+
+  const file = form.get("file");
+  if (!(file instanceof File)) throw new ApiError(400, "FILE_REQUIRED", "Missing file.");
+
+  const type = file.type.toLowerCase();
+  const ext = VIDEO_TYPES[type];
+  if (!ext) {
+    throw new ApiError(415, "UNSUPPORTED_TYPE", "Use an MP4, WebM or MOV clip.");
+  }
+  if (file.size > VIDEO_MAX_BYTES) {
+    throw new ApiError(
+      413,
+      "FILE_TOO_LARGE",
+      "Clip must be 8 MB or smaller — trim it and try again.",
+    );
+  }
+
+  const key = `products/${uuidv7()}.${ext}`;
+  await c.env.MEDIA.put(key, await file.arrayBuffer(), {
+    httpMetadata: { contentType: type || `video/${ext}` },
+  });
+
+  return c.json(ok({ key }), 201);
+});
+
 mediaRoutes.onError((err, c) => {
   if (err instanceof ApiError) return c.json(fail(err.code, err.message), err.status as 400);
   console.error("Media API error:", err);

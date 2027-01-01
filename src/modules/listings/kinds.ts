@@ -525,6 +525,55 @@ export function availabilityLabel(
   return available ? copy.availableLabel : copy.unavailableLabel;
 }
 
+/**
+ * The condition values this kind accepts, read from its own attribute spec so
+ * there is exactly one list of them. `null` means the kind does not ask for a
+ * condition at all — a job, a service and a property listing have no
+ * "foreign used" state, and storing one there would be nonsense the search
+ * filter would then have to explain away.
+ *
+ * This is what validates a submitted condition in the product service: the
+ * value must be one of *this kind's* options, so a vehicle cannot claim a
+ * handbag's `used_fair` and a handbag cannot claim a car's `tokunbo`.
+ */
+export function conditionOptionsFor(
+  kind: ListingKind | string | null | undefined,
+): readonly AttributeOption[] {
+  const spec = kindCopy(kind).attributes.find((attribute) => attribute.key === "condition");
+  return spec?.options ?? [];
+}
+
+/** Is this condition value one the kind actually offers? */
+export function isValidCondition(
+  kind: ListingKind | string | null | undefined,
+  value: string | null | undefined,
+): boolean {
+  if (!value) return false;
+  return conditionOptionsFor(kind).some((option) => option.value === value);
+}
+
+/**
+ * Every condition option any kind offers, deduplicated by value, for the
+ * search filter's picker.
+ *
+ * A search spans kinds — a buyer filtering "used" wants the used phones *and*
+ * the tokunbo cars — so the picker cannot be one kind's list. Deduplicating by
+ * value keeps "Brand new" from appearing twice (goods and vehicles both offer
+ * it) while preserving the values that are genuinely kind-specific
+ * ("Foreign used (tokunbo)" belongs to vehicles alone). The first kind to
+ * define a value supplies its label, which is stable because the kinds are
+ * listed in a fixed order.
+ */
+export function allConditionOptions(): readonly AttributeOption[] {
+  const seen = new Map<string, AttributeOption>();
+  for (const kind of LISTING_KINDS) {
+    for (const option of conditionOptionsFor(kind)) {
+      if (!seen.has(option.value)) seen.set(option.value, option);
+    }
+  }
+  return [...seen.values()];
+}
+
 export type Attributes = Record<string, string>;
 
 const MAX_ATTRIBUTE_VALUE = 120;

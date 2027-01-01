@@ -20,7 +20,7 @@ import {
 import { saleDisplay, stockBadge } from "~/modules/products/stock";
 import { listingJsonLd, listingMetaDescription } from "~/modules/seo/listing-jsonld";
 import { resolveProductIdentity } from "~/modules/seo/product-identity";
-import { cataloguePhotoUrl } from "~/modules/products/images";
+import { cataloguePhotoUrl, videoUrl } from "~/modules/products/images";
 import { buildStatusText, buildWaMeUrl, buildWhatsAppMessage } from "~/modules/enquiries/message";
 import { mintTrackedLink, SHARED_NONCE } from "~/modules/enquiries/token";
 import { getRatingSummary, listPublishedReviews } from "~/modules/reviews/service";
@@ -53,13 +53,24 @@ import { NotifyMeButton } from "~/ui/components/NotifyMeButton";
 import { BookingRequestForm } from "~/ui/components/BookingRequestForm";
 import {
   ArrowRightIcon,
+  ChatIcon,
+  CheckIcon,
   ClockIcon,
+  WalletIcon,
   ImageIcon,
+  PlayIcon,
   MapPinIcon,
   ShieldIcon,
   TruckIcon,
 } from "~/ui/components/icons";
-import { deliverySummary } from "~/modules/stores/delivery";
+import { deliverySummary, payOnDeliveryLabel } from "~/modules/stores/delivery";
+import { readSurfaceFlags } from "~/modules/platform/gates";
+import {
+  depositFor,
+  monthlyPayment,
+  partnerConfig,
+  partnerDisclosure,
+} from "~/modules/partners/referrals";
 import { returnsSummary } from "~/modules/stores/returns";
 import { listStoreChannels } from "~/modules/channels";
 import { buildStoreChannelLinks } from "~/modules/channels/links";
@@ -115,7 +126,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   // gallery can swap photos without a second query when a shopper picks a colour.
   // One reader for both clients: `listStorefrontVariants` is what the mobile API
   // uses too, so a size sold out on the website is sold out in the app.
-  const [variants, allChannels, related, storeItemCount, ratingSummary, reviews] =
+  const [variants, allChannels, related, similar, storeItemCount, ratingSummary, reviews] =
     await Promise.all([
       listStorefrontVariants(db, product.id),
       listStoreChannels(db, product.storeId),
@@ -124,10 +135,59 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
         excludeProductId: product.id,
         limit: 4,
       }),
+      // Similar listings from *other* shops in the same category. Jiji
+      // monetises this slot; here it is first a retention feature — a buyer who
+      // opened this listing from a WhatsApp link should have somewhere to go
+      // next that is not back to Google.
+      //
+      // Only when the listing is categorised: "similar" to an uncategorised
+      // listing would be every listing, which is not a recommendation.
+      product.categorySlug
+        ? listPublishedProducts(db, {
+            categorySlug: product.categorySlug,
+            excludeProductId: product.id,
+            limit: 8,
+          }).then((rows) => rows.filter((row) => row.storeSlug !== product.storeSlug).slice(0, 4))
+        : Promise.resolve([]),
       countStoreProducts(db, product.storeId),
       getRatingSummary(db, product.id),
       listPublishedReviews(db, product.id, 10),
     ]);
+
+  // Partner-gated blocks. Each one needs a partner Bizz does not have yet, so
+  // the rule is all-or-nothing: a block renders only when its flag is on *and*
+  // its partner is configured. A flag on with no partner renders nothing — a
+  // dead link on a public page is worse than an absent one, and AGENTS.md §4
+  // forbids publishing a claim the platform cannot back.
+  const gates = await readSurfaceFlags(db);
+  // The in-platform chat entry point. Off by default: a buyer who does not want
+  // to share a number has no other way to ask a question, but the feature needs
+  // its moderation paths staffed before an operator turns it on.
+  const chatOn = gates.platform_chat;
+  const escrow = gates.escrow_referral ? partnerConfig(env, "ESCROW") : null;
+  // Inspection and finance are vehicle-only: a ₦15,000 handbag has no
+  // inspection report and no instalment plan, and offering one would be an
+  // invented claim about a listing that is not a car.
+  const isVehicle = kind === "vehicle";
+  const inspection = isVehicle && gates.car_inspection ? partnerConfig(env, "INSPECTION") : null;
+  const finance =
+    isVehicle && gates.car_loan
+      ? (() => {
+          const config = partnerConfig(env, "FINANCE");
+          if (!config) return null;
+          const price = product.priceMinor / 100;
+          const rate = Number(env.FINANCE_RATE_PERCENT ?? "24");
+          const months = Number(env.FINANCE_MONTHS ?? "24");
+          const depositPercent = Number(env.FINANCE_DEPOSIT_PERCENT ?? "20");
+          return {
+            ...config,
+            monthly: monthlyPayment({ price, annualRatePercent: rate, months }),
+            deposit: depositFor(price, depositPercent),
+            months,
+            rate,
+          };
+        })()
+      : null;
 
   // A shared link can name a combination: `?variant=AWD-XL-IND` (SKU or slug) or
   // `?opt_Size=XL&opt_Colour=Indigo`. Resolved here rather than in the component
@@ -186,6 +246,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
   return {
     product,
     related,
+    similar,
     storeItemCount,
     variants,
     /** The combination a shared link asked for, or null for the default. */
@@ -194,6 +255,12 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
     initialSelection,
     ratingSummary,
     reviews,
+    // Each block already carries its own disclosure, so the template has one
+    // thing to render per block rather than a value plus a rule to apply to it.
+    chatOn,
+    escrow: escrow ? { ...escrow, disclosure: partnerDisclosure("escrow") } : null,
+    inspection: inspection ? { ...inspection, disclosure: partnerDisclosure("inspection") } : null,
+    finance: finance ? { ...finance, disclosure: partnerDisclosure("finance") } : null,
     messagePreview,
     priceLabel,
     /** The kind's words for this page: labels, the button, the truth rows. */
@@ -385,6 +452,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
   const {
     product,
     related,
+    similar,
     waHref,
     statusText,
     canonical,
@@ -398,6 +466,10 @@ function ProductDetails({ data }: { data: LoaderData }) {
     reviews,
     copy,
     details,
+    escrow,
+    inspection,
+    finance,
+    chatOn,
   } = data;
   const reviewEligibility = useVisit("product", product.id);
   // The two things a buyer asks before agreeing a price: how does it get here,
@@ -417,18 +489,43 @@ function ProductDetails({ data }: { data: LoaderData }) {
       )
     : null;
   const returns = shippable ? returnsSummary({ returnDays: product.storeReturnDays }) : null;
-  const [activeIndex, setActiveIndex] = useState(0);
+  // Pay on delivery, from the shop's declared answer. Null renders nothing.
+  const payOnDelivery = shippable ? payOnDeliveryLabel(product.storePayOnDelivery) : null;
+  /**
+   * One swipeable sequence of photos *and* the clip (docs/jiji-feature-gap-analysis.md #9).
+   *
+   * The spec asked for "a swipeable photo/video sequence per vehicle". The
+   * photos already swiped and the clip already played, but as two separate
+   * surfaces: a buyer swiping a car got to the end of the strip and the walk
+   * round sat underneath it, in a place the thumbnails never pointed at. A
+   * sequence the buyer cannot reach by swiping is not a sequence.
+   *
+   * So the clip becomes the last frame. `videoIndex` is the position it holds,
+   * and -1 when the listing has none — a single array with one nullable slot
+   * rather than two parallel lists that could disagree about how many frames
+   * there are.
+   */
   const images = product.images;
-  const [activeKey, setActiveKey] = useState<string | null>(images[0] ?? null);
+  const videoIndex = product.videoKey ? images.length : -1;
+  const frameCount = videoIndex >= 0 ? videoIndex + 1 : images.length;
+  const [activeIndex, setActiveIndex] = useState(0);
+  /**
+   * The photo a chosen variant points at, when one is. A variation can carry its
+   * own image, and a picker that changes the price without changing the picture
+   * is a picker showing the wrong shirt.
+   */
+  const [variantKey, setVariantKey] = useState<string | null>(null);
+  const frameKey = activeIndex >= images.length ? null : (images[activeIndex] ?? null);
+  const activeKey = variantKey ?? frameKey;
+  const showVideo = activeIndex === videoIndex && videoIndex >= 0 && variantKey === null;
 
   useEffect(() => {
+    // The autoplay walks the photos and stops at the clip. Playing a video on a
+    // timer would start a clip the buyer has not chosen, with sound, on a
+    // metered connection.
     if (images.length <= 1) return;
     const timer = setInterval(() => {
-      setActiveIndex((prev) => {
-        const next = (prev + 1) % images.length;
-        setActiveKey(images[next] ?? null);
-        return next;
-      });
+      setActiveIndex((prev) => (prev + 1) % images.length);
     }, 4000);
     return () => clearInterval(timer);
   }, [images]);
@@ -517,7 +614,16 @@ function ProductDetails({ data }: { data: LoaderData }) {
           {/* ── Gallery ──────────────────────────────────────── */}
           <div className="min-w-0">
             <div className="grid aspect-4/3 place-items-center overflow-hidden rounded-card border border-line bg-paper-dim">
-              {activeKey ? (
+              {showVideo ? (
+                <video
+                  controls
+                  preload="metadata"
+                  playsInline
+                  src={videoUrl(product.videoKey as string)}
+                  className="aspect-video w-full bg-ink/5"
+                  aria-label={`Video of ${product.name}`}
+                />
+              ) : activeKey ? (
                 <img
                   // The first image is the LCP element: eager + high priority.
                   src={cataloguePhotoUrl(activeKey, "medium")}
@@ -536,7 +642,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
               )}
             </div>
 
-            {images.length > 1 ? (
+            {frameCount > 1 ? (
               <div className="no-scrollbar mt-3 flex max-w-full gap-2 overflow-x-auto pb-1">
                 {images.map((key, index) => (
                   <button
@@ -544,7 +650,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
                     type="button"
                     onClick={() => {
                       setActiveIndex(index);
-                      setActiveKey(key);
+                      setVariantKey(null);
                     }}
                     aria-label={`View photo ${index + 1}`}
                     aria-current={index === activeIndex}
@@ -564,8 +670,31 @@ function ProductDetails({ data }: { data: LoaderData }) {
                     />
                   </button>
                 ))}
+                {videoIndex >= 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveIndex(videoIndex);
+                      setVariantKey(null);
+                    }}
+                    aria-label="View the video"
+                    aria-current={activeIndex === videoIndex}
+                    className={cx(
+                      "grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border-2 transition-colors",
+                      activeIndex === videoIndex
+                        ? "border-green-deep"
+                        : "border-line hover:border-ink/25",
+                    )}
+                  >
+                    <PlayIcon className="size-5 text-ink-muted" aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
             ) : null}
+
+            {/* A clip, when the vendor uploaded one. It sits below the photos
+                rather than replacing them: the photos are what a buyer scans,
+                and the clip is what answers the question the photos raised. */}
           </div>
 
           {/* Listing and seller enquiry panel */}
@@ -670,7 +799,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
                 });
                 setVariantHandle(next.handle);
                 setSelectedVariantId(next.variant?.id ?? null);
-                if (next.imageKey) setActiveKey(next.imageKey);
+                if (next.imageKey) setVariantKey(next.imageKey);
               }}
             />
 
@@ -744,6 +873,18 @@ function ProductDetails({ data }: { data: LoaderData }) {
                 link was minted in the loader so this tap attributes to the
                 vendor the same way the WhatsApp button does. */}
               <ContactSheet links={channelLinks} />
+              {/* Ask without sharing a number. Off by default, and it never
+                  replaces WhatsApp — it sits beside it, for the buyer who wants
+                  to ask before handing anything over. */}
+              {chatOn ? (
+                <RouterLink
+                  to={`/dashboard/messages/${product.id}`}
+                  className="press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-card px-5 py-2.5 text-sm font-semibold text-ink hover:border-green"
+                >
+                  <ChatIcon className="size-4" aria-hidden="true" />
+                  Message without sharing your number
+                </RouterLink>
+              ) : null}
               {/* The tap hands the buyer to a stranger's chat; the sentence
                 under the button is the platform's only chance to say what
                 that means for their money. */}
@@ -852,6 +993,93 @@ function ProductDetails({ data }: { data: LoaderData }) {
                   </div>
                 </div>
               ) : null}
+              {payOnDelivery ? (
+                <div className="flex gap-3">
+                  <WalletIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <div>
+                    <dt className="text-[13px] font-bold text-ink">Payment</dt>
+                    <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">{payOnDelivery}.</dd>
+                  </div>
+                </div>
+              ) : null}
+              {/* Partner-gated blocks. Each one renders only when its flag is on
+                  *and* its partner is configured; the loader has already
+                  resolved both, so a null here means "nothing to show" and no
+                  conditional in the template is deciding that. */}
+              {escrow ? (
+                <div className="flex gap-3">
+                  <ShieldIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <div>
+                    <dt className="text-[13px] font-bold text-ink">
+                      Pay through {escrow.partnerName}
+                    </dt>
+                    <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                      {escrow.blurb}{" "}
+                      <a
+                        href={escrow.url}
+                        rel="noopener noreferrer nofollow"
+                        target="_blank"
+                        className="font-semibold text-green underline-offset-2 hover:underline"
+                      >
+                        Open {escrow.partnerName}
+                      </a>
+                      . {escrow.disclosure}
+                    </dd>
+                  </div>
+                </div>
+              ) : null}
+              {inspection ? (
+                <div className="flex gap-3">
+                  <CheckIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <div>
+                    <dt className="text-[13px] font-bold text-ink">
+                      Inspection report from {inspection.partnerName}
+                    </dt>
+                    <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                      {inspection.blurb}{" "}
+                      <a
+                        href={inspection.url}
+                        rel="noopener noreferrer nofollow"
+                        target="_blank"
+                        className="font-semibold text-green underline-offset-2 hover:underline"
+                      >
+                        See the report
+                      </a>
+                      . {inspection.disclosure}
+                    </dd>
+                  </div>
+                </div>
+              ) : null}
+              {finance ? (
+                <div className="flex gap-3">
+                  <WalletIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
+                  <div>
+                    <dt className="text-[13px] font-bold text-ink">
+                      Pay monthly with {finance.partnerName}
+                    </dt>
+                    <dd className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                      {finance.blurb} From about{" "}
+                      <strong className="tabular">
+                        {formatMoney(Math.round(finance.monthly * 100), product.currency)}
+                      </strong>{" "}
+                      a month over {finance.months} months at {finance.rate}% a year, with a{" "}
+                      <strong className="tabular">
+                        {formatMoney(finance.deposit * 100, product.currency)}
+                      </strong>{" "}
+                      deposit.{" "}
+                      <a
+                        href={finance.url}
+                        rel="noopener noreferrer nofollow"
+                        target="_blank"
+                        className="font-semibold text-green underline-offset-2 hover:underline"
+                      >
+                        Check what you qualify for
+                      </a>
+                      . {finance.disclosure}
+                    </dd>
+                  </div>
+                </div>
+              ) : null}
               {returns ? (
                 <div className="flex gap-3">
                   <ClockIcon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" />
@@ -915,6 +1143,25 @@ function ProductDetails({ data }: { data: LoaderData }) {
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {related.map((item) => (
+                <ChatCard key={item.id} product={item} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {similar.length > 0 ? (
+          <section className="mt-12 border-t border-line pt-8">
+            <div className="flex items-end justify-between gap-4">
+              <h2 className="font-display text-xl font-extrabold sm:text-2xl">Similar listings</h2>
+              <RouterLink
+                to={`/search?category=${product.categorySlug}`}
+                className="shrink-0 text-sm font-semibold text-green underline-offset-4 hover:underline"
+              >
+                See all
+              </RouterLink>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {similar.map((item) => (
                 <ChatCard key={item.id} product={item} />
               ))}
             </div>

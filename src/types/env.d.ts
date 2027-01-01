@@ -87,6 +87,43 @@ interface Env {
   APP_ANNOUNCEMENT_ACTION_ROUTE?: string;
   /** Where "update" sends the user. Galaxy Store link. */
   APP_STORE_URL?: string;
+
+  // --- Partner-gated blocks (`sms_alerts` and the referral flags) -----------
+  // Every one of these is optional, and every one gates a surface that renders
+  // NOTHING unless it is fully configured. A partner name with no URL is a
+  // claim without a destination; a URL with no name is a link to an unnamed
+  // third party. Both are worse than an absent block, and AGENTS.md §4 forbids
+  // publishing a claim the platform cannot back.
+  //
+  // The switches themselves live in the `feature_flags` table and are toggled
+  // by an admin at /dashboard/system — an env var is a deploy, and a partner
+  // signed on a Thursday should be visible that afternoon.
+
+  /** Termii bulk-SMS credentials. Both required before an SMS is attempted. */
+  TERMII_API_KEY?: string;
+  /** The registered sender ID, e.g. "BIZZ". */
+  TERMII_SENDER_ID?: string;
+
+  /** Escrow partner: name, https destination, and the one-line description. */
+  ESCROW_PARTNER?: string;
+  ESCROW_URL?: string;
+  ESCROW_BLURB?: string;
+
+  /** Vehicle inspection partner (Cars45 or similar). */
+  INSPECTION_PARTNER?: string;
+  INSPECTION_URL?: string;
+  INSPECTION_BLURB?: string;
+
+  /** Vehicle finance partner, plus the estimate the block shows. */
+  FINANCE_PARTNER?: string;
+  FINANCE_URL?: string;
+  FINANCE_BLURB?: string;
+  /** Annual rate for the estimate, as a percentage string. Default 24. */
+  FINANCE_RATE_PERCENT?: string;
+  /** Term for the estimate, in months. Default 24. */
+  FINANCE_MONTHS?: string;
+  /** Deposit for the estimate, as a percentage. Default 20. */
+  FINANCE_DEPOSIT_PERCENT?: string;
 }
 
 /** Build-time constant from `vite.config.ts`. */

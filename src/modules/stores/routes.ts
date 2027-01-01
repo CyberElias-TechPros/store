@@ -1,6 +1,7 @@
 import { appealInputSchema, createAppeal, latestAppealStatus } from "~/modules/moderation/appeals";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { readFlag } from "~/modules/platform/flags";
 import { z } from "zod";
 import { getDb } from "~/lib/db";
 import { stores } from "~/lib/db/schema";
@@ -62,6 +63,32 @@ export const patchStoreSchema = z
     deliveryTerms: z.string().trim().max(400).nullable(),
     paymentTerms: z.string().trim().max(400).nullable(),
     /**
+     * Whether this store accepts payment on delivery (migration 0027).
+     *
+     * Three states, and they must stay distinct: null means the vendor has not
+     * said, true means they accept it, false means they do not. A shop that
+     * never filled the field in must not be published as *refusing* payment on
+     * delivery — the same rule that governs the structured delivery fields
+     * above: publish only what the seller declared.
+     */
+    payOnDelivery: z.boolean().nullable(),
+    /**
+     * When the shop is open, in the vendor's own words (migration 0028).
+     * Prose, not a schedule — see the column's comment. Null clears it.
+     */
+    tradingHours: z.string().trim().max(300).nullable(),
+    /**
+     * A pasted map link (migration 0028). Must be an http(s) URL: the value is
+     * rendered as an `href`, so a `javascript:` string here would be a stored
+     * XSS on the vendor's own store page.
+     */
+    mapUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((value) => /^https?:\/\//i.test(value), "Use a full https:// link")
+      .nullable(),
+    /**
      * Structured delivery. Each is independent and nullable, and null means
      * "the vendor has not said" — which is different from "free" and from
      * "nowhere", and is why the summary function refuses to invent a line.
@@ -86,6 +113,25 @@ export const patchStoreSchema = z
       .max(64)
       .regex(/^[A-Za-z0-9._-]+$/, "KingsChat user ids are letters, numbers, dots, dashes")
       .nullable(),
+    /**
+     * The vendor's own number, published as a `tel:` link (#26). Null clears it.
+     *
+     * Held to E.164 for the same reason the WhatsApp number is: a bare
+     * "0803…" is not a number a phone can dial, and the storefront renders this
+     * straight into a `href`, so an unvalidated value would be a link that fails
+     * in the buyer's hand.
+     */
+    phoneE164: z
+      .string()
+      .trim()
+      .regex(/^\+[1-9]\d{7,14}$/, "Enter the number in international format, e.g. +2348031234567")
+      .nullable(),
+    /**
+     * How this vendor takes payment (#43). A statement about the shop rendered
+     * on the store page — never a checkout step, because Bizz does not hold
+     * money. `unknown` is the default and renders nothing.
+     */
+    paymentMethods: z.enum(["unknown", "cash", "transfer", "cash_or_transfer"]).optional(),
     /**
      * Optional contact channels (email, Telegram, phone, Instagram, Facebook,
      * website). Each kind maps to the vendor's value (string) or null to clear
@@ -117,7 +163,11 @@ export const storeRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
         issue ? `${issue.path.join(".")}: ${issue.message}` : "Invalid store data.",
       );
     }
-    const store = await createStoreForUser(db, user, parsed.data);
+    // Whether this vendor may hold a second store (#13). Read at the point of
+    // creation rather than cached on the request: an admin who switches it off
+    // should stop new duplicates immediately, not after a deploy.
+    const allowMultipleStores = await readFlag(db, "multiple_stores");
+    const store = await createStoreForUser(db, user, parsed.data, allowMultipleStores);
     // The referral card promises the referrer +100 pts "when they open a
     // store" — this is where that store comes into existence. A points
     // hiccup must never undo a successful store creation, so it is not

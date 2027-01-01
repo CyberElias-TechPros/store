@@ -57,7 +57,7 @@ export const POINT_PACKS: PointPack[] = [
   { id: "pack_1500", name: "Scale Pack (1,500 pts)", points: 1500, priceNgnMinor: 500_000 }, // ₦5,000
 ];
 
-export type BoostKind = "featured" | "city_pin";
+export type BoostKind = "featured" | "city_pin" | "top";
 
 export interface BoostSpec {
   kind: BoostKind;
@@ -79,6 +79,21 @@ export const BOOST_SPECS: Record<BoostKind, BoostSpec> = {
     pointsCost: 200,
     durationHours: 24 * 7,
   },
+  /**
+   * A TOP slot (docs/jiji-feature-gap-analysis.md #36).
+   *
+   * Ranks above both other kinds, and there are only `TOP_SLOTS_PER_CATEGORY`
+   * of them — the scarcity is the product. The cap is enforced in
+   * `monetization/top-placements.ts`, not here: this spec is the price and the
+   * duration, and a spec that also decided availability would be a second
+   * source of truth for the same rule.
+   */
+  top: {
+    kind: "top",
+    label: "TOP slot in your category (3 days)",
+    pointsCost: 400,
+    durationHours: 24 * 3,
+  },
 };
 
 export const POINT_REWARDS = {
@@ -86,6 +101,36 @@ export const POINT_REWARDS = {
   REWARDED_AD: 15,
   REFERRAL_SIGNUP: 50,
   REFERRAL_STORE_OPENED: 100,
+} as const;
+
+/**
+ * The bump — a listing refreshed to the top of the "newest" sort.
+ *
+ * This is Jiji's revenue model in miniature: their tiers are, mechanically,
+ * "your ad is re-sorted every 48 hours / 24 hours / … / every 2 hours", and
+ * sellers pay for the frequency. A bump is the same idea without a boost row —
+ * it moves `published_at` forward, which is exactly what the sort reads.
+ *
+ * The free window is the honest answer to "why should I pay?": a vendor who
+ * posts regularly already gets the effect for free, and the vendor who wants
+ * to outrank that pays. Seven days is long enough that a weekly poster never
+ * pays, and short enough that a daily seller sees the value.
+ */
+export const BUMP_SPEC = {
+  /** Points a bump costs once the free window has been used. */
+  pointsCost: 20,
+  /** How long a listing must wait between free bumps. */
+  freeWindowDays: 7,
+  /**
+   * The floor between any two bumps, free or paid.
+   *
+   * Without this a vendor with points could bump a listing every few minutes
+   * and hold the top of the sort all day — which is not visibility, it is a
+   * denial of service against every other listing in the category. One hour is
+   * the shortest interval at which a bump still reads as "this is new" rather
+   * than "this is spam".
+   */
+  minIntervalMinutes: 60,
 } as const;
 
 export async function checkStorePlanLimits(

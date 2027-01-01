@@ -8,7 +8,10 @@ import { siteMeta } from "~/modules/seo/meta";
 import { parseSearchFilters } from "~/modules/search/query";
 import { searchProducts } from "~/modules/search/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
+import { listDeliveryProviders } from "~/modules/logistics/delivery-directory";
+import { readFlag } from "~/modules/platform/flags";
 import {
+  countPublishedProducts,
   getMarketplaceStats,
   listCategoriesWithCounts,
   listCities,
@@ -46,7 +49,16 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   // and a search result page are different things that must not share a cursor.
   const requestedPage = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
 
-  const [categoryRows, cityRows, cityPages, browsePage, searchPage, stats] = await Promise.all([
+  const [
+    categoryRows,
+    cityRows,
+    cityPages,
+    browsePage,
+    searchPage,
+    stats,
+    dealsCount,
+    deliveryProvidersCount,
+  ] = await Promise.all([
     listCategoriesWithCounts(db),
     listCities(db),
     listCitiesWithProducts(db),
@@ -65,6 +77,16 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     // Totals are the unfiltered truth about the marketplace; the hero shows them
     // even while a shopper is looking at a filtered grid.
     getMarketplaceStats(db),
+    // How many listings state a previous price. The Deals strip shows this
+    // only when it is non-zero: a "Deals" tile with nothing behind it is a
+    // dead end on the first screen of the marketplace.
+    countPublishedProducts(db, { dealsOnly: true }),
+    // How many delivery providers are listed at all. The strip shows this
+    // only when non-zero, and only when the admin has switched the directory
+    // on: a tile linking to a directory with nothing in it is a dead end.
+    readFlag(db, "delivery_directory").then(async (on) =>
+      on ? (await listDeliveryProviders(db)).length : 0,
+    ),
   ]);
 
   const products = searchPage ? searchPage.items : (browsePage?.items ?? []);
@@ -74,6 +96,8 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
     cities: cityRows,
     cityPages,
     products,
+    dealsCount,
+    deliveryProvidersCount,
     // Browse: the counted page's own numbers. Search: the FTS engine's.
     resultTotal: searchPage ? searchPage.total : (browsePage?.total ?? products.length),
     browsePage: searchPage
@@ -228,6 +252,8 @@ export default function Home() {
     cities,
     cityPages,
     products,
+    dealsCount,
+    deliveryProvidersCount,
     resultTotal,
     stats,
     q,
@@ -440,6 +466,80 @@ export default function Home() {
                 </li>
               ))}
             </ul>
+          </section>
+        ) : null}
+
+        {/* ── Deals ─────────────────────────────────────────────── */}
+        {/* Only when there is something on offer. A "Deals" tile with nothing
+            behind it is a dead end on the first screen of the marketplace, and
+            a vendor who cuts a price otherwise reaches one buyer: whoever
+            happened to open that listing. */}
+        {/* Only when the flag is on and there is at least one provider. A tile
+            linking to a directory with nothing in it is a dead end, and a
+            partner block with no partner configured should render nothing
+            rather than a dead link. */}
+        {deliveryProvidersCount > 0 && !filtered ? (
+          <section
+            aria-labelledby="delivery-heading"
+            className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 sm:pb-10"
+          >
+            <RouterLink
+              to="/delivery"
+              className="card-hover flex items-center justify-between gap-4 rounded-card border border-line bg-card p-5 shadow-card sm:p-6"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
+                  Getting it to you
+                </p>
+                <h2
+                  id="delivery-heading"
+                  className="mt-2 font-display text-2xl font-extrabold sm:text-3xl"
+                >
+                  {deliveryProvidersCount.toLocaleString("en-NG")}{" "}
+                  {deliveryProvidersCount === 1 ? "courier delivers" : "couriers deliver"} for
+                  vendors here
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                  Contact them directly. Bizz does not take a fee, hold your money, or book the
+                  delivery.
+                </p>
+              </div>
+              <ArrowRightIcon className="size-6 shrink-0 text-green-deep" />
+            </RouterLink>
+          </section>
+        ) : null}
+
+        {dealsCount > 0 && !filtered ? (
+          <section
+            aria-labelledby="deals-heading"
+            className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 sm:pb-10"
+          >
+            <RouterLink
+              to="/deals"
+              className="card-hover flex items-center justify-between gap-4 rounded-card border border-line bg-card p-5 shadow-card sm:p-6"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-semibold tracking-[0.14em] text-green uppercase">
+                  On sale now
+                </p>
+                <h2
+                  id="deals-heading"
+                  className="mt-2 font-display text-2xl font-extrabold sm:text-3xl"
+                >
+                  {dealsCount.toLocaleString("en-NG")}{" "}
+                  {dealsCount === 1 ? "listing has" : "listings have"} a previous price
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                  Vendors who cut a price. Every one states what it was before.
+                </p>
+              </div>
+              <span
+                aria-hidden="true"
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-green-soft text-green"
+              >
+                <ArrowRightIcon className="size-4" />
+              </span>
+            </RouterLink>
           </section>
         ) : null}
 

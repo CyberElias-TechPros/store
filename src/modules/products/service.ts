@@ -16,6 +16,7 @@ import { uuidv7 } from "~/lib/domain/ids";
 import { canAccessStore } from "~/modules/auth/guards";
 import { checkStorePlanLimits } from "~/modules/monetization/plans";
 import {
+  isValidCondition,
   kindCopy,
   parseAttributes,
   sanitizeAttributes,
@@ -57,6 +58,9 @@ export async function requireOwnedProduct(db: Database, userId: string, productI
       // edit — that transition is what alerts the people watching the listing.
       stockStatus: products.stockStatus,
       stockQuantity: products.stockQuantity,
+      // The condition, so a patch that re-homes the listing can re-validate it
+      // against the new kind without a second read.
+      condition: products.condition,
       // The version stamp, so an edit generated against an older draft can be
       // refused instead of silently reverting a newer one (draft-guard.ts).
       updatedAt: products.updatedAt,
@@ -159,6 +163,22 @@ function normalizePricing(
   return { priceType, pricePeriod: period };
 }
 
+/**
+ * Validate a submitted condition against the listing kind's own options.
+ *
+ * Returns the value when the kind offers it, and null when the vendor left it
+ * blank *or* sent something the kind does not define. The two cases are
+ * deliberately the same answer: a handbag cannot be "foreign used", and
+ * storing that would put a value in the search filter that no form can select
+ * and no listing legitimately holds. The vendor's own blank stays blank — an
+ * unstated condition must never become "new" by default, because a listing
+ * nobody described is not a listing in mint condition.
+ */
+function resolveCondition(kind: ListingKind, value: string | null | undefined): string | null {
+  if (!value) return null;
+  return isValidCondition(kind, value) ? value : null;
+}
+
 export async function createProduct(
   db: Database,
   userId: string,
@@ -187,6 +207,11 @@ export async function createProduct(
   const category = await assertCategoryExists(db, input.categoryId);
   const kind = resolveKind(category, input.listingType);
   const pricing = normalizePricing(kind, input.priceType, input.pricePeriod);
+  // The condition is validated against the kind's own options, because only
+  // here is the kind known. An unknown value is refused rather than stored:
+  // a search filter that can hold a value no form offers is a filter with a
+  // dead end in it.
+  const condition = resolveCondition(kind, input.condition);
 
   const slug = await dedupeProductSlug(db, input.name);
   const id = uuidv7();
@@ -217,6 +242,8 @@ export async function createProduct(
     priceType: pricing.priceType,
     pricePeriod: pricing.pricePeriod,
     attributesJson: serializeAttributes(sanitizeAttributes(kind, input.attributes)),
+    condition,
+    videoKey: input.videoKey ?? null,
     publishedAt: input.status === "published" ? now : null,
   });
 
@@ -260,6 +287,14 @@ export type ProductListItem = {
   stockQuantity: number | null;
   /** Pre-discount price, or null for no sale. */
   compareAtPriceMinor: number | null;
+  /**
+   * The listing's condition, as one of the kind's own option values. Carried
+   * so the edit form can show the current selection — a form that omits it
+   * would clear the condition on the next save.
+   */
+  condition: string | null;
+  /** The listing's short clip, as an R2 base key. Null when there is none. */
+  videoKey: string | null;
   status: "draft" | "published" | "hidden";
   viewCount: number;
   waClicks: number;
@@ -287,6 +322,8 @@ function toListItem(row: ProductRow, images: string[]): ProductListItem {
     stockStatus: row.stockStatus,
     stockQuantity: row.stockQuantity,
     compareAtPriceMinor: row.compareAtPriceMinor,
+    condition: row.condition,
+    videoKey: row.videoKey,
     status: row.status,
     viewCount: row.viewCount,
     waClicks: row.waClicks,
@@ -438,6 +475,18 @@ export async function patchProduct(
     );
   }
   if (patch.categoryId !== undefined) updates.categoryId = patch.categoryId;
+
+  // The condition is validated against the kind the listing will have *after*
+  // this patch, not the one it has now: a patch that re-homes a handbag to a
+  // vehicle must not leave "used_fair" behind on a listing whose form now
+  // offers "tokunbo". An explicit null clears it, which is how a vendor takes
+  // a condition back.
+  if (patch.condition !== undefined) {
+    updates.condition = resolveCondition(kind, patch.condition);
+  } else if (kind !== current.listingType) {
+    updates.condition = resolveCondition(kind, current.condition);
+  }
+  if (patch.videoKey !== undefined) updates.videoKey = patch.videoKey;
 
   // Stock is a pair, so changing either half must re-resolve both. Sending only
   // a quantity (the common "sold one, now 4" case) has to move the status too,
@@ -621,6 +670,11 @@ export async function duplicateProduct(
     description: source.description ?? undefined,
     attributes: parseAttributes(source.listingType, source.attributesJson),
     images,
+    // A duplicate keeps its condition and its clip too. Cloning a listing and
+    // losing the "foreign used" that made it findable would make the clone
+    // worse than the original for no reason.
+    condition: source.condition ?? null,
+    videoKey: source.videoKey ?? null,
   });
 }
 

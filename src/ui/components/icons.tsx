@@ -392,6 +392,22 @@ export function ChatIcon(props: IconProps) {
   );
 }
 
+export function PlayIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M8.5 5.6 18.2 12 8.5 18.4z" />
+    </Stroke>
+  );
+}
+
+export function PhoneIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M6.6 3.8h2.9l1.5 3.7-2 1.4a12 12 0 0 0 6.1 6.1l1.4-2 3.7 1.5v2.9a2 2 0 0 1-2.2 2A16.6 16.6 0 0 1 4.6 6a2 2 0 0 1 2-2.2Z" />
+    </Stroke>
+  );
+}
+
 export function WalletIcon(props: IconProps) {
   return (
     <Stroke {...props}>

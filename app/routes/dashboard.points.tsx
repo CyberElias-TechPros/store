@@ -5,7 +5,10 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
+  Divider,
+  FormControlLabel,
   MenuItem,
   Stack,
   TextField,
@@ -19,8 +22,10 @@ import { BRAND_NAME } from "~/lib/brand";
 import { stores as stores_, users } from "~/lib/db/schema";
 import { listStoresForUser } from "~/modules/auth/session";
 import { listProductsForUser } from "~/modules/products/service";
+import { listCampaignsForStore } from "~/modules/monetization/sponsored";
 import {
   BOOST_SPECS,
+  BUMP_SPEC,
   PLANS,
   POINT_PACKS,
   type BoostKind,
@@ -71,6 +76,10 @@ export async function loader(args: LoaderFunctionArgs) {
     origin: new URL(args.request.url).origin,
     store: primary ? { ...primary, plan: planRow?.plan ?? "free" } : null,
     products: products.filter((p) => p.status === "published"),
+    // Sponsored campaigns for this vendor's first shop (#37). Read here rather
+    // than on their own page: a campaign is a spend decision, and it belongs
+    // beside the points it is paid for with.
+    campaigns: primary ? await listCampaignsForStore(db, primary.id) : [],
   };
 }
 
@@ -95,13 +104,24 @@ function errorText(env: { success: false; error?: { message?: string } }, fallba
 }
 
 export default function DashboardPoints() {
-  const { pointsBalance, referralCode, referralApplied, origin, store, products } =
+  const { pointsBalance, referralCode, referralApplied, origin, store, products, campaigns } =
     useLoaderData<typeof loader>();
   const revalidator = useRevalidator();
   const [busy, setBusy] = useState(false);
+  // Sponsored campaign form (#37). Naira in the inputs, minor units on the wire
+  // — the same convention as the price fields elsewhere on this page.
+  const [sponsoredProductId, setSponsoredProductId] = useState("");
+  const [sponsoredBid, setSponsoredBid] = useState("50");
+  const [sponsoredBudget, setSponsoredBudget] = useState("5000");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id ?? "");
   const [selectedBoost, setSelectedBoost] = useState<BoostKind>("featured");
+  /**
+   * Auto-renew the boost when it expires, while points last. Opt-in and off by
+   * default: a vendor who buys one day of visibility should get one day, and
+   * only a vendor who asks for the ladder should be charged for it.
+   */
+  const [autoRenew, setAutoRenew] = useState(false);
   const [friendCode, setFriendCode] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -206,6 +226,44 @@ export default function DashboardPoints() {
     }
   }
 
+  /**
+   * Bump the selected listing — refresh it to the top of the "newest" sort.
+   *
+   * Free once a week per listing, points beyond that, and never more than once
+   * an hour. The free window is the honest answer to "why should I pay?": a
+   * vendor who posts regularly already gets the effect for free.
+   */
+  async function handleBump() {
+    if (!selectedProductId) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await callApi<{ free: boolean; balance: number }>(
+        "/api/v1/monetization/bump",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId: selectedProductId }),
+        },
+      );
+      if (!result.success) {
+        setMessage({ type: "error", text: errorText(result, "Bump failed") });
+      } else {
+        setMessage({
+          type: "success",
+          text: result.data.free
+            ? "Bumped for free — it is back at the top of the newest listings."
+            : `Bumped for ${BUMP_SPEC.pointsCost} points. It is back at the top of the newest listings.`,
+        });
+        revalidator.revalidate();
+      }
+    } catch {
+      setMessage({ type: "error", text: "Network error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handlePaystack(kind: "plan" | "points", itemId: string) {
     setBusy(true);
     setMessage(null);
@@ -242,6 +300,70 @@ export default function DashboardPoints() {
     }
   }
 
+  async function handleCreateCampaign() {
+    if (!sponsoredProductId) {
+      setMessage({ type: "error", text: "Choose a listing first." });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await callApi<{ id: string }>("/api/v1/monetization/sponsored", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: sponsoredProductId,
+          bidMinor: Math.round(Number(sponsoredBid) * 100),
+          dailyBudgetMinor: Math.round(Number(sponsoredBudget) * 100),
+        }),
+      });
+      if (!result.success) {
+        setMessage({ type: "error", text: errorText(result, "That campaign could not start") });
+      } else {
+        setMessage({
+          type: "success",
+          text: "Campaign started. It shows above the search results.",
+        });
+        revalidator.revalidate();
+      }
+    } catch {
+      setMessage({ type: "error", text: "Network error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleCampaign(id: string, current: string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await callApi<{ status: string }>(
+        `/api/v1/monetization/sponsored/${id}/status`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: current === "active" ? "paused" : "active" }),
+        },
+      );
+      if (!result.success) {
+        setMessage({
+          type: "error",
+          text: errorText(result, "That campaign could not be changed"),
+        });
+      } else {
+        setMessage({
+          type: "success",
+          text: `Campaign ${current === "active" ? "paused" : "resumed"}.`,
+        });
+        revalidator.revalidate();
+      }
+    } catch {
+      setMessage({ type: "error", text: "Network error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleBoost() {
     if (!selectedProductId) return;
     setBusy(true);
@@ -252,13 +374,28 @@ export default function DashboardPoints() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productId: selectedProductId, kind: selectedBoost }),
+          body: JSON.stringify({
+            productId: selectedProductId,
+            kind: selectedBoost,
+            autoRenew,
+          }),
         },
       );
       if (!result.success) {
         setMessage({ type: "error", text: errorText(result, "Boost failed") });
       } else {
-        setMessage({ type: "success", text: "Product boosted! It will appear higher in feeds." });
+        setMessage({
+          type: "success",
+          // A TOP slot is not "higher in feeds" — it is a position above every
+          // other boosted listing, and the vendor should be told which one they
+          // bought rather than given the wording of the cheaper product.
+          text:
+            selectedBoost === "top"
+              ? "TOP slot bought. Your listing is at the top of its category."
+              : autoRenew
+                ? "Product boosted! It renews automatically while you have points."
+                : "Product boosted! It will appear higher in feeds.",
+        });
         revalidator.revalidate();
       }
     } catch {
@@ -369,49 +506,189 @@ export default function DashboardPoints() {
           {products.length === 0 ? (
             <Typography color="text.secondary">Publish a product first to boost it.</Typography>
           ) : (
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              sx={{ alignItems: "stretch" }}
-            >
-              <TextField
-                select
-                label="Product"
-                size="small"
-                fullWidth
-                value={selectedProductId}
-                onChange={(e) => setSelectedProductId(e.target.value)}
+            <>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={2}
+                sx={{ alignItems: "stretch" }}
               >
-                {products.map((p) => (
-                  <MenuItem key={p.id} value={p.id}>
-                    {p.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                label="Boost"
-                size="small"
-                fullWidth
-                value={selectedBoost}
-                onChange={(e) => setSelectedBoost(e.target.value as BoostKind)}
+                <TextField
+                  select
+                  label="Product"
+                  size="small"
+                  fullWidth
+                  value={selectedProductId}
+                  onChange={(e) => setSelectedProductId(e.target.value)}
+                >
+                  {products.map((p) => (
+                    <MenuItem key={p.id} value={p.id}>
+                      {p.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  label="Boost"
+                  size="small"
+                  fullWidth
+                  value={selectedBoost}
+                  onChange={(e) => setSelectedBoost(e.target.value as BoostKind)}
+                >
+                  {Object.values(BOOST_SPECS).map((b) => (
+                    <MenuItem key={b.kind} value={b.kind}>
+                      {b.label} ({b.pointsCost} pts)
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Button
+                  variant="contained"
+                  disabled={busy || verifying}
+                  onClick={handleBoost}
+                  sx={{ flexShrink: 0 }}
+                >
+                  Boost now
+                </Button>
+              </Stack>
+
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={autoRenew}
+                    onChange={(e) => setAutoRenew(e.target.checked)}
+                    size="small"
+                  />
+                }
+                label={
+                  <Typography variant="body2" color="text.secondary">
+                    Renew automatically when it expires, while I have points
+                  </Typography>
+                }
+                sx={{ mt: 1.5, alignItems: "flex-start" }}
+              />
+
+              {/* The bump — Jiji's revenue mechanic in miniature. Free once a
+                week per listing, points beyond that, and never more than once
+                an hour. It moves the listing to the top of the "newest" sort
+                rather than buying a boost slot, which is why it is a separate
+                button and not another entry in the Boost dropdown. */}
+              <Divider sx={{ my: 2 }} />
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={2}
+                sx={{ alignItems: "center" }}
               >
-                {Object.values(BOOST_SPECS).map((b) => (
-                  <MenuItem key={b.kind} value={b.kind}>
-                    {b.label} ({b.pointsCost} pts)
-                  </MenuItem>
-                ))}
-              </TextField>
-              <Button
-                variant="contained"
-                disabled={busy || verifying}
-                onClick={handleBoost}
-                sx={{ flexShrink: 0 }}
-              >
-                Boost now
-              </Button>
-            </Stack>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="subtitle2">Bump to the top</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Refresh the listing in the newest-first feed. Free once a week, then{" "}
+                    {BUMP_SPEC.pointsCost} points.
+                  </Typography>
+                </Box>
+                <Button
+                  variant="outlined"
+                  disabled={busy || verifying}
+                  onClick={handleBump}
+                  sx={{ flexShrink: 0 }}
+                >
+                  Bump now
+                </Button>
+              </Stack>
+            </>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Sponsored campaigns (#37, #38). A campaign puts the listing above the
+          search results and charges the bid for each tap, so it belongs beside
+          the points and boosts it competes with for the same budget. */}
+      <Card variant="outlined">
+        <CardContent>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }} gutterBottom>
+            Sponsored rows
+          </Typography>
+          <Typography color="text.secondary" sx={{ mb: 2 }}>
+            Put a listing above the search results and pay per tap. Bids start at ₦50 and a daily
+            budget at ₦5,000; the campaign stops itself when the day&apos;s budget is spent.
+          </Typography>
+
+          {campaigns.length > 0 ? (
+            <Stack spacing={1} sx={{ mb: 2 }}>
+              {campaigns.map((campaign) => (
+                <Stack
+                  key={campaign.id}
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ alignItems: "center", flexWrap: "wrap" }}
+                >
+                  <Typography sx={{ fontWeight: 700 }} component="div">
+                    {campaign.productName}
+                  </Typography>
+                  <Chip size="small" label={`${campaign.bidMinor / 100} ₦ / tap`} />
+                  <Chip
+                    size="small"
+                    color={campaign.status === "active" ? "success" : "default"}
+                    label={campaign.status}
+                  />
+                  <Typography variant="body2" color="text.secondary">
+                    {campaign.spentMinor / 100} of {campaign.dailyBudgetMinor / 100} ₦ spent today
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={busy}
+                    onClick={() => toggleCampaign(campaign.id, campaign.status)}
+                  >
+                    {campaign.status === "active" ? "Pause" : "Resume"}
+                  </Button>
+                </Stack>
+              ))}
+            </Stack>
+          ) : null}
+
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            sx={{ alignItems: { sm: "center" } }}
+          >
+            <TextField
+              select
+              size="small"
+              label="Listing"
+              value={sponsoredProductId}
+              onChange={(event) => setSponsoredProductId(event.target.value)}
+              sx={{ minWidth: 200 }}
+            >
+              {products.map((product) => (
+                <MenuItem key={product.id} value={product.id}>
+                  {product.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              size="small"
+              type="number"
+              label="Bid (₦ / tap)"
+              value={sponsoredBid}
+              onChange={(event) => setSponsoredBid(event.target.value)}
+              sx={{ width: 140 }}
+            />
+            <TextField
+              size="small"
+              type="number"
+              label="Daily budget (₦)"
+              value={sponsoredBudget}
+              onChange={(event) => setSponsoredBudget(event.target.value)}
+              sx={{ width: 170 }}
+            />
+            <Button
+              variant="contained"
+              disabled={busy}
+              onClick={handleCreateCampaign}
+              sx={{ borderRadius: "999px" }}
+            >
+              Start campaign
+            </Button>
+          </Stack>
         </CardContent>
       </Card>
 

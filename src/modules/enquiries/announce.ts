@@ -1,11 +1,13 @@
 import { and, eq, gte } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb, type Database } from "~/lib/db";
-import { enquiries } from "~/lib/db/schema";
+import { enquiries, stores } from "~/lib/db/schema";
 import { fail, ok } from "~/lib/http";
 import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
 import { notifyStoreOwner } from "~/modules/notifications/service";
 import { getPublishedProductById } from "~/modules/storefront/service";
+import { readFlag } from "~/modules/platform/flags";
+import { renderEnquiryAlert, smsSender, type SmsEnv } from "~/modules/notifications/sms";
 
 /** Long enough for a retry, short enough that an old link cannot ring a bell. */
 const ANNOUNCE_WINDOW_MS = 10 * 60 * 1000;
@@ -48,6 +50,43 @@ export async function announceEnquiry(
       origin,
     });
     if (!notified.some((result) => result.created)) return;
+
+    // SMS, only when the admin has switched it on *and* a sender is configured.
+    // Two conditions because they fail differently: the flag says the product
+    // wants to send one, and the credentials say one can be sent. A flag on
+    // with no credentials sends nothing and says nothing — silently pretending
+    // to text a vendor is worse than not offering it, and silently billing is
+    // worse still.
+    if (await readFlag(db, "sms_alerts")) {
+      // `notify` takes `unknown` and narrows inside; the SMS path needs the
+      // same narrowing, so read the two credentials it cares about off the
+      // same untyped env rather than widening the signature for one caller.
+      const sender = smsSender({
+        TERMII_API_KEY: (env as SmsEnv | null)?.TERMII_API_KEY,
+        TERMII_SENDER_ID: (env as SmsEnv | null)?.TERMII_SENDER_ID,
+      });
+      if (sender) {
+        const [store] = await db
+          .select({ whatsappE164: stores.whatsappE164, title: stores.title })
+          .from(stores)
+          .where(eq(stores.id, enquiry.storeId))
+          .limit(1);
+        if (store?.whatsappE164) {
+          // Best effort: a failed SMS must never break the enquiry that
+          // triggered it, and the in-app row is the durable record anyway.
+          await sender
+            .send({
+              to: store.whatsappE164,
+              text: renderEnquiryAlert({
+                vendorName: store.title,
+                productName: product.productName,
+                url: `${origin}/dashboard/requests`,
+              }),
+            })
+            .catch(() => false);
+        }
+      }
+    }
     await enqueueEnquiryForStore(db, enquiry.storeId, {
       id: enquiry.id,
       body: `${product.productName}: a new enquiry just landed on ${new URL(origin).hostname}.`,

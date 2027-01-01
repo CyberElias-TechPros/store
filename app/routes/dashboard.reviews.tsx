@@ -59,7 +59,16 @@ const STATUS_LABEL: Record<string, string> = {
 export default function DashboardReviews() {
   const data = useLoaderData<typeof loader>();
   const revalidator = useRevalidator();
-  const [tab, setTab] = useState<"pending" | "published" | "all">("pending");
+  /**
+   * The four queues a vendor actually works through.
+   *
+   * "Awaiting reply" is the one that was missing: Jiji gives sellers a single
+   * place listing reviews that still need an answer, and without it a vendor
+   * has to open every published review on every product to find the ones they
+   * never answered. A review left unanswered is the same signal to a buyer as a
+   * vendor who does not care, and the vendor usually just could not find it.
+   */
+  const [tab, setTab] = useState<"pending" | "unreplied" | "published" | "all">("pending");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Which review's reply box is open, and what is typed in it. */
@@ -82,10 +91,16 @@ export default function DashboardReviews() {
 
   const reviews: ReviewRow[] = data.reviews;
   const pendingCount = reviews.filter((review) => review.status === "pending").length;
+  // Published, and no reply yet. A pending review cannot be answered — the
+  // vendor has not approved it, so it is not on the storefront to reply under.
+  const unrepliedCount = reviews.filter(
+    (review) => review.status === "published" && !review.vendorReply,
+  ).length;
 
   const visible = reviews.filter((review) => {
     if (tab === "all") return true;
     if (tab === "pending") return review.status === "pending";
+    if (tab === "unreplied") return review.status === "published" && !review.vendorReply;
     return review.status === "published";
   });
 
@@ -174,7 +189,7 @@ export default function DashboardReviews() {
 
       <Tabs
         value={tab}
-        onChange={(_, value: "pending" | "published" | "all") => setTab(value)}
+        onChange={(_, value: "pending" | "unreplied" | "published" | "all") => setTab(value)}
         variant="scrollable"
         scrollButtons={false}
         allowScrollButtonsMobile
@@ -184,6 +199,10 @@ export default function DashboardReviews() {
           value="pending"
           label={`Waiting${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
           disabled={pendingCount === 0 && visible.length === 0 && reviews.length === 0}
+        />
+        <Tab
+          value="unreplied"
+          label={`Awaiting reply${unrepliedCount > 0 ? ` (${unrepliedCount})` : ""}`}
         />
         <Tab value="published" label="Published" />
         <Tab value="all" label={`All (${reviews.length})`} />
@@ -197,7 +216,9 @@ export default function DashboardReviews() {
                 ? "No reviews yet. A buyer can leave one after they message you about a product — the review arrives here first."
                 : tab === "pending"
                   ? "Nothing is waiting for you. Approved reviews are on your storefront."
-                  : "No reviews in this tab yet."}
+                  : tab === "unreplied"
+                    ? "Every published review has a reply. Nothing to answer."
+                    : "No reviews in this tab yet."}
             </Typography>
           </CardContent>
         </Card>

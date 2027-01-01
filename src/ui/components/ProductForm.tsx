@@ -61,6 +61,8 @@ export type ProductFormInitial = {
   stockQuantity?: number | null;
   /** Pre-discount price, or null for no sale. */
   compareAtPriceMinor?: number | null;
+  /** The stored clip's R2 key, when the listing already has one. */
+  videoKey?: string | null;
   description: string | null;
   images: string[];
   listingType?: string | null;
@@ -102,6 +104,12 @@ type Draft = {
   compareAtPrice: string;
   description: string;
   images: string[];
+  /**
+   * The listing's short clip, as the R2 key the upload route returned. Part of
+   * the draft like a photo is: a vendor who uploads a clip and then loses
+   * connection should not have to record it again.
+   */
+  videoKey: string | null;
   attributes: Attributes;
 };
 
@@ -119,6 +127,7 @@ const EMPTY_DRAFT: DraftState = {
   compareAtPrice: "",
   description: "",
   images: [],
+  videoKey: null,
   attributes: {},
   restored: false,
 };
@@ -152,6 +161,7 @@ function readDraftState(scope: string): DraftState {
       compareAtPrice: parsed.compareAtPrice ?? "",
       description: parsed.description ?? "",
       images: Array.isArray(parsed.images) ? parsed.images : [],
+      videoKey: typeof parsed.videoKey === "string" ? parsed.videoKey : null,
       attributes: draftAttributes(parsed.attributes),
       restored: true,
     };
@@ -299,6 +309,8 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
   );
   const [description, setDescription] = useState(initial?.description ?? "");
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
+  const [videoKey, setVideoKey] = useState<string | null>(initial?.videoKey ?? null);
+  const [videoUploading, setVideoUploading] = useState(false);
   const [uploading, setUploading] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -363,6 +375,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
       compareAtPrice,
       description,
       images,
+      videoKey,
       attributes,
     });
   }, [
@@ -380,6 +393,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
     compareAtPrice,
     description,
     images,
+    videoKey,
     attributes,
   ]);
 
@@ -509,6 +523,41 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
     }
   }
 
+  /**
+   * Upload the listing's clip.
+   *
+   * One file, sent whole: a photo is resized into three variants because it is
+   * painted at three sizes, but a clip is streamed once by a `<video>` and
+   * transcoding it would need a pipeline this platform does not have. The
+   * server picks the extension from the bytes, so the client does not have to
+   * guess what the phone produced.
+   */
+  async function handleVideo(fileList: FileList | null) {
+    const file = fileList?.[0];
+    if (!file) return;
+    setVideoUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/v1/media/product-video", {
+        method: "POST",
+        body: form,
+      });
+      const body = (await res.json()) as
+        { success: true; data: { key: string } } | { success: false; error: { message: string } };
+      if (!body.success) {
+        show(body.error.message ?? "Could not upload that clip.", "error");
+        return;
+      }
+      setVideoKey(body.data.key);
+      show("Clip added");
+    } catch {
+      show("Could not upload that clip — check your connection and try again.", "error");
+    } finally {
+      setVideoUploading(false);
+    }
+  }
+
   async function submit(status: "published" | "draft" = "published") {
     if (!valid) return;
     setSubmitting(true);
@@ -533,6 +582,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
             status,
             description: description.trim() || undefined,
             images,
+            videoKey,
           }),
         });
         const body = (await res.json()) as
@@ -575,6 +625,7 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
             compareAtPriceMinor: compareAtMinorToSave,
             description: description.trim() || null,
             images,
+            videoKey,
           }),
         });
         const body = (await res.json()) as
@@ -732,6 +783,79 @@ export function ProductForm({ mode, draftScope, initial, categories, onSaved, on
                 <Typography variant="caption" color="text.secondary">
                   Camera or gallery · up to {MAX_IMAGES} · auto-compressed to WebP.{" "}
                   {copy.photosHint}
+                </Typography>
+              </Box>
+
+              {/* Clip. Optional, and deliberately separate from the photos: a
+                  photo is scanned, a clip is watched, and mixing the two in one
+                  strip would make a buyer guess which thumbnail moves. */}
+              <Box>
+                <Typography variant="subtitle2" gutterBottom>
+                  Short video{" "}
+                  <Typography component="span" variant="caption" color="text.secondary">
+                    (optional)
+                  </Typography>
+                </Typography>
+                {videoKey ? (
+                  <Box sx={{ position: "relative", maxWidth: 320 }}>
+                    <Box
+                      component="video"
+                      src={`/media/${videoKey}`}
+                      controls
+                      preload="metadata"
+                      playsInline
+                      sx={{
+                        width: "100%",
+                        borderRadius: 1.5,
+                        border: 1,
+                        borderColor: "divider",
+                        bgcolor: "action.hover",
+                      }}
+                    />
+                    <IconButton
+                      size="small"
+                      aria-label="Remove video"
+                      onClick={() => setVideoKey(null)}
+                      sx={{
+                        position: "absolute",
+                        top: -6,
+                        right: -6,
+                        bgcolor: "background.paper",
+                        border: 1,
+                        borderColor: "divider",
+                        "&:hover": { bgcolor: "grey.100" },
+                      }}
+                    >
+                      <Typography sx={{ fontSize: 12 }}>✕</Typography>
+                    </IconButton>
+                  </Box>
+                ) : (
+                  <Button
+                    component="label"
+                    variant="outlined"
+                    disabled={videoUploading}
+                    startIcon={videoUploading ? <CircularProgress size={16} /> : null}
+                  >
+                    {videoUploading ? "Uploading…" : "Add a 10-second clip"}
+                    <input
+                      hidden
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,video/*"
+                      onChange={(e) => {
+                        void handleVideo(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </Button>
+                )}
+                <Typography
+                  component="span"
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.5 }}
+                >
+                  A walkaround answers more questions than three photos · MP4, WebM or MOV · up to 8
+                  MB
                 </Typography>
               </Box>
 

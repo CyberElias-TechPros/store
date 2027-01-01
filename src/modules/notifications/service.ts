@@ -51,6 +51,8 @@ export type NotificationKind =
   | "booking"
   | "verification"
   | "receipt"
+  /** Something new matched a search the buyer saved (migration 0029). */
+  | "saved_search_match"
   | "system";
 
 export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
@@ -64,6 +66,7 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   "booking",
   "verification",
   "receipt",
+  "saved_search_match",
   "system",
 ] as const;
 

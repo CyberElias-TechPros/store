@@ -114,7 +114,10 @@ export async function listSavedItems(db: Database, userId: string): Promise<Save
     .from(savedItems)
     .innerJoin(products, eq(savedItems.productId, products.id))
     .innerJoin(stores, eq(products.storeId, stores.id))
-    .where(eq(savedItems.userId, userId))
+    // Only published listings. A saved item whose product was unpublished or
+    // hidden by moderation must not render a card that links to a 404 — the
+    // shopper's own list should not be the place they discover a dead listing.
+    .where(and(eq(savedItems.userId, userId), eq(products.status, "published")))
     .limit(200);
   return rows;
 }

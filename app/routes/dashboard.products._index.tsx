@@ -25,6 +25,7 @@ import {
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
 import { requireDashboardUser } from "../guards";
+import { readFlag } from "~/modules/platform/flags";
 import { listStoresForUser } from "~/modules/auth/session";
 import { createAppeal } from "~/modules/moderation/appeals";
 import { ApiError } from "~/lib/http";
@@ -82,6 +83,10 @@ export async function loader(args: LoaderFunctionArgs) {
     appealStatus,
     trend,
     notice: url.searchParams.get("error") ?? url.searchParams.get("appealed"),
+    // The `bulk_listing_tools` switch. Defaults on, because this is the one
+    // gated feature whose whole surface is built — the switch exists so an
+    // operator can take it away, not because it waits on a partner.
+    bulkToolsOn: await readFlag(db, "bulk_listing_tools"),
   };
 }
 
@@ -209,11 +214,16 @@ function nextMove(product: ProductListItem): string | null {
 }
 
 export default function ProductList() {
-  const { products, appealStatus, trend, notice } = useLoaderData<typeof loader>();
+  const { products, appealStatus, trend, notice, bulkToolsOn } = useLoaderData<typeof loader>();
   const { stores } = useRouteLoaderData("routes/dashboard") as DashboardLoaderData;
   const revalidator = useRevalidator();
   const { show } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Bulk selection. Held here rather than in a form so the toolbar can say
+  // "3 selected" and the action can be a single request.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [pricePercent, setPricePercent] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [appealFor, setAppealFor] = useState<string | null>(null);
   const [appealMsg, setAppealMsg] = useState("");
@@ -235,6 +245,72 @@ export default function ProductList() {
       return product.status === "published" && product.stockStatus === "out_of_stock";
     return product.status === "published" && product.stockStatus === "in_stock";
   });
+
+  /**
+   * Apply one operation across the selected listings.
+   *
+   * Reports per row rather than one verdict: a vendor who selected thirty and
+   * has one moderation-hidden listing should be told which one and why, and the
+   * other twenty-nine should still change.
+   */
+  async function runBulk(action: "publish" | "pause" | "price") {
+    if (selected.size === 0) return;
+    if (action === "price" && pricePercent.trim() === "") {
+      show("Enter a percentage first, for example 10 or -5.", "error");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/v1/products/bulk-edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          productIds: [...selected],
+          pricePercent: action === "price" ? Number(pricePercent) : undefined,
+        }),
+      });
+      const body = (await res.json()) as {
+        success: boolean;
+        data?: { applied: number; skipped: { id: string; reason: string }[] };
+        error?: { message?: string };
+      };
+      if (!body.success || !body.data) {
+        show(body.error?.message ?? "That change could not be applied.", "error");
+        return;
+      }
+      const { applied, skipped } = body.data;
+      if (skipped.length > 0) {
+        // Name the rows that did not change. A count alone leaves the vendor
+        // hunting through thirty listings for the one that stayed put.
+        show(
+          `${applied} changed. ${skipped.length} skipped: ${skipped
+            .map((row) => row.reason)
+            .slice(0, 2)
+            .join(" ")}`,
+          applied > 0 ? "info" : "error",
+        );
+      } else {
+        show(`${applied} ${applied === 1 ? "listing" : "listings"} changed.`, "success");
+      }
+      setSelected(new Set());
+      setPricePercent("");
+      await revalidator.revalidate();
+    } catch {
+      show("That change could not be sent. Check your connection.", "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   async function patch(product: ProductListItem, payload: Record<string, unknown>) {
     setBusyId(product.id);
@@ -385,6 +461,62 @@ export default function ProductList() {
         </Alert>
       ) : null}
 
+      {/* Bulk toolbar. Only once something is selected — a permanent bar of
+          controls over an empty selection is chrome that has to be read to be
+          ignored. */}
+      {bulkToolsOn && selected.size > 0 ? (
+        <Card variant="outlined">
+          <CardContent>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              sx={{ flexWrap: "wrap", alignItems: { sm: "center" } }}
+            >
+              <Typography sx={{ fontWeight: 700 }} component="div">
+                {selected.size} selected
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={bulkBusy}
+                onClick={() => runBulk("publish")}
+              >
+                Publish
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={bulkBusy}
+                onClick={() => runBulk("pause")}
+              >
+                Pause
+              </Button>
+              <TextField
+                size="small"
+                type="number"
+                label="% price"
+                placeholder="10 or -5"
+                value={pricePercent}
+                onChange={(event) => setPricePercent(event.target.value)}
+                sx={{ width: 120 }}
+                disabled={bulkBusy}
+              />
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={bulkBusy}
+                onClick={() => runBulk("price")}
+              >
+                Change price
+              </Button>
+              <Button size="small" color="inherit" onClick={() => setSelected(new Set())}>
+                Clear
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {visible.map((product) => {
         const thumb = product.images[0];
         const busy = busyId === product.id;
@@ -392,6 +524,22 @@ export default function ProductList() {
         return (
           <Card key={product.id} variant="outlined">
             <CardContent>
+              {/* The selection checkbox sits first, so the whole row reads as
+                  one thing to select rather than a list of actions. */}
+              {bulkToolsOn ? (
+                <Box sx={{ mb: 1 }}>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-ink-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-green-deep"
+                      checked={selected.has(product.id)}
+                      onChange={() => toggleSelected(product.id)}
+                      aria-label={`Select ${product.name}`}
+                    />
+                    Select
+                  </label>
+                </Box>
+              ) : null}
               {/* Photo and words share a row at every width — a 72px thumbnail
                   on a line of its own is a phone screen spent on nothing. The
                   action row sits beside them from `md`, beneath them before. */}

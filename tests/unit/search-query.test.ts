@@ -120,14 +120,35 @@ describe("parseSearchFilters", () => {
       category: "bags",
       group: null,
       city: "Lagos",
+
+      near: null,
       state: null,
       country: null,
       inStockOnly: true,
       minPriceMinor: 100000,
       maxPriceMinor: 5000000,
+      condition: null,
+      payOnDeliveryOnly: false,
+      dealsOnly: false,
       sort: "price_asc",
       page: 3,
     });
+  });
+
+  it("reads the deals filter from the same three spellings as the others", () => {
+    expect(parseSearchFilters(new URLSearchParams("deals=1")).dealsOnly).toBe(true);
+    expect(parseSearchFilters(new URLSearchParams("deals=true")).dealsOnly).toBe(true);
+    expect(parseSearchFilters(new URLSearchParams("deals=on")).dealsOnly).toBe(true);
+    expect(parseSearchFilters(new URLSearchParams("deals=0")).dealsOnly).toBe(false);
+    expect(parseSearchFilters(new URLSearchParams("")).dealsOnly).toBe(false);
+  });
+
+  it("carries the deals filter through a search link and counts it as active", () => {
+    const filters = parseSearchFilters(new URLSearchParams("deals=1"));
+    expect(hasActiveFilters(filters)).toBe(true);
+    expect(buildSearchHref({ dealsOnly: true })).toBe("/search?deals=1");
+    // Turning it off drops the parameter rather than leaving a `deals=0` behind.
+    expect(buildSearchHref({ dealsOnly: false })).toBe("/search");
   });
 
   it("accepts a market group only when it is one of ours", () => {

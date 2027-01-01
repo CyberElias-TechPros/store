@@ -11,6 +11,13 @@ import {
   unreadNotificationCount,
 } from "./service";
 import { listSavedItems, removeSavedItem, saveItem } from "~/modules/watch/service";
+import { parseSearchFilters } from "~/modules/search/query";
+import {
+  describeSavedSearch,
+  listSavedSearches,
+  removeSavedSearch,
+  saveSearch,
+} from "~/modules/search/saved-searches";
 
 /**
  * Notifications, preferences and saved items.
@@ -95,5 +102,43 @@ export const notificationRoutes = new Hono<{ Bindings: CloudflareEnvironment }>(
     const db = getDb(c.env);
     const user = await requireUserFromRequest(db, c.req.raw);
     await removeSavedItem(db, user.id, c.req.param("productId"));
+    return c.json(ok({ saved: false }));
+  })
+
+  // ── Saved searches ("tell me when something new matches") ─────────────────
+  .get("/saved-searches", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const items = await listSavedSearches(db, user.id);
+    return c.json(
+      ok({
+        items: items.map((item) => ({ ...item, labels: describeSavedSearch(item) })),
+      }),
+    );
+  })
+
+  .post("/saved-searches", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    // The filters arrive as the same URL search parameters the search page
+    // uses, so the buyer saves exactly what they were looking at — and the
+    // parser validates them on the way in, which is the only place a stored
+    // value can become SQL.
+    const body = (await c.req.json().catch(() => null)) as { params?: unknown } | null;
+    const params = new URLSearchParams(
+      typeof body?.params === "string" ? body.params : new URLSearchParams(),
+    );
+    const filters = parseSearchFilters(params);
+    if (!filters.q && !filters.category && !filters.city && filters.condition === null) {
+      return c.json(ok({ saved: false, reason: "Add a search term or a filter first." }), 400);
+    }
+    const saved = await saveSearch(db, user.id, filters);
+    return c.json(ok({ saved: true, ...saved }));
+  })
+
+  .delete("/saved-searches/:id", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    await removeSavedSearch(db, user.id, c.req.param("id"));
     return c.json(ok({ saved: false }));
   });
