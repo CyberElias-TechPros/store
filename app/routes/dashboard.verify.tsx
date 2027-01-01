@@ -20,6 +20,7 @@ import {
 } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { BRAND_NAME } from "~/lib/brand";
+import { cloudflareContext } from "../cloudflare";
 import { requireDashboardUser } from "../guards";
 import { listStoresForUser } from "~/modules/auth/session";
 import {
@@ -29,6 +30,8 @@ import {
   formatTenure,
 } from "~/modules/trust/service";
 import { humaniseResponse } from "~/modules/inbox/service";
+import { readFlag } from "~/modules/platform/flags";
+import { hasKycProvider, type KycEnv } from "~/modules/trust/kyc";
 import { CopyButton } from "~/ui/components/CopyButton";
 
 export const meta: MetaFunction = () => [
@@ -52,11 +55,22 @@ export async function loader(args: LoaderFunctionArgs) {
   const { db, user } = await requireDashboardUser(args);
   const mine = await listStoresForUser(db, user.id);
   const trust = mine[0] ? await getStoreTrust(db, mine[0].id) : null;
+  const { env } = args.context.get(cloudflareContext) as {
+    env: CloudflareEnvironment;
+    ctx: ExecutionContext;
+  };
+  // The document-and-selfie path exists only when the admin has switched it on
+  // *and* a provider is configured. The CAC route above it stays available
+  // either way: a registered-business check needs no provider, and gating it
+  // would take away something that works today.
+  const kycOn = await readFlag(db, "kyc_verification");
   return {
     origin: new URL(args.request.url).origin,
     trust,
     badges: trust ? trustBadges(trust) : [],
     responseNote: trust ? humaniseResponse(trust.responseMinutes) : null,
+    kycOn,
+    kycProviderConfigured: hasKycProvider(env as KycEnv),
   };
 }
 
@@ -77,7 +91,8 @@ export async function action(args: ActionFunctionArgs) {
 }
 
 export default function VerifyDashboard() {
-  const { origin, trust, badges, responseNote } = useLoaderData<typeof loader>();
+  const { origin, trust, badges, responseNote, kycOn, kycProviderConfigured } =
+    useLoaderData<typeof loader>();
   const result = useActionData<typeof action>();
   const submitting = useNavigation().state === "submitting";
 
@@ -216,6 +231,23 @@ export default function VerifyDashboard() {
                 </Button>
               </Box>
             </Box>
+            {/* The document-and-selfie path. Offered only when the admin has
+                switched it on *and* a provider is configured: without both, the
+                honest thing is to say the check is unavailable rather than take
+                a document nobody will look at. The CAC route above stays
+                available either way — it needs no provider. */}
+            {kycOn ? (
+              <Box sx={{ mt: 2 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                  Verified ID
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {kycProviderConfigured
+                    ? "Send a photo of your ID and a selfie for an automated match against the national registry. The result goes to a human reviewer before the badge appears — an automated check is evidence, never the badge itself."
+                    : "The identity check is not available right now. Ask to be verified with your CAC number above instead — that route is always open."}
+                </Typography>
+              </Box>
+            ) : null}
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
               A verified badge says an identity or registration was checked. It is not a guarantee
               of any transaction, and we never claim otherwise.

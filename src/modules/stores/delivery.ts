@@ -80,3 +80,23 @@ export const DELIVERY_SCOPE_OPTIONS: ReadonlyArray<{ value: DeliveryScope; label
   { value: "local", label: "My city / nearby" },
   { value: "pickup", label: "Pickup only" },
 ];
+
+/**
+ * The pay-on-delivery line, or null when the vendor has not said.
+ *
+ * "Pay on delivery" is the phrase that reassures a Nigerian buyer more than any
+ * other, and it is the question asked before almost anything else. It was
+ * previously only free text inside `paymentTerms` — which the storefront renders
+ * but nothing can filter on, badge, or prefill into the chat message.
+ *
+ * Three states, and the empty one is the important one: `null` means the vendor
+ * has not answered, and it must render nothing. A shop that never filled the
+ * field in must not be published as *refusing* payment on delivery — the same
+ * rule that governs the structured delivery fields above, and the same rule
+ * AGENTS.md §4 applies to `shippingDetails`: publish only what the seller
+ * declared.
+ */
+export function payOnDeliveryLabel(payOnDelivery: boolean | null): string | null {
+  if (payOnDelivery === null) return null;
+  return payOnDelivery ? "Pay on delivery available" : "Payment before delivery";
+}

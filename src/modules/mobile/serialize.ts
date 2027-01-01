@@ -8,7 +8,7 @@ import {
   type PricePeriod,
   type PriceType,
 } from "~/modules/listings/kinds";
-import { isVariantKey, variantUrl } from "~/modules/products/images";
+import { isVariantKey, variantUrl, videoUrl } from "~/modules/products/images";
 import { deliverySummary } from "~/modules/stores/delivery";
 import { canEnquire, saleDisplay, stockBadge } from "~/modules/products/stock";
 import { mobileChannelLinks, type MobileChannel } from "~/modules/channels";
@@ -55,6 +55,13 @@ export type ApiProductCard = {
    */
   compareAtPriceLabel: string | null;
   percentOff: number | null;
+  /**
+   * The listing's condition, as one of the kind's own option values, or null
+   * when the vendor has not said. The app shows the buyer-facing label for it;
+   * the raw value is what the app filters on, so it travels in the payload
+   * rather than being derived from a label it cannot trust.
+   */
+  condition: string | null;
   /** What the listing is — goods, vehicle, property, service or job. */
   listingType: ListingKind;
   /** The availability flag in the kind's own words ("In stock", "Open", "Taken"…). */
@@ -140,6 +147,12 @@ export type ApiProductDetail = ApiProductCard & {
   details: Array<{ key: string; label: string; value: string }>;
   category: { slug: string; name: string } | null;
   images: ApiImageUrls[];
+  /**
+   * The listing's clip as an absolute URL, or null when there is none. Absolute
+   * because the app has no origin of its own to resolve a path against — the
+   * same reason every image URL here is absolutised.
+   */
+  videoUrl: string | null;
   viewCount: number;
   publishedAt: string | null;
   store: ApiStoreDetail;
@@ -242,6 +255,7 @@ export function toProductCard(origin: string, product: PublicProductSummary): Ap
     compareAtPriceLabel:
       sale.wasMinor === null ? null : formatMoney(sale.wasMinor, product.currency),
     percentOff: sale.percentOff,
+    condition: product.condition,
     listingType: product.listingType,
     availabilityLabel: stockBadge(
       { stockStatus: product.stockStatus, stockQuantity: product.stockQuantity },
@@ -340,6 +354,7 @@ export function toProductDetail(
       ? { slug: product.categorySlug, name: product.categoryName ?? product.categorySlug }
       : null,
     images: product.images.map((key) => imageUrls(origin, key)),
+    videoUrl: product.videoKey ? absoluteUrl(origin, videoUrl(product.videoKey)) : null,
     viewCount: product.viewCount,
     publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
     store: store

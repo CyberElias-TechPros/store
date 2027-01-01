@@ -19,6 +19,9 @@ import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react
 import { BRAND_NAME } from "~/lib/brand";
 import { guardLoader, requireAdminConsole } from "../guards";
 import { getAdminQueue, getSystemHealth } from "~/modules/admin/service";
+import { FLAG_KEYS, isFlagKey, listFlags, setFlag } from "~/modules/platform/flags";
+import { hasSmsSender } from "~/modules/notifications/sms";
+import { Switch } from "@mui/material";
 import { AdminKpi, AdminPageHeader, AdminTableScroll } from "~/ui/components/admin/AdminKit";
 
 export const meta: MetaFunction = () => [
@@ -31,7 +34,18 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   return guardLoader(async () => {
     const health = await getSystemHealth(db, { mode: import.meta.env.MODE, env });
     const queue = await getAdminQueue(db);
-    return { health, queue, ran: null as string | null };
+    // Whether a Termii sender is configured, so the switch can say "on but
+    // nothing will be sent" rather than leaving an operator to discover it in a
+    // vendor's empty inbox.
+    const smsConfigured = hasSmsSender(env);
+    return {
+      health,
+      queue,
+      flags: await listFlags(db),
+      smsConfigured,
+      flagKeys: [...FLAG_KEYS],
+      ran: null as string | null,
+    };
   });
 }
 
@@ -44,9 +58,22 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
  * waiting for the next window or handling the token themselves.
  */
 export async function action({ request, context }: ActionFunctionArgs) {
-  await requireAdminConsole({ request, context });
+  const { db, user } = await requireAdminConsole({ request, context });
   const form = await request.formData();
-  if (form.get("intent") !== "run-dropship-sync") {
+  const intent = String(form.get("intent") ?? "");
+
+  // Flipping a capability switch. The admin's own id is recorded with it,
+  // because a flag that turns a claim on or off on every storefront needs to be
+  // attributable afterwards.
+  if (intent === "toggle-flag") {
+    const key = String(form.get("key") ?? "");
+    if (!isFlagKey(key)) throw new Response("Unknown flag", { status: 400 });
+    const enable = String(form.get("enable") ?? "") === "1";
+    await setFlag(db, key, enable, user.id);
+    return { ran: `${key} switched ${enable ? "on" : "off"}.` };
+  }
+
+  if (intent !== "run-dropship-sync") {
     throw new Response("Bad request", { status: 400 });
   }
 
@@ -98,7 +125,7 @@ const COUNT_LABELS: Array<[string, string]> = [
  * exact command that fixes it*.
  */
 export default function AdminSystemPage() {
-  const { health, queue, ran } = useLoaderData<typeof loader>();
+  const { health, queue, ran, flags, smsConfigured } = useLoaderData<typeof loader>();
   const critical = health.issues.filter((issue) => issue.severity === "critical");
   const warnings = health.issues.filter((issue) => issue.severity === "warning");
 
@@ -108,6 +135,100 @@ export default function AdminSystemPage() {
         title="System health"
         lead="Configuration checks against the running deployment, and the row counts behind the storefront. Nothing here is cached — reloading re-reads the environment."
       />
+
+      {/* ── Capability switches ────────────────────────────────── */}
+      {/* Nine Jiji-shaped features were left unbuilt because each needs
+          something Bizz does not have yet — a KYC provider, an escrow partner,
+          a lender, an SMS sender. That is a reason to defer, not to design the
+          absence in, so each one's surface sits behind a switch here. A partner
+          signed on a Thursday should be visible that afternoon, and switchable
+          back off the same way if their sandbox fails.
+          
+          The panel states what each switch still needs, because "on" and
+          "working" are different states and an operator deciding whether to
+          flip it deserves to know which one they are choosing. */}
+      <Card variant="outlined">
+        <CardContent>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }} gutterBottom>
+            Capability switches
+          </Typography>
+          <Typography color="text.secondary" sx={{ mb: 2 }}>
+            Each switch turns a feature&apos;s surface on or off. Turning one on makes it visible —
+            it does not supply the partner behind it, so read the requirement line before flipping.
+            Every change is recorded against your account.
+          </Typography>
+          <Stack spacing={1.5}>
+            {flags.map((flag) => (
+              // The switch *is* the submit control. A toggle that only looks
+              // interactive is worse than a plain button: an operator who flips
+              // it and sees the page reload unchanged has been told it worked.
+              <Box
+                key={flag.key}
+                component={Form}
+                method="post"
+                sx={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 2,
+                  py: 1,
+                  borderTop: "1px solid",
+                  borderColor: "divider",
+                }}
+              >
+                <input type="hidden" name="intent" value="toggle-flag" />
+                <input type="hidden" name="key" value={flag.key} />
+                <input type="hidden" name="enable" value={flag.enabled ? "0" : "1"} />
+                <Box sx={{ pt: 0.5 }}>
+                  <Switch
+                    checked={flag.enabled}
+                    size="small"
+                    type="submit"
+                    slotProps={{
+                      input: {
+                        "aria-label": `${flag.label} (${flag.key})`,
+                      },
+                    }}
+                  />
+                </Box>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography sx={{ fontWeight: 700 }} component="div">
+                    {flag.label}{" "}
+                    {flag.usingDefault ? (
+                      <Chip label="default" size="small" variant="outlined" sx={{ ml: 0.5 }} />
+                    ) : (
+                      <Chip
+                        label={flag.enabled ? "on" : "off"}
+                        size="small"
+                        color={flag.enabled ? "success" : "default"}
+                        variant={flag.enabled ? "filled" : "outlined"}
+                        sx={{ ml: 0.5 }}
+                      />
+                    )}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {flag.description}
+                  </Typography>
+                  <Typography variant="caption" sx={{ display: "block", mt: 0.5 }}>
+                    <strong>Needs:</strong> {flag.requires}
+                    {flag.key === "sms_alerts" ? (
+                      <Chip
+                        label={smsConfigured ? "sender configured" : "no sender configured"}
+                        size="small"
+                        color={smsConfigured ? "success" : "warning"}
+                        variant="outlined"
+                        sx={{ ml: 0.75, height: 18 }}
+                      />
+                    ) : null}
+                    {flag.updatedAt ? (
+                      <span> · last changed {flag.updatedAt.toISOString().slice(0, 10)}</span>
+                    ) : null}
+                  </Typography>
+                </Box>
+              </Box>
+            ))}
+          </Stack>
+        </CardContent>
+      </Card>
 
       {ran ? (
         <Alert severity={ran.startsWith("Sync failed") ? "error" : "success"}>{ran}</Alert>

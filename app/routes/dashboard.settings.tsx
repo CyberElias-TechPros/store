@@ -134,8 +134,25 @@ export default function Settings() {
       logoKey: string | null;
       deliveryTerms: string | null;
       paymentTerms: string | null;
+      /**
+       * Whether the store accepts payment on delivery (migration 0027). Three
+       * states that must stay distinct: null = never asked, true = accepts,
+       * false = does not.
+       */
+      payOnDelivery: boolean | null;
+      /** When the shop is open, in the vendor's own words. Null = not said. */
+      tradingHours: string | null;
+      /** A pasted map link. Null = not said. */
+      mapUrl: string | null;
       /** Opt-in: the vendor's KingsChat user id, or null if they have not. */
       kingschatUserId: string | null;
+      /** The vendor's own number for a `tel:` link (#26). Null = not published. */
+      phoneE164: string | null;
+      /**
+       * How this vendor takes payment (#43). A statement about the vendor, not
+       * a checkout step — Bizz does not hold money.
+       */
+      paymentMethods: "unknown" | "cash" | "transfer" | "cash_or_transfer";
       /** Structured delivery; all null until the vendor says. */
       deliversTo: "nationwide" | "local" | "pickup" | null;
       deliveryFeeMinor: number | null;
@@ -171,7 +188,15 @@ export default function Settings() {
   const [address, setAddress] = useState(store.address ?? "");
   const [deliveryTerms, setDeliveryTerms] = useState(store.deliveryTerms ?? "");
   const [paymentTerms, setPaymentTerms] = useState(store.paymentTerms ?? "");
+  // "" = never asked, which is not the same answer as "no" (false). The
+  // distinction is why the column is nullable and why the public page stays
+  // silent until the vendor picks something.
+  const [payOnDelivery, setPayOnDelivery] = useState<"" | "yes" | "no">(
+    store.payOnDelivery === null ? "" : store.payOnDelivery ? "yes" : "no",
+  );
   const [kingschatUserId, setKingschatUserId] = useState(store.kingschatUserId ?? "");
+  const [phoneE164, setPhoneE164] = useState(store.phoneE164 ?? "");
+  const [paymentMethods, setPaymentMethods] = useState(store.paymentMethods);
   // The scope is the switch: choosing one reveals the fee and the ETA, because
   // "₦2,500" means nothing until the vendor says where it delivers.
   const [deliversTo, setDeliversTo] = useState<"" | "nationwide" | "local" | "pickup">(
@@ -190,6 +215,8 @@ export default function Settings() {
   const [returnDays, setReturnDays] = useState(
     store.returnDays !== null ? String(store.returnDays) : "",
   );
+  const [tradingHours, setOpeningHours] = useState(store.tradingHours ?? "");
+  const [mapUrl, setMapUrl] = useState(store.mapUrl ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsappE164);
 
   // The optional channel values. One state entry per kind, keyed so a save
@@ -240,9 +267,19 @@ export default function Settings() {
           address: address.trim() || null,
           deliveryTerms: deliveryTerms.trim() || null,
           paymentTerms: paymentTerms.trim() || null,
+          payOnDelivery: payOnDelivery === "" ? null : payOnDelivery === "yes" ? true : false,
+          tradingHours: tradingHours.trim() || null,
+          // An empty box clears the link; anything else is validated as a full
+          // http(s) URL by the server, so a pasted "javascript:" string cannot
+          // become a stored XSS on the vendor's own store page.
+          mapUrl: mapUrl.trim() || null,
           // Null clears the opt-in. A vendor who removes this stops being
           // messaged there; nothing already queued is affected.
           kingschatUserId: kingschatUserId.trim() || null,
+          // The same `+234…` convention as the WhatsApp number: a bare
+          // "0803…" is not a phone number a `tel:` link can dial.
+          phoneE164: phoneE164.trim() ? phoneE164.trim() : null,
+          paymentMethods,
           // Clearing the scope clears the numbers with it: a fee with no scope
           // is a number with no meaning, and the server would store it forever.
           deliversTo: deliversTo || null,
@@ -553,6 +590,67 @@ export default function Settings() {
               slotProps={{ htmlInput: { maxLength: 400 } }}
             />
             {/*
+              Pay on delivery, as a declared answer rather than a sentence.
+
+              "Pay on delivery" is the phrase that reassures a Nigerian buyer
+              more than any other, and it is the question asked before almost
+              anything else — but as free text inside the payment terms it could
+              not be filtered, badged, or prefilled into the chat message that
+              asks the question. A select makes it a fact.
+
+              The empty option is deliberate: a vendor who has not decided is
+              not the same as a vendor who refuses, and the public page stays
+              silent until they pick. Publishing "payment before delivery" for a
+              shop that never answered would be a promise the platform is not
+              entitled to make.
+            */}
+            <TextField
+              select
+              label="Pay on delivery"
+              fullWidth
+              value={payOnDelivery}
+              onChange={(e) => setPayOnDelivery(e.target.value as "" | "yes" | "no")}
+              helperText="Buyers filter for this. Leave it unset if you have not decided — the page stays silent rather than guessing."
+            >
+              <MenuItem value="">
+                <em>Not set</em>
+              </MenuItem>
+              <MenuItem value="yes">Yes — I accept payment on delivery</MenuItem>
+              <MenuItem value="no">No — payment before delivery</MenuItem>
+            </TextField>
+
+            {/*
+              Opening hours and a map link.
+
+              A vendor with a physical shop is asked "are you open now?" and
+              "where exactly are you?" before almost anything else, and both
+              used to cost a round trip in the chat.
+
+              Hours are prose, not a seven-day grid, deliberately: a Nigerian
+              shop's hours are routinely "Mon–Sat 9–7, closed when I travel",
+              and forcing a vendor into a grid would make them publish a
+              fiction. The buyer reads a sentence; the vendor writes one.
+            */}
+            <TextField
+              label="Opening hours (optional)"
+              fullWidth
+              value={tradingHours}
+              onChange={(e) => setOpeningHours(e.target.value)}
+              placeholder="Mon–Sat 9am–7pm, closed Sundays"
+              helperText="Write it the way you would say it. Buyers see this before they message you."
+              slotProps={{ htmlInput: { maxLength: 300 } }}
+            />
+            <TextField
+              label="Map link (optional)"
+              fullWidth
+              value={mapUrl}
+              onChange={(e) => setMapUrl(e.target.value.trim())}
+              placeholder="https://maps.google.com/…"
+              helperText="Paste a link from Google Maps or any map app. A pasted link beats a pin we guess from the address — a wrong pin is worse than no pin."
+              slotProps={{ htmlInput: { maxLength: 500, type: "url" } }}
+            />
+
+            {/*
               KingsChat notifications, opt-in by id.
 
               The reason this is a box and not a checkbox is that KingsChat's
@@ -580,6 +678,45 @@ export default function Settings() {
                 htmlInput: { maxLength: 64, autoCapitalize: "none", spellCheck: false },
               }}
             />
+            {/* A second door, published only when the vendor chooses (#26).
+                The WhatsApp number above stays the primary contact: a `tel:`
+                link rings the vendor rather than opening a chat, and a phone
+                number is theirs to give away. */}
+            <TextField
+              label="Phone number for calls (optional)"
+              fullWidth
+              value={phoneE164}
+              onChange={(e) => setPhoneE164(e.target.value)}
+              placeholder="+2348031234567"
+              helperText={
+                phoneE164
+                  ? "Buyers will see a Call the store button next to the WhatsApp button."
+                  : "Leave empty to keep WhatsApp as your only contact channel. Buyers will not see a call button."
+              }
+              slotProps={{
+                htmlInput: { maxLength: 20, inputMode: "tel", spellCheck: false },
+              }}
+            />
+            {/* How the vendor takes payment (#43). A statement about the shop,
+                not a checkout step: Bizz never holds the money, so this is the
+                vendor telling buyers what to expect when they message. */}
+            <TextField
+              label="How you take payment"
+              fullWidth
+              select
+              value={paymentMethods}
+              onChange={(e) =>
+                setPaymentMethods(
+                  e.target.value as "unknown" | "cash" | "transfer" | "cash_or_transfer",
+                )
+              }
+              helperText="Shown on your store page. Leave it unstated and buyers see nothing."
+            >
+              <MenuItem value="unknown">Not stated</MenuItem>
+              <MenuItem value="cash">Cash on collection or delivery</MenuItem>
+              <MenuItem value="transfer">Bank transfer</MenuItem>
+              <MenuItem value="cash_or_transfer">Cash or bank transfer</MenuItem>
+            </TextField>
             {/* The single highest-consequence field in the product. Every
                 "Chat to buy" bubble on the storefront opens a conversation with
                 this number, and a wrong digit loses sales silently — so it gets

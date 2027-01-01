@@ -5,6 +5,9 @@ import { getDb } from "~/lib/db";
 import { runDailyRollup } from "~/modules/analytics/rollup";
 import { drainAllOutboxes } from "~/modules/channels/outbox";
 import { purgeOldSearches } from "~/modules/analytics/search-log";
+import { renewExpiringBoosts } from "~/modules/monetization/renewal";
+import { reportSavedSearchMatches } from "~/modules/search/saved-searches";
+import { sendMonthlyInsights } from "~/modules/analytics/insights";
 import { runAfkitDropshippingSync } from "~/modules/dropshipping/sync";
 import { cloudflareContext } from "../app/cloudflare";
 import { withSecurityHeaders } from "~/modules/security/apply-headers";
@@ -97,6 +100,47 @@ export default {
       console.log(`[search-log] kept the last ${pruned} days`);
     } catch (err) {
       console.error("[search-log] purge failed:", err);
+    }
+
+    // Auto-renewing boosts (docs/jiji-feature-gap-analysis.md §2.6 #35). A
+    // vendor who paid for a month of visibility should get a month of it, not
+    // one day and a surprise. The job is idempotent by construction — it clears
+    // the flag on the row it renews — so a retried scheduled event cannot
+    // double-charge.
+    try {
+      const renewal = await renewExpiringBoosts(db);
+      console.log(
+        `[boosts] ${renewal.renewed} renewed, ${renewal.stopped} stopped` +
+          (renewal.skipped.length ? ` (${renewal.skipped.length} could not renew)` : ""),
+      );
+    } catch (err) {
+      console.error("[boosts] renewal failed:", err);
+    }
+
+    // Saved searches: tell the buyers who saved one when something new matches
+    // (docs/jiji-feature-gap-analysis.md §2.1 #7). One pass a day is the right
+    // cadence — a saved search is not a missed call, and the dedupe key caps a
+    // search at one notification per day.
+    try {
+      const matches = await reportSavedSearchMatches(db, env);
+      if (matches.notified > 0) {
+        console.log(`[saved-searches] ${matches.notified} of ${matches.examined} had new matches`);
+      }
+    } catch (err) {
+      console.error("[saved-searches] match report failed:", err);
+    }
+
+    // The monthly insights report (docs/jiji-feature-gap-analysis.md §2.6 #40).
+    // It decides for itself whether today is the 1st, so there is no second
+    // schedule to configure and forget, and the dedupe key is per month so a
+    // retried run cannot mail twice.
+    try {
+      const insights = await sendMonthlyInsights(db, env);
+      if (insights.sent > 0) {
+        console.log(`[insights] ${insights.sent} monthly reports sent`);
+      }
+    } catch (err) {
+      console.error("[insights] monthly report failed:", err);
     }
 
     // Dropshipping is paused for the live shop (.github/workflows/dropship-sync.yml),

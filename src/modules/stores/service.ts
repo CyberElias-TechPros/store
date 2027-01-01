@@ -35,12 +35,24 @@ export async function checkSlugAvailability(db: Database, slug: string) {
 
 /**
  * Create merchant (first time) + store for a user.
- * Enforces one store per merchant in v1.
+ *
+ * One store per merchant by default (docs/jiji-feature-gap-analysis.md #13). The
+ * rule is not an oversight: a second store on one profile is only meaningful for
+ * an agency or a multi-brand seller, and every other vendor who reaches it has
+ * misread the form and made a duplicate they cannot delete.
+ *
+ * So it is a switch rather than a lifted rule. `allowMultipleStores` is the admin
+ * flag; off, a second store is refused with the same message as before, and on,
+ * an agency can hold several. The flag exists because the cost of the wrong
+ * answer is asymmetric — an agency blocked is annoyed, and a vendor with three
+ * half-finished duplicate shops has damaged the marketplace's search results for
+ * every buyer.
  */
 export async function createStoreForUser(
   db: Database,
   user: AuthUser,
   input: CreateStoreInput,
+  allowMultipleStores = false,
 ): Promise<{ id: string; slug: string }> {
   const existingMerchant = await db
     .select()
@@ -51,13 +63,15 @@ export async function createStoreForUser(
   let merchantId: string;
   if (existingMerchant[0]) {
     merchantId = existingMerchant[0].id;
-    const existingStores = await db
-      .select({ id: stores.id })
-      .from(stores)
-      .where(eq(stores.merchantId, merchantId))
-      .limit(1);
-    if (existingStores[0]) {
-      throw new ApiError(409, "STORE_EXISTS", "You already have a store.");
+    if (!allowMultipleStores) {
+      const existingStores = await db
+        .select({ id: stores.id })
+        .from(stores)
+        .where(eq(stores.merchantId, merchantId))
+        .limit(1);
+      if (existingStores[0]) {
+        throw new ApiError(409, "STORE_EXISTS", "You already have a store.");
+      }
     }
   } else {
     merchantId = uuidv7();

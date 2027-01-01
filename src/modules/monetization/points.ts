@@ -1,4 +1,4 @@
-import { BOOST_SPECS, POINT_REWARDS, type BoostKind } from "./plans";
+import { BOOST_SPECS, BUMP_SPEC, POINT_REWARDS, type BoostKind } from "./plans";
 
 function randomId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -137,8 +137,10 @@ export async function boostProduct(
   userId: string,
   productId: string,
   kind: BoostKind,
+  opts: { autoRenew?: boolean } = {},
 ): Promise<{ ok: true; expiresAt: string; balance: number } | { ok: false; error: string }> {
-  if (kind !== "featured" && kind !== "city_pin") return { ok: false, error: "Unknown boost type" };
+  if (kind !== "featured" && kind !== "city_pin" && kind !== "top")
+    return { ok: false, error: "Unknown boost type" };
   const spec = BOOST_SPECS[kind];
   const now = new Date();
   const starts = now.toISOString();
@@ -151,8 +153,8 @@ export async function boostProduct(
   }>([
     db
       .prepare(
-        `INSERT INTO product_boosts (id, product_id, store_id, kind, points_spent, starts_at, expires_at, created_at)
-      SELECT ?, p.id, s.id, ?, ?, ?, ?, ? FROM products p
+        `INSERT INTO product_boosts (id, product_id, store_id, kind, points_spent, starts_at, expires_at, auto_renew, created_at)
+      SELECT ?, p.id, s.id, ?, ?, ?, ?, ?, ? FROM products p
       JOIN stores s ON s.id = p.store_id JOIN merchants m ON m.id = s.merchant_id
       JOIN users u ON u.id = m.owner_user_id
       WHERE p.id = ? AND u.id = ? AND p.status = 'published' AND s.status = 'published'
@@ -167,6 +169,7 @@ export async function boostProduct(
         spec.pointsCost,
         starts,
         expiresAt,
+        opts.autoRenew ? 1 : 0,
         starts,
         productId,
         userId,
@@ -208,6 +211,143 @@ export async function boostProduct(
   if (balance < spec.pointsCost)
     return { ok: false, error: `Insufficient points (need ${spec.pointsCost}, have ${balance})` };
   return { ok: false, error: "This boost is already active. Try again after it expires." };
+}
+
+/**
+ * Bump a listing — refresh it to the top of the "newest" sort.
+ *
+ * Jiji's revenue is this mechanic, sold as a frequency ladder: their tiers
+ * re-sort an ad every 48 hours up to every 2 hours, and sellers pay for the
+ * interval. A bump is the same idea without a boost row — it moves
+ * `published_at` forward, which is exactly what the sort reads.
+ *
+ * The rules, in the order they are checked, because the order is the product:
+ *
+ *  1. **Ownership and liveness.** Only the owner, only a published listing in a
+ *     published store. A draft or a moderated listing has no position to
+ *     refresh, and bumping one would be a way to resurrect it.
+ *  2. **The floor.** One bump per hour, free or paid. Without it a vendor with
+ *     points could hold the top of the sort all day, which is not visibility —
+ *     it is a denial of service against every other listing in the category.
+ *  3. **The free window.** Free once every seven days per listing. A vendor who
+ *     posts weekly already gets the effect for free; the vendor who wants to
+ *     outrank that pays. This is what makes the paid version honest rather than
+ *     a tax on posting.
+ *  4. **The price.** Twenty points beyond the window, deducted in the same
+ *     batch as the bump so a partial failure cannot move a listing without
+ *     charging for it, or charge without moving it.
+ *
+ * `last_bumped_at` is written alongside `published_at` and is what the free
+ * window reads. Keeping them separate means a bumped listing can still show how
+ * long it has actually existed.
+ */
+export async function bumpProduct(
+  db: D1Database,
+  userId: string,
+  productId: string,
+): Promise<
+  { ok: true; free: boolean; balance: number; bumpedAt: string } | { ok: false; error: string }
+> {
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  // Read the listing and the vendor's balance together. The free window is
+  // computed in SQL so the comparison happens against the row, not against a
+  // value read a round trip earlier that another tab could have changed.
+  const listing = (
+    await db
+      .prepare(
+        `SELECT p.id, p.status, p.published_at, p.last_bumped_at, s.status AS store_status,
+              u.points_balance,
+              CAST((julianday(?) - julianday(p.last_bumped_at / 1000.0, 'unixepoch')) * 1440 AS INTEGER) AS minutes_since
+       FROM products p
+       JOIN stores s ON s.id = p.store_id
+       JOIN merchants m ON m.id = s.merchant_id
+       JOIN users u ON u.id = m.owner_user_id
+         WHERE p.id = ? AND u.id = ?`,
+      )
+      .bind(nowIso, productId, userId)
+      .all<{
+        id: string;
+        status: string;
+        store_status: string;
+        points_balance: number;
+        minutes_since: number | null;
+      }>()
+  ).results[0];
+
+  if (!listing) return { ok: false, error: "Product not found in your store" };
+  if (listing.store_status !== "published")
+    return { ok: false, error: "Publish your store before bumping a listing" };
+  if (listing.status !== "published")
+    return { ok: false, error: "Publish the listing before bumping it" };
+
+  // The floor, checked before the window: a listing bumped twenty minutes ago
+  // is inside its free window and would otherwise be free again immediately.
+  const minutesSince = listing.minutes_since;
+  if (minutesSince !== null && minutesSince < BUMP_SPEC.minIntervalMinutes) {
+    const wait = BUMP_SPEC.minIntervalMinutes - minutesSince;
+    return {
+      ok: false,
+      error: `You bumped this listing ${minutesSince} minute${minutesSince === 1 ? "" : "s"} ago. Try again in ${wait} minute${wait === 1 ? "" : "s"}.`,
+    };
+  }
+
+  // Never bumped, or last bumped more than the free window ago: free.
+  const free = minutesSince === null || minutesSince >= BUMP_SPEC.freeWindowDays * 24 * 60;
+  const cost = free ? 0 : BUMP_SPEC.pointsCost;
+
+  if (!free && listing.points_balance < cost) {
+    return {
+      ok: false,
+      error: `Insufficient points (need ${cost}, have ${listing.points_balance}). Earn points or buy a pack.`,
+    };
+  }
+
+  // The bump and its charge are one batch: either both happen or neither does.
+  //
+  // `published_at` and `last_bumped_at` are epoch milliseconds, not ISO strings
+  // — the same shape every other timestamp column in this schema uses. Binding
+  // an ISO string here would store text in an integer column (SQLite is
+  // dynamically typed and would accept it), and the next bump's `minutes_since`
+  // would then read the leading digits of the date as a number.
+  const nowMs = now.getTime();
+  const statements = [
+    db
+      .prepare(
+        `UPDATE products SET published_at = ?, last_bumped_at = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(nowMs, nowMs, nowMs, productId),
+  ];
+  if (!free) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO points_ledger (id, user_id, delta, reason, ref_id, created_at)
+           VALUES (?, ?, ?, 'bump_listing', ?, ?)`,
+        )
+        .bind(randomId("pts"), userId, -cost, productId, nowIso),
+      db
+        .prepare(`UPDATE users SET points_balance = points_balance - ? WHERE id = ?`)
+        .bind(cost, userId),
+    );
+  }
+  await db.batch(statements);
+
+  const after = (
+    await db
+      .prepare(`SELECT points_balance FROM users WHERE id = ?`)
+      .bind(userId)
+      .all<{ points_balance: number }>()
+  ).results[0];
+
+  return {
+    ok: true,
+    free,
+    balance: after?.points_balance ?? listing.points_balance,
+    bumpedAt: nowIso,
+  };
 }
 
 export async function getPointsSummary(db: D1Database, userId: string) {

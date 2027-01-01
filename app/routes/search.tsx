@@ -11,11 +11,16 @@ import {
   type SortKey,
 } from "~/modules/search/query";
 import { effectiveSort, searchProducts } from "~/modules/search/service";
+import { hiddenStoreIds } from "~/modules/enquiries/hidden-stores";
+import { getUserForSession, parseSessionCookie } from "~/modules/auth/session";
+import type { PublicProductSummary } from "~/modules/storefront/service";
 import { listCitiesWithProducts } from "~/modules/storefront/cities";
 import { listCategoriesWithCounts } from "~/modules/storefront/service";
-import { groupBySlug, groupCategories } from "~/modules/listings/kinds";
+import { allConditionOptions, groupBySlug, groupCategories } from "~/modules/listings/kinds";
 import { EmptyState } from "~/ui/components/EmptyState";
 import { ChatCard } from "~/ui/components/ChatCard";
+import { SaveSearchButton } from "~/ui/components/SaveSearchButton";
+import { readFlag } from "~/modules/platform/flags";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { cx } from "~/ui/cx";
 import {
@@ -32,6 +37,7 @@ const SORT_LABELS: Record<SortKey, string> = {
   newest: "Newest first",
   price_asc: "Price: low to high",
   price_desc: "Price: high to low",
+  distance: "Nearest first",
 };
 
 /**
@@ -52,11 +58,17 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
   const { env, ctx } = context.get(cloudflareContext);
   const db = getDb(env);
   const filters = parseSearchFilters(new URL(request.url).searchParams);
+  // The buyer's own hidden stores (#22). Read only for a signed-in visitor:
+  // an anonymous search has nothing to hide from.
+  const sessionToken = parseSessionCookie(request.headers.get("Cookie"));
+  const sessionUser = sessionToken ? await getUserForSession(db, sessionToken) : null;
+  const hiddenIds = await hiddenStoreIds(db, sessionUser?.id ?? null);
 
-  const [results, categories, cities] = await Promise.all([
-    searchProducts(db, filters),
+  const [results, categories, cities, dealsOn] = await Promise.all([
+    searchProducts(db, filters, hiddenIds),
     listCategoriesWithCounts(db),
     listCitiesWithProducts(db),
+    readFlag(db, "deals_shelf"),
   ]);
 
   // The search-zero log, written after the response on the platform's clock.
@@ -78,6 +90,13 @@ export async function loader({ request, context }: LoaderFunctionArgs) {
       inStockOnly: filters.inStockOnly,
       minPriceMinor: filters.minPriceMinor,
       maxPriceMinor: filters.maxPriceMinor,
+      condition: filters.condition,
+      payOnDeliveryOnly: filters.payOnDeliveryOnly,
+      // The control is hidden when the switch is off, but the *value* is still
+      // passed through so a saved link keeps its filter rather than silently
+      // widening when an operator flips the shelf off and back on.
+      dealsOnly: filters.dealsOnly && dealsOn,
+      dealsControl: dealsOn,
       sort: effectiveSort(filters),
       page: filters.page,
     },
@@ -126,6 +145,10 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
  */
 function FilterForm() {
   const { filters, categories, cities } = useLoaderData<LoaderData>();
+  // Every condition any listing kind offers, deduplicated by value. A search
+  // spans kinds, so the picker cannot be one kind's list — a buyer filtering
+  // "used" wants the used phones and the tokunbo cars together.
+  const conditionOptions = allConditionOptions();
   // "Has any filter" is the only thing this form needs to know about the chip
   // list, and deriving it here avoids dragging the page's href builders in.
   const hasAnyFilter = Boolean(
@@ -135,7 +158,9 @@ function FilterForm() {
     filters.city ||
     filters.inStockOnly ||
     filters.minPriceMinor !== null ||
-    filters.maxPriceMinor !== null,
+    filters.maxPriceMinor !== null ||
+    filters.condition !== null ||
+    filters.payOnDeliveryOnly,
   );
 
   return (
@@ -209,6 +234,23 @@ function FilterForm() {
 
       <div className="relative">
         <select
+          name="condition"
+          defaultValue={filters.condition ?? ""}
+          aria-label="Condition"
+          className={cx(selectField, "w-full")}
+        >
+          <option value="">Any condition</option>
+          {conditionOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+      </div>
+
+      <div className="relative">
+        <select
           name="sort"
           defaultValue={filters.sort}
           aria-label="Sort by"
@@ -233,6 +275,30 @@ function FilterForm() {
         />
         Available only
       </label>
+
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
+        <input
+          type="checkbox"
+          name="pay_on_delivery"
+          value="1"
+          defaultChecked={filters.payOnDeliveryOnly}
+          className="size-4 accent-green-deep"
+        />
+        Pay on delivery
+      </label>
+
+      {filters.dealsControl ? (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-2">
+          <input
+            type="checkbox"
+            name="deals"
+            value="1"
+            defaultChecked={filters.dealsOnly}
+            className="size-4 accent-green-deep"
+          />
+          On sale
+        </label>
+      ) : null}
 
       <div className="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
         <span aria-hidden="true">₦</span>
@@ -291,9 +357,17 @@ export default function SearchPage() {
     inStockOnly: filters.inStockOnly,
     minPriceMinor: filters.minPriceMinor,
     maxPriceMinor: filters.maxPriceMinor,
+    condition: filters.condition,
+    payOnDeliveryOnly: filters.payOnDeliveryOnly,
+    dealsOnly: filters.dealsOnly,
     sort: filters.sort,
   };
   const without = (patch: SearchLinkParams) => buildSearchHref({ ...linkParams, ...patch });
+
+  // The current search as a parameter string, for the save button. Built from
+  // the same link params the chips use, so what the buyer saves is exactly what
+  // they are looking at.
+  const searchParams = new URLSearchParams(buildSearchHref(linkParams).split("?")[1] ?? "");
 
   const activeChips = [
     filters.q
@@ -316,8 +390,30 @@ export default function SearchPage() {
     filters.city
       ? { key: "city", label: `${filters.city} ✕`, href: without({ city: null }) }
       : null,
+    filters.condition
+      ? {
+          key: "condition",
+          // The label, not the stored slug: a chip reading "used_good ✕" is a
+          // database value leaking into the interface.
+          label: `${
+            allConditionOptions().find((option) => option.value === filters.condition)?.label ??
+            filters.condition
+          } ✕`,
+          href: without({ condition: null }),
+        }
+      : null,
     filters.inStockOnly
       ? { key: "stock", label: "Available ✕", href: without({ inStockOnly: false }) }
+      : null,
+    filters.payOnDeliveryOnly
+      ? {
+          key: "pay_on_delivery",
+          label: "Pay on delivery ✕",
+          href: without({ payOnDeliveryOnly: false }),
+        }
+      : null,
+    filters.dealsOnly
+      ? { key: "deals", label: "On sale ✕", href: without({ dealsOnly: false }) }
       : null,
     filters.minPriceMinor != null
       ? {
@@ -442,6 +538,11 @@ export default function SearchPage() {
               >
                 <SlidersIcon className="size-4" aria-hidden="true" /> Jump to search filters
               </a>
+
+              {/* Save the search as the buyer is looking at it. The params are
+                  the URL's own, so every filter they set is included — and a
+                  buyer who found nothing can come back to it later. */}
+              <SaveSearchButton search={searchParams.toString()} />
             </div>
 
             {activeChips.length > 0 ? (
@@ -532,6 +633,27 @@ export default function SearchPage() {
               </div>
             ) : (
               <>
+                {/* Sponsored rows above the organic results (#38). They are
+                  fetched separately and rendered here rather than merged into
+                  `results.items`, because a sponsored row is not a search result
+                  and the label has to travel with it. */}
+                {results.sponsored.length > 0 ? (
+                  <div className="mt-6">
+                    {/* The label is not configurable and not styled away. An
+                        unlabelled paid placement is the same offence as an
+                        invented claim, from the other direction: the buyer
+                        believes the ranking is editorial when it was bought. */}
+                    <p className="mb-2 text-xs font-semibold tracking-[0.08em] text-ink-muted uppercase">
+                      Sponsored
+                    </p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
+                      {results.sponsored.map((row, index) => (
+                        <SponsoredCard key={row.id} row={row} index={index} />
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
                   {results.items.map((product, index) => (
                     <ChatCard key={product.id} product={product} index={index} />
@@ -628,6 +750,68 @@ export default function SearchPage() {
         </div>
       </main>
       <SiteFooter flush />
+    </div>
+  );
+}
+
+/**
+ * A sponsored listing, rendered through the same card as everything else.
+ *
+ * Reusing `ChatCard` rather than hand-building a card is the point: a sponsored
+ * row must look like the results around it, and a second card implementation
+ * would drift the first time the price or the condition is rendered. The label
+ * rides in a wrapper, so it cannot be styled away.
+ */
+function SponsoredCard({
+  row,
+  index,
+}: {
+  row: {
+    id: string;
+    slug: string;
+    name: string;
+    priceMinor: number;
+    currency: string;
+    imageKey: string | null;
+    storeTitle: string;
+    bidMinor: number;
+  };
+  index: number;
+}) {
+  // The summary the card expects, filled from the campaign row. The fields the
+  // card renders but a campaign does not carry take their ordinary defaults:
+  // a sponsored listing is an ordinary listing with a paid position, and the
+  // card must not claim anything the campaign does not know.
+  const summary: PublicProductSummary = {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    priceMinor: row.priceMinor,
+    currency: row.currency,
+    priceType: "fixed",
+    pricePeriod: null,
+    stockStatus: "in_stock",
+    stockQuantity: null,
+    compareAtPriceMinor: null,
+    condition: null,
+    publishedAt: null,
+    moq: null,
+    wholesalePriceMinor: null,
+    listingType: "goods",
+    storeSlug: "",
+    storeTitle: row.storeTitle,
+    storeCity: null,
+    storeState: null,
+    storeCountry: "NG",
+    image: row.imageKey,
+    topSlot: false,
+  };
+  return (
+    <div className="flex flex-col">
+      <span className="mb-1 inline-flex w-fit items-center rounded-full bg-amber px-2 py-0.5 text-[10px] font-bold tracking-[0.06em] text-amber-ink uppercase">
+        Sponsored
+      </span>
+      <ChatCard product={summary} index={index} />
     </div>
   );
 }

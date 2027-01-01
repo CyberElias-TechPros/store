@@ -15,6 +15,7 @@ import {
   stores,
 } from "~/lib/db/schema";
 import { normalizeCityFilter } from "./search";
+import { distanceSql } from "~/modules/locations/distance";
 import { cityFilterSql, placeScopeSql } from "~/modules/locations/service";
 import {
   parseAttributes,
@@ -26,6 +27,7 @@ import {
 } from "~/modules/listings/kinds";
 import { listStoreChannelsBySlug } from "~/modules/channels";
 import type { StoreChannelRow } from "~/lib/db/schema";
+import { topSlots } from "~/lib/db/schema";
 
 /** Public storefront queries. Everything here filters to published rows only. */
 
@@ -57,7 +59,29 @@ export type PublicStore = {
   createdAt: Date;
   deliveryTerms: string | null;
   paymentTerms: string | null;
+  /**
+   * Whether the store accepts payment on delivery (migration 0027). Three
+   * states that must stay distinct: null means the vendor has not said, true
+   * means they accept it, false means they do not. A shop that never filled the
+   * field in is never published as *refusing* it.
+   */
+  payOnDelivery: boolean | null;
+  /** When the shop is open, in the vendor's own words. Null = not said. */
+  tradingHours: string | null;
+  /** A pasted map link. Null = not said. */
+  mapUrl: string | null;
   kingschatUserId: string | null;
+  /**
+   * The vendor's own number, rendered as a `tel:` link (#26). Null means "not
+   * published", and nothing renders — the WhatsApp spine is the primary contact
+   * and this is a second door for a buyer who would rather ring.
+   */
+  phoneE164: string | null;
+  /**
+   * How the vendor takes payment (#43). A statement about the vendor, never a
+   * checkout step: Bizz does not hold money. `unknown` renders nothing.
+   */
+  paymentMethods: "unknown" | "cash" | "transfer" | "cash_or_transfer";
   /** Structured delivery; `deliverySummary` turns these into one line. */
   deliversTo: "nationwide" | "local" | "pickup" | null;
   deliveryFeeMinor: number | null;
@@ -88,6 +112,27 @@ export type PublicProductSummary = {
   stockQuantity: number | null;
   /** Pre-discount price, only when it is a genuine sale. */
   compareAtPriceMinor: number | null;
+  /**
+   * The listing's condition, as one of the kind's own option values
+   * (`new`, `used_good`, `foreign_used`, …). Null when the vendor has not said.
+   * Carried on the summary because the search card is where a buyer compares
+   * two used phones, and a card that hides the condition forces them into
+   * every listing to find out.
+   */
+  condition: string | null;
+  /**
+   * True while the listing holds a live TOP slot in its category
+   * (docs/jiji-feature-gap-analysis.md #36). A TOP slot outranks an ordinary
+   * boost, and the card renders a badge for it, so the summary carries the flag
+   * rather than making every card re-derive it.
+   */
+  topSlot: boolean;
+  /**
+   * When the listing was first published, or null for a listing created before
+   * the column existed. A saved search needs this to know which matches are
+   * *new* rather than everything the search returns.
+   */
+  publishedAt: Date | null;
   listingType: ListingKind;
   storeSlug: string;
   storeTitle: string;
@@ -120,7 +165,21 @@ export type PublicProduct = PublicProductSummary & {
   storeDeliveryEtaDays: number | null;
   storeDeliveryAreas: string | null;
   storeReturnDays: number | null;
+  /**
+   * The shop's declared pay-on-delivery answer, carried with the listing for
+   * the same reason the delivery terms are: the product page is where a buyer
+   * decides whether to trust the terms, and the chat message that opens the
+   * conversation should not have to ask a question the vendor already answered.
+   */
+  storePayOnDelivery: boolean | null;
   images: string[];
+  /**
+   * The listing's short clip, as an R2 base key (`products/<uuid>.mp4`), or
+   * null when the vendor uploaded none. A clip answers more questions than
+   * three photos — which is why the completeness meter has always scored it —
+   * but it is never required, and a listing without one is a complete listing.
+   */
+  videoKey: string | null;
   viewCount: number;
   waClicks: number;
   publishedAt: Date | null;
@@ -137,6 +196,8 @@ const SUMMARY_COLUMNS = {
   stockStatus: products.stockStatus,
   stockQuantity: products.stockQuantity,
   compareAtPriceMinor: products.compareAtPriceMinor,
+  condition: products.condition,
+  publishedAt: products.publishedAt,
   listingType: products.listingType,
   moq: products.moq,
   wholesalePriceMinor: products.wholesalePriceMinor,
@@ -182,7 +243,12 @@ export async function getPublishedStoreBySlug(
     createdAt: row.createdAt,
     deliveryTerms: row.deliveryTerms,
     paymentTerms: row.paymentTerms,
+    payOnDelivery: row.payOnDelivery,
+    tradingHours: row.tradingHours,
+    mapUrl: row.mapUrl,
     kingschatUserId: row.kingschatUserId,
+    phoneE164: row.phoneE164,
+    paymentMethods: row.paymentMethods,
     deliversTo: row.deliversTo,
     deliveryFeeMinor: row.deliveryFeeMinor,
     deliveryEtaDays: row.deliveryEtaDays,
@@ -213,6 +279,10 @@ export async function getPublishedProductById(db: Database, productId: string) {
       storeSlug: stores.slug,
       storeTitle: stores.title,
       whatsappE164: stores.whatsappE164,
+      // The shop's declared payment answer, so the prefilled chat message can
+      // carry it instead of making the buyer ask a question the storefront
+      // already answered.
+      storePayOnDelivery: stores.payOnDelivery,
     })
     .from(products)
     .innerJoin(stores, eq(products.storeId, stores.id))
@@ -244,6 +314,7 @@ export async function getPublishedProductBySlug(
           ...SUMMARY_COLUMNS,
           description: products.description,
           attributesJson: products.attributesJson,
+          videoKey: products.videoKey,
           viewCount: products.viewCount,
           waClicks: products.waClicks,
           publishedAt: products.publishedAt,
@@ -255,6 +326,7 @@ export async function getPublishedProductBySlug(
           storeDeliveryEtaDays: stores.deliveryEtaDays,
           storeDeliveryAreas: stores.deliveryAreas,
           storeReturnDays: stores.returnDays,
+          storePayOnDelivery: stores.payOnDelivery,
           categoryName: categories.name,
           categorySlug: categories.slug,
         })
@@ -286,6 +358,10 @@ export async function getPublishedProductBySlug(
   const source = { ...rest, imageKey: images[0] };
   return {
     ...rest,
+    // A single-listing read has no top-slot join; the product page renders the
+    // badge from the loader, not from this shape. `false` keeps the type honest
+    // without adding a query nothing consumes.
+    topSlot: false,
     name: catalogueDisplayName(source),
     description: catalogueDisplayDescription(source),
     listingType,
@@ -295,7 +371,12 @@ export async function getPublishedProductBySlug(
   };
 }
 
-type Scope = { storeId?: string; categorySlug?: string; excludeProductId?: string };
+type Scope = {
+  storeId?: string;
+  categorySlug?: string;
+  excludeProductId?: string;
+  dealsOnly?: boolean;
+};
 
 /** The fixed-shape filters, as placeholders. `scopeKey` says which are present. */
 function scopeConditions(opts: Scope) {
@@ -303,11 +384,25 @@ function scopeConditions(opts: Scope) {
     opts.storeId ? eq(products.storeId, sql.placeholder("storeId")) : undefined,
     opts.categorySlug ? eq(categories.slug, sql.placeholder("categorySlug")) : undefined,
     opts.excludeProductId ? ne(products.id, sql.placeholder("excludeProductId")) : undefined,
+    // A deal is a listing that states a previous price above its current one.
+    // `compare_at_price_minor > price_minor` rather than "is not null" because a
+    // vendor who types the same number twice has not made an offer, and
+    // rendering "was ₦15,000, now ₦15,000" as a saving is a lie about a
+    // discount. The comparison also excludes a vendor who put the *higher*
+    // number in `price_minor` by mistake — that listing is not on sale.
+    opts.dealsOnly
+      ? sql`${products.compareAtPriceMinor} is not null and ${products.compareAtPriceMinor} > ${products.priceMinor}`
+      : undefined,
   ].filter((condition) => condition !== undefined);
 }
 
 const scopeKey = (opts: Scope) =>
-  [opts.storeId && "store", opts.categorySlug && "category", opts.excludeProductId && "exclude"]
+  [
+    opts.storeId && "store",
+    opts.categorySlug && "category",
+    opts.excludeProductId && "exclude",
+    opts.dealsOnly && "deals",
+  ]
     .filter(Boolean)
     .join("+");
 
@@ -328,6 +423,8 @@ export async function listPublishedProducts(
     /** A city as typed in a URL ("Lagos", "PH", "port-harcourt") — resolved
      *  through the canonical places, areas of a metro included. */
     city?: string | null;
+    /** Only listings stating a previous price above their current one. */
+    dealsOnly?: boolean;
     /** A canonical place id; wins over `city` when both are given. */
     cityId?: number | null;
     limit?: number;
@@ -336,6 +433,12 @@ export async function listPublishedProducts(
      *  pairs it with a total so the caller knows when to stop. */
     offset?: number;
     excludeProductId?: string;
+    /**
+     * Order by distance from this point rather than by recency (#2). The buyer
+     * has already said where they are by choosing a city; asking for GPS to do
+     * what a dropdown did would be a permission prompt that costs a conversion.
+     */
+    near?: { lat: number; lng: number };
   } = {},
 ): Promise<PublicProductSummary[]> {
   const conditions = [PUBLISHED, ...scopeConditions(opts)];
@@ -367,6 +470,13 @@ export async function listPublishedProducts(
   const promoted = opts.promotion
     ? activePromotion(products.id, stores.id, opts.promotion)
     : sql<number>`0`;
+  // A live TOP slot (docs/jiji-feature-gap-analysis.md #36). Computed on every
+  // shelf, not only the promoted ones: the card renders the badge, so the flag
+  // has to be available wherever a card renders. The subquery is bounded by the
+  // primary key of `top_slots` and the row's own product id.
+  const topSlot = sql<number>`(SELECT count(*) FROM ${topSlots} ts
+    WHERE ts.product_id = ${products.id}
+      AND ts.expires_at > datetime('now'))`;
   const build = (db: Database) =>
     db
       .select({
@@ -376,16 +486,22 @@ export async function listPublishedProducts(
         firstImage: productImages.r2Key,
         firstImageOrder: productImages.sortOrder,
         publishedAt: products.publishedAt,
+        topSlot,
       })
       .from(products)
       .innerJoin(stores, eq(products.storeId, stores.id))
       .leftJoin(categories, eq(products.categoryId, categories.id))
+      // A store's coordinates live on its canonical city. Always joined: it is
+      // a left join on a primary key, and branching the chain on it made the
+      // prepared-statement cache hold two shapes for one query.
+      .leftJoin(cities, eq(stores.cityId, cities.id))
       .leftJoin(
         productImages,
         and(eq(productImages.productId, products.id), eq(productImages.sortOrder, 0)),
       )
       .where(and(...conditions))
       .orderBy(
+        ...(opts.near ? [asc(distanceSql(cities.latitude, cities.longitude, opts.near))] : []),
         ...(opts.promotion ? [desc(promoted)] : []),
         desc(products.publishedAt),
         desc(products.createdAt),
@@ -408,6 +524,8 @@ export async function listPublishedProducts(
   return rows.map((r) => ({
     id: r.id,
     promoted: Boolean(r.promoted),
+    /** True while the listing holds a live TOP slot in its category. */
+    topSlot: Number(r.topSlot) > 0,
     slug: r.slug,
     name: catalogueDisplayName({ ...r, imageKey: r.firstImage }),
     priceMinor: r.priceMinor,
@@ -417,6 +535,8 @@ export async function listPublishedProducts(
     stockStatus: r.stockStatus,
     stockQuantity: r.stockQuantity ?? null,
     compareAtPriceMinor: r.compareAtPriceMinor ?? null,
+    condition: r.condition ?? null,
+    publishedAt: r.publishedAt ?? null,
     moq: r.moq ?? null,
     wholesalePriceMinor: r.wholesalePriceMinor ?? null,
     listingType: toListingKind(r.listingType),
@@ -473,6 +593,8 @@ export async function listPublishedProductsByIds(
     stockStatus: r.stockStatus,
     stockQuantity: r.stockQuantity ?? null,
     compareAtPriceMinor: r.compareAtPriceMinor ?? null,
+    condition: r.condition ?? null,
+    publishedAt: r.publishedAt ?? null,
     moq: r.moq ?? null,
     wholesalePriceMinor: r.wholesalePriceMinor ?? null,
     listingType: toListingKind(r.listingType),
@@ -482,6 +604,10 @@ export async function listPublishedProductsByIds(
     storeState: r.storeState,
     storeCountry: r.storeCountry,
     image: r.firstImage ?? null,
+    // This query selects by id for a known list (saved searches, the enquiry
+    // basket), so it does not join `top_slots` and the badge is not rendered
+    // there. `false` rather than a subquery per row that nothing consumes.
+    topSlot: false,
   }));
 }
 

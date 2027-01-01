@@ -3,6 +3,7 @@ import { Link as RouterLink, useLoaderData } from "react-router";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { cloudflareContext } from "../cloudflare";
 import { getDb } from "~/lib/db";
+import { readFlag } from "~/modules/platform/flags";
 import { getStoreRating, listRecentPublishedReviews } from "~/modules/reviews/service";
 import { getStoreTrust, trustBadges } from "~/modules/trust/service";
 import { StarRating } from "~/ui/components/StarRating";
@@ -38,7 +39,7 @@ function shelfPageSize(url: URL): number {
   const asked = Number.parseInt(url.searchParams.get("pageSize") ?? "", 10);
   return Number.isFinite(asked) && asked >= 1 && asked <= 24 ? asked : SHELF_PAGE_SIZE;
 }
-import { deliverySummary } from "~/modules/stores/delivery";
+import { deliverySummary, payOnDeliveryLabel } from "~/modules/stores/delivery";
 import { returnsSummary } from "~/modules/stores/returns";
 import { directStoreChannelLinks } from "~/modules/channels/links";
 import { useVisit } from "~/ui/page-visit";
@@ -49,7 +50,9 @@ import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
 import {
   ChatIcon,
+  PhoneIcon,
   ClockIcon,
+  WalletIcon,
   GridIcon,
   MapPinIcon,
   PackageIcon,
@@ -129,6 +132,8 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
 
   return {
     store,
+    /** The `store_locator` switch: hours and the map link render only when on. */
+    storeLocatorOn: await readFlag(db, "store_locator"),
     products,
     /** Present so the shelf renders its pager; absent means "one page only". */
     browsePage: {
@@ -158,7 +163,32 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
       buildStoreWhatsAppMessage({ storeTitle: store.title, storeUrl: canonical }),
     ),
     statusText: buildStatusText({ storeTitle: store.title, storeUrl: canonical }),
+    /** The vendor's own number, as a `tel:` link (#26). Null renders nothing. */
+    phoneUrl: store.phoneE164 ? `tel:${store.phoneE164}` : null,
+    /**
+     * How this vendor takes payment (#43). `unknown` renders nothing: a store
+     * that has not said is not a store that has said no, and guessing would be
+     * inventing a claim about someone's shop.
+     */
+    paymentText: paymentMethodsText(store.paymentMethods),
   };
+}
+
+/** What a payment-method setting says on the page, in the buyer's terms. */
+export function paymentMethodsText(
+  methods: "unknown" | "cash" | "transfer" | "cash_or_transfer",
+): string | null {
+  switch (methods) {
+    case "cash":
+      return "Accepts cash on collection or delivery";
+    case "transfer":
+      return "Accepts bank transfer";
+    case "cash_or_transfer":
+      return "Accepts cash or bank transfer";
+    case "unknown":
+    default:
+      return null;
+  }
 }
 
 type LoaderData = Awaited<ReturnType<typeof loader>>;
@@ -282,6 +312,9 @@ export default function StorePage() {
     recentReviews,
     badges,
     channelLinks,
+    storeLocatorOn,
+    phoneUrl,
+    paymentText,
   } = data;
   useVisit("store", store.id);
   // Already `{ id, href }` — the shelf wants the same shape, and the loader's
@@ -292,6 +325,9 @@ export default function StorePage() {
   // empty row saying "Delivery: ask" on every shop is worse than silence.
   const delivery = deliverySummary(store);
   const returns = returnsSummary(store);
+  // Pay on delivery, from the vendor's declared answer. Null renders nothing —
+  // a shop that never answered is never published as refusing it.
+  const payOnDelivery = payOnDeliveryLabel(store.payOnDelivery);
   const initials = store.title
     .split(/\s+/)
     .slice(0, 2)
@@ -411,6 +447,18 @@ export default function StorePage() {
                   chat links (email/Telegram/phone) are the direct store-level
                   form, presence links (Instagram/Facebook/website) build trust.
                   Empty list renders nothing — the page looks exactly as before. */}
+                {/* A `tel:` link, offered only when the vendor has published a
+                    number (#26). Their WhatsApp number stays the primary
+                    contact; this is for buyers who would rather ring. */}
+                {phoneUrl ? (
+                  <a
+                    href={phoneUrl}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-green hover:text-green"
+                  >
+                    <PhoneIcon className="size-4" aria-hidden="true" />
+                    Call the store
+                  </a>
+                ) : null}
                 <ContactSheet links={channelLinks} />
                 <ShareSheet
                   kind="store"
@@ -418,6 +466,11 @@ export default function StorePage() {
                   statusText={statusText}
                   title={store.title}
                 />
+                {paymentText ? (
+                  <p className="text-xs font-semibold tracking-[0.04em] text-ink-2 uppercase">
+                    {paymentText}
+                  </p>
+                ) : null}
                 {/* The store's own trade terms, in the merchant's words, at
                   the one place they change a decision: above the button
                   that starts the conversation where money gets discussed.
@@ -446,7 +499,51 @@ export default function StorePage() {
                     </span>
                   </div>
                 ) : null}
+                {payOnDelivery ? (
+                  <div className="mt-1 flex w-full flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-green-soft px-3 py-1 text-xs font-bold text-green">
+                      <WalletIcon className="size-3.5" aria-hidden="true" />
+                      {payOnDelivery}
+                    </span>
+                  </div>
+                ) : null}
                 <EnquiryBasketPanel key={store.id} store={store.slug} />
+                {/* Opening hours and a map link, when the vendor declared
+                    them. A shop with a physical presence is asked "are you open
+                    now?" and "where exactly are you?" before almost anything
+                    else, and both used to cost a round trip in the chat.
+                    Nothing renders when the vendor has not said — the same rule
+                    as every other term here. */}
+                {storeLocatorOn && (store.tradingHours || store.mapUrl || store.address) ? (
+                  <dl className="mt-1 w-full space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed">
+                    <dt className="font-semibold tracking-[0.08em] text-ink-muted uppercase">
+                      Visit this store
+                    </dt>
+                    {store.address ? (
+                      <dd className="text-ink-2">
+                        <span className="font-semibold text-ink">Address:</span> {store.address}
+                        {store.city ? `, ${store.city}` : ""}
+                      </dd>
+                    ) : null}
+                    {store.tradingHours ? (
+                      <dd className="text-ink-2">
+                        <span className="font-semibold text-ink">Open:</span> {store.tradingHours}
+                      </dd>
+                    ) : null}
+                    {store.mapUrl ? (
+                      <dd>
+                        <a
+                          href={store.mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow"
+                          className="font-semibold text-green underline-offset-4 hover:underline"
+                        >
+                          Open in maps →
+                        </a>
+                      </dd>
+                    ) : null}
+                  </dl>
+                ) : null}
                 {store.deliveryTerms || store.paymentTerms ? (
                   <dl className="mt-1 w-full space-y-1 rounded-2xl border border-line bg-card/70 px-4 py-3 text-xs leading-relaxed">
                     <dt className="font-semibold tracking-[0.08em] text-ink-muted uppercase">

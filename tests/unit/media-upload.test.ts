@@ -141,3 +141,101 @@ describe("POST /api/v1/media/product-images", () => {
     expect(status).toBe(400);
   });
 });
+
+/**
+ * The listing-clip endpoint (`products.video_key`).
+ *
+ * The column has existed since migration 0004 and the completeness meter has
+ * always scored it, but nothing could write it — so the meter graded a feature
+ * that did not exist. These cases pin the missing half: the accepted encodings,
+ * the size cap, and the key shape `/media/*` and the player both depend on.
+ */
+describe("POST /api/v1/media/product-video", () => {
+  it("accepts an MP4 clip and returns a key the player can load", async () => {
+    const headers = await vendorBearer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(64)], "walkaround.mp4", { type: "video/mp4" }));
+
+    const { status, json } = await call<{ key: string }>("POST", "/api/v1/media/product-video", {
+      body: form,
+      headers,
+    });
+    expect(status).toBe(201);
+    if (!json.success) throw new Error(json.error.message);
+    // One file, not three variants: a clip is streamed once by a <video>.
+    expect(json.data.key).toMatch(/^products\/[0-9a-f-]+\.mp4$/);
+
+    const objectPath = join(dir, "media", json.data.key);
+    expect(readFileSync(objectPath).byteLength).toBe(64);
+    expect(JSON.parse(readFileSync(`${objectPath}.meta.json`, "utf8"))).toEqual({
+      contentType: "video/mp4",
+    });
+  });
+
+  it("accepts WebM and MOV, because that is what the phone produced", async () => {
+    const headers = await vendorBearer();
+    for (const [type, ext] of [
+      ["video/webm", "webm"],
+      ["video/quicktime", "mov"],
+    ] as const) {
+      const form = new FormData();
+      form.append("file", new File([new Uint8Array(16)], `clip.${ext}`, { type }));
+      const { status, json } = await call<{ key: string }>("POST", "/api/v1/media/product-video", {
+        body: form,
+        headers,
+      });
+      expect(status).toBe(201);
+      if (!json.success) throw new Error(json.error.message);
+      expect(json.data.key).toMatch(new RegExp(`\\.${ext}$`));
+    }
+  });
+
+  it("takes a clip with no type at all rather than refusing an upload over a missing header", async () => {
+    const headers = await vendorBearer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(16)], "clip.mp4", { type: "" }));
+
+    const { status, json } = await call<{ key: string }>("POST", "/api/v1/media/product-video", {
+      body: form,
+      headers,
+    });
+    expect(status).toBe(201);
+    if (!json.success) throw new Error(json.error.message);
+    // MP4 is what a camera produces, so an unlabelled clip is stored as one.
+    expect(json.data.key).toMatch(/\.mp4$/);
+  });
+
+  it("rejects a file that is not a clip, and says which formats it takes", async () => {
+    const headers = await vendorBearer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(16)], "photo.jpg", { type: "image/jpeg" }));
+
+    const { status, json } = await call("POST", "/api/v1/media/product-video", {
+      body: form,
+      headers,
+    });
+    expect(status).toBe(415);
+    if (json.success) throw new Error("expected a failure envelope");
+    expect(json.error.code).toBe("UNSUPPORTED_TYPE");
+    expect(json.error.message).toMatch(/MP4, WebM or MOV/);
+  });
+
+  it("refuses a clip over the cap with a message that tells the vendor what to do", async () => {
+    const headers = await vendorBearer();
+    const form = new FormData();
+    // 8 MB + 1 byte. A 10-second 720p phone clip is roughly 2–5 MB, so this is
+    // a film rather than a walkaround.
+    form.append(
+      "file",
+      new File([new Uint8Array(8 * 1024 * 1024 + 1)], "film.mp4", { type: "video/mp4" }),
+    );
+
+    const { status, json } = await call("POST", "/api/v1/media/product-video", {
+      body: form,
+      headers,
+    });
+    expect(status).toBe(413);
+    if (json.success) throw new Error("expected a failure envelope");
+    expect(json.error.message).toMatch(/trim/);
+  });
+});

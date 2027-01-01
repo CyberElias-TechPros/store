@@ -146,7 +146,14 @@ export function ChatCard({
           {/* `group` on the anchor makes the whole card one hover target: lifting
             the card and greening the title have to read as one event, or the
             lift looks like a layout glitch. */}
-          {product.promoted ? (
+          {/* A TOP slot replaces the "Promoted" line rather than sitting beside
+              it: a listing is either in a TOP position or an ordinary boost, and
+              two badges for one purchase would be a claim twice. */}
+          {product.topSlot ? (
+            <span className="inline-flex w-fit items-center rounded-full bg-amber px-2 py-0.5 text-[10px] font-bold tracking-[0.06em] text-amber-ink uppercase">
+              Top
+            </span>
+          ) : product.promoted ? (
             <span className="text-xs font-semibold text-ink-muted">Promoted</span>
           ) : null}
           <h3 className="line-clamp-2 text-[14.5px] leading-snug font-bold text-ink transition-colors group-hover:text-green">

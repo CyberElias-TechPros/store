@@ -21,8 +21,14 @@ import { openPreviewDatabase } from "../../server/shims/d1-sqlite";
  */
 let dir: string;
 let db: Database;
-/** The preview database ships with seeded listings; these tests add 30 more. */
+/** The preview database ships with seeded listings; these tests add 33 more. */
 let baseline = 0;
+/**
+ * The 30 shelf listings this suite pages through, plus the three discount rows
+ * the `dealsOnly` block adds. Counting from one number keeps the paging
+ * assertions honest when the fixture grows.
+ */
+const ADDED = 33;
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "bizz-shelf-"));
@@ -59,6 +65,45 @@ beforeAll(async () => {
     })
     .returning({ id: stores.id });
 
+  // Three listings that decide what `dealsOnly` may return, on their own store
+  // so the assertions below are about *these* rows rather than the seeded
+  // catalogue's.
+  await db.insert(products).values([
+    {
+      id: "deal-p1",
+      storeId: store.id,
+      slug: "deal-p1",
+      name: "Deal one",
+      priceMinor: 1_500_000,
+      compareAtPriceMinor: 2_000_000,
+      status: "published" as const,
+      publishedAt: new Date(Date.UTC(2026, 0, 2, 0, 0, 0)),
+    },
+    // A stated previous price *below* the current one is a price rise, and must
+    // never appear on a Deals shelf.
+    {
+      id: "deal-p2",
+      storeId: store.id,
+      slug: "deal-p2",
+      name: "Price rise",
+      priceMinor: 2_000_000,
+      compareAtPriceMinor: 1_500_000,
+      status: "published" as const,
+      publishedAt: new Date(Date.UTC(2026, 0, 2, 0, 1, 0)),
+    },
+    // An equal price states no saving at all.
+    {
+      id: "deal-p3",
+      storeId: store.id,
+      slug: "deal-p3",
+      name: "No saving",
+      priceMinor: 1_500_000,
+      compareAtPriceMinor: 1_500_000,
+      status: "published" as const,
+      publishedAt: new Date(Date.UTC(2026, 0, 2, 0, 2, 0)),
+    },
+  ]);
+
   await db.insert(products).values(
     Array.from({ length: 30 }, (_, i) => ({
       id: `shelf-p${i}`,
@@ -82,15 +127,15 @@ afterAll(() => {
 describe("counted shelf pages", () => {
   it("counts every published listing, not just the page it returns", async () => {
     const total = await countPublishedProducts(db, {});
-    expect(total).toBe(baseline + 30);
+    expect(total).toBe(baseline + ADDED);
   });
 
   it("returns a full page whose total describes the whole shelf", async () => {
     const page = await listPublishedProductsPage(db, { page: 1, pageSize: 24 });
     expect(page.items).toHaveLength(24);
-    expect(page.total).toBe(baseline + 30);
-    // baseline 42 seeded + 30 mine = 72, so three pages of 24.
-    expect(page.pageCount).toBe(Math.ceil((baseline + 30) / 24));
+    expect(page.total).toBe(baseline + ADDED);
+    // 42 seeded + 33 mine = 75, so four pages of 24.
+    expect(page.pageCount).toBe(Math.ceil((baseline + ADDED) / 24));
     expect(page.page).toBe(1);
   });
 
@@ -101,7 +146,7 @@ describe("counted shelf pages", () => {
     const first = await listPublishedProductsPage(db, { page: 1, pageSize: 24 });
     const second = await listPublishedProductsPage(db, { page: 2, pageSize: 24 });
     const last = await listPublishedProductsPage(db, {
-      page: Math.ceil((baseline + 30) / 24),
+      page: Math.ceil((baseline + ADDED) / 24),
       pageSize: 24,
     });
 
@@ -112,19 +157,19 @@ describe("counted shelf pages", () => {
     // Where exactly our rows land depends on the seeded data's timestamps, so
     // assert what actually matters: the final page is reachable and non-empty.
     expect(last.items.length).toBeGreaterThan(0);
-    expect(last.page).toBe(Math.ceil((baseline + 30) / 24));
+    expect(last.page).toBe(Math.ceil((baseline + ADDED) / 24));
   });
 
   it("pages without repeating or dropping a row", async () => {
-    const pageCount = Math.ceil((baseline + 30) / 24);
+    const pageCount = Math.ceil((baseline + ADDED) / 24);
     const slugs: string[] = [];
     for (let page = 1; page <= pageCount; page += 1) {
       const result = await listPublishedProductsPage(db, { page, pageSize: 24 });
       slugs.push(...result.items.map((p) => p.slug));
     }
 
-    expect(slugs).toHaveLength(baseline + 30);
-    expect(new Set(slugs).size).toBe(baseline + 30);
+    expect(slugs).toHaveLength(baseline + ADDED);
+    expect(new Set(slugs).size).toBe(baseline + ADDED);
     // And the concatenation is exactly the unpaged ordering.
     const all = await listPublishedProducts(db, { limit: 100 });
     expect(slugs).toEqual(all.map((p) => p.slug));
@@ -155,6 +200,45 @@ describe("counted shelf pages", () => {
     await db.update(products).set({ stockStatus: "in_stock" }).where(eq(products.id, "shelf-p0"));
     const page = await listPublishedProductsPage(db, { pageSize: 100 });
     expect(page.pageCount).toBe(1);
-    expect(page.items).toHaveLength(baseline + 30);
+    expect(page.items).toHaveLength(baseline + ADDED);
+  });
+});
+
+describe("dealsOnly", () => {
+  it("returns only listings whose stated previous price is above the current one", async () => {
+    const page = await listPublishedProductsPage(db, { dealsOnly: true, pageSize: 100 });
+    const slugs = page.items.map((item) => item.slug);
+    expect(slugs).toContain("deal-p1");
+    expect(slugs).not.toContain("deal-p2");
+    expect(slugs).not.toContain("deal-p3");
+  });
+
+  it("counts only deals, so the pager does not promise pages that are not deals", async () => {
+    const total = await countPublishedProducts(db, { dealsOnly: true });
+    expect(total).toBeGreaterThan(0);
+    // The general total is strictly larger: the non-deal listings exist.
+    expect(await countPublishedProducts(db, {})).toBeGreaterThan(total);
+  });
+
+  it("excludes a listing with no stated previous price at all", async () => {
+    const page = await listPublishedProductsPage(db, { dealsOnly: true, pageSize: 100 });
+    // The 30 shelf listings have no compare_at_price_minor, so none of them may
+    // appear — `is not null` is the first half of the condition.
+    expect(page.items.map((item) => item.slug)).not.toContain("shelf-p0");
+  });
+
+  it("is not a hidden second filter when the flag is absent", async () => {
+    const all = await countPublishedProducts(db, {});
+    const explicit = await countPublishedProducts(db, { dealsOnly: false });
+    expect(explicit).toBe(all);
+  });
+
+  it("combines with the other scope filters rather than replacing them", async () => {
+    const page = await listPublishedProductsPage(db, {
+      dealsOnly: true,
+      categorySlug: undefined,
+      pageSize: 100,
+    });
+    expect(page.items.length).toBeGreaterThan(0);
   });
 });

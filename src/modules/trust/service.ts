@@ -53,6 +53,12 @@ export type StoreTrust = {
   verifiedAt: Date | null;
   verificationMethod: string | null;
   cacNumber: string | null;
+  /**
+   * When an admin actually checked the CAC number, or null if it has only been
+   * typed in. The "Registered business" badge reads this, not `cacNumber`:
+   * a number a vendor typed is a claim, and a claim is not evidence.
+   */
+  cacCheckedAt: Date | null;
   enquiries30d: number;
   reviews: { average: number | null; count: number };
   responseMinutes: number | null;
@@ -88,6 +94,13 @@ export type TrustBadge = {
 export function trustBadges(trust: {
   verified: boolean;
   cacNumber: string | null;
+  /**
+   * When the CAC number was actually checked by an admin. The badge reads this
+   * rather than `cacNumber`, because a number a vendor typed is a claim and a
+   * claim is not evidence — publishing "Registered business" off an unverified
+   * string is exactly the invented claim AGENTS.md §4 forbids.
+   */
+  cacCheckedAt: Date | null;
   daysOnBizz: number;
   responseMinutes: number | null;
   reviews: { average: number | null; count: number };
@@ -97,7 +110,7 @@ export function trustBadges(trust: {
   if (trust.verified) {
     badges.push({ id: "verified", label: "Verified seller", tone: "positive" });
   }
-  if (trust.cacNumber) {
+  if (trust.cacCheckedAt) {
     badges.push({ id: "registered", label: "Registered business", tone: "positive" });
   }
   if (trust.daysOnBizz >= 30) {
@@ -145,6 +158,7 @@ export async function getStoreTrust(db: Database, storeId: string): Promise<Stor
           verifiedAt: stores.verifiedAt,
           verificationMethod: stores.verificationMethod,
           cacNumber: stores.cacNumber,
+          cacCheckedAt: stores.cacCheckedAt,
         })
         .from(stores)
         .where(eq(stores.id, sql.placeholder("storeId")))
@@ -221,6 +235,7 @@ export async function getStoreTrust(db: Database, storeId: string): Promise<Stor
     verifiedAt: store.verifiedAt,
     verificationMethod: store.verificationMethod,
     cacNumber: store.cacNumber,
+    cacCheckedAt: store.cacCheckedAt,
     enquiries30d: enquiryRows.length,
     reviews: {
       average: ratingAverage,

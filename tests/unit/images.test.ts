@@ -4,9 +4,11 @@ import {
   encodingOf,
   isImageBaseKey,
   isVariantKey,
+  isVideoBaseKey,
   variantKey,
   variantUrl,
   VARIANT_WIDTHS,
+  videoUrl,
 } from "~/modules/products/images";
 import {
   extensionFor,
@@ -128,5 +130,40 @@ describe("normaliseEncoding (what the canvas actually produced)", () => {
     expect(extensionFor("image/jpeg")).toBe("jpg");
     expect(extensionFor("image/png")).toBe("png");
     expect(extensionFor("image/avif")).toBe("jpg");
+  });
+});
+
+/**
+ * The clip key helpers.
+ *
+ * A photo and a clip share the `products/` prefix but are not interchangeable:
+ * a photo key may carry no extension at all (`products/<uuid>`, resolved as
+ * WebP), and a clip must name a playable encoding. Accepting an image key where
+ * a clip belongs would store a JPEG the player cannot open.
+ */
+describe("video key helpers", () => {
+  it("accepts a clip key and refuses a photo key", () => {
+    expect(isVideoBaseKey("products/0199b000-0000-7000-8000-000000000001.mp4")).toBe(true);
+    expect(isVideoBaseKey("products/0199b000-0000-7000-8000-000000000001.webm")).toBe(true);
+    expect(isVideoBaseKey("products/0199b000-0000-7000-8000-000000000001.mov")).toBe(true);
+
+    // A bare photo key and a resized photo are not clips.
+    expect(isVideoBaseKey("products/0199b000-0000-7000-8000-000000000001")).toBe(false);
+    expect(isVideoBaseKey("products/0199b000-0000-7000-8000-000000000001.jpg")).toBe(false);
+    expect(isVideoBaseKey("products/0199b000-0000-7000-8000-000000000001-medium.webp")).toBe(false);
+  });
+
+  it("refuses a clip key where a photo belongs", () => {
+    // The mirror image: a photo key must not carry a video extension, or the
+    // variant builder would ask for a `-medium.mp4` that was never written.
+    expect(isImageBaseKey("products/0199b000-0000-7000-8000-000000000001.mp4")).toBe(false);
+  });
+
+  it("serves a clip directly, with no size variant", () => {
+    // Unlike a photo, a clip has one file and the player streams it, so this is
+    // a direct /media/<key> rather than a variantUrl.
+    const key = "products/0199b000-0000-7000-8000-000000000001.mp4";
+    expect(videoUrl(key)).toBe(`/media/${key}`);
+    expect(videoUrl(key)).not.toMatch(/-medium/);
   });
 });

@@ -91,3 +91,36 @@ export function isVariantKey(key: string): boolean {
 export function isImageBaseKey(key: string): boolean {
   return BASE_RE.test(key);
 }
+
+/**
+ * Encodings a listing clip may be stored in, best first.
+ *
+ * MP4 (H.264) is the one every phone and every browser can play, so it is what
+ * the upload route prefers; WebM is accepted because a vendor on Android may
+ * hand one over and there is no reason to refuse a file we can store and serve.
+ * MOV is accepted for the same reason an iPhone's HEIC photo is: the bytes are
+ * still the clip the vendor picked, and a browser that cannot paint it shows a
+ * broken player rather than a rejected upload.
+ */
+export const VIDEO_ENCODINGS = ["mp4", "webm", "mov"] as const;
+export type VideoEncoding = (typeof VIDEO_ENCODINGS)[number];
+
+const VIDEO_BASE_RE = /^products\/[0-9a-f-]{16,}\.(?:mp4|webm|mov)$/;
+
+/** True when the key is a stored clip (`products/<uuid>.mp4`). */
+export function isVideoBaseKey(key: string): boolean {
+  return VIDEO_BASE_RE.test(key);
+}
+
+/**
+ * The public URL for a stored clip.
+ *
+ * Unlike a photo, a clip has no size variants — there is one file and the
+ * player streams it — so this is a direct `/media/<key>` rather than a
+ * `variantUrl`. Keeping it separate from `variantUrl` is deliberate: calling
+ * the photo helper on a video key would ask for a `-medium.mp4` that was never
+ * written.
+ */
+export function videoUrl(baseKey: string): string {
+  return `/media/${baseKey}`;
+}

@@ -157,6 +157,7 @@ describe("trust passport", () => {
     const bare = trustBadges({
       verified: false,
       cacNumber: null,
+      cacCheckedAt: null,
       daysOnBizz: 2,
       responseMinutes: null,
       reviews: { average: null, count: 0 },
@@ -168,6 +169,7 @@ describe("trust passport", () => {
     const oneReview = trustBadges({
       verified: false,
       cacNumber: null,
+      cacCheckedAt: null,
       daysOnBizz: 10,
       responseMinutes: 20,
       reviews: { average: 5, count: 1 },
@@ -176,10 +178,45 @@ describe("trust passport", () => {
     expect(oneReview.map((badge) => badge.id)).toEqual(["responsive"]);
   });
 
+  /**
+   * The CAC badge is gated on a *check*, not on a typed number.
+   *
+   * A vendor can type anything into the CAC field. Publishing "Registered
+   * business" off that string would be a claim the platform cannot support —
+   * exactly the invented-claim rule AGENTS.md §4 forbids, and the same reason
+   * a store name is never promoted to a product brand.
+   */
+  it("does not publish 'Registered business' for a CAC number nobody checked", () => {
+    const ids = trustBadges({
+      verified: false,
+      cacNumber: "RC1234567",
+      cacCheckedAt: null,
+      daysOnBizz: 400,
+      responseMinutes: null,
+      reviews: { average: null, count: 0 },
+      reportsUpheld: 0,
+    }).map((badge) => badge.id);
+    expect(ids).not.toContain("registered");
+  });
+
+  it("publishes 'Registered business' once an admin has checked the number", () => {
+    const ids = trustBadges({
+      verified: false,
+      cacNumber: "RC1234567",
+      cacCheckedAt: at("2026-06-01T00:00:00Z"),
+      daysOnBizz: 400,
+      responseMinutes: null,
+      reviews: { average: null, count: 0 },
+      reportsUpheld: 0,
+    }).map((badge) => badge.id);
+    expect(ids).toContain("registered");
+  });
+
   it("publishes the strong signals when they exist", () => {
     const badges = trustBadges({
       verified: true,
       cacNumber: "RC1234567",
+      cacCheckedAt: at("2026-06-01T00:00:00Z"),
       daysOnBizz: 400,
       responseMinutes: 25,
       reviews: { average: 4.6, count: 12 },
@@ -195,6 +232,7 @@ describe("trust passport", () => {
     const ids = trustBadges({
       verified: false,
       cacNumber: null,
+      cacCheckedAt: null,
       daysOnBizz: 20,
       responseMinutes: null,
       reviews: { average: null, count: 0 },
