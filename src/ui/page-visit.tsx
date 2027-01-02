@@ -13,6 +13,13 @@ const NO_ENQUIRY: ReviewEligibility = { eligible: false, reason: "no_enquiry" };
 /** The page the browser actually loaded; later pages are in-app navigations. */
 const documentPath = typeof window === "undefined" ? null : window.location.pathname;
 let documentCounted = false;
+/** Visit nonce for this browser's current visit, stamped on every `/go/` link. */
+let currentNonce: string | null = null;
+
+/** The nonce assigned to this visit, so post-click contact capture can name the enquiry. */
+export function getVisitNonce(): string | null {
+  return currentNonce;
+}
 
 function randomNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(9));
@@ -49,8 +56,9 @@ export function VisitTracker() {
       previous.url = `${origin}${pathname}${search}`;
       return;
     }
+    currentNonce = randomNonce();
     visit.current = {
-      nonce: randomNonce(),
+      nonce: currentNonce,
       source: classifyEnquirySource(previous?.url ?? (document.referrer || null), origin),
       url: `${origin}${pathname}${search}`,
     };

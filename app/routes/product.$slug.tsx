@@ -45,6 +45,11 @@ import { cx } from "~/ui/cx";
 import { ChatCard } from "~/ui/components/ChatCard";
 import { ShareSheet } from "~/ui/components/ShareSheet";
 import { EnquiryDetails } from "~/ui/components/EnquiryDetails";
+import { BuyerContact } from "~/ui/components/BuyerContact";
+import {
+  withBuyerContact,
+  type BuyerContact as ContactFields,
+} from "~/modules/enquiries/contact-format";
 import { SiteFooter, SiteHeader } from "~/ui/components/SiteHeader";
 import { PaymentNotice } from "~/ui/components/SafetyNotice";
 import { WhatsAppButton } from "~/ui/components/WhatsAppButton";
@@ -573,14 +578,30 @@ function ProductDetails({ data }: { data: LoaderData }) {
   // values are re-validated there rather than trusted from here.
   const [quantity, setQuantity] = useState<number | null>(null);
   const [deliverTo, setDeliverTo] = useState<string | null>(null);
+  const [buyerContact, setBuyerContact] = useState<ContactFields>({
+    buyerName: null,
+    buyerPhone: null,
+    buyerNote: null,
+  });
   const extra = [
     variantHandle ? `variant=${encodeURIComponent(variantHandle)}` : null,
     quantity ? `qty=${quantity}` : null,
     deliverTo ? `to=${encodeURIComponent(deliverTo)}` : null,
   ].filter((part): part is string => part !== null);
-  const waHrefForSelection = extra.length
-    ? `${waHref}${waHref.includes("?") ? "&" : "?"}${extra.join("&")}`
-    : waHref;
+  const waHrefForSelection = withBuyerContact(
+    extra.length ? `${waHref}${waHref.includes("?") ? "&" : "?"}${extra.join("&")}` : waHref,
+    buyerContact,
+  );
+  // The same optional number rides on the other chat channels too, so whichever
+  // way the buyer reaches the seller, the lead carries a way to call back.
+  const channelLinksForContact = channelLinks.map((link) =>
+    link.grouped === "chat" && link.href.startsWith("/go/")
+      ? { ...link, href: withBuyerContact(link.href, buyerContact) }
+      : link,
+  );
+  const trackingToken = waHref.startsWith("/go/whatsapp/")
+    ? waHref.slice("/go/whatsapp/".length).split("?")[0]!
+    : "";
 
   return (
     <div className="market-shell flex min-h-dvh flex-col">
@@ -862,6 +883,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
                   setDeliverTo(details.deliverTo);
                 }}
               />
+              <BuyerContact token={trackingToken} onChange={setBuyerContact} />
               <WhatsAppButton href={waHrefForSelection} fullWidth>
                 {/* Sold, taken, filled or fully booked: the honest button is a
                   question, not an order — and the tracked link's message
@@ -872,7 +894,7 @@ function ProductDetails({ data }: { data: LoaderData }) {
                 nothing renders = the page looks exactly as before. Each chat
                 link was minted in the loader so this tap attributes to the
                 vendor the same way the WhatsApp button does. */}
-              <ContactSheet links={channelLinks} />
+              <ContactSheet links={channelLinksForContact} />
               {/* Ask without sharing a number. Off by default, and it never
                   replaces WhatsApp — it sits beside it, for the buyer who wants
                   to ask before handing anything over. */}

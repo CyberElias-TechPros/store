@@ -33,6 +33,9 @@ import type { Database } from "~/lib/db";
 import { customers, enquiries, merchants, products, stores } from "~/lib/db/schema";
 import { uuidv7 } from "~/lib/domain/ids";
 import { ApiError, badRequest, notFound } from "~/lib/http";
+import { toCustomerPhone } from "~/lib/domain/phone";
+
+export { toCustomerPhone };
 
 export const OUTCOMES = ["replied", "negotiating", "won", "lost", "no_reply"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -239,19 +242,6 @@ export async function recordEnquiryOutcome(
   if (customerId) await recountCustomer(db, customerId);
 
   return { enquiryId: enquiry.id, outcome: input.outcome, customerId, respondedAt };
-}
-
-/** Normalise a Nigerian number to E.164 without assuming the caller's format. */
-export function toCustomerPhone(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const digits = raw.replace(/[^\d+]/g, "");
-  if (!digits) return null;
-  if (digits.startsWith("+"))
-    return digits.slice(1).replace(/\D/g, "").length >= 10 ? digits : null;
-  const local = digits.replace(/^0+/, "");
-  if (local.length === 10) return `+234${local}`; // 0803… → +234803…
-  if (local.length >= 11 && local.startsWith("234")) return `+${local}`;
-  return digits.length >= 10 ? `+${digits}` : null;
 }
 
 /**

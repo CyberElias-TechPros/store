@@ -721,6 +721,26 @@ export const enquiries = sqliteTable(
     outcomeAt: integer("outcome_at", { mode: "timestamp_ms" }),
     /** First moment the vendor marked this answered — the response-time input. */
     respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
+    /**
+     * The buyer's own contact details, when they chose to leave them.
+     *
+     * The platform never sees the WhatsApp chat, so without these an enquiry is
+     * an anonymous click: the vendor is told "someone opened a chat about this
+     * listing" and has nobody to reply to if that chat is lost, busy, or was
+     * never actually sent. Capturing the number at the moment of interest is
+     * what makes a lead recoverable, and it is the difference between a vendor
+     * who can follow up and one who cannot.
+     *
+     * All three are nullable and the WhatsApp handoff does not depend on them.
+     * A buyer who taps through without leaving a number gets the same instant
+     * redirect as before, so asking for contact never costs a conversion — the
+     * field is an offer, not a gate.
+     */
+    buyerName: text("buyer_name"),
+    /** E.164, so it can be dialled or sent a WhatsApp message without guessing. */
+    buyerPhone: text("buyer_phone"),
+    /** What the buyer wants, in their own words. Optional. */
+    buyerNote: text("buyer_note"),
     /** The customer record this enquiry was filed under, when the vendor made one. */
     customerId: text("customer_id"),
     createdAt: createdAt(),

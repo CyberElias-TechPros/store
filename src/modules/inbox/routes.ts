@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getDb } from "~/lib/db";
 import { ok } from "~/lib/http";
 import { requireUserFromRequest } from "~/modules/auth/guards";
+import { saveEnquiryBuyerContact } from "~/modules/enquiries/contact";
 import {
   assertOutcome,
   diffSummary,
@@ -57,6 +58,38 @@ export const inboxRoutes = new Hono<{ Bindings: CloudflareEnvironment }>()
           }
         : null,
     });
+    return c.json(ok(result));
+  })
+
+  /** Save the buyer's number on an existing enquiry, even with no outcome yet. */
+  .post("/inbox/enquiries/:id/contact", async (c) => {
+    const db = getDb(c.env);
+    const user = await requireUserFromRequest(db, c.req.raw);
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body)
+      return c.json(
+        { success: false, error: { code: "VALIDATION_ERROR", message: "Send a JSON body." } },
+        400,
+      );
+    const result = await saveEnquiryBuyerContact(db, {
+      userId: user.id,
+      enquiryId: c.req.param("id"),
+      name: body.name,
+      phone: body.phone,
+      note: body.note,
+    });
+    if (!result.saved)
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Enter a valid phone number or name for this enquiry.",
+          },
+        },
+        400,
+      );
+    c.header("Cache-Control", "no-store");
     return c.json(ok(result));
   })
 

@@ -148,6 +148,101 @@ function QuickReplies() {
   );
 }
 
+/**
+ * Recovery for leads whose buyer did not leave a number on the listing — e.g.
+ * the number came through in the WhatsApp chat, or the seller wrote it down.
+ * Saved on the enquiry itself, so the next time they open the inbox the lead
+ * is a person they can call rather than an anonymous tap.
+ */
+function BuyerPhoneForm({ enquiryId, onSaved }: { enquiryId: string; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/v1/inbox/enquiries/${enquiryId}/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, name }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        success: boolean;
+        error?: { message?: string };
+      } | null;
+      if (!body?.success) throw new Error(body?.error?.message ?? "Could not save that number.");
+      setOpen(false);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save that number.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button
+        size="small"
+        variant="text"
+        onClick={() => setOpen(true)}
+        sx={{ borderRadius: "999px", textTransform: "none", fontSize: "0.75rem" }}
+      >
+        + Add buyer's number
+      </Button>
+    );
+  }
+
+  return (
+    <Stack spacing={1} sx={{ mt: 0.5, maxWidth: 420 }}>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+        <input
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="0803 123 4567"
+          aria-label="Buyer's phone number"
+          className="w-full rounded-xl border border-line bg-paper px-3 py-1.5 text-sm text-ink focus:border-green focus:outline-none"
+        />
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name (optional)"
+          aria-label="Buyer's name"
+          className="w-full rounded-xl border border-line bg-paper px-3 py-1.5 text-sm text-ink focus:border-green focus:outline-none"
+        />
+        <Button
+          size="small"
+          variant="contained"
+          disabled={busy}
+          onClick={() => void save()}
+          sx={{ borderRadius: "999px", textTransform: "none", flexShrink: 0 }}
+        >
+          Save
+        </Button>
+        <Button
+          size="small"
+          variant="text"
+          onClick={() => setOpen(false)}
+          sx={{ borderRadius: "999px", textTransform: "none", flexShrink: 0 }}
+        >
+          Cancel
+        </Button>
+      </Stack>
+      {error ? (
+        <Typography variant="caption" color="error">
+          {error}
+        </Typography>
+      ) : null}
+    </Stack>
+  );
+}
+
 export default function Requests() {
   const { stats, followUps } = useLoaderData<typeof loader>();
   const data = useRouteLoaderData("routes/dashboard") as
@@ -166,6 +261,11 @@ export default function Requests() {
           respondedAt: string | null;
           customerId: string | null;
           customerName: string | null;
+          buyerName: string | null;
+          buyerPhone: string | null;
+          buyerNote: string | null;
+          buyerCallUrl: string | null;
+          buyerWhatsappUrl: string | null;
         }>;
       }
     | undefined;
@@ -210,7 +310,8 @@ export default function Requests() {
         </Typography>
         <Typography variant="body2" color="text.secondary">
           People who tapped to chat about one of your listings. {BRAND_NAME} never reads the
-          conversation — this is who asked, what about, and what you say happened.
+          conversation — this is who asked, what about, their number when they left one, and what
+          you say happened.
         </Typography>
 
         <Box
@@ -295,8 +396,23 @@ export default function Requests() {
                             label={OUTCOME_LABELS[request.outcome]}
                           />
                         ) : null}
-                        {request.customerName ? (
+                        {request.buyerName ? (
+                          <Chip
+                            size="small"
+                            color="primary"
+                            variant="outlined"
+                            label={request.buyerName}
+                          />
+                        ) : request.customerName ? (
                           <Chip size="small" variant="outlined" label={request.customerName} />
+                        ) : null}
+                        {request.buyerPhone ? (
+                          <Chip
+                            size="small"
+                            color="success"
+                            variant="outlined"
+                            label={request.buyerPhone}
+                          />
                         ) : null}
                         {request.source &&
                         request.source !== "unknown" &&
@@ -313,26 +429,68 @@ export default function Requests() {
                         <TimeAgo value={request.createdAt} />
                         {request.respondedAt ? " · replied" : " · not answered yet"}
                       </Typography>
+                      {request.buyerNote ? (
+                        <Typography variant="body2" sx={{ mt: 0.5 }}>
+                          Buyer's note: {request.buyerNote}
+                        </Typography>
+                      ) : null}
                     </Box>
 
-                    {request.replyUrl ? (
-                      <Button
-                        href={request.replyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        size="small"
-                        variant="contained"
-                        startIcon={<ChatIcon className="size-4" />}
-                        sx={{ flexShrink: 0, borderRadius: "999px" }}
-                      >
-                        Reply on WhatsApp
-                      </Button>
-                    ) : (
-                      <Typography variant="caption" color="error">
-                        Your WhatsApp number needs fixing in Settings
-                      </Typography>
-                    )}
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ flexWrap: "wrap", flexShrink: 0 }}
+                    >
+                      {request.buyerWhatsappUrl ? (
+                        <Button
+                          href={request.buyerWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          size="small"
+                          variant="contained"
+                          startIcon={<ChatIcon className="size-4" />}
+                          sx={{ borderRadius: "999px" }}
+                        >
+                          Message buyer
+                        </Button>
+                      ) : null}
+                      {request.buyerCallUrl ? (
+                        <Button
+                          href={request.buyerCallUrl}
+                          size="small"
+                          variant="outlined"
+                          sx={{ borderRadius: "999px" }}
+                        >
+                          Call buyer
+                        </Button>
+                      ) : null}
+                      {request.replyUrl ? (
+                        <Button
+                          href={request.replyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          size="small"
+                          variant={request.buyerPhone ? "outlined" : "contained"}
+                          startIcon={<ChatIcon className="size-4" />}
+                          sx={{ borderRadius: "999px" }}
+                        >
+                          {request.buyerPhone ? "Open my chat" : "Reply on WhatsApp"}
+                        </Button>
+                      ) : !request.buyerPhone ? (
+                        <Typography variant="caption" color="error">
+                          Your WhatsApp number needs fixing in Settings
+                        </Typography>
+                      ) : null}
+                    </Stack>
                   </Stack>
+
+                  {!request.buyerPhone ? (
+                    <BuyerPhoneForm
+                      enquiryId={request.id}
+                      onSaved={() => revalidator.revalidate()}
+                    />
+                  ) : null}
 
                   {/* The two-tap outcome row. Labels are verbs, not nouns, so the
                       vendor is answering "what happened?" rather than choosing a

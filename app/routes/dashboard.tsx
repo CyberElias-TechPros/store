@@ -57,6 +57,11 @@ export type DashboardLoaderData = {
     replyUrl: string | null;
     referrerHost: string | null;
     createdAt: Date;
+    buyerName?: string | null;
+    buyerPhone?: string | null;
+    buyerNote?: string | null;
+    buyerCallUrl?: string | null;
+    buyerWhatsappUrl?: string | null;
   }>;
 };
 
