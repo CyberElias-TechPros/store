@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { fail } from "~/lib/http";
 import { announceRoutes } from "~/modules/enquiries/announce";
+import { enquiryContactRoutes } from "~/modules/enquiries/contact";
 import { viewRoutes } from "~/modules/storefront/view-routes";
 import { analyticsRoutes } from "~/modules/analytics/routes";
 import { authRoutes } from "~/modules/auth/routes";
@@ -43,6 +44,7 @@ export const api = new Hono<{ Bindings: CloudflareEnvironment }>()
   .route("/api/v1/products", variantRoutes)
   .route("/api/v1", viewRoutes)
   .route("/api/v1", announceRoutes)
+  .route("/api/v1", enquiryContactRoutes)
   .route("/api/v1", reviewRoutes)
   // Expansion spine: notifications and saved items, the seller inbox, receipts,
   // the request board, service bookings and the Trust Passport.

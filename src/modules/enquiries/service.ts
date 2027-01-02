@@ -15,6 +15,12 @@ import { BRAND_NAME } from "~/lib/brand";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { payOnDeliveryLabel } from "~/modules/stores/delivery";
+import {
+  buyerReplyLinks,
+  hasBuyerContact,
+  resolveCustomerIdForContact,
+  type BuyerContact,
+} from "./contact";
 import { buildRestockMessage, buildWaMeUrl, buildWhatsAppMessage } from "./message";
 import type { EnquirySource } from "./source";
 import { enquiryKey, verifyEnquiryToken } from "./token";
@@ -61,6 +67,11 @@ export type ClickContext = {
    */
   quantity?: string | null;
   deliverTo?: string | null;
+  /**
+   * Optional contact details the buyer chose to leave before tapping. Stored
+   * on the enquiry so the seller can follow up even if the chat is lost.
+   */
+  contact?: BuyerContact;
 };
 
 /**
@@ -183,6 +194,14 @@ export async function resolveWhatsAppRedirect(
     return { url, productId: product.productId, storeId: product.storeId, counted: false };
   }
 
+  const contact = ctx.contact && hasBuyerContact(ctx.contact) ? ctx.contact : null;
+  const customerId = contact
+    ? await resolveCustomerIdForContact(db, {
+        storeId: product.storeId,
+        contact,
+        at: new Date(),
+      })
+    : null;
   const inserted = await db
     .insert(enquiries)
     .values({
@@ -193,6 +212,8 @@ export async function resolveWhatsAppRedirect(
       referrerHost: ctx.referrerHost,
       source: payload.source ?? ctx.source ?? null,
       channel: "whatsapp",
+      ...(contact ?? {}),
+      customerId,
     })
     .onConflictDoNothing({ target: enquiries.token })
     .returning({ id: enquiries.id });
@@ -241,6 +262,13 @@ export type VendorRequest = {
   respondedAt: Date | null;
   customerId: string | null;
   customerName: string | null;
+  /** What the buyer chose to leave so the seller can reach them directly. */
+  buyerName: string | null;
+  buyerPhone: string | null;
+  buyerNote: string | null;
+  /** Direct follow-up links to the buyer's own number (null without one). */
+  buyerCallUrl: string | null;
+  buyerWhatsappUrl: string | null;
 };
 
 /**
@@ -281,6 +309,9 @@ export async function listVendorRequests(
       respondedAt: enquiries.respondedAt,
       customerId: enquiries.customerId,
       customerName: customers.name,
+      buyerName: enquiries.buyerName,
+      buyerPhone: enquiries.buyerPhone,
+      buyerNote: enquiries.buyerNote,
     })
     .from(enquiries)
     .innerJoin(stores, eq(enquiries.storeId, stores.id))
@@ -291,29 +322,37 @@ export async function listVendorRequests(
     .orderBy(desc(enquiries.createdAt))
     .limit(limit);
 
-  return rows.map((row) => ({
-    id: row.id,
-    productName: row.productName,
-    productSlug: row.productSlug,
-    // The vendor is answering their own WhatsApp number, so the "reply" is the
-    // same number the buyer's chat opened — pre-worded with the item so the
-    // vendor does not have to remember which listing this was.
-    replyUrl: buildWaMeUrl(
-      row.whatsappE164,
-      row.productName
-        ? `Hello — you asked about "${row.productName}" on ${BRAND_NAME}. Yes, it is still available.`
-        : `Hello — you asked about an item on ${BRAND_NAME}. How can I help?`,
-    ),
-    referrerHost: row.referrerHost,
-    source: row.source,
-    createdAt: row.createdAt,
-    outcome: row.outcome,
-    outcomeNote: row.outcomeNote,
-    outcomeAmountMinor: row.outcomeAmountMinor,
-    respondedAt: row.respondedAt,
-    customerId: row.customerId,
-    customerName: row.customerName,
-  }));
+  return rows.map((row) => {
+    const buyer = buyerReplyLinks(row.buyerPhone, row.productName);
+    return {
+      id: row.id,
+      productName: row.productName,
+      productSlug: row.productSlug,
+      // The vendor is answering their own WhatsApp number, so the "reply" is the
+      // same number the buyer's chat opened — pre-worded with the item so the
+      // vendor does not have to remember which listing this was.
+      replyUrl: buildWaMeUrl(
+        row.whatsappE164,
+        row.productName
+          ? `Hello — you asked about "${row.productName}" on ${BRAND_NAME}. Yes, it is still available.`
+          : `Hello — you asked about an item on ${BRAND_NAME}. How can I help?`,
+      ),
+      referrerHost: row.referrerHost,
+      source: row.source,
+      createdAt: row.createdAt,
+      outcome: row.outcome,
+      outcomeNote: row.outcomeNote,
+      outcomeAmountMinor: row.outcomeAmountMinor,
+      respondedAt: row.respondedAt,
+      customerId: row.customerId,
+      customerName: row.customerName,
+      buyerName: row.buyerName,
+      buyerPhone: row.buyerPhone,
+      buyerNote: row.buyerNote,
+      buyerCallUrl: buyer.callUrl,
+      buyerWhatsappUrl: buyer.whatsappUrl,
+    };
+  });
 }
 
 /**

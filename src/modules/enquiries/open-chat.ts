@@ -5,6 +5,7 @@ import {
   withEnquiredProduct,
 } from "~/modules/reviews/service";
 import { isBot, referrerHost } from "~/modules/storefront/analytics";
+import { buyerContactFromUrl } from "./contact";
 import { resolveWhatsAppRedirect } from "./service";
 import { classifyEnquirySource, parseEnquirySource } from "./source";
 
@@ -46,6 +47,7 @@ export async function openWhatsAppChat(
       // tapping. Clamped inside the service — this is a URL, not a payload.
       quantity: searchParams.get("qty"),
       deliverTo: searchParams.get("to"),
+      contact: buyerContactFromUrl(request.url),
     },
     onCounted,
   );

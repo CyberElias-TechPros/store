@@ -7,6 +7,11 @@ import { formatMoney } from "~/lib/domain/money";
 import { formatListingPrice, toListingKind } from "~/modules/listings/kinds";
 import { getPublishedProductById } from "~/modules/storefront/service";
 import { buildEmailMessage } from "~/modules/enquiries/message";
+import {
+  hasBuyerContact,
+  resolveCustomerIdForContact,
+  type BuyerContact,
+} from "~/modules/enquiries/contact";
 import { enquiryKey, verifyEnquiryToken } from "~/modules/enquiries/token";
 import { notifyStoreOwner } from "~/modules/notifications/service";
 import { enqueueEnquiryForStore } from "~/modules/channels/outbox";
@@ -49,6 +54,8 @@ export type ChannelClickContext = {
   variantHandle?: string | null;
   quantity?: string | null;
   deliverTo?: string | null;
+  /** Optional buyer contact, captured on the same optional terms as WhatsApp. */
+  contact?: BuyerContact;
 };
 
 export async function resolveChannelRedirect(
@@ -117,6 +124,14 @@ export async function resolveChannelRedirect(
     return { url, productId: product.productId, storeId: product.storeId, counted: false };
   }
 
+  const contact = ctx.contact && hasBuyerContact(ctx.contact) ? ctx.contact : null;
+  const customerId = contact
+    ? await resolveCustomerIdForContact(db, {
+        storeId: product.storeId,
+        contact,
+        at: new Date(),
+      })
+    : null;
   const inserted = await db
     .insert(enquiries)
     .values({
@@ -127,6 +142,8 @@ export async function resolveChannelRedirect(
       referrerHost: ctx.referrerHost,
       source: payload.source ?? ctx.source ?? null,
       channel,
+      ...(contact ?? {}),
+      customerId,
     })
     .onConflictDoNothing({ target: enquiries.token })
     .returning({ id: enquiries.id });
@@ -142,7 +159,11 @@ export async function resolveChannelRedirect(
     const work = notifyStoreOwner(db, env, product.storeId, {
       kind: "enquiry",
       title: `New enquiry via ${channel}: ${product.productName}`,
-      body: "Someone opened a chat about this listing. Reply while it is fresh.",
+      body: `Someone opened a chat about this listing. Reply while it is fresh.${
+        ctx.contact?.buyerPhone
+          ? ` Buyer left ${ctx.contact.buyerPhone} — call them back from your inbox.`
+          : ""
+      }`,
       href: "/dashboard/requests",
       dedupeKey: `enquiry:${key}`,
       origin: ctx.origin,

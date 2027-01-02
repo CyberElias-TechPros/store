@@ -27,7 +27,13 @@ export async function announceEnquiry(
 ): Promise<void> {
   try {
     const [enquiry] = await db
-      .select({ id: enquiries.id, productId: enquiries.productId, storeId: enquiries.storeId })
+      .select({
+        id: enquiries.id,
+        productId: enquiries.productId,
+        storeId: enquiries.storeId,
+        buyerPhone: enquiries.buyerPhone,
+        buyerName: enquiries.buyerName,
+      })
       .from(enquiries)
       .where(
         and(
@@ -41,10 +47,13 @@ export async function announceEnquiry(
     const product = await getPublishedProductById(db, enquiry.productId);
     if (!product) return;
 
+    const contactHint = enquiry.buyerPhone
+      ? ` Buyer left ${enquiry.buyerName ? `${enquiry.buyerName} · ` : ""}${enquiry.buyerPhone} — you can call them back from your inbox.`
+      : "";
     const notified = await notifyStoreOwner(db, env, enquiry.storeId, {
       kind: "enquiry",
       title: `New enquiry: ${product.productName}`,
-      body: "Someone opened a chat about this listing. Reply while it is fresh.",
+      body: `Someone opened a chat about this listing. Reply while it is fresh.${contactHint}`,
       href: "/dashboard/requests",
       dedupeKey: `enquiry:${key}`,
       origin,

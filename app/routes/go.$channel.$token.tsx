@@ -8,6 +8,7 @@ import {
   TRACKED_CHAT_CHANNELS,
   type ChatChannelKind,
 } from "~/modules/channels/redirect";
+import { buyerContactFromUrl } from "~/modules/enquiries/contact";
 import { classifyEnquirySource, parseEnquirySource } from "~/modules/enquiries/source";
 import { getSigningKey } from "~/modules/enquiries/token";
 import {
@@ -60,6 +61,7 @@ export async function loader({ request, params, context }: LoaderFunctionArgs) {
         variantHandle: url.searchParams.get("variant"),
         quantity: url.searchParams.get("qty"),
         deliverTo: url.searchParams.get("to"),
+        contact: buyerContactFromUrl(request.url),
       },
       channel,
       env,
